@@ -1,0 +1,253 @@
+import type { Priority, SortMode, Task } from '../types';
+
+const PRIORITY_SCORE: Record<Priority, number> = {
+  P0: 1.0,
+  P1: 0.75,
+  P2: 0.45,
+  P3: 0.15,
+};
+
+const PRIORITY_RANK: Record<Priority, number> = {
+  P0: 0,
+  P1: 1,
+  P2: 2,
+  P3: 3,
+};
+
+export function isTaskOverdue(task: Task, now: Date = new Date()): boolean {
+  if (task.status !== 'pending' || !task.dueAt) return false;
+  const dueMs = Date.parse(task.dueAt);
+  if (Number.isNaN(dueMs)) return false;
+  return dueMs < now.getTime();
+}
+
+export function isTaskUrgentSoon(task: Task, now: Date = new Date(), thresholdMin = 15): boolean {
+  if (task.status !== 'pending' || !task.dueAt) return false;
+  const dueMs = Date.parse(task.dueAt);
+  if (Number.isNaN(dueMs)) return false;
+  const diffMin = (dueMs - now.getTime()) / 60_000;
+  return diffMin <= thresholdMin;
+}
+
+export function computeTaskScore(task: Task, now: Date = new Date()): number {
+  const priorityPart = (PRIORITY_SCORE[task.priority] ?? 0.45) * 0.35;
+
+  let urgencyScore = 0.15;
+  if (task.dueAt) {
+    const dueMs = Date.parse(task.dueAt);
+    if (!Number.isNaN(dueMs)) {
+      const diffMin = (dueMs - now.getTime()) / 60_000;
+      if (diffMin <= 0) urgencyScore = 1.0;
+      else if (diffMin <= 30) urgencyScore = 0.92;
+      else if (diffMin <= 120) urgencyScore = 0.72;
+      else if (diffMin <= 360) urgencyScore = 0.45;
+      else urgencyScore = 0.2;
+    }
+  }
+  const urgencyPart = urgencyScore * 0.5;
+
+  let durationScore = 0.5;
+  if (task.estimatedMin !== null) {
+    if (task.estimatedMin <= 30) durationScore = 1.0;
+    else if (task.estimatedMin <= 60) durationScore = 0.7;
+    else durationScore = 0.4;
+  }
+  const durationPart = durationScore * 0.15;
+
+  return priorityPart + urgencyPart + durationPart;
+}
+
+export function sortTasks(
+  tasks: Task[],
+  mode: SortMode,
+  now: Date = new Date(),
+): Task[] {
+  const copy = [...tasks];
+  if (mode === 'manual') {
+    return copy.sort((a, b) => {
+      if (a.manualOrder !== b.manualOrder) return a.manualOrder - b.manualOrder;
+      return a.createdAt.localeCompare(b.createdAt);
+    });
+  }
+
+  return copy.sort((a, b) => {
+    const aOver = isTaskOverdue(a, now);
+    const bOver = isTaskOverdue(b, now);
+    if (aOver !== bOver) return aOver ? -1 : 1;
+
+    if (aOver && bOver) {
+      const rankDiff = (PRIORITY_RANK[a.priority] ?? 2) - (PRIORITY_RANK[b.priority] ?? 2);
+      if (rankDiff !== 0) return rankDiff;
+      const aDue = a.dueAt ? Date.parse(a.dueAt) : Number.MAX_SAFE_INTEGER;
+      const bDue = b.dueAt ? Date.parse(b.dueAt) : Number.MAX_SAFE_INTEGER;
+      if (aDue !== bDue) return aDue - bDue;
+    }
+
+    const scoreDiff = computeTaskScore(b, now) - computeTaskScore(a, now);
+    if (Math.abs(scoreDiff) > 0.0001) return scoreDiff;
+    return a.manualOrder - b.manualOrder;
+  });
+}
+
+export interface CapacitySummary {
+  totalPlannedMin: number;
+  completedMin: number;
+  remainingMin: number;
+  capacityMin: number;
+  overloadMin: number;
+  ratio: number;
+  unestimatedCount: number;
+  crossDayCount: number;
+}
+
+function isoToLocalDateStr(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function diffDaysStr(startDate: string, endDate: string): number {
+  const s = new Date(`${startDate}T00:00:00`);
+  const e = new Date(`${endDate}T00:00:00`);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return 0;
+  return Math.round((e.getTime() - s.getTime()) / 86_400_000);
+}
+
+export interface TaskSpanInfo {
+  isCrossDay: boolean;
+  spanDays: number;
+  todayShareMin: number;
+}
+
+export function getTaskSpanInfo(task: Task): TaskSpanInfo {
+  const startDate = isoToLocalDateStr(task.startAt) ?? task.scheduledDate;
+  const endDate = isoToLocalDateStr(task.dueAt) ?? startDate;
+  const spanDays = Math.max(1, diffDaysStr(startDate, endDate) + 1);
+  const isCrossDay = spanDays > 1;
+  const est = task.estimatedMin ?? 0;
+  const todayShareMin = est > 0 ? (isCrossDay ? Math.round(est / spanDays) : est) : 0;
+  return { isCrossDay, spanDays, todayShareMin };
+}
+
+export function computeCapacity(tasks: Task[], capacityMin: number): CapacitySummary {
+  const active = tasks.filter((t) => t.status !== 'abandoned' && !t.deletedAt);
+  let totalPlannedMin = 0;
+  let completedMin = 0;
+  let remainingMin = 0;
+  let unestimatedCount = 0;
+  let crossDayCount = 0;
+
+  for (const t of active) {
+    const span = getTaskSpanInfo(t);
+    if (span.isCrossDay) crossDayCount += 1;
+    if (t.estimatedMin !== null && t.estimatedMin > 0) {
+      totalPlannedMin += span.todayShareMin;
+      if (t.status === 'completed') completedMin += span.todayShareMin;
+      else remainingMin += span.todayShareMin;
+    } else if (t.status === 'pending') {
+      unestimatedCount += 1;
+    }
+  }
+
+  const safeCap = Math.max(1, capacityMin);
+  const overloadMin = Math.max(0, totalPlannedMin - safeCap);
+  const ratio = totalPlannedMin / safeCap;
+
+  return {
+    totalPlannedMin,
+    completedMin,
+    remainingMin,
+    capacityMin: safeCap,
+    overloadMin,
+    ratio,
+    unestimatedCount,
+    crossDayCount,
+  };
+}
+
+export function getTaskElapsedSec(task: Task, now: Date = new Date()): number {
+  let total = task.actualSec;
+  if (task.isFocused && task.focusStartedAt) {
+    const startedMs = Date.parse(task.focusStartedAt);
+    if (!Number.isNaN(startedMs)) {
+      total += Math.max(0, Math.floor((now.getTime() - startedMs) / 1000));
+    }
+  }
+  return total;
+}
+
+export function parseHoursToMinutes(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const val = Number(trimmed);
+  if (!Number.isFinite(val) || val <= 0) return null;
+  return Math.max(1, Math.min(1440, Math.round(val * 60)));
+}
+
+export function formatMinutesToHoursInput(min: number | null): string {
+  if (min === null || min <= 0) return '';
+  return String(Number((min / 60).toFixed(2)));
+}
+
+export function formatMinutesCompact(min: number): string {
+  if (min <= 0) return '0h';
+  const h = Number((min / 60).toFixed(2));
+  return `${h}h`;
+}
+
+export function formatClockMMSS(totalSec: number): string {
+  const clamped = Math.max(0, Math.floor(totalSec));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function formatDueTime(dueAt: string | null): string | null {
+  if (!dueAt) return null;
+  const d = new Date(dueAt);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export function formatDateTimeShort(iso: string | null, logicalToday?: string): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const dateStr = isoToLocalDateStr(iso);
+  if (logicalToday && dateStr === logicalToday) {
+    return hhmm;
+  }
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${mm}-${dd} ${hhmm}`;
+}
+
+export interface TaskProgress {
+  ratio: number;
+  label: string;
+}
+
+export function computeTaskProgress(task: Task, now: Date = new Date()): TaskProgress | null {
+  if (task.subtasks.length > 0) {
+    const done = task.subtasks.filter((s) => s.completed).length;
+    const total = task.subtasks.length;
+    return {
+      ratio: Math.min(1, done / total),
+      label: `${done}/${total}`,
+    };
+  }
+  if (task.estimatedMin !== null && task.estimatedMin > 0) {
+    const elapsedSec = getTaskElapsedSec(task, now);
+    const ratio = Math.min(1, elapsedSec / (task.estimatedMin * 60));
+    return {
+      ratio,
+      label: `${Math.round(ratio * 100)}%`,
+    };
+  }
+  return null;
+}

@@ -1,0 +1,135 @@
+export type Priority = 'P0' | 'P1' | 'P2' | 'P3';
+
+export type TaskStatus = 'pending' | 'completed' | 'abandoned';
+
+export type SortMode = 'smart' | 'manual';
+
+export type WindowMode = 'panel' | 'capsule';
+
+export type CapsuleSize = 'compact' | 'standard' | 'large';
+
+export type ReminderPosition =
+  | 'top-right'
+  | 'top-left'
+  | 'top-center'
+  | 'bottom-right'
+  | 'bottom-left'
+  | 'custom';
+
+export interface Subtask {
+  id: string;
+  taskId: string;
+  title: string;
+  completed: boolean;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  priority: Priority;
+  estimatedMin: number | null;
+  startAt: string | null;
+  dueAt: string | null;
+  scheduledDate: string;
+  status: TaskStatus;
+  isFocused: boolean;
+  focusStartedAt: string | null;
+  actualSec: number;
+  manualOrder: number;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+  deletedAt: string | null;
+  subtasks: Subtask[];
+}
+
+export interface PeriodicReminder {
+  id: string;
+  title: string;
+  intervalMin: number;
+  startTime: string;
+  endTime: string;
+  weekdaysOnly: boolean;
+  enabled: boolean;
+}
+
+export interface Settings {
+  opacity: number;
+  dailyCapacityMin: number;
+  rolloverHour: number;
+  sortMode: SortMode;
+  showCapsuleTimer: boolean;
+  soundEnabled: boolean;
+  autostartEnabled: boolean;
+  windowMode: WindowMode;
+  periodicReminders: PeriodicReminder[];
+  shortcutQuickCapture: string;
+  shortcutClickThrough: string;
+  shortcutToggleMode: string;
+  remindersMuted: boolean;
+  remindersMutedUntil: string | null;
+  panelX: number | null;
+  panelY: number | null;
+  panelWidth: number | null;
+  panelHeight: number | null;
+  capsuleX: number | null;
+  capsuleY: number | null;
+  capsuleSize: CapsuleSize;
+  capsuleShowOverFullscreen: boolean;
+  reminderPosition: ReminderPosition;
+  reminderX: number | null;
+  reminderY: number | null;
+}
+
+export interface BackupStatus {
+  dbOk: boolean;
+  dbPath: string;
+  lastBackupAt: string | null;
+  backupCount: number;
+}
+
+export interface AppSnapshot {
+  logicalToday: string;
+  todayTasks: Task[];
+  rolloverTasks: Task[];
+  settings: Settings;
+  backupStatus: BackupStatus;
+}
+
+export interface CreateTaskInput {
+  title: string;
+  priority?: Priority;
+  estimatedMin?: number | null;
+  startAt?: string | null;
+  dueAt?: string | null;
+  scheduledDate: string;
+}
+
+export interface UpdateTaskInput {
+  id: string;
+  title?: string;
+  priority?: Priority;
+  estimatedMin?: number | null;
+  startAt?: string | null;
+  dueAt?: string | null;
+  scheduledDate?: string;
+}
+
+export interface ReminderPopupPayload {
+  kind: 'periodic' | 'task';
+  id: string;
+  title: string;
+  subtitle: string;
+  taskId: string | null;
+  isPreview: boolean;
+}
+
+export interface ReminderPopupActionEvent {
+  action: 'dismiss' | 'snooze_10m' | 'focus_task' | 'defer_1h';
+  kind: 'periodic' | 'task';
+  id: string;
+  taskId: string | null;
+  isPreview: boolean;
+}

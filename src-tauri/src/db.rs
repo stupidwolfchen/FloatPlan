@@ -1,0 +1,1524 @@
+use chrono::{DateTime, Duration, Local, Utc};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Subtask {
+    pub id: String,
+    pub task_id: String,
+    pub title: String,
+    pub completed: bool,
+    pub sort_order: i64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Task {
+    pub id: String,
+    pub title: String,
+    pub priority: String,
+    pub estimated_min: Option<i64>,
+    #[serde(default)]
+    pub start_at: Option<String>,
+    pub due_at: Option<String>,
+    pub scheduled_date: String,
+    pub status: String,
+    pub is_focused: bool,
+    pub focus_started_at: Option<String>,
+    pub actual_sec: i64,
+    pub manual_order: i64,
+    pub created_at: String,
+    pub updated_at: String,
+    pub completed_at: Option<String>,
+    pub deleted_at: Option<String>,
+    pub subtasks: Vec<Subtask>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PeriodicReminder {
+    pub id: String,
+    pub title: String,
+    pub interval_min: i64,
+    pub start_time: String,
+    pub end_time: String,
+    pub weekdays_only: bool,
+    pub enabled: bool,
+}
+
+pub fn default_periodic_reminders() -> Vec<PeriodicReminder> {
+    vec![PeriodicReminder {
+        id: "rest-default".to_string(),
+        title: "久坐休息，起来活动一下".to_string(),
+        interval_min: 60,
+        start_time: "09:00".to_string(),
+        end_time: "18:00".to_string(),
+        weekdays_only: true,
+        enabled: true,
+    }]
+}
+
+fn default_shortcut_quick_capture() -> String {
+    "Alt+Space".to_string()
+}
+
+fn default_shortcut_click_through() -> String {
+    "Alt+L".to_string()
+}
+
+fn default_shortcut_toggle_mode() -> String {
+    "Alt+M".to_string()
+}
+
+fn default_capsule_size() -> String {
+    "standard".to_string()
+}
+
+fn default_reminder_position() -> String {
+    "top-right".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(Option::<T>::deserialize(deserializer)?))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub opacity: f64,
+    pub daily_capacity_min: i64,
+    pub rollover_hour: i64,
+    pub sort_mode: String,
+    pub show_capsule_timer: bool,
+    pub sound_enabled: bool,
+    pub autostart_enabled: bool,
+    pub window_mode: String,
+    #[serde(default = "default_periodic_reminders")]
+    pub periodic_reminders: Vec<PeriodicReminder>,
+    #[serde(default = "default_shortcut_quick_capture")]
+    pub shortcut_quick_capture: String,
+    #[serde(default = "default_shortcut_click_through")]
+    pub shortcut_click_through: String,
+    #[serde(default = "default_shortcut_toggle_mode")]
+    pub shortcut_toggle_mode: String,
+    #[serde(default)]
+    pub reminders_muted: bool,
+    #[serde(default)]
+    pub reminders_muted_until: Option<String>,
+    pub panel_x: Option<i32>,
+    pub panel_y: Option<i32>,
+    #[serde(default)]
+    pub panel_width: Option<u32>,
+    #[serde(default)]
+    pub panel_height: Option<u32>,
+    pub capsule_x: Option<i32>,
+    pub capsule_y: Option<i32>,
+    #[serde(default = "default_capsule_size")]
+    pub capsule_size: String,
+    #[serde(default = "default_true")]
+    pub capsule_show_over_fullscreen: bool,
+    #[serde(default = "default_reminder_position")]
+    pub reminder_position: String,
+    #[serde(default)]
+    pub reminder_x: Option<i32>,
+    #[serde(default)]
+    pub reminder_y: Option<i32>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            opacity: 0.78,
+            daily_capacity_min: 480,
+            rollover_hour: 4,
+            sort_mode: "smart".to_string(),
+            show_capsule_timer: false,
+            sound_enabled: true,
+            autostart_enabled: false,
+            window_mode: "panel".to_string(),
+            periodic_reminders: default_periodic_reminders(),
+            shortcut_quick_capture: default_shortcut_quick_capture(),
+            shortcut_click_through: default_shortcut_click_through(),
+            shortcut_toggle_mode: default_shortcut_toggle_mode(),
+            reminders_muted: false,
+            reminders_muted_until: None,
+            panel_x: None,
+            panel_y: None,
+            panel_width: None,
+            panel_height: None,
+            capsule_x: None,
+            capsule_y: None,
+            capsule_size: default_capsule_size(),
+            capsule_show_over_fullscreen: true,
+            reminder_position: default_reminder_position(),
+            reminder_x: None,
+            reminder_y: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupStatus {
+    pub db_ok: bool,
+    pub db_path: String,
+    pub last_backup_at: Option<String>,
+    pub backup_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSnapshot {
+    pub logical_today: String,
+    pub today_tasks: Vec<Task>,
+    pub rollover_tasks: Vec<Task>,
+    pub settings: Settings,
+    pub backup_status: BackupStatus,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateTaskInput {
+    pub title: String,
+    pub priority: Option<String>,
+    pub estimated_min: Option<i64>,
+    #[serde(default)]
+    pub start_at: Option<String>,
+    pub due_at: Option<String>,
+    pub scheduled_date: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateTaskInput {
+    pub id: String,
+    pub title: Option<String>,
+    pub priority: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub estimated_min: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub start_at: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub due_at: Option<Option<String>>,
+    pub scheduled_date: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportPayload {
+    pub version: u32,
+    pub exported_at: String,
+    pub settings: Settings,
+    pub tasks: Vec<Task>,
+}
+
+pub struct Database {
+    conn: Connection,
+    db_path: PathBuf,
+    backup_dir: Option<PathBuf>,
+}
+
+impl Database {
+    pub fn open(app_data_dir: &Path) -> Result<Self, String> {
+        fs::create_dir_all(app_data_dir).map_err(|e| format!("create app data dir: {e}"))?;
+        let db_path = app_data_dir.join("floatplan.db");
+        let backup_dir = app_data_dir.join("backups");
+        fs::create_dir_all(&backup_dir).map_err(|e| format!("create backup dir: {e}"))?;
+
+        let conn = Connection::open(&db_path).map_err(|e| format!("open sqlite: {e}"))?;
+        let mut db = Self {
+            conn,
+            db_path,
+            backup_dir: Some(backup_dir),
+        };
+        db.init_schema()?;
+        db.purge_expired_trash()?;
+        let _ = db.ensure_daily_backup();
+        Ok(db)
+    }
+
+    #[cfg(test)]
+    pub fn open_in_memory(backup_dir: Option<PathBuf>) -> Result<Self, String> {
+        let conn = Connection::open_in_memory().map_err(|e| format!("open memory sqlite: {e}"))?;
+        let mut db = Self {
+            conn,
+            db_path: PathBuf::from(":memory:"),
+            backup_dir,
+        };
+        db.init_schema()?;
+        Ok(db)
+    }
+
+    fn init_schema(&mut self) -> Result<(), String> {
+        self.conn
+            .execute_batch(
+                "
+                PRAGMA journal_mode = WAL;
+                PRAGMA foreign_keys = ON;
+
+                CREATE TABLE IF NOT EXISTS tasks (
+                    id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    priority TEXT NOT NULL DEFAULT 'P2',
+                    estimated_min INTEGER,
+                    start_at TEXT,
+                    due_at TEXT,
+                    scheduled_date TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    is_focused INTEGER NOT NULL DEFAULT 0,
+                    focus_started_at TEXT,
+                    actual_sec INTEGER NOT NULL DEFAULT 0,
+                    manual_order INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    completed_at TEXT,
+                    deleted_at TEXT
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_tasks_scheduled_date ON tasks(scheduled_date);
+                CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
+
+                CREATE TABLE IF NOT EXISTS subtasks (
+                    id TEXT PRIMARY KEY,
+                    task_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    completed INTEGER NOT NULL DEFAULT 0,
+                    sort_order INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_subtasks_task_id ON subtasks(task_id);
+
+                CREATE TABLE IF NOT EXISTS settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
+                ",
+            )
+            .map_err(|e| format!("init schema: {e}"))?;
+
+        let has_start_at = self
+            .conn
+            .prepare("PRAGMA table_info(tasks)")
+            .and_then(|mut stmt| {
+                let mut rows = stmt.query([])?;
+                while let Some(row) = rows.next()? {
+                    let name: String = row.get(1)?;
+                    if name == "start_at" {
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
+            })
+            .unwrap_or(true);
+
+        if !has_start_at {
+            self.conn
+                .execute("ALTER TABLE tasks ADD COLUMN start_at TEXT", [])
+                .map_err(|e| format!("migrate start_at: {e}"))?;
+        }
+
+        Ok(())
+    }
+
+    fn purge_expired_trash(&self) -> Result<(), String> {
+        let cutoff = (Utc::now() - Duration::days(30)).to_rfc3339();
+        self.conn
+            .execute(
+                "DELETE FROM tasks WHERE deleted_at IS NOT NULL AND deleted_at < ?1",
+                params![cutoff],
+            )
+            .map_err(|e| format!("purge trash: {e}"))?;
+        Ok(())
+    }
+
+    pub fn ensure_daily_backup(&self) -> Result<(), String> {
+        let Some(backup_dir) = &self.backup_dir else {
+            return Ok(());
+        };
+        fs::create_dir_all(backup_dir).map_err(|e| format!("create backup dir: {e}"))?;
+        let today = Local::now().format("%Y-%m-%d").to_string();
+        let target = backup_dir.join(format!("floatplan-{today}.db"));
+        if !target.exists() && self.db_path.exists() {
+            // Use SQLite VACUUM INTO for a consistent snapshot even under WAL.
+            let target_str = target.to_string_lossy().replace('\'', "''");
+            self.conn
+                .execute_batch(&format!("VACUUM INTO '{target_str}';"))
+                .map_err(|e| format!("vacuum backup: {e}"))?;
+        }
+        self.prune_old_backups(backup_dir, 7)?;
+        Ok(())
+    }
+
+    fn prune_old_backups(&self, backup_dir: &Path, keep: usize) -> Result<(), String> {
+        let mut entries: Vec<PathBuf> = fs::read_dir(backup_dir)
+            .map_err(|e| format!("read backup dir: {e}"))?
+            .filter_map(|e| e.ok().map(|entry| entry.path()))
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.starts_with("floatplan-") && n.ends_with(".db"))
+                    .unwrap_or(false)
+            })
+            .collect();
+
+        entries.sort();
+        if entries.len() > keep {
+            let remove_count = entries.len() - keep;
+            for old_path in entries.into_iter().take(remove_count) {
+                let _ = fs::remove_file(old_path);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn get_backup_status(&self) -> BackupStatus {
+        let db_ok = self
+            .conn
+            .query_row("SELECT 1", [], |row| row.get::<_, i64>(0))
+            .is_ok();
+
+        let (last_backup_at, backup_count) = match &self.backup_dir {
+            Some(dir) if dir.exists() => {
+                let mut names: Vec<String> = fs::read_dir(dir)
+                    .ok()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| e.ok())
+                    .filter_map(|e| e.file_name().into_string().ok())
+                    .filter(|n| n.starts_with("floatplan-") && n.ends_with(".db"))
+                    .collect();
+                names.sort();
+                let count = names.len();
+                let last = names.last().map(|name| {
+                    name.trim_start_matches("floatplan-")
+                        .trim_end_matches(".db")
+                        .to_string()
+                });
+                (last, count)
+            }
+            _ => (None, 0),
+        };
+
+        BackupStatus {
+            db_ok,
+            db_path: self.db_path.to_string_lossy().to_string(),
+            last_backup_at,
+            backup_count,
+        }
+    }
+
+    pub fn get_snapshot(&self, logical_today: &str) -> Result<AppSnapshot, String> {
+        let all_subtasks = self.load_subtasks_map()?;
+
+        let mut stmt = self
+            .conn
+            .prepare(
+                "
+                SELECT id, title, priority, estimated_min, start_at, due_at, scheduled_date, status,
+                       is_focused, focus_started_at, actual_sec, manual_order,
+                       created_at, updated_at, completed_at, deleted_at
+                FROM tasks
+                WHERE deleted_at IS NULL
+                  AND (
+                    (scheduled_date = ?1 AND status != 'abandoned')
+                    OR (scheduled_date < ?1 AND status = 'pending')
+                  )
+                ORDER BY manual_order ASC, created_at ASC
+                ",
+            )
+            .map_err(|e| format!("prepare snapshot: {e}"))?;
+
+        let rows = stmt
+            .query_map(params![logical_today], |row| {
+                let id: String = row.get(0)?;
+                Ok(Task {
+                    id: id.clone(),
+                    title: row.get(1)?,
+                    priority: row.get(2)?,
+                    estimated_min: row.get(3)?,
+                    start_at: row.get(4)?,
+                    due_at: row.get(5)?,
+                    scheduled_date: row.get(6)?,
+                    status: row.get(7)?,
+                    is_focused: row.get::<_, i64>(8)? != 0,
+                    focus_started_at: row.get(9)?,
+                    actual_sec: row.get(10)?,
+                    manual_order: row.get(11)?,
+                    created_at: row.get(12)?,
+                    updated_at: row.get(13)?,
+                    completed_at: row.get(14)?,
+                    deleted_at: row.get(15)?,
+                    subtasks: Vec::new(),
+                })
+            })
+            .map_err(|e| format!("query snapshot: {e}"))?;
+
+        let mut today_tasks = Vec::new();
+        let mut rollover_tasks = Vec::new();
+
+        for task_res in rows {
+            let mut task = task_res.map_err(|e| format!("read task row: {e}"))?;
+            if let Some(subs) = all_subtasks.get(&task.id) {
+                task.subtasks = subs.clone();
+            }
+            let is_ongoing_cross_day = task
+                .due_at
+                .as_deref()
+                .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+                .map(|dt| dt.with_timezone(&Local).format("%Y-%m-%d").to_string() >= logical_today.to_string())
+                .unwrap_or(false);
+
+            if task.scheduled_date == logical_today || (task.status == "pending" && is_ongoing_cross_day) {
+                today_tasks.push(task);
+            } else {
+                rollover_tasks.push(task);
+            }
+        }
+
+        let settings = self.get_settings()?;
+        let backup_status = self.get_backup_status();
+
+        Ok(AppSnapshot {
+            logical_today: logical_today.to_string(),
+            today_tasks,
+            rollover_tasks,
+            settings,
+            backup_status,
+        })
+    }
+
+    fn load_subtasks_map(&self) -> Result<HashMap<String, Vec<Subtask>>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "
+                SELECT id, task_id, title, completed, sort_order, created_at
+                FROM subtasks
+                ORDER BY sort_order ASC, created_at ASC
+                ",
+            )
+            .map_err(|e| format!("prepare subtasks: {e}"))?;
+
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(Subtask {
+                    id: row.get(0)?,
+                    task_id: row.get(1)?,
+                    title: row.get(2)?,
+                    completed: row.get::<_, i64>(3)? != 0,
+                    sort_order: row.get(4)?,
+                    created_at: row.get(5)?,
+                })
+            })
+            .map_err(|e| format!("query subtasks: {e}"))?;
+
+        let mut map: HashMap<String, Vec<Subtask>> = HashMap::new();
+        for sub_res in rows {
+            let sub = sub_res.map_err(|e| format!("read subtask: {e}"))?;
+            map.entry(sub.task_id.clone()).or_default().push(sub);
+        }
+        Ok(map)
+    }
+
+    pub fn get_task_by_id(&self, id: &str) -> Result<Task, String> {
+        let mut task = self
+            .conn
+            .query_row(
+                "
+                SELECT id, title, priority, estimated_min, start_at, due_at, scheduled_date, status,
+                       is_focused, focus_started_at, actual_sec, manual_order,
+                       created_at, updated_at, completed_at, deleted_at
+                FROM tasks WHERE id = ?1
+                ",
+                params![id],
+                |row| {
+                    Ok(Task {
+                        id: row.get(0)?,
+                        title: row.get(1)?,
+                        priority: row.get(2)?,
+                        estimated_min: row.get(3)?,
+                        start_at: row.get(4)?,
+                        due_at: row.get(5)?,
+                        scheduled_date: row.get(6)?,
+                        status: row.get(7)?,
+                        is_focused: row.get::<_, i64>(8)? != 0,
+                        focus_started_at: row.get(9)?,
+                        actual_sec: row.get(10)?,
+                        manual_order: row.get(11)?,
+                        created_at: row.get(12)?,
+                        updated_at: row.get(13)?,
+                        completed_at: row.get(14)?,
+                        deleted_at: row.get(15)?,
+                        subtasks: Vec::new(),
+                    })
+                },
+            )
+            .map_err(|e| format!("task not found ({id}): {e}"))?;
+
+        let mut stmt = self
+            .conn
+            .prepare(
+                "
+                SELECT id, task_id, title, completed, sort_order, created_at
+                FROM subtasks WHERE task_id = ?1
+                ORDER BY sort_order ASC, created_at ASC
+                ",
+            )
+            .map_err(|e| format!("prepare task subtasks: {e}"))?;
+        let subs = stmt
+            .query_map(params![id], |row| {
+                Ok(Subtask {
+                    id: row.get(0)?,
+                    task_id: row.get(1)?,
+                    title: row.get(2)?,
+                    completed: row.get::<_, i64>(3)? != 0,
+                    sort_order: row.get(4)?,
+                    created_at: row.get(5)?,
+                })
+            })
+            .map_err(|e| format!("query task subtasks: {e}"))?;
+        for s in subs {
+            task.subtasks.push(s.map_err(|e| format!("read subtask: {e}"))?);
+        }
+        Ok(task)
+    }
+
+    pub fn create_task(&self, input: CreateTaskInput) -> Result<Task, String> {
+        let title = input.title.trim();
+        if title.is_empty() {
+            return Err("任务标题不能为空".to_string());
+        }
+        let now = Utc::now().to_rfc3339();
+        let id = Uuid::new_v4().to_string();
+        let priority = normalize_priority(input.priority.as_deref().unwrap_or("P2"));
+        let next_order: i64 = self
+            .conn
+            .query_row(
+                "SELECT COALESCE(MAX(manual_order), -1) + 1 FROM tasks WHERE deleted_at IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap_or(0);
+
+        self.conn
+            .execute(
+                "
+                INSERT INTO tasks (
+                    id, title, priority, estimated_min, start_at, due_at, scheduled_date,
+                    status, is_focused, focus_started_at, actual_sec, manual_order,
+                    created_at, updated_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', 0, NULL, 0, ?8, ?9, ?9)
+                ",
+                params![
+                    id,
+                    title,
+                    priority,
+                    input.estimated_min,
+                    input.start_at,
+                    input.due_at,
+                    input.scheduled_date,
+                    next_order,
+                    now
+                ],
+            )
+            .map_err(|e| format!("create task: {e}"))?;
+
+        self.get_task_by_id(&id)
+    }
+
+    pub fn update_task(&self, input: UpdateTaskInput) -> Result<Task, String> {
+        let existing = self.get_task_by_id(&input.id)?;
+        let title = match input.title {
+            Some(t) => {
+                let trimmed = t.trim().to_string();
+                if trimmed.is_empty() {
+                    return Err("任务标题不能为空".to_string());
+                }
+                trimmed
+            }
+            None => existing.title,
+        };
+        let priority = input
+            .priority
+            .as_deref()
+            .map(normalize_priority)
+            .unwrap_or(existing.priority);
+        let estimated_min = input.estimated_min.unwrap_or(existing.estimated_min);
+        let start_at = input.start_at.unwrap_or(existing.start_at);
+        let due_at = input.due_at.unwrap_or(existing.due_at);
+        let scheduled_date = input.scheduled_date.unwrap_or(existing.scheduled_date);
+        let now = Utc::now().to_rfc3339();
+
+        self.conn
+            .execute(
+                "
+                UPDATE tasks
+                SET title = ?1, priority = ?2, estimated_min = ?3, start_at = ?4, due_at = ?5,
+                    scheduled_date = ?6, updated_at = ?7
+                WHERE id = ?8
+                ",
+                params![
+                    title,
+                    priority,
+                    estimated_min,
+                    start_at,
+                    due_at,
+                    scheduled_date,
+                    now,
+                    input.id
+                ],
+            )
+            .map_err(|e| format!("update task: {e}"))?;
+
+        self.get_task_by_id(&input.id)
+    }
+
+    fn settle_elapsed(existing: &Task, now: DateTime<Utc>) -> i64 {
+        let delta = existing
+            .focus_started_at
+            .as_deref()
+            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+            .map(|started| (now - started.with_timezone(&Utc)).num_seconds().max(0))
+            .unwrap_or(0);
+        existing.actual_sec + delta
+    }
+
+    pub fn toggle_complete(&self, id: &str) -> Result<Task, String> {
+        let existing = self.get_task_by_id(id)?;
+        let now_dt = Utc::now();
+        let now = now_dt.to_rfc3339();
+
+        if existing.status == "completed" {
+            self.conn
+                .execute(
+                    "
+                    UPDATE tasks
+                    SET status = 'pending', completed_at = NULL, updated_at = ?1
+                    WHERE id = ?2
+                    ",
+                    params![now, id],
+                )
+                .map_err(|e| format!("reopen task: {e}"))?;
+        } else {
+            let total_sec = Self::settle_elapsed(&existing, now_dt);
+            self.conn
+                .execute(
+                    "
+                    UPDATE tasks
+                    SET status = 'completed', is_focused = 0, focus_started_at = NULL,
+                        actual_sec = ?1, completed_at = ?2, updated_at = ?2
+                    WHERE id = ?3
+                    ",
+                    params![total_sec, now, id],
+                )
+                .map_err(|e| format!("complete task: {e}"))?;
+        }
+
+        self.get_task_by_id(id)
+    }
+
+    pub fn toggle_focus(&self, id: &str) -> Result<Task, String> {
+        let existing = self.get_task_by_id(id)?;
+        if existing.status != "pending" {
+            return Err("仅待办任务可进入专注".to_string());
+        }
+        let now_dt = Utc::now();
+        let now = now_dt.to_rfc3339();
+
+        if !existing.is_focused {
+            let active_count: i64 = self
+                .conn
+                .query_row(
+                    "SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL AND status = 'pending' AND is_focused = 1",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap_or(0);
+            if active_count >= 4 {
+                return Err("最多同时专注 4 项任务，请先移出或完成其中一项".to_string());
+            }
+            // Start focus
+            self.conn
+                .execute(
+                    "
+                    UPDATE tasks
+                    SET is_focused = 1, focus_started_at = ?1, updated_at = ?1
+                    WHERE id = ?2
+                    ",
+                    params![now, id],
+                )
+                .map_err(|e| format!("start focus: {e}"))?;
+        } else if existing.focus_started_at.is_some() {
+            // Pause focus while keeping task in parallel focus set
+            let total_sec = Self::settle_elapsed(&existing, now_dt);
+            self.conn
+                .execute(
+                    "
+                    UPDATE tasks
+                    SET focus_started_at = NULL, actual_sec = ?1, updated_at = ?2
+                    WHERE id = ?3
+                    ",
+                    params![total_sec, now, id],
+                )
+                .map_err(|e| format!("pause focus: {e}"))?;
+        } else {
+            // Resume paused focus
+            self.conn
+                .execute(
+                    "
+                    UPDATE tasks
+                    SET focus_started_at = ?1, updated_at = ?1
+                    WHERE id = ?2
+                    ",
+                    params![now, id],
+                )
+                .map_err(|e| format!("resume focus: {e}"))?;
+        }
+
+        self.get_task_by_id(id)
+    }
+
+    pub fn stop_focus(&self, id: &str) -> Result<Task, String> {
+        let existing = self.get_task_by_id(id)?;
+        let now_dt = Utc::now();
+        let now = now_dt.to_rfc3339();
+        let total_sec = Self::settle_elapsed(&existing, now_dt);
+
+        self.conn
+            .execute(
+                "
+                UPDATE tasks
+                SET is_focused = 0, focus_started_at = NULL, actual_sec = ?1, updated_at = ?2
+                WHERE id = ?3
+                ",
+                params![total_sec, now, id],
+            )
+            .map_err(|e| format!("stop focus: {e}"))?;
+
+        self.get_task_by_id(id)
+    }
+
+    pub fn soft_delete_task(&self, id: &str) -> Result<(), String> {
+        let existing = self.get_task_by_id(id)?;
+        let now_dt = Utc::now();
+        let now = now_dt.to_rfc3339();
+        let total_sec = Self::settle_elapsed(&existing, now_dt);
+
+        self.conn
+            .execute(
+                "
+                UPDATE tasks
+                SET deleted_at = ?1, is_focused = 0, focus_started_at = NULL,
+                    actual_sec = ?2, updated_at = ?1
+                WHERE id = ?3
+                ",
+                params![now, total_sec, id],
+            )
+            .map_err(|e| format!("soft delete task: {e}"))?;
+        Ok(())
+    }
+
+    pub fn restore_task(&self, id: &str) -> Result<Task, String> {
+        let now = Utc::now().to_rfc3339();
+        self.conn
+            .execute(
+                "UPDATE tasks SET deleted_at = NULL, updated_at = ?1 WHERE id = ?2",
+                params![now, id],
+            )
+            .map_err(|e| format!("restore task: {e}"))?;
+        self.get_task_by_id(id)
+    }
+
+    pub fn defer_task(&self, id: &str, mode: &str, logical_today: &str) -> Result<Task, String> {
+        let existing = self.get_task_by_id(id)?;
+        let now_utc = Utc::now();
+        let now = now_utc.to_rfc3339();
+
+        match mode {
+            "+1h" => {
+                let base = existing
+                    .due_at
+                    .as_deref()
+                    .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+                    .map(|dt| dt.with_timezone(&Utc))
+                    .filter(|dt| *dt > now_utc)
+                    .unwrap_or(now_utc);
+                let new_due = (base + Duration::hours(1)).to_rfc3339();
+                self.conn
+                    .execute(
+                        "UPDATE tasks SET due_at = ?1, scheduled_date = ?2, updated_at = ?3 WHERE id = ?4",
+                        params![new_due, logical_today, now, id],
+                    )
+                    .map_err(|e| format!("defer +1h: {e}"))?;
+            }
+            "tomorrow" => {
+                let tomorrow = chrono::NaiveDate::parse_from_str(logical_today, "%Y-%m-%d")
+                    .map(|d| (d + Duration::days(1)).format("%Y-%m-%d").to_string())
+                    .map_err(|e| format!("invalid logical_today: {e}"))?;
+                let new_due = existing.due_at.as_deref().and_then(|s| {
+                    DateTime::parse_from_rfc3339(s)
+                        .ok()
+                        .map(|dt| (dt + Duration::days(1)).to_rfc3339())
+                });
+                let total_sec = Self::settle_elapsed(&existing, now_utc);
+                self.conn
+                    .execute(
+                        "
+                        UPDATE tasks
+                        SET scheduled_date = ?1, due_at = ?2, is_focused = 0,
+                            focus_started_at = NULL, actual_sec = ?3, updated_at = ?4
+                        WHERE id = ?5
+                        ",
+                        params![tomorrow, new_due, total_sec, now, id],
+                    )
+                    .map_err(|e| format!("defer tomorrow: {e}"))?;
+            }
+            _ => return Err(format!("unknown defer mode: {mode}")),
+        }
+
+        self.get_task_by_id(id)
+    }
+
+    pub fn rollover_tasks(
+        &mut self,
+        action: &str,
+        ids: &[String],
+        logical_today: &str,
+    ) -> Result<(), String> {
+        let now = Utc::now().to_rfc3339();
+        let tx = self
+            .conn
+            .transaction()
+            .map_err(|e| format!("begin tx: {e}"))?;
+
+        match action {
+            "move_all" => {
+                for id in ids {
+                    tx.execute(
+                        "UPDATE tasks SET scheduled_date = ?1, updated_at = ?2 WHERE id = ?3 AND status = 'pending'",
+                        params![logical_today, now, id],
+                    )
+                    .map_err(|e| format!("rollover move_all: {e}"))?;
+                }
+            }
+            "abandon_all" => {
+                for id in ids {
+                    tx.execute(
+                        "UPDATE tasks SET status = 'abandoned', is_focused = 0, focus_started_at = NULL, updated_at = ?1 WHERE id = ?2 AND status = 'pending'",
+                        params![now, id],
+                    )
+                    .map_err(|e| format!("rollover abandon_all: {e}"))?;
+                }
+            }
+            _ => return Err(format!("unknown rollover action: {action}")),
+        }
+
+        tx.commit().map_err(|e| format!("commit rollover: {e}"))?;
+        Ok(())
+    }
+
+    pub fn reorder_tasks(&mut self, ordered_ids: &[String]) -> Result<(), String> {
+        let now = Utc::now().to_rfc3339();
+        let tx = self
+            .conn
+            .transaction()
+            .map_err(|e| format!("begin reorder tx: {e}"))?;
+
+        for (idx, id) in ordered_ids.iter().enumerate() {
+            tx.execute(
+                "UPDATE tasks SET manual_order = ?1, updated_at = ?2 WHERE id = ?3",
+                params![idx as i64, now, id],
+            )
+            .map_err(|e| format!("reorder task: {e}"))?;
+        }
+        tx.commit().map_err(|e| format!("commit reorder: {e}"))?;
+        Ok(())
+    }
+
+    pub fn add_subtask(&self, task_id: &str, title: &str) -> Result<Subtask, String> {
+        let trimmed = title.trim();
+        if trimmed.is_empty() {
+            return Err("子任务标题不能为空".to_string());
+        }
+        let _ = self.get_task_by_id(task_id)?;
+        let id = Uuid::new_v4().to_string();
+        let now = Utc::now().to_rfc3339();
+        let sort_order: i64 = self
+            .conn
+            .query_row(
+                "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM subtasks WHERE task_id = ?1",
+                params![task_id],
+                |row| row.get(0),
+            )
+            .unwrap_or(0);
+
+        self.conn
+            .execute(
+                "INSERT INTO subtasks (id, task_id, title, completed, sort_order, created_at) VALUES (?1, ?2, ?3, 0, ?4, ?5)",
+                params![id, task_id, trimmed, sort_order, now],
+            )
+            .map_err(|e| format!("add subtask: {e}"))?;
+
+        Ok(Subtask {
+            id,
+            task_id: task_id.to_string(),
+            title: trimmed.to_string(),
+            completed: false,
+            sort_order,
+            created_at: now,
+        })
+    }
+
+    pub fn toggle_subtask(&self, subtask_id: &str) -> Result<Subtask, String> {
+        let mut sub = self
+            .conn
+            .query_row(
+                "SELECT id, task_id, title, completed, sort_order, created_at FROM subtasks WHERE id = ?1",
+                params![subtask_id],
+                |row| {
+                    Ok(Subtask {
+                        id: row.get(0)?,
+                        task_id: row.get(1)?,
+                        title: row.get(2)?,
+                        completed: row.get::<_, i64>(3)? != 0,
+                        sort_order: row.get(4)?,
+                        created_at: row.get(5)?,
+                    })
+                },
+            )
+            .map_err(|e| format!("subtask not found: {e}"))?;
+
+        sub.completed = !sub.completed;
+        self.conn
+            .execute(
+                "UPDATE subtasks SET completed = ?1 WHERE id = ?2",
+                params![if sub.completed { 1 } else { 0 }, subtask_id],
+            )
+            .map_err(|e| format!("toggle subtask: {e}"))?;
+        Ok(sub)
+    }
+
+    pub fn delete_subtask(&self, subtask_id: &str) -> Result<(), String> {
+        self.conn
+            .execute("DELETE FROM subtasks WHERE id = ?1", params![subtask_id])
+            .map_err(|e| format!("delete subtask: {e}"))?;
+        Ok(())
+    }
+
+    pub fn get_settings(&self) -> Result<Settings, String> {
+        let val: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'app_settings'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| format!("read settings: {e}"))?;
+
+        match val {
+            Some(json) => serde_json::from_str(&json).map_err(|e| format!("parse settings: {e}")),
+            None => Ok(Settings::default()),
+        }
+    }
+
+    pub fn save_settings(&self, mut settings: Settings) -> Result<Settings, String> {
+        settings.opacity = settings.opacity.clamp(0.35, 1.0);
+        settings.daily_capacity_min = settings.daily_capacity_min.clamp(60, 720);
+        settings.rollover_hour = settings.rollover_hour.clamp(0, 6);
+        if settings.sort_mode != "smart" && settings.sort_mode != "manual" {
+            settings.sort_mode = "smart".to_string();
+        }
+        if settings.window_mode != "panel" && settings.window_mode != "capsule" {
+            settings.window_mode = "panel".to_string();
+        }
+        for rule in &mut settings.periodic_reminders {
+            rule.interval_min = rule.interval_min.clamp(5, 480);
+            let trimmed = rule.title.trim().to_string();
+            rule.title = if trimmed.is_empty() {
+                "定期休息提醒".to_string()
+            } else {
+                trimmed
+            };
+        }
+
+        let json = serde_json::to_string(&settings).map_err(|e| format!("serialize settings: {e}"))?;
+        self.conn
+            .execute(
+                "INSERT INTO settings (key, value) VALUES ('app_settings', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![json],
+            )
+            .map_err(|e| format!("save settings: {e}"))?;
+        Ok(settings)
+    }
+
+    pub fn export_json(&self) -> Result<String, String> {
+        let subtasks_map = self.load_subtasks_map()?;
+        let mut stmt = self
+            .conn
+            .prepare(
+                "
+                SELECT id, title, priority, estimated_min, start_at, due_at, scheduled_date, status,
+                       is_focused, focus_started_at, actual_sec, manual_order,
+                       created_at, updated_at, completed_at, deleted_at
+                FROM tasks
+                WHERE deleted_at IS NULL
+                ORDER BY scheduled_date DESC, manual_order ASC
+                ",
+            )
+            .map_err(|e| format!("prepare export: {e}"))?;
+
+        let rows = stmt
+            .query_map([], |row| {
+                let id: String = row.get(0)?;
+                Ok(Task {
+                    id: id.clone(),
+                    title: row.get(1)?,
+                    priority: row.get(2)?,
+                    estimated_min: row.get(3)?,
+                    start_at: row.get(4)?,
+                    due_at: row.get(5)?,
+                    scheduled_date: row.get(6)?,
+                    status: row.get(7)?,
+                    is_focused: row.get::<_, i64>(8)? != 0,
+                    focus_started_at: row.get(9)?,
+                    actual_sec: row.get(10)?,
+                    manual_order: row.get(11)?,
+                    created_at: row.get(12)?,
+                    updated_at: row.get(13)?,
+                    completed_at: row.get(14)?,
+                    deleted_at: row.get(15)?,
+                    subtasks: Vec::new(),
+                })
+            })
+            .map_err(|e| format!("query export: {e}"))?;
+
+        let mut tasks = Vec::new();
+        for r in rows {
+            let mut task = r.map_err(|e| format!("read export row: {e}"))?;
+            if let Some(subs) = subtasks_map.get(&task.id) {
+                task.subtasks = subs.clone();
+            }
+            tasks.push(task);
+        }
+
+        let payload = ExportPayload {
+            version: 1,
+            exported_at: Utc::now().to_rfc3339(),
+            settings: self.get_settings()?,
+            tasks,
+        };
+        serde_json::to_string_pretty(&payload).map_err(|e| format!("serialize export: {e}"))
+    }
+
+    pub fn export_markdown(&self, logical_today: &str) -> Result<String, String> {
+        let snapshot = self.get_snapshot(logical_today)?;
+        let mut out = String::new();
+        out.push_str(&format!("# FloatPlan 今日计划 ({logical_today})\n\n"));
+
+        let pending: Vec<&Task> = snapshot
+            .today_tasks
+            .iter()
+            .filter(|t| t.status == "pending")
+            .collect();
+        let completed: Vec<&Task> = snapshot
+            .today_tasks
+            .iter()
+            .filter(|t| t.status == "completed")
+            .collect();
+
+        out.push_str("## 待办任务\n\n");
+        if pending.is_empty() {
+            out.push_str("- （暂无待办任务）\n");
+        } else {
+            for t in pending {
+                let est = t
+                    .estimated_min
+                    .map(|m| format!(" · 预估 {m}m"))
+                    .unwrap_or_default();
+                out.push_str(&format!("- [ ] [{}] {}{}\n", t.priority, t.title, est));
+                for s in &t.subtasks {
+                    let mark = if s.completed { "x" } else { " " };
+                    out.push_str(&format!("  - [{mark}] {}\n", s.title));
+                }
+            }
+        }
+
+        out.push_str("\n## 已完成\n\n");
+        if completed.is_empty() {
+            out.push_str("- （暂无已完成任务）\n");
+        } else {
+            for t in completed {
+                let actual_min = (t.actual_sec as f64 / 60.0).round() as i64;
+                let est_str = t
+                    .estimated_min
+                    .map(|m| format!(" / 预估 {m}m"))
+                    .unwrap_or_default();
+                out.push_str(&format!(
+                    "- [x] [{}] {}（实际 {}m{}）\n",
+                    t.priority, t.title, actual_min, est_str
+                ));
+            }
+        }
+
+        Ok(out)
+    }
+
+    pub fn import_json(&mut self, json_str: &str) -> Result<usize, String> {
+        let payload: ExportPayload =
+            serde_json::from_str(json_str).map_err(|e| format!("无效的备份 JSON: {e}"))?;
+
+        let tx = self
+            .conn
+            .transaction()
+            .map_err(|e| format!("begin import tx: {e}"))?;
+
+        let mut imported = 0usize;
+        for task in &payload.tasks {
+            tx.execute(
+                "
+                INSERT INTO tasks (
+                    id, title, priority, estimated_min, start_at, due_at, scheduled_date, status,
+                    is_focused, focus_started_at, actual_sec, manual_order,
+                    created_at, updated_at, completed_at, deleted_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, NULL, ?9, ?10, ?11, ?12, ?13, ?14)
+                ON CONFLICT(id) DO UPDATE SET
+                    title = excluded.title,
+                    priority = excluded.priority,
+                    estimated_min = excluded.estimated_min,
+                    start_at = excluded.start_at,
+                    due_at = excluded.due_at,
+                    scheduled_date = excluded.scheduled_date,
+                    status = excluded.status,
+                    actual_sec = excluded.actual_sec,
+                    manual_order = excluded.manual_order,
+                    updated_at = excluded.updated_at,
+                    completed_at = excluded.completed_at,
+                    deleted_at = excluded.deleted_at
+                ",
+                params![
+                    task.id,
+                    task.title,
+                    normalize_priority(&task.priority),
+                    task.estimated_min,
+                    task.start_at,
+                    task.due_at,
+                    task.scheduled_date,
+                    task.status,
+                    task.actual_sec,
+                    task.manual_order,
+                    task.created_at,
+                    task.updated_at,
+                    task.completed_at,
+                    task.deleted_at,
+                ],
+            )
+            .map_err(|e| format!("import task: {e}"))?;
+
+            tx.execute("DELETE FROM subtasks WHERE task_id = ?1", params![task.id])
+                .map_err(|e| format!("clear subtasks on import: {e}"))?;
+            for sub in &task.subtasks {
+                tx.execute(
+                    "INSERT INTO subtasks (id, task_id, title, completed, sort_order, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        sub.id,
+                        task.id,
+                        sub.title,
+                        if sub.completed { 1 } else { 0 },
+                        sub.sort_order,
+                        sub.created_at,
+                    ],
+                )
+                .map_err(|e| format!("import subtask: {e}"))?;
+            }
+            imported += 1;
+        }
+
+        tx.commit().map_err(|e| format!("commit import: {e}"))?;
+        let _ = self.save_settings(payload.settings);
+        Ok(imported)
+    }
+}
+
+fn normalize_priority(raw: &str) -> String {
+    match raw.to_ascii_uppercase().as_str() {
+        "P0" => "P0".to_string(),
+        "P1" => "P1".to_string(),
+        "P2" => "P2".to_string(),
+        "P3" => "P3".to_string(),
+        _ => "P2".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crud_subtasks_and_cascade() {
+        let db = Database::open_in_memory(None).expect("open memory db");
+        let task = db
+            .create_task(CreateTaskInput {
+                title: "完成核心交互".to_string(),
+                priority: Some("P1".to_string()),
+                estimated_min: Some(45),
+                start_at: None,
+                due_at: None,
+                scheduled_date: "2026-12-06".to_string(),
+            })
+            .expect("create task");
+
+        assert_eq!(task.priority, "P1");
+        assert_eq!(task.estimated_min, Some(45));
+
+        let sub = db.add_subtask(&task.id, "拆分组件").expect("add subtask");
+        assert!(!sub.completed);
+        let toggled = db.toggle_subtask(&sub.id).expect("toggle subtask");
+        assert!(toggled.completed);
+
+        let snap = db.get_snapshot("2026-12-06").expect("snapshot");
+        assert_eq!(snap.today_tasks.len(), 1);
+        assert_eq!(snap.today_tasks[0].subtasks.len(), 1);
+        assert!(snap.today_tasks[0].subtasks[0].completed);
+
+        db.delete_subtask(&sub.id).expect("delete subtask");
+        let after = db.get_task_by_id(&task.id).expect("task");
+        assert!(after.subtasks.is_empty());
+    }
+
+    #[test]
+    fn parallel_focus_and_soft_delete_restore() {
+        let db = Database::open_in_memory(None).expect("open memory db");
+        let t1 = db
+            .create_task(CreateTaskInput {
+                title: "任务 A".to_string(),
+                priority: Some("P0".to_string()),
+                estimated_min: Some(30),
+                start_at: None,
+                due_at: None,
+                scheduled_date: "2026-12-06".to_string(),
+            })
+            .unwrap();
+        let t2 = db
+            .create_task(CreateTaskInput {
+                title: "任务 B".to_string(),
+                priority: Some("P2".to_string()),
+                estimated_min: Some(20),
+                start_at: None,
+                due_at: None,
+                scheduled_date: "2026-12-06".to_string(),
+            })
+            .unwrap();
+
+        let f1 = db.toggle_focus(&t1.id).unwrap();
+        let f2 = db.toggle_focus(&t2.id).unwrap();
+        assert!(f1.is_focused && f1.focus_started_at.is_some());
+        assert!(f2.is_focused && f2.focus_started_at.is_some());
+
+        let paused = db.toggle_focus(&t1.id).unwrap();
+        assert!(paused.is_focused && paused.focus_started_at.is_none());
+
+        let completed = db.toggle_complete(&t2.id).unwrap();
+        assert_eq!(completed.status, "completed");
+        assert!(!completed.is_focused);
+
+        db.soft_delete_task(&t1.id).unwrap();
+        assert_eq!(db.get_snapshot("2026-12-06").unwrap().today_tasks.len(), 1);
+
+        let restored = db.restore_task(&t1.id).unwrap();
+        assert!(restored.deleted_at.is_none());
+        assert_eq!(db.get_snapshot("2026-12-06").unwrap().today_tasks.len(), 2);
+    }
+
+    #[test]
+    fn rollover_and_export_import() {
+        let mut db = Database::open_in_memory(None).expect("open memory db");
+        let old = db
+            .create_task(CreateTaskInput {
+                title: "昨日遗留".to_string(),
+                priority: Some("P1".to_string()),
+                estimated_min: Some(60),
+                start_at: None,
+                due_at: None,
+                scheduled_date: "2026-12-05".to_string(),
+            })
+            .unwrap();
+        db.add_subtask(&old.id, "收尾").unwrap();
+
+        let snap = db.get_snapshot("2026-12-06").unwrap();
+        assert_eq!(snap.rollover_tasks.len(), 1);
+        assert_eq!(snap.today_tasks.len(), 0);
+
+        db.rollover_tasks("move_all", &[old.id.clone()], "2026-12-06")
+            .unwrap();
+        let snap2 = db.get_snapshot("2026-12-06").unwrap();
+        assert_eq!(snap2.rollover_tasks.len(), 0);
+        assert_eq!(snap2.today_tasks.len(), 1);
+
+        let json = db.export_json().unwrap();
+        let md = db.export_markdown("2026-12-06").unwrap();
+        assert!(md.contains("昨日遗留"));
+
+        let mut db2 = Database::open_in_memory(None).expect("open second db");
+        let count = db2.import_json(&json).unwrap();
+        assert_eq!(count, 1);
+        let snap3 = db2.get_snapshot("2026-12-06").unwrap();
+        assert_eq!(snap3.today_tasks.len(), 1);
+        assert_eq!(snap3.today_tasks[0].subtasks.len(), 1);
+    }
+
+    #[test]
+    fn backup_pruning_keeps_last_seven() {
+        let temp_dir = std::env::temp_dir().join(format!("floatplan_test_{}", Uuid::new_v4()));
+        fs::create_dir_all(&temp_dir).unwrap();
+        for day in 1..=10 {
+            let file = temp_dir.join(format!("floatplan-2026-12-{day:02}.db"));
+            fs::write(file, b"sqlite").unwrap();
+        }
+        let db = Database::open_in_memory(Some(temp_dir.clone())).unwrap();
+        db.prune_old_backups(&temp_dir, 7).unwrap();
+        let status = db.get_backup_status();
+        assert_eq!(status.backup_count, 7);
+        assert_eq!(status.last_backup_at.as_deref(), Some("2026-12-10"));
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn legacy_settings_deserialize_with_periodic_defaults() {
+        let legacy_json = r#"{
+            "opacity": 0.85,
+            "dailyCapacityMin": 300,
+            "rolloverHour": 4,
+            "sortMode": "smart",
+            "showCapsuleTimer": false,
+            "soundEnabled": true,
+            "autostartEnabled": false,
+            "windowMode": "panel",
+            "panelX": null,
+            "panelY": null,
+            "capsuleX": null,
+            "capsuleY": null
+        }"#;
+        let parsed: Settings = serde_json::from_str(legacy_json).expect("parse legacy settings");
+        assert_eq!(parsed.panel_width, None);
+        assert_eq!(parsed.panel_height, None);
+        assert_eq!(parsed.periodic_reminders.len(), 1);
+        assert_eq!(parsed.periodic_reminders[0].interval_min, 60);
+
+        let db = Database::open_in_memory(None).expect("open memory db");
+        let mut custom = parsed;
+        custom.panel_width = Some(460);
+        custom.panel_height = Some(720);
+        custom.periodic_reminders[0].interval_min = 2; // Should clamp to 5
+        custom.periodic_reminders[0].title = "   ".to_string(); // Should default
+        let saved = db.save_settings(custom).expect("save settings");
+        assert_eq!(saved.panel_width, Some(460));
+        assert_eq!(saved.panel_height, Some(720));
+        assert_eq!(saved.periodic_reminders[0].interval_min, 5);
+        assert_eq!(saved.periodic_reminders[0].title, "定期休息提醒");
+
+        let reloaded = db.get_settings().expect("reload settings");
+        assert_eq!(reloaded, saved);
+        assert_eq!(Settings::default().daily_capacity_min, 480);
+    }
+
+    #[test]
+    fn max_four_parallel_focus_enforced() {
+        let db = Database::open_in_memory(None).expect("open memory db");
+        let mut ids = Vec::new();
+        for idx in 0..5 {
+            let task = db
+                .create_task(CreateTaskInput {
+                    title: format!("任务 {idx}"),
+                    priority: Some("P2".to_string()),
+                    estimated_min: Some(30),
+                    start_at: None,
+                    due_at: None,
+                    scheduled_date: "2026-12-07".to_string(),
+                })
+                .unwrap();
+            ids.push(task.id);
+        }
+
+        for id in &ids[..4] {
+            assert!(db.toggle_focus(id).is_ok());
+        }
+
+        let fifth_err = db.toggle_focus(&ids[4]).unwrap_err();
+        assert!(fifth_err.contains("最多同时专注 4 项"));
+
+        db.stop_focus(&ids[0]).unwrap();
+        assert!(db.toggle_focus(&ids[4]).is_ok());
+    }
+
+    #[test]
+    fn update_task_clears_nullable_fields_with_json_null() {
+        let db = Database::open_in_memory(None).expect("open memory db");
+        let task = db
+            .create_task(CreateTaskInput {
+                title: "支持清除截止时间".to_string(),
+                priority: Some("P1".to_string()),
+                estimated_min: Some(45),
+                start_at: Some("2026-12-07T09:00:00Z".to_string()),
+                due_at: Some("2026-12-07T18:00:00Z".to_string()),
+                scheduled_date: "2026-12-07".to_string(),
+            })
+            .unwrap();
+
+        // Update only priority; start_at, due_at and estimated_min omitted => keep existing
+        let partial_json = format!(r#"{{"id": "{}", "priority": "P0"}}"#, task.id);
+        let partial_input: UpdateTaskInput = serde_json::from_str(&partial_json).unwrap();
+        let after_partial = db.update_task(partial_input).unwrap();
+        assert_eq!(after_partial.priority, "P0");
+        assert_eq!(after_partial.estimated_min, Some(45));
+        assert_eq!(after_partial.start_at.as_deref(), Some("2026-12-07T09:00:00Z"));
+        assert_eq!(after_partial.due_at.as_deref(), Some("2026-12-07T18:00:00Z"));
+
+        // Explicitly pass null => clear all nullable fields
+        let clear_json = format!(
+            r#"{{"id": "{}", "estimatedMin": null, "startAt": null, "dueAt": null}}"#,
+            task.id
+        );
+        let clear_input: UpdateTaskInput = serde_json::from_str(&clear_json).unwrap();
+        let after_clear = db.update_task(clear_input).unwrap();
+        assert_eq!(after_clear.estimated_min, None);
+        assert_eq!(after_clear.start_at, None);
+        assert_eq!(after_clear.due_at, None);
+    }
+
+    #[test]
+    fn cross_day_task_stays_in_today_tasks_instead_of_rollover() {
+        let db = Database::open_in_memory(None).expect("open memory db");
+        let ongoing = db
+            .create_task(CreateTaskInput {
+                title: "跨 3 天开发".to_string(),
+                priority: Some("P1".to_string()),
+                estimated_min: Some(720),
+                start_at: Some("2026-12-06T09:00:00+08:00".to_string()),
+                due_at: Some("2026-12-09T18:00:00+08:00".to_string()),
+                scheduled_date: "2026-12-06".to_string(),
+            })
+            .unwrap();
+
+        let snap = db.get_snapshot("2026-12-07").unwrap();
+        assert!(snap.rollover_tasks.is_empty());
+        assert_eq!(snap.today_tasks.len(), 1);
+        assert_eq!(snap.today_tasks[0].id, ongoing.id);
+    }
+}

@@ -1,0 +1,318 @@
+import { describe, expect, it } from 'vitest';
+import type { PeriodicReminder, Settings, Task } from '../../types';
+import { getLogicalDateString, parseQuickCaptureInput } from '../nlp';
+import {
+  evaluatePeriodicReminders,
+  isWithinActiveWindow,
+  type PeriodicReminderState,
+} from '../periodicReminders';
+import { collectDueReminders, isRemindersMuted } from '../reminders';
+import { eventToShortcutString, formatShortcutDisplay } from '../shortcuts';
+import {
+  computeCapacity,
+  computeTaskProgress,
+  formatMinutesCompact,
+  formatMinutesToHoursInput,
+  getTaskElapsedSec,
+  getTaskSpanInfo,
+  parseHoursToMinutes,
+  sortTasks,
+} from '../sorting';
+
+function makeTask(overrides: Partial<Task>): Task {
+  return {
+    id: overrides.id ?? 't1',
+    title: overrides.title ?? 'Task',
+    priority: overrides.priority ?? 'P2',
+    estimatedMin: 'estimatedMin' in overrides ? (overrides.estimatedMin ?? null) : 30,
+    startAt: overrides.startAt ?? null,
+    dueAt: overrides.dueAt ?? null,
+    scheduledDate: overrides.scheduledDate ?? '2026-12-06',
+    status: overrides.status ?? 'pending',
+    isFocused: overrides.isFocused ?? false,
+    focusStartedAt: overrides.focusStartedAt ?? null,
+    actualSec: overrides.actualSec ?? 0,
+    manualOrder: overrides.manualOrder ?? 0,
+    createdAt: overrides.createdAt ?? '2026-12-06T09:00:00Z',
+    updatedAt: overrides.updatedAt ?? '2026-12-06T09:00:00Z',
+    completedAt: overrides.completedAt ?? null,
+    deletedAt: overrides.deletedAt ?? null,
+    subtasks: overrides.subtasks ?? [],
+  };
+}
+
+describe('NLP quick capture parser', () => {
+  it('parses title, priority, duration, and future due time', () => {
+    const now = new Date(2026, 11, 6, 10, 0, 0);
+    const parsed = parseQuickCaptureInput('修复登录态 BUG 45m !p0 17:30', now, 4);
+    expect(parsed.title).toBe('修复登录态 BUG');
+    expect(parsed.priority).toBe('P0');
+    expect(parsed.estimatedMin).toBe(45);
+    expect(parsed.isPastDueTime).toBe(false);
+    expect(parsed.timeLabel).toBe('17:30');
+    expect(parsed.scheduledDate).toBe('2026-12-06');
+  });
+
+  it('flags past time on same day and suggests tomorrow', () => {
+    const now = new Date(2026, 11, 6, 15, 0, 0);
+    const parsed = parseQuickCaptureInput('周会同步 1.5h 10:00 !高', now, 4);
+    expect(parsed.priority).toBe('P1');
+    expect(parsed.estimatedMin).toBe(90);
+    expect(parsed.isPastDueTime).toBe(true);
+    expect(parsed.suggestedTomorrowDueAt).not.toBeNull();
+  });
+
+  it('respects 04:00 logical rollover boundary', () => {
+    const lateNight = new Date(2026, 11, 7, 2, 30, 0);
+    expect(getLogicalDateString(lateNight, 4)).toBe('2026-12-06');
+    const morning = new Date(2026, 11, 7, 5, 0, 0);
+    expect(getLogicalDateString(morning, 4)).toBe('2026-12-07');
+  });
+});
+
+describe('Smart sorting and capacity', () => {
+  it('pins overdue tasks above non-overdue tasks', () => {
+    const now = new Date('2026-12-06T12:00:00Z');
+    const overdueP2 = makeTask({
+      id: 'over',
+      priority: 'P2',
+      dueAt: '2026-12-06T11:30:00Z',
+    });
+    const urgentP0 = makeTask({
+      id: 'p0',
+      priority: 'P0',
+      dueAt: '2026-12-06T13:00:00Z',
+    });
+    const sorted = sortTasks([urgentP0, overdueP2], 'smart', now);
+    expect(sorted.map((t) => t.id)).toEqual(['over', 'p0']);
+  });
+
+  it('computes capacity overload and unestimated count', () => {
+    const tasks = [
+      makeTask({ id: '1', estimatedMin: 240 }),
+      makeTask({ id: '2', estimatedMin: 180 }),
+      makeTask({ id: '3', estimatedMin: null }),
+    ];
+    const cap = computeCapacity(tasks, 360);
+    expect(cap.totalPlannedMin).toBe(420);
+    expect(cap.overloadMin).toBe(60);
+    expect(cap.unestimatedCount).toBe(1);
+  });
+
+  it('computes live elapsed seconds from wall-clock focusStartedAt', () => {
+    const now = new Date('2026-12-06T12:05:00Z');
+    const t = makeTask({
+      isFocused: true,
+      actualSec: 120,
+      focusStartedAt: '2026-12-06T12:00:00Z',
+    });
+    expect(getTaskElapsedSec(t, now)).toBe(420);
+  });
+});
+
+describe('Reminder deduplication and merging', () => {
+  it('merges same-minute due alerts and deduplicates repeat checks', () => {
+    const now = new Date('2026-12-06T10:00:00Z');
+    const notified = new Set<string>();
+    const tasks = [
+      makeTask({ id: 'a', title: 'Task A', priority: 'P0', dueAt: '2026-12-06T10:05:00Z' }),
+      makeTask({ id: 'b', title: 'Task B', priority: 'P1', dueAt: '2026-12-06T10:10:00Z' }),
+    ];
+    const first = collectDueReminders(tasks, notified, now);
+    expect(first).toHaveLength(1);
+    expect(first[0].taskIds).toEqual(['a', 'b']);
+
+    const second = collectDueReminders(tasks, notified, now);
+    expect(second).toHaveLength(0);
+  });
+});
+
+describe('Periodic reminders and menu bar title', () => {
+  const restRule: PeriodicReminder = {
+    id: 'rest',
+    title: '久坐休息，起来活动一下',
+    intervalMin: 60,
+    startTime: '09:00',
+    endTime: '18:00',
+    weekdaysOnly: true,
+    enabled: true,
+  };
+
+  it('checks active time window and weekdays_only flag', () => {
+    // 2026-12-07 is Monday
+    expect(isWithinActiveWindow(restRule, new Date(2026, 11, 7, 10, 30, 0))).toBe(true);
+    expect(isWithinActiveWindow(restRule, new Date(2026, 11, 7, 19, 0, 0))).toBe(false);
+    // 2026-12-06 is Sunday
+    expect(isWithinActiveWindow(restRule, new Date(2026, 11, 6, 10, 30, 0))).toBe(false);
+
+    const overnightRule: PeriodicReminder = {
+      ...restRule,
+      startTime: '22:00',
+      endTime: '02:00',
+      weekdaysOnly: false,
+    };
+    expect(isWithinActiveWindow(overnightRule, new Date(2026, 11, 6, 23, 15, 0))).toBe(true);
+    expect(isWithinActiveWindow(overnightRule, new Date(2026, 11, 7, 1, 0, 0))).toBe(true);
+    expect(isWithinActiveWindow(overnightRule, new Date(2026, 11, 7, 15, 0, 0))).toBe(false);
+  });
+
+  it('evaluates periodic interval and snooze state without triggering on startup', () => {
+    const stateMap = new Map<string, PeriodicReminderState>();
+    const t0 = new Date(2026, 11, 7, 10, 0, 0);
+    expect(evaluatePeriodicReminders([restRule], stateMap, t0)).toBeNull();
+
+    const t30 = new Date(2026, 11, 7, 10, 30, 0);
+    expect(evaluatePeriodicReminders([restRule], stateMap, t30)).toBeNull();
+
+    const t60 = new Date(2026, 11, 7, 11, 0, 0);
+    expect(evaluatePeriodicReminders([restRule], stateMap, t60)?.id).toBe('rest');
+
+    // Snooze for 10m
+    stateMap.set('rest', { lastResetAt: t60.getTime(), snoozedUntil: t60.getTime() + 10 * 60_000 });
+    expect(
+      evaluatePeriodicReminders([restRule], stateMap, new Date(2026, 11, 7, 11, 5, 0)),
+    ).toBeNull();
+    expect(
+      evaluatePeriodicReminders([restRule], stateMap, new Date(2026, 11, 7, 11, 10, 0))?.id,
+    ).toBe('rest');
+  });
+
+  it('computes task progress preferring subtasks over estimated duration', () => {
+    const now = new Date('2026-12-07T10:15:00Z');
+    const withSubs = makeTask({
+      estimatedMin: 60,
+      subtasks: [
+        { id: 's1', taskId: 't1', title: 'A', completed: true, sortOrder: 0, createdAt: '' },
+        { id: 's2', taskId: 't1', title: 'B', completed: false, sortOrder: 1, createdAt: '' },
+        { id: 's3', taskId: 't1', title: 'C', completed: true, sortOrder: 2, createdAt: '' },
+      ],
+    });
+    expect(computeTaskProgress(withSubs, now)).toEqual({
+      ratio: 2 / 3,
+      label: '2/3',
+    });
+
+    const withEstimate = makeTask({
+      estimatedMin: 30,
+      isFocused: true,
+      actualSec: 0,
+      focusStartedAt: '2026-12-07T10:00:00Z',
+    });
+    expect(computeTaskProgress(withEstimate, now)).toEqual({
+      ratio: 0.5,
+      label: '50%',
+    });
+
+    const unestimated = makeTask({ estimatedMin: null, subtasks: [] });
+    expect(computeTaskProgress(unestimated, now)).toBeNull();
+  });
+
+  it('maps keyboard events to Tauri shortcut strings and formats display labels', () => {
+    expect(
+      eventToShortcutString({
+        code: 'KeyL',
+        altKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+      }),
+    ).toBeNull();
+
+    expect(
+      eventToShortcutString({
+        code: 'ShiftLeft',
+        altKey: true,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: true,
+      }),
+    ).toBeNull();
+
+    expect(
+      eventToShortcutString({
+        code: 'KeyL',
+        altKey: true,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+      }),
+    ).toBe('Alt+KeyL');
+
+    expect(
+      eventToShortcutString({
+        code: 'Space',
+        altKey: false,
+        ctrlKey: false,
+        metaKey: true,
+        shiftKey: true,
+      }),
+    ).toBe('Super+Shift+Space');
+
+    expect(formatShortcutDisplay('Alt+KeyM')).toBe('Alt + M');
+    expect(formatShortcutDisplay('Control+Alt+Digit1')).toBe('Ctrl + Alt + 1');
+  });
+
+  it('parses and formats decimal hours cleanly', () => {
+    expect(parseHoursToMinutes('0.5')).toBe(30);
+    expect(parseHoursToMinutes('1.5')).toBe(90);
+    expect(parseHoursToMinutes('0.25')).toBe(15);
+    expect(parseHoursToMinutes('0')).toBeNull();
+    expect(parseHoursToMinutes('')).toBeNull();
+
+    expect(formatMinutesToHoursInput(30)).toBe('0.5');
+    expect(formatMinutesToHoursInput(90)).toBe('1.5');
+    expect(formatMinutesToHoursInput(60)).toBe('1');
+    expect(formatMinutesToHoursInput(null)).toBe('');
+
+    expect(formatMinutesCompact(15)).toBe('0.25h');
+    expect(formatMinutesCompact(30)).toBe('0.5h');
+    expect(formatMinutesCompact(60)).toBe('1h');
+    expect(formatMinutesCompact(90)).toBe('1.5h');
+  });
+
+  it('prorates cross-day task capacity across span days', () => {
+    const crossTask = makeTask({
+      id: 'c1',
+      estimatedMin: 720,
+      startAt: '2026-12-06T09:00:00+08:00',
+      dueAt: '2026-12-08T18:00:00+08:00',
+      scheduledDate: '2026-12-06',
+    });
+    const span = getTaskSpanInfo(crossTask);
+    expect(span).toEqual({ isCrossDay: true, spanDays: 3, todayShareMin: 240 });
+
+    const cap = computeCapacity([crossTask], 480);
+    expect(cap.totalPlannedMin).toBe(240);
+    expect(cap.crossDayCount).toBe(1);
+    expect(cap.overloadMin).toBe(0);
+  });
+
+  it('checks reminder mute state and collects start-time alerts', () => {
+    const baseSettings = {
+      remindersMuted: false,
+      remindersMutedUntil: null,
+    } as Settings;
+    const now = new Date('2026-12-07T09:57:00Z');
+    expect(isRemindersMuted(baseSettings, now)).toBe(false);
+
+    expect(
+      isRemindersMuted({ ...baseSettings, remindersMuted: true }, now),
+    ).toBe(true);
+    expect(
+      isRemindersMuted({ ...baseSettings, remindersMutedUntil: '2026-12-07T10:30:00Z' }, now),
+    ).toBe(true);
+    expect(
+      isRemindersMuted({ ...baseSettings, remindersMutedUntil: '2026-12-07T09:30:00Z' }, now),
+    ).toBe(false);
+
+    const startTask = makeTask({
+      id: 'st1',
+      title: '开始原型评审',
+      startAt: '2026-12-07T10:00:00Z',
+    });
+    const alerts = collectDueReminders([startTask], new Set(), now);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].title).toBe('FloatPlan 开始提醒');
+    expect(alerts[0].body).toContain('3 分钟后开始');
+  });
+});

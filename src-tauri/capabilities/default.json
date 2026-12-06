@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capabilities for FloatPlan main, quick-capture, and reminder-popup windows",
+  "windows": ["main", "quick-capture", "reminder-popup"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-size",
+    "core:window:allow-set-resizable",
+    "core:window:allow-set-min-size",
+    "core:window:allow-set-max-size",
+    "core:window:allow-set-position",
+    "core:window:allow-set-focus",
+    "core:window:allow-hide",
+    "core:window:allow-show",
+    "core:window:allow-set-ignore-cursor-events",
+    "global-shortcut:default",
+    "notification:default",
+    "autostart:default",
+    "dialog:default"
+  ]
+}

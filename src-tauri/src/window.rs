@@ -1,0 +1,495 @@
+use crate::db::Database;
+use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow};
+
+pub const PANEL_WIDTH: f64 = 420.0;
+pub const PANEL_HEIGHT: f64 = 660.0;
+pub const MIN_PANEL_WIDTH: f64 = 340.0;
+pub const MIN_PANEL_HEIGHT: f64 = 480.0;
+pub const MAX_PANEL_WIDTH: f64 = 720.0;
+pub const MAX_PANEL_HEIGHT: f64 = 960.0;
+pub const CAPSULE_WIDTH: f64 = 264.0;
+pub const CAPSULE_HEIGHT: f64 = 34.0;
+pub const MIN_CAPSULE_WIDTH: f64 = 210.0;
+pub const MAX_CAPSULE_WIDTH: f64 = 360.0;
+pub const QUICK_CAPTURE_WIDTH: f64 = 520.0;
+pub const QUICK_CAPTURE_HEIGHT: f64 = 156.0;
+pub const REMINDER_POPUP_WIDTH: f64 = 348.0;
+pub const REMINDER_POPUP_HEIGHT: f64 = 124.0;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReminderPopupPayload {
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+    pub subtitle: String,
+    pub task_id: Option<String>,
+    pub is_preview: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReminderPopupActionEvent {
+    pub action: String,
+    pub kind: String,
+    pub id: String,
+    pub task_id: Option<String>,
+    pub is_preview: bool,
+}
+
+pub struct ClickThroughState(pub Mutex<bool>);
+pub struct CapsuleLayoutState(pub Mutex<f64>);
+pub struct ReminderPopupState(pub Mutex<Option<ReminderPopupPayload>>);
+
+pub fn capsule_dimensions(size: &str) -> (f64, f64) {
+    match size {
+        "compact" => (224.0, 30.0),
+        "large" => (328.0, 40.0),
+        _ => (CAPSULE_WIDTH, CAPSULE_HEIGHT),
+    }
+}
+
+pub fn resolve_reminder_popup_position(
+    settings: &crate::db::Settings,
+    bounds: (f64, f64, f64, f64),
+) -> (f64, f64) {
+    let (bx, by, bw, bh) = bounds;
+    let margin = 20.0;
+    let top_y = by + 48.0;
+    let bottom_y = by + bh - REMINDER_POPUP_HEIGHT - 24.0;
+    let left_x = bx + margin;
+    let right_x = bx + bw - REMINDER_POPUP_WIDTH - margin;
+    let center_x = bx + (bw - REMINDER_POPUP_WIDTH) / 2.0;
+
+    let (raw_x, raw_y) = match settings.reminder_position.as_str() {
+        "top-left" => (left_x, top_y),
+        "top-center" => (center_x, top_y),
+        "bottom-right" => (right_x, bottom_y),
+        "bottom-left" => (left_x, bottom_y),
+        "custom" => match (settings.reminder_x, settings.reminder_y) {
+            (Some(x), Some(y)) => (x as f64, y as f64),
+            _ => (right_x, top_y),
+        },
+        _ => (right_x, top_y),
+    };
+
+    clamp_to_bounds(
+        raw_x,
+        raw_y,
+        REMINDER_POPUP_WIDTH,
+        REMINDER_POPUP_HEIGHT,
+        bounds,
+    )
+}
+
+#[cfg(target_os = "macos")]
+pub fn apply_macos_fullscreen_overlay(win: &WebviewWindow, enabled: bool) {
+    use objc2_app_kit::{
+        NSFloatingWindowLevel, NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior,
+    };
+
+    let win_clone = win.clone();
+    let _ = win.run_on_main_thread(move || {
+        if let Ok(raw_ptr) = win_clone.ns_window() {
+            let ptr = raw_ptr as *mut NSWindow;
+            if !ptr.is_null() {
+                unsafe {
+                    let ns_win: &NSWindow = &*ptr;
+                    let mut behavior = ns_win.collectionBehavior();
+                    if enabled {
+                        behavior.remove(NSWindowCollectionBehavior::MoveToActiveSpace);
+                        behavior.insert(
+                            NSWindowCollectionBehavior::CanJoinAllSpaces
+                                | NSWindowCollectionBehavior::FullScreenAuxiliary,
+                        );
+                        ns_win.setCollectionBehavior(behavior);
+                        ns_win.setLevel(NSStatusWindowLevel);
+                    } else {
+                        behavior.remove(
+                            NSWindowCollectionBehavior::CanJoinAllSpaces
+                                | NSWindowCollectionBehavior::FullScreenAuxiliary,
+                        );
+                        ns_win.setCollectionBehavior(behavior);
+                        ns_win.setLevel(NSFloatingWindowLevel);
+                    }
+                }
+            }
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn apply_macos_fullscreen_overlay(_win: &WebviewWindow, _enabled: bool) {}
+
+fn primary_logical_bounds(win: &WebviewWindow) -> (f64, f64, f64, f64) {
+    if let Ok(Some(monitor)) = win.current_monitor().or_else(|_| win.primary_monitor()) {
+        let scale = monitor.scale_factor();
+        let pos = monitor.position();
+        let size = monitor.size();
+        let x = pos.x as f64 / scale;
+        let y = pos.y as f64 / scale;
+        let w = size.width as f64 / scale;
+        let h = size.height as f64 / scale;
+        return (x, y, w, h);
+    }
+    (0.0, 0.0, 1440.0, 900.0)
+}
+
+pub fn clamp_to_bounds(
+    x: f64,
+    y: f64,
+    win_w: f64,
+    win_h: f64,
+    bounds: (f64, f64, f64, f64),
+) -> (f64, f64) {
+    let (bx, by, bw, bh) = bounds;
+    let margin = 12.0;
+    let max_x = (bx + bw - win_w - margin).max(bx + margin);
+    let max_y = (by + bh - win_h - margin).max(by + margin);
+    let clamped_x = x.clamp(bx + margin, max_x);
+    let clamped_y = y.clamp(by + margin + 24.0, max_y);
+    (clamped_x, clamped_y)
+}
+
+pub fn save_current_window_geometry(
+    app: &AppHandle,
+    win: &WebviewWindow,
+    db: &Database,
+    mode: &str,
+) {
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let top_extra = if mode == "capsule" {
+        app.try_state::<CapsuleLayoutState>()
+            .and_then(|s| s.0.lock().ok().map(|v| *v))
+            .unwrap_or(0.0)
+    } else {
+        0.0
+    };
+    let pos_opt = win.outer_position().ok().map(|pos| {
+        (
+            (pos.x as f64 / scale).round() as i32,
+            ((pos.y as f64 / scale) + top_extra).round() as i32,
+        )
+    });
+    let size_opt = win.inner_size().ok().map(|sz| {
+        let lw = (sz.width as f64 / scale).round().clamp(MIN_PANEL_WIDTH, MAX_PANEL_WIDTH) as u32;
+        let lh = (sz.height as f64 / scale).round().clamp(MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT) as u32;
+        (lw, lh)
+    });
+
+    if let Ok(mut settings) = db.get_settings() {
+        if mode == "capsule" {
+            if let Some((lx, ly)) = pos_opt {
+                settings.capsule_x = Some(lx);
+                settings.capsule_y = Some(ly);
+            }
+        } else {
+            if let Some((lx, ly)) = pos_opt {
+                settings.panel_x = Some(lx);
+                settings.panel_y = Some(ly);
+            }
+            if let Some((lw, lh)) = size_opt {
+                settings.panel_width = Some(lw);
+                settings.panel_height = Some(lh);
+            }
+        }
+        let _ = db.save_settings(settings);
+    }
+}
+
+pub fn apply_window_mode(
+    app: &AppHandle,
+    db: &Database,
+    mode: &str,
+) -> Result<String, String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+
+    let mut settings = db.get_settings()?;
+    let prev_mode = settings.window_mode.clone();
+
+    if prev_mode != mode {
+        save_current_window_geometry(app, &win, db, &prev_mode);
+        settings = db.get_settings()?;
+    }
+
+    if let Some(layout_state) = app.try_state::<CapsuleLayoutState>() {
+        if let Ok(mut lock) = layout_state.0.lock() {
+            *lock = 0.0;
+        }
+    }
+
+    let target_mode = if mode == "capsule" {
+        "capsule".to_string()
+    } else {
+        "panel".to_string()
+    };
+    settings.window_mode = target_mode.clone();
+    let settings = db.save_settings(settings)?;
+
+    let (w, h) = if target_mode == "capsule" {
+        let _ = win.set_resizable(false);
+        let _ = win.set_min_size(None::<LogicalSize<f64>>);
+        let _ = win.set_max_size(None::<LogicalSize<f64>>);
+        capsule_dimensions(&settings.capsule_size)
+    } else {
+        let _ = win.set_resizable(true);
+        let _ = win.set_min_size(Some(LogicalSize::new(MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT)));
+        let _ = win.set_max_size(Some(LogicalSize::new(MAX_PANEL_WIDTH, MAX_PANEL_HEIGHT)));
+        let pw = (settings.panel_width.unwrap_or(PANEL_WIDTH as u32) as f64)
+            .clamp(MIN_PANEL_WIDTH, MAX_PANEL_WIDTH);
+        let ph = (settings.panel_height.unwrap_or(PANEL_HEIGHT as u32) as f64)
+            .clamp(MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT);
+        (pw, ph)
+    };
+
+    apply_macos_fullscreen_overlay(
+        &win,
+        target_mode == "capsule" && settings.capsule_show_over_fullscreen,
+    );
+
+    win.set_size(LogicalSize::new(w, h))
+        .map_err(|e| format!("set_size: {e}"))?;
+
+    let bounds = primary_logical_bounds(&win);
+    let (default_x, default_y) = if target_mode == "capsule" {
+        (bounds.0 + 24.0, bounds.1 + bounds.3 - h - 36.0)
+    } else {
+        (bounds.0 + bounds.2 - w - 24.0, bounds.1 + 52.0)
+    };
+
+    let (raw_x, raw_y) = if target_mode == "capsule" {
+        match (settings.capsule_x, settings.capsule_y) {
+            (Some(x), Some(y)) => (x as f64, y as f64),
+            _ => (default_x, default_y),
+        }
+    } else {
+        match (settings.panel_x, settings.panel_y) {
+            (Some(x), Some(y)) => (x as f64, y as f64),
+            _ => (default_x, default_y),
+        }
+    };
+
+    let (cx, cy) = clamp_to_bounds(raw_x, raw_y, w, h, bounds);
+    let _ = win.set_position(LogicalPosition::new(cx, cy));
+    let _ = win.show();
+    let _ = app.emit("window-mode-changed", &target_mode);
+
+    Ok(target_mode)
+}
+
+pub fn reset_panel_size_window(app: &AppHandle, db: &Database) -> Result<crate::db::Settings, String> {
+    let mut settings = db.get_settings()?;
+    settings.panel_width = None;
+    settings.panel_height = None;
+    let saved = db.save_settings(settings)?;
+
+    if saved.window_mode == "panel" {
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.set_size(LogicalSize::new(PANEL_WIDTH, PANEL_HEIGHT));
+            if let Ok(pos) = win.outer_position() {
+                let scale = win.scale_factor().unwrap_or(1.0);
+                let bounds = primary_logical_bounds(&win);
+                let (cx, cy) = clamp_to_bounds(
+                    pos.x as f64 / scale,
+                    pos.y as f64 / scale,
+                    PANEL_WIDTH,
+                    PANEL_HEIGHT,
+                    bounds,
+                );
+                let _ = win.set_position(LogicalPosition::new(cx, cy));
+            }
+        }
+    }
+    let _ = app.emit("settings-updated", &saved);
+    Ok(saved)
+}
+
+pub fn set_capsule_layout_window(
+    app: &AppHandle,
+    db: &Database,
+    width: Option<f64>,
+    top_extra: f64,
+    bottom_extra: f64,
+) -> Result<String, String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+
+    let settings = db.get_settings().unwrap_or_default();
+    let (base_w, base_h) = capsule_dimensions(&settings.capsule_size);
+    let clamped_w = width
+        .unwrap_or(base_w)
+        .clamp(MIN_CAPSULE_WIDTH, MAX_CAPSULE_WIDTH);
+    let t_extra = top_extra.clamp(0.0, 60.0);
+    let b_extra = bottom_extra.clamp(0.0, 240.0);
+
+    let last_top = app
+        .try_state::<CapsuleLayoutState>()
+        .and_then(|s| s.0.lock().ok().map(|v| *v))
+        .unwrap_or(0.0);
+
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let bounds = primary_logical_bounds(&win);
+    let (pill_x, pill_y) = if let Ok(pos) = win.outer_position() {
+        (pos.x as f64 / scale, (pos.y as f64 / scale) + last_top)
+    } else {
+        (bounds.0 + 24.0, bounds.1 + bounds.3 - base_h - 36.0)
+    };
+
+    let (placement, raw_win_y, new_top_extra) = if t_extra > 0.0 && pill_y - t_extra >= bounds.1 + 28.0 {
+        ("top", pill_y - t_extra, t_extra)
+    } else if t_extra > 0.0 {
+        ("bottom", pill_y, 0.0)
+    } else {
+        ("top", pill_y, 0.0)
+    };
+
+    let win_h = base_h + t_extra + b_extra;
+    let (cx, cy) = clamp_to_bounds(pill_x, raw_win_y, clamped_w, win_h, bounds);
+
+    win.set_size(LogicalSize::new(clamped_w, win_h))
+        .map_err(|e| format!("set_capsule_layout size: {e}"))?;
+    let _ = win.set_position(LogicalPosition::new(cx, cy));
+
+    if let Some(layout_state) = app.try_state::<CapsuleLayoutState>() {
+        if let Ok(mut lock) = layout_state.0.lock() {
+            *lock = new_top_extra;
+        }
+    }
+
+    Ok(placement.to_string())
+}
+
+pub fn toggle_quick_capture_window(app: &AppHandle) -> Result<(), String> {
+    let win = app
+        .get_webview_window("quick-capture")
+        .ok_or_else(|| "quick-capture window not found".to_string())?;
+
+    if win.is_visible().unwrap_or(false) {
+        let _ = win.hide();
+        return Ok(());
+    }
+
+    let bounds = primary_logical_bounds(&win);
+    let x = bounds.0 + (bounds.2 - QUICK_CAPTURE_WIDTH) / 2.0;
+    let y = bounds.1 + (bounds.3 * 0.20);
+    let _ = win.set_size(LogicalSize::new(QUICK_CAPTURE_WIDTH, QUICK_CAPTURE_HEIGHT));
+    let _ = win.set_position(LogicalPosition::new(x, y));
+    let _ = win.show();
+    let _ = win.set_focus();
+    let _ = app.emit("quick-capture-opened", ());
+    Ok(())
+}
+
+pub fn hide_quick_capture_window(app: &AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("quick-capture") {
+        let _ = win.hide();
+    }
+    Ok(())
+}
+
+pub fn show_reminder_popup_window(
+    app: &AppHandle,
+    db: &Database,
+    payload: ReminderPopupPayload,
+) -> Result<(), String> {
+    if let Some(state) = app.try_state::<ReminderPopupState>() {
+        if let Ok(mut lock) = state.0.lock() {
+            *lock = Some(payload.clone());
+        }
+    }
+
+    let win = app
+        .get_webview_window("reminder-popup")
+        .ok_or_else(|| "reminder-popup window not found".to_string())?;
+
+    let settings = db.get_settings().unwrap_or_default();
+    let bounds = primary_logical_bounds(&win);
+    let (x, y) = resolve_reminder_popup_position(&settings, bounds);
+
+    apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
+    let _ = win.set_size(LogicalSize::new(
+        REMINDER_POPUP_WIDTH,
+        REMINDER_POPUP_HEIGHT,
+    ));
+    let _ = win.set_position(LogicalPosition::new(x, y));
+    let _ = win.show();
+    let _ = app.emit("reminder-popup-data", &payload);
+    Ok(())
+}
+
+pub fn reposition_reminder_popup_if_visible(app: &AppHandle, settings: &crate::db::Settings) {
+    if let Some(win) = app.get_webview_window("reminder-popup") {
+        apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
+        if win.is_visible().unwrap_or(false) {
+            let bounds = primary_logical_bounds(&win);
+            let (x, y) = resolve_reminder_popup_position(settings, bounds);
+            let _ = win.set_position(LogicalPosition::new(x, y));
+        }
+    }
+}
+
+pub fn save_reminder_popup_position_window(
+    app: &AppHandle,
+    db: &Database,
+) -> Result<crate::db::Settings, String> {
+    let win = app
+        .get_webview_window("reminder-popup")
+        .ok_or_else(|| "reminder-popup window not found".to_string())?;
+    let mut settings = db.get_settings()?;
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let bounds = primary_logical_bounds(&win);
+    let (resolved_x, resolved_y) = resolve_reminder_popup_position(&settings, bounds);
+
+    if let Ok(pos) = win.outer_position() {
+        let lx = (pos.x as f64 / scale).round();
+        let ly = (pos.y as f64 / scale).round();
+        let moved = (lx - resolved_x).abs() > 4.0 || (ly - resolved_y).abs() > 4.0;
+        if moved || settings.reminder_position == "custom" {
+            settings.reminder_position = "custom".to_string();
+            settings.reminder_x = Some(lx as i32);
+            settings.reminder_y = Some(ly as i32);
+            let saved = db.save_settings(settings)?;
+            let _ = app.emit("settings-updated", &saved);
+            return Ok(saved);
+        }
+    }
+    Ok(settings)
+}
+
+pub fn get_reminder_popup_data(app: &AppHandle) -> Option<ReminderPopupPayload> {
+    app.try_state::<ReminderPopupState>()
+        .and_then(|s| s.0.lock().ok().and_then(|g| g.clone()))
+}
+
+pub fn hide_reminder_popup_window(app: &AppHandle) -> Result<(), String> {
+    if let Some(state) = app.try_state::<ReminderPopupState>() {
+        if let Ok(mut lock) = state.0.lock() {
+            *lock = None;
+        }
+    }
+    if let Some(win) = app.get_webview_window("reminder-popup") {
+        let _ = win.hide();
+    }
+    Ok(())
+}
+
+pub fn set_click_through_mode(app: &AppHandle, enabled: bool) -> Result<bool, String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    win.set_ignore_cursor_events(enabled)
+        .map_err(|e| format!("set_ignore_cursor_events: {e}"))?;
+
+    if let Some(state) = app.try_state::<ClickThroughState>() {
+        if let Ok(mut lock) = state.0.lock() {
+            *lock = enabled;
+        }
+    }
+    let _ = app.emit("click-through-changed", enabled);
+    Ok(enabled)
+}

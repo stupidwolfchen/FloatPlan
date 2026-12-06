@@ -1,0 +1,782 @@
+mod db;
+mod window;
+
+use db::{AppSnapshot, CreateTaskInput, Database, Settings, Subtask, Task, UpdateTaskInput};
+use std::fs;
+use std::str::FromStr;
+use std::sync::Mutex;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use window::{
+    apply_macos_fullscreen_overlay, apply_window_mode, get_reminder_popup_data,
+    hide_quick_capture_window, hide_reminder_popup_window, reposition_reminder_popup_if_visible,
+    reset_panel_size_window, save_current_window_geometry, save_reminder_popup_position_window,
+    set_capsule_layout_window, set_click_through_mode, show_reminder_popup_window,
+    toggle_quick_capture_window, CapsuleLayoutState, ClickThroughState, ReminderPopupActionEvent,
+    ReminderPopupPayload, ReminderPopupState,
+};
+
+pub struct DbState(pub Mutex<Database>);
+
+#[derive(Debug, Clone, Default)]
+pub struct ActiveShortcuts {
+    pub quick_capture: Option<Shortcut>,
+    pub click_through: Option<Shortcut>,
+    pub toggle_mode: Option<Shortcut>,
+}
+
+pub struct ShortcutStateStore(pub Mutex<ActiveShortcuts>);
+
+fn emit_tasks_updated(app: &AppHandle) {
+    let _ = app.emit("tasks-updated", ());
+}
+
+#[tauri::command]
+fn get_snapshot(state: State<DbState>, logical_today: String) -> Result<AppSnapshot, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    db.get_snapshot(&logical_today)
+}
+
+#[tauri::command]
+fn create_task(
+    app: AppHandle,
+    state: State<DbState>,
+    input: CreateTaskInput,
+) -> Result<Task, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let task = db.create_task(input)?;
+    emit_tasks_updated(&app);
+    Ok(task)
+}
+
+#[tauri::command]
+fn update_task(
+    app: AppHandle,
+    state: State<DbState>,
+    input: UpdateTaskInput,
+) -> Result<Task, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let task = db.update_task(input)?;
+    emit_tasks_updated(&app);
+    Ok(task)
+}
+
+#[tauri::command]
+fn toggle_complete(app: AppHandle, state: State<DbState>, id: String) -> Result<Task, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let task = db.toggle_complete(&id)?;
+    emit_tasks_updated(&app);
+    Ok(task)
+}
+
+#[tauri::command]
+fn toggle_focus(app: AppHandle, state: State<DbState>, id: String) -> Result<Task, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let task = db.toggle_focus(&id)?;
+    emit_tasks_updated(&app);
+    Ok(task)
+}
+
+#[tauri::command]
+fn stop_focus(app: AppHandle, state: State<DbState>, id: String) -> Result<Task, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let task = db.stop_focus(&id)?;
+    emit_tasks_updated(&app);
+    Ok(task)
+}
+
+#[tauri::command]
+fn soft_delete_task(app: AppHandle, state: State<DbState>, id: String) -> Result<(), String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    db.soft_delete_task(&id)?;
+    emit_tasks_updated(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn restore_task(app: AppHandle, state: State<DbState>, id: String) -> Result<Task, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let task = db.restore_task(&id)?;
+    emit_tasks_updated(&app);
+    Ok(task)
+}
+
+#[tauri::command]
+fn defer_task(
+    app: AppHandle,
+    state: State<DbState>,
+    id: String,
+    mode: String,
+    logical_today: String,
+) -> Result<Task, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let task = db.defer_task(&id, &mode, &logical_today)?;
+    emit_tasks_updated(&app);
+    Ok(task)
+}
+
+#[tauri::command]
+fn rollover_tasks(
+    app: AppHandle,
+    state: State<DbState>,
+    action: String,
+    ids: Vec<String>,
+    logical_today: String,
+) -> Result<(), String> {
+    let mut db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    db.rollover_tasks(&action, &ids, &logical_today)?;
+    emit_tasks_updated(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn reorder_tasks(
+    app: AppHandle,
+    state: State<DbState>,
+    ordered_ids: Vec<String>,
+) -> Result<(), String> {
+    let mut db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    db.reorder_tasks(&ordered_ids)?;
+    emit_tasks_updated(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn add_subtask(
+    app: AppHandle,
+    state: State<DbState>,
+    task_id: String,
+    title: String,
+) -> Result<Subtask, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let sub = db.add_subtask(&task_id, &title)?;
+    emit_tasks_updated(&app);
+    Ok(sub)
+}
+
+#[tauri::command]
+fn toggle_subtask(
+    app: AppHandle,
+    state: State<DbState>,
+    subtask_id: String,
+) -> Result<Subtask, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let sub = db.toggle_subtask(&subtask_id)?;
+    emit_tasks_updated(&app);
+    Ok(sub)
+}
+
+#[tauri::command]
+fn delete_subtask(
+    app: AppHandle,
+    state: State<DbState>,
+    subtask_id: String,
+) -> Result<(), String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    db.delete_subtask(&subtask_id)?;
+    emit_tasks_updated(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn get_settings(state: State<DbState>) -> Result<Settings, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    db.get_settings()
+}
+
+#[tauri::command]
+fn save_settings(
+    app: AppHandle,
+    state: State<DbState>,
+    settings: Settings,
+) -> Result<Settings, String> {
+    let saved = {
+        let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        db.save_settings(settings)?
+    };
+    let autolaunch = app.autolaunch();
+    if saved.autostart_enabled {
+        let _ = autolaunch.enable();
+    } else {
+        let _ = autolaunch.disable();
+    }
+    if let Some(main_win) = app.get_webview_window("main") {
+        apply_macos_fullscreen_overlay(
+            &main_win,
+            saved.window_mode == "capsule" && saved.capsule_show_over_fullscreen,
+        );
+    }
+    reposition_reminder_popup_if_visible(&app, &saved);
+    let _ = app.emit("settings-updated", &saved);
+    Ok(saved)
+}
+
+#[tauri::command]
+fn set_window_mode(
+    app: AppHandle,
+    state: State<DbState>,
+    mode: String,
+) -> Result<String, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    apply_window_mode(&app, &db, &mode)
+}
+
+#[tauri::command]
+fn set_capsule_layout(
+    app: AppHandle,
+    state: State<DbState>,
+    width: Option<f64>,
+    top_extra: f64,
+    bottom_extra: f64,
+) -> Result<String, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    set_capsule_layout_window(&app, &db, width, top_extra, bottom_extra)
+}
+
+#[tauri::command]
+fn toggle_quick_capture(app: AppHandle) -> Result<(), String> {
+    toggle_quick_capture_window(&app)
+}
+
+#[tauri::command]
+fn hide_quick_capture(app: AppHandle) -> Result<(), String> {
+    hide_quick_capture_window(&app)
+}
+
+#[tauri::command]
+fn show_reminder_popup(
+    app: AppHandle,
+    state: State<DbState>,
+    payload: ReminderPopupPayload,
+) -> Result<(), String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    show_reminder_popup_window(&app, &db, payload)
+}
+
+#[tauri::command]
+fn save_reminder_popup_position(app: AppHandle, state: State<DbState>) -> Result<Settings, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    save_reminder_popup_position_window(&app, &db)
+}
+
+#[tauri::command]
+fn get_reminder_popup(app: AppHandle) -> Result<Option<ReminderPopupPayload>, String> {
+    Ok(get_reminder_popup_data(&app))
+}
+
+#[tauri::command]
+fn hide_reminder_popup(app: AppHandle) -> Result<(), String> {
+    hide_reminder_popup_window(&app)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn handle_reminder_popup_action(
+    app: AppHandle,
+    state: State<DbState>,
+    action: String,
+    kind: String,
+    id: String,
+    task_id: Option<String>,
+    is_preview: bool,
+    logical_today: String,
+) -> Result<(), String> {
+    hide_reminder_popup_window(&app)?;
+
+    if !is_preview {
+        if let Some(tid) = task_id.as_deref() {
+            if action == "focus_task" {
+                let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+                let _ = db.toggle_focus(tid);
+                emit_tasks_updated(&app);
+            } else if action == "defer_1h" {
+                let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+                let _ = db.defer_task(tid, "+1h", &logical_today);
+                emit_tasks_updated(&app);
+            }
+        }
+    }
+
+    let _ = app.emit(
+        "reminder-popup-action",
+        ReminderPopupActionEvent {
+            action,
+            kind,
+            id,
+            task_id,
+            is_preview,
+        },
+    );
+
+    Ok(())
+}
+
+#[tauri::command]
+fn set_click_through(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    set_click_through_mode(&app, enabled)
+}
+
+#[tauri::command]
+fn reset_panel_size(app: AppHandle, state: State<DbState>) -> Result<Settings, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    reset_panel_size_window(&app, &db)
+}
+
+#[tauri::command]
+fn update_shortcuts(
+    app: AppHandle,
+    state: State<DbState>,
+    quick_capture: String,
+    click_through: String,
+    toggle_mode: String,
+) -> Result<Settings, String> {
+    apply_shortcuts(&app, &quick_capture, &click_through, &toggle_mode)?;
+    let saved = {
+        let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        let mut settings = db.get_settings()?;
+        settings.shortcut_quick_capture = quick_capture;
+        settings.shortcut_click_through = click_through;
+        settings.shortcut_toggle_mode = toggle_mode;
+        db.save_settings(settings)?
+    };
+    let _ = app.emit("settings-updated", &saved);
+    Ok(saved)
+}
+
+#[tauri::command]
+fn export_to_file(
+    app: AppHandle,
+    state: State<DbState>,
+    format: String,
+    logical_today: String,
+) -> Result<Option<String>, String> {
+    let (content, default_name, filter_name, ext) = {
+        let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        if format == "md" {
+            (
+                db.export_markdown(&logical_today)?,
+                format!("FloatPlan-{logical_today}.md"),
+                "Markdown",
+                "md",
+            )
+        } else {
+            (
+                db.export_json()?,
+                format!("FloatPlan-backup-{logical_today}.json"),
+                "JSON",
+                "json",
+            )
+        }
+    };
+
+    let file_path = app
+        .dialog()
+        .file()
+        .add_filter(filter_name, &[ext])
+        .set_file_name(&default_name)
+        .blocking_save_file();
+
+    let Some(path) = file_path else {
+        return Ok(None);
+    };
+    let path_buf = path
+        .into_path()
+        .map_err(|e| format!("invalid export path: {e}"))?;
+    fs::write(&path_buf, content).map_err(|e| format!("write export file: {e}"))?;
+    Ok(Some(path_buf.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+fn import_from_file(app: AppHandle, state: State<DbState>) -> Result<usize, String> {
+    let file_path = app
+        .dialog()
+        .file()
+        .add_filter("JSON", &["json"])
+        .blocking_pick_file();
+
+    let Some(path) = file_path else {
+        return Ok(0);
+    };
+    let path_buf = path
+        .into_path()
+        .map_err(|e| format!("invalid import path: {e}"))?;
+    let json_str = fs::read_to_string(&path_buf).map_err(|e| format!("read import file: {e}"))?;
+
+    let mut db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let count = db.import_json(&json_str)?;
+    emit_tasks_updated(&app);
+    Ok(count)
+}
+
+fn setup_tray(app: &AppHandle) -> Result<(), String> {
+    let show_item = MenuItem::with_id(app, "show_panel", "显示/隐藏面板", true, None::<&str>)
+        .map_err(|e| format!("tray item: {e}"))?;
+    let capture_item = MenuItem::with_id(app, "quick_capture", "极速录入 (Alt+Space)", true, None::<&str>)
+        .map_err(|e| format!("tray item: {e}"))?;
+    let mode_item = MenuItem::with_id(app, "toggle_mode", "切换胶囊 / 面板", true, None::<&str>)
+        .map_err(|e| format!("tray item: {e}"))?;
+    let unlock_item = MenuItem::with_id(app, "unlock_click", "解除穿透锁定 (Alt+L)", true, None::<&str>)
+        .map_err(|e| format!("tray item: {e}"))?;
+    let quit_item = MenuItem::with_id(app, "quit", "退出 FloatPlan", true, None::<&str>)
+        .map_err(|e| format!("tray item: {e}"))?;
+
+    let menu = Menu::with_items(
+        app,
+        &[&show_item, &capture_item, &mode_item, &unlock_item, &quit_item],
+    )
+    .map_err(|e| format!("tray menu: {e}"))?;
+
+    let mut builder = TrayIconBuilder::with_id("main-tray")
+        .menu(&menu)
+        .tooltip("FloatPlan")
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show_panel" => {
+                if let Some(win) = app.get_webview_window("main") {
+                    if win.is_visible().unwrap_or(false) {
+                        let _ = win.hide();
+                    } else {
+                        if let Some(db_state) = app.try_state::<DbState>() {
+                            if let Ok(db) = db_state.0.lock() {
+                                let _ = apply_window_mode(app, &db, "panel");
+                            }
+                        }
+                        let _ = win.show();
+                        let _ = win.set_focus();
+                    }
+                }
+            }
+            "quick_capture" => {
+                let _ = toggle_quick_capture_window(app);
+            }
+            "toggle_mode" => {
+                if let Some(db_state) = app.try_state::<DbState>() {
+                    if let Ok(db) = db_state.0.lock() {
+                        if let Ok(settings) = db.get_settings() {
+                            let next = if settings.window_mode == "capsule" {
+                                "panel"
+                            } else {
+                                "capsule"
+                            };
+                            let _ = apply_window_mode(app, &db, next);
+                        }
+                    }
+                }
+            }
+            "unlock_click" => {
+                let _ = set_click_through_mode(app, false);
+            }
+            "quit" => {
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                let app = tray.app_handle();
+                if let Some(win) = app.get_webview_window("main") {
+                    if !win.is_visible().unwrap_or(false) {
+                        if let Some(db_state) = app.try_state::<DbState>() {
+                            if let Ok(db) = db_state.0.lock() {
+                                let _ = apply_window_mode(app, &db, "panel");
+                            }
+                        }
+                    }
+                    let _ = win.show();
+                    let _ = win.set_focus();
+                }
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon().cloned() {
+        builder = builder.icon(icon);
+    }
+
+    builder.build(app).map_err(|e| format!("build tray: {e}"))?;
+    Ok(())
+}
+
+fn parse_shortcut(raw: &str, label: &str) -> Result<Shortcut, String> {
+    Shortcut::from_str(raw.trim()).map_err(|e| format!("{label} 快捷键无效 ({raw}): {e}"))
+}
+
+fn apply_shortcuts(
+    app: &AppHandle,
+    quick_capture: &str,
+    click_through: &str,
+    toggle_mode: &str,
+) -> Result<(), String> {
+    let qc = parse_shortcut(quick_capture, "极速录入")?;
+    let ct = parse_shortcut(click_through, "鼠标穿透锁定")?;
+    let tm = parse_shortcut(toggle_mode, "切换面板/胶囊")?;
+
+    if qc == ct || qc == tm || ct == tm {
+        return Err("3 个全局快捷键不能重复".to_string());
+    }
+
+    let prev = app
+        .try_state::<ShortcutStateStore>()
+        .and_then(|s| s.0.lock().ok().map(|g| g.clone()))
+        .unwrap_or_default();
+
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+
+    let try_register = |sc: Shortcut, name: &str| -> Result<(), String> {
+        gs.register(sc)
+            .map_err(|e| format!("{name} 快捷键已被系统或其他应用占用 ({e})"))
+    };
+
+    if let Err(err) = try_register(qc, "极速录入")
+        .and_then(|_| try_register(ct, "鼠标穿透锁定"))
+        .and_then(|_| try_register(tm, "切换面板/胶囊"))
+    {
+        let _ = gs.unregister_all();
+        if let Some(p_qc) = prev.quick_capture {
+            let _ = gs.register(p_qc);
+        }
+        if let Some(p_ct) = prev.click_through {
+            let _ = gs.register(p_ct);
+        }
+        if let Some(p_tm) = prev.toggle_mode {
+            let _ = gs.register(p_tm);
+        }
+        return Err(err);
+    }
+
+    if let Some(store) = app.try_state::<ShortcutStateStore>() {
+        if let Ok(mut lock) = store.0.lock() {
+            lock.quick_capture = Some(qc);
+            lock.click_through = Some(ct);
+            lock.toggle_mode = Some(tm);
+        }
+    }
+
+    Ok(())
+}
+
+fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
+    if let Err(e) = app.plugin(
+        tauri_plugin_global_shortcut::Builder::new()
+            .with_handler(move |app, shortcut, event| {
+                if event.state() != ShortcutState::Pressed {
+                    return;
+                }
+                let active = app
+                    .try_state::<ShortcutStateStore>()
+                    .and_then(|s| s.0.lock().ok().map(|v| v.clone()))
+                    .unwrap_or_default();
+
+                if active.quick_capture.as_ref() == Some(shortcut) {
+                    let _ = toggle_quick_capture_window(app);
+                } else if active.click_through.as_ref() == Some(shortcut) {
+                    let current = app
+                        .try_state::<ClickThroughState>()
+                        .and_then(|s| s.0.lock().ok().map(|v| *v))
+                        .unwrap_or(false);
+                    let _ = set_click_through_mode(app, !current);
+                } else if active.toggle_mode.as_ref() == Some(shortcut) {
+                    if let Some(db_state) = app.try_state::<DbState>() {
+                        if let Ok(db) = db_state.0.lock() {
+                            if let Ok(s) = db.get_settings() {
+                                let next = if s.window_mode == "capsule" {
+                                    "panel"
+                                } else {
+                                    "capsule"
+                                };
+                                let _ = apply_window_mode(app, &db, next);
+                            }
+                        }
+                    }
+                }
+            })
+            .build(),
+    ) {
+        eprintln!("Failed to init global shortcut plugin: {e}");
+        return;
+    }
+
+    if let Err(e) = apply_shortcuts(
+        app,
+        &settings.shortcut_quick_capture,
+        &settings.shortcut_click_through,
+        &settings.shortcut_toggle_mode,
+    ) {
+        eprintln!("Shortcut registration warning: {e}");
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![]),
+        ))
+        .manage(ClickThroughState(Mutex::new(false)))
+        .manage(CapsuleLayoutState(Mutex::new(0.0)))
+        .manage(ReminderPopupState(Mutex::new(None)))
+        .manage(ShortcutStateStore(Mutex::new(ActiveShortcuts::default())))
+        .setup(|app| {
+            let app_data_dir = app
+                .path()
+                .app_data_dir()
+                .map_err(|e| format!("app_data_dir: {e}"))?;
+            let db = Database::open(&app_data_dir)?;
+            let initial_settings = db.get_settings().unwrap_or_default();
+
+            let _ = apply_window_mode(app.handle(), &db, &initial_settings.window_mode);
+            reposition_reminder_popup_if_visible(app.handle(), &initial_settings);
+            app.manage(DbState(Mutex::new(db)));
+
+            setup_shortcuts(app.handle(), &initial_settings);
+            if let Err(e) = setup_tray(app.handle()) {
+                eprintln!("Tray setup warning: {e}");
+            }
+
+            if let Some(qc_win) = app.get_webview_window("quick-capture") {
+                let app_handle = app.handle().clone();
+                qc_win.on_window_event(move |event| {
+                    if let WindowEvent::Focused(false) = event {
+                        let _ = hide_quick_capture_window(&app_handle);
+                    }
+                });
+            }
+
+            if let Some(main_win) = app.get_webview_window("main") {
+                let app_handle = app.handle().clone();
+                main_win.on_window_event(move |event| {
+                    let should_save = matches!(
+                        event,
+                        WindowEvent::CloseRequested { .. } | WindowEvent::Focused(false)
+                    );
+                    if should_save {
+                        if let (Some(win), Some(db_state)) = (
+                            app_handle.get_webview_window("main"),
+                            app_handle.try_state::<DbState>(),
+                        ) {
+                            if let Ok(db) = db_state.0.lock() {
+                                if let Ok(settings) = db.get_settings() {
+                                    save_current_window_geometry(
+                                        &app_handle,
+                                        &win,
+                                        &db,
+                                        &settings.window_mode,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_snapshot,
+            create_task,
+            update_task,
+            toggle_complete,
+            toggle_focus,
+            stop_focus,
+            soft_delete_task,
+            restore_task,
+            defer_task,
+            rollover_tasks,
+            reorder_tasks,
+            add_subtask,
+            toggle_subtask,
+            delete_subtask,
+            get_settings,
+            save_settings,
+            set_window_mode,
+            set_capsule_layout,
+            toggle_quick_capture,
+            hide_quick_capture,
+            show_reminder_popup,
+            get_reminder_popup,
+            hide_reminder_popup,
+            save_reminder_popup_position,
+            handle_reminder_popup_action,
+            set_click_through,
+            reset_panel_size,
+            update_shortcuts,
+            export_to_file,
+            import_from_file,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running FloatPlan");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::window::{capsule_dimensions, resolve_reminder_popup_position, PANEL_WIDTH};
+
+    #[test]
+    fn parses_custom_shortcut_strings() {
+        for raw in ["Alt+Space", "Alt+L", "Alt+M", "Super+Shift+K", "Control+Alt+P"] {
+            assert!(Shortcut::from_str(raw).is_ok(), "failed to parse {raw}");
+        }
+    }
+
+    #[test]
+    fn serializes_reminder_popup_payload_and_panel_width() {
+        assert_eq!(PANEL_WIDTH, 420.0);
+        let payload = ReminderPopupPayload {
+            kind: "task".to_string(),
+            id: "r1".to_string(),
+            title: "Check deadline".to_string(),
+            subtitle: "10 min left".to_string(),
+            task_id: Some("t1".to_string()),
+            is_preview: true,
+        };
+        let json = serde_json::to_string(&payload).expect("serialize payload");
+        assert!(json.contains("\"taskId\":\"t1\""));
+        assert!(json.contains("\"isPreview\":true"));
+    }
+
+    #[test]
+    fn computes_capsule_dimensions_and_reminder_positions() {
+        assert_eq!(capsule_dimensions("compact"), (224.0, 30.0));
+        assert_eq!(capsule_dimensions("standard"), (264.0, 34.0));
+        assert_eq!(capsule_dimensions("large"), (328.0, 40.0));
+
+        let bounds = (0.0, 0.0, 1440.0, 900.0);
+        let mut s = Settings::default();
+        assert_eq!(resolve_reminder_popup_position(&s, bounds), (1072.0, 48.0));
+
+        s.reminder_position = "top-left".to_string();
+        assert_eq!(resolve_reminder_popup_position(&s, bounds), (20.0, 48.0));
+
+        s.reminder_position = "top-center".to_string();
+        assert_eq!(resolve_reminder_popup_position(&s, bounds), (546.0, 48.0));
+
+        s.reminder_position = "bottom-right".to_string();
+        assert_eq!(resolve_reminder_popup_position(&s, bounds), (1072.0, 752.0));
+
+        s.reminder_position = "custom".to_string();
+        s.reminder_x = Some(400);
+        s.reminder_y = Some(250);
+        assert_eq!(resolve_reminder_popup_position(&s, bounds), (400.0, 250.0));
+
+        let legacy: Settings = serde_json::from_str(
+            r#"{"opacity":0.8,"dailyCapacityMin":480,"rolloverHour":4,"sortMode":"smart","showCapsuleTimer":false,"soundEnabled":true,"autostartEnabled":false,"windowMode":"panel"}"#,
+        )
+        .expect("deserialize legacy settings");
+        assert_eq!(legacy.capsule_size, "standard");
+        assert!(legacy.capsule_show_over_fullscreen);
+        assert_eq!(legacy.reminder_position, "top-right");
+        assert_eq!(legacy.reminder_x, None);
+    }
+}

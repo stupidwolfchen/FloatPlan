@@ -1,0 +1,115 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --panel-opacity: 0.78;
+  --glass-bg: rgba(52, 58, 70, var(--panel-opacity));
+  --glass-border: rgba(255, 255, 255, 0.22);
+  --glass-shadow: 0 16px 40px -12px rgba(11, 28, 48, 0.24);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: #f8fafc;
+  font-family: 'Instrument Sans', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+}
+
+.glass-surface {
+  background-color: var(--glass-bg);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-no-spinner::-webkit-inner-spin-button,
+.fp-no-spinner::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.fp-no-spinner {
+  -moz-appearance: textfield;
+}
+
+.fp-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+}
+
+.fp-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #7dd3fc;
+  border: 2px solid #1e293b;
+  box-shadow: 0 0 8px rgba(125, 211, 252, 0.5);
+  cursor: pointer;
+}
+
+.fp-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #7dd3fc;
+  border: 2px solid #1e293b;
+  cursor: pointer;
+}
+
+/* Modern Web Guidance: standard scrollbar properties with WebKit fallback */
+.fp-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(226, 232, 240, 0.28) transparent;
+}
+
+@supports not (scrollbar-color: auto) {
+  .fp-scroll {
+    scrollbar-width: auto;
+  }
+  .fp-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .fp-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .fp-scroll::-webkit-scrollbar-thumb {
+    background-color: rgba(226, 232, 240, 0.28);
+    border-radius: 9999px;
+  }
+}
+
+/* Modern Web Guidance: opt into non-essential motion only when user hasn't reduced motion */
+@media (prefers-reduced-motion: no-preference) {
+  .fp-surface-enter {
+    animation: fp-enter 220ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  @keyframes fp-enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+}

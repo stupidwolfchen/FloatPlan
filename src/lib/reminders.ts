@@ -1,0 +1,150 @@
+import type { Settings, Task } from '../types';
+
+export interface ReminderAlert {
+  key: string;
+  title: string;
+  body: string;
+  isUrgent: boolean;
+  taskIds: string[];
+}
+
+export function isRemindersMuted(settings: Settings, now: Date = new Date()): boolean {
+  if (settings.remindersMuted) return true;
+  if (!settings.remindersMutedUntil) return false;
+  const untilMs = Date.parse(settings.remindersMutedUntil);
+  if (Number.isNaN(untilMs)) return false;
+  return untilMs > now.getTime();
+}
+
+export function collectDueReminders(
+  tasks: Task[],
+  notifiedKeys: Set<string>,
+  now: Date = new Date(),
+): ReminderAlert[] {
+  const nowMs = now.getTime();
+  const minuteBucket = Math.floor(nowMs / 60_000);
+  const candidates: Array<{ task: Task; leadMin: number; kind: 'due' | 'start' }> = [];
+
+  for (const task of tasks) {
+    if (task.status !== 'pending') continue;
+
+    if (task.dueAt) {
+      const dueMs = Date.parse(task.dueAt);
+      if (!Number.isNaN(dueMs)) {
+        const diffMin = (dueMs - nowMs) / 60_000;
+        const threshold = task.priority === 'P0' ? 10 : task.priority === 'P1' ? 15 : 0;
+        if (!(threshold === 0 && diffMin > 0) && diffMin <= threshold && diffMin >= -180) {
+          const phase = diffMin <= 0 ? 'overdue' : 'upcoming';
+          const dedupeKey = `${task.id}:${phase}:${Math.floor(dueMs / 60_000)}`;
+          if (!notifiedKeys.has(dedupeKey)) {
+            candidates.push({ task, leadMin: Math.round(diffMin), kind: 'due' });
+          }
+        }
+      }
+    }
+
+    if (task.startAt) {
+      const startMs = Date.parse(task.startAt);
+      if (!Number.isNaN(startMs)) {
+        const diffMin = (startMs - nowMs) / 60_000;
+        if (diffMin <= 5 && diffMin >= -10) {
+          const dedupeKey = `${task.id}:start:${Math.floor(startMs / 60_000)}`;
+          if (!notifiedKeys.has(dedupeKey)) {
+            candidates.push({ task, leadMin: Math.round(diffMin), kind: 'start' });
+          }
+        }
+      }
+    }
+  }
+
+  if (candidates.length === 0) return [];
+
+  for (const { task, leadMin, kind } of candidates) {
+    if (kind === 'due' && task.dueAt) {
+      const dueMs = Date.parse(task.dueAt);
+      const phase = leadMin <= 0 ? 'overdue' : 'upcoming';
+      notifiedKeys.add(`${task.id}:${phase}:${Math.floor(dueMs / 60_000)}`);
+    } else if (kind === 'start' && task.startAt) {
+      const startMs = Date.parse(task.startAt);
+      notifiedKeys.add(`${task.id}:start:${Math.floor(startMs / 60_000)}`);
+    }
+  }
+
+  const hasP0 = candidates.some(
+    (c) => c.kind === 'due' && (c.task.priority === 'P0' || c.leadMin <= 0),
+  );
+  if (candidates.length === 1) {
+    const { task, leadMin, kind } = candidates[0];
+    const body =
+      kind === 'start'
+        ? leadMin <= 0
+          ? `「${task.title}」已到计划开始时间`
+          : `「${task.title}」将在 ${leadMin} 分钟后开始`
+        : leadMin <= 0
+          ? `「${task.title}」已到达或超过截止时间`
+          : `「${task.title}」将在 ${leadMin} 分钟后到期`;
+    return [
+      {
+        key: `${task.id}:${minuteBucket}`,
+        title: kind === 'start' ? 'FloatPlan 开始提醒' : hasP0 ? 'FloatPlan 紧急提醒' : 'FloatPlan 任务提醒',
+        body,
+        isUrgent: hasP0,
+        taskIds: [task.id],
+      },
+    ];
+  }
+
+  const titles = candidates.map((c) => c.task.title).slice(0, 3).join('、');
+  return [
+    {
+      key: `batch:${minuteBucket}`,
+      title: `FloatPlan · ${candidates.length} 项任务时间提醒`,
+      body: titles + (candidates.length > 3 ? ' 等' : ''),
+      isUrgent: hasP0,
+      taskIds: candidates.map((c) => c.task.id),
+    },
+  ];
+}
+
+export async function dispatchSystemNotification(title: string, body: string): Promise<void> {
+  try {
+    const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+    if (!isTauri) return;
+    const { isPermissionGranted, requestPermission, sendNotification } = await import(
+      '@tauri-apps/plugin-notification'
+    );
+    let granted = await isPermissionGranted();
+    if (!granted) {
+      const perm = await requestPermission();
+      granted = perm === 'granted';
+    }
+    if (granted) {
+      sendNotification({ title, body });
+    }
+  } catch {
+    // Ignore notification errors in headless/browser fallback
+  }
+}
+
+export function playSoftChime(): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.14);
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.36);
+  } catch {
+    // Ignore audio context restrictions
+  }
+}

@@ -1,0 +1,552 @@
+import type {
+  AppSnapshot,
+  CreateTaskInput,
+  ReminderPopupPayload,
+  Settings,
+  Subtask,
+  Task,
+  UpdateTaskInput,
+  WindowMode,
+} from '../types';
+import { getLogicalDateString } from './nlp';
+
+const STORAGE_KEY_TASKS = 'floatplan_dev_tasks';
+const STORAGE_KEY_SETTINGS = 'floatplan_dev_settings';
+
+const DEFAULT_SETTINGS: Settings = {
+  opacity: 0.78,
+  dailyCapacityMin: 480,
+  rolloverHour: 4,
+  sortMode: 'smart',
+  showCapsuleTimer: false,
+  soundEnabled: true,
+  autostartEnabled: false,
+  windowMode: 'panel',
+  periodicReminders: [
+    {
+      id: 'rest-default',
+      title: '久坐休息，起来活动一下',
+      intervalMin: 60,
+      startTime: '09:00',
+      endTime: '18:00',
+      weekdaysOnly: true,
+      enabled: true,
+    },
+  ],
+  shortcutQuickCapture: 'Alt+Space',
+  shortcutClickThrough: 'Alt+L',
+  shortcutToggleMode: 'Alt+M',
+  remindersMuted: false,
+  remindersMutedUntil: null,
+  panelX: null,
+  panelY: null,
+  panelWidth: null,
+  panelHeight: null,
+  capsuleX: null,
+  capsuleY: null,
+  capsuleSize: 'standard',
+  capsuleShowOverFullscreen: true,
+  reminderPosition: 'top-right',
+  reminderX: null,
+  reminderY: null,
+};
+
+export function isTauriEnv(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+async function invokeTauri<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<T>(cmd, args);
+}
+
+function loadDevTasks(): Task[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_TASKS);
+    return raw ? (JSON.parse(raw) as Task[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveDevTasks(tasks: Task[]): void {
+  localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
+  window.dispatchEvent(new CustomEvent('floatplan-dev-updated'));
+}
+
+function loadDevSettings(): Settings {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_SETTINGS);
+    return raw ? { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<Settings>) } : DEFAULT_SETTINGS;
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+function saveDevSettings(settings: Settings): Settings {
+  localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+  window.dispatchEvent(new CustomEvent('floatplan-dev-updated'));
+  return settings;
+}
+
+export const api = {
+  async getSnapshot(logicalToday: string): Promise<AppSnapshot> {
+    if (isTauriEnv()) {
+      return invokeTauri<AppSnapshot>('get_snapshot', { logicalToday });
+    }
+    const all = loadDevTasks().filter((t) => !t.deletedAt);
+    return {
+      logicalToday,
+      todayTasks: all.filter((t) => t.scheduledDate === logicalToday && t.status !== 'abandoned'),
+      rolloverTasks: all.filter((t) => t.scheduledDate < logicalToday && t.status === 'pending'),
+      settings: loadDevSettings(),
+      backupStatus: {
+        dbOk: true,
+        dbPath: 'localStorage (浏览器预览模式)',
+        lastBackupAt: logicalToday,
+        backupCount: 1,
+      },
+    };
+  },
+
+  async createTask(input: CreateTaskInput): Promise<Task> {
+    if (isTauriEnv()) {
+      return invokeTauri<Task>('create_task', { input });
+    }
+    const now = new Date().toISOString();
+    const tasks = loadDevTasks();
+    const nextOrder = tasks.reduce((max, t) => Math.max(max, t.manualOrder), -1) + 1;
+    const task: Task = {
+      id: crypto.randomUUID(),
+      title: input.title.trim(),
+      priority: input.priority ?? 'P2',
+      estimatedMin: input.estimatedMin ?? null,
+      startAt: input.startAt ?? null,
+      dueAt: input.dueAt ?? null,
+      scheduledDate: input.scheduledDate,
+      status: 'pending',
+      isFocused: false,
+      focusStartedAt: null,
+      actualSec: 0,
+      manualOrder: nextOrder,
+      createdAt: now,
+      updatedAt: now,
+      completedAt: null,
+      deletedAt: null,
+      subtasks: [],
+    };
+    tasks.push(task);
+    saveDevTasks(tasks);
+    return task;
+  },
+
+  async updateTask(input: UpdateTaskInput): Promise<Task> {
+    if (isTauriEnv()) {
+      return invokeTauri<Task>('update_task', { input });
+    }
+    const tasks = loadDevTasks();
+    const idx = tasks.findIndex((t) => t.id === input.id);
+    if (idx === -1) throw new Error('Task not found');
+    const updated: Task = {
+      ...tasks[idx],
+      title: input.title ?? tasks[idx].title,
+      priority: input.priority ?? tasks[idx].priority,
+      estimatedMin: input.estimatedMin !== undefined ? input.estimatedMin : tasks[idx].estimatedMin,
+      startAt: input.startAt !== undefined ? input.startAt : tasks[idx].startAt,
+      dueAt: input.dueAt !== undefined ? input.dueAt : tasks[idx].dueAt,
+      scheduledDate: input.scheduledDate ?? tasks[idx].scheduledDate,
+      updatedAt: new Date().toISOString(),
+    };
+    tasks[idx] = updated;
+    saveDevTasks(tasks);
+    return updated;
+  },
+
+  async toggleComplete(id: string): Promise<Task> {
+    if (isTauriEnv()) {
+      return invokeTauri<Task>('toggle_complete', { id });
+    }
+    const tasks = loadDevTasks();
+    const idx = tasks.findIndex((t) => t.id === id);
+    if (idx === -1) throw new Error('Task not found');
+    const t = tasks[idx];
+    const now = new Date();
+    const extraSec =
+      t.isFocused && t.focusStartedAt
+        ? Math.max(0, Math.floor((now.getTime() - Date.parse(t.focusStartedAt)) / 1000))
+        : 0;
+    const nextStatus = t.status === 'completed' ? 'pending' : 'completed';
+    const updated: Task = {
+      ...t,
+      status: nextStatus,
+      isFocused: nextStatus === 'completed' ? false : t.isFocused,
+      focusStartedAt: nextStatus === 'completed' ? null : t.focusStartedAt,
+      actualSec: t.actualSec + extraSec,
+      completedAt: nextStatus === 'completed' ? now.toISOString() : null,
+      updatedAt: now.toISOString(),
+    };
+    tasks[idx] = updated;
+    saveDevTasks(tasks);
+    return updated;
+  },
+
+  async toggleFocus(id: string): Promise<Task> {
+    if (isTauriEnv()) {
+      return invokeTauri<Task>('toggle_focus', { id });
+    }
+    const tasks = loadDevTasks();
+    const idx = tasks.findIndex((t) => t.id === id);
+    if (idx === -1) throw new Error('Task not found');
+    const t = tasks[idx];
+    const now = new Date();
+    let updated: Task;
+    if (!t.isFocused) {
+      const focusedCount = tasks.filter(
+        (item) => !item.deletedAt && item.status === 'pending' && item.isFocused,
+      ).length;
+      if (focusedCount >= 4) {
+        throw new Error('最多同时专注 4 项任务，请先移出或完成其中一项');
+      }
+      updated = { ...t, isFocused: true, focusStartedAt: now.toISOString(), updatedAt: now.toISOString() };
+    } else if (t.focusStartedAt) {
+      const extraSec = Math.max(0, Math.floor((now.getTime() - Date.parse(t.focusStartedAt)) / 1000));
+      updated = {
+        ...t,
+        focusStartedAt: null,
+        actualSec: t.actualSec + extraSec,
+        updatedAt: now.toISOString(),
+      };
+    } else {
+      updated = { ...t, focusStartedAt: now.toISOString(), updatedAt: now.toISOString() };
+    }
+    tasks[idx] = updated;
+    saveDevTasks(tasks);
+    return updated;
+  },
+
+  async stopFocus(id: string): Promise<Task> {
+    if (isTauriEnv()) {
+      return invokeTauri<Task>('stop_focus', { id });
+    }
+    const tasks = loadDevTasks();
+    const idx = tasks.findIndex((t) => t.id === id);
+    if (idx === -1) throw new Error('Task not found');
+    const t = tasks[idx];
+    const now = new Date();
+    const extraSec = t.focusStartedAt
+      ? Math.max(0, Math.floor((now.getTime() - Date.parse(t.focusStartedAt)) / 1000))
+      : 0;
+    const updated: Task = {
+      ...t,
+      isFocused: false,
+      focusStartedAt: null,
+      actualSec: t.actualSec + extraSec,
+      updatedAt: now.toISOString(),
+    };
+    tasks[idx] = updated;
+    saveDevTasks(tasks);
+    return updated;
+  },
+
+  async softDeleteTask(id: string): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('soft_delete_task', { id });
+    }
+    const tasks = loadDevTasks();
+    const idx = tasks.findIndex((t) => t.id === id);
+    if (idx !== -1) {
+      tasks[idx] = {
+        ...tasks[idx],
+        deletedAt: new Date().toISOString(),
+        isFocused: false,
+        focusStartedAt: null,
+      };
+      saveDevTasks(tasks);
+    }
+  },
+
+  async restoreTask(id: string): Promise<Task> {
+    if (isTauriEnv()) {
+      return invokeTauri<Task>('restore_task', { id });
+    }
+    const tasks = loadDevTasks();
+    const idx = tasks.findIndex((t) => t.id === id);
+    if (idx === -1) throw new Error('Task not found');
+    tasks[idx] = { ...tasks[idx], deletedAt: null, updatedAt: new Date().toISOString() };
+    saveDevTasks(tasks);
+    return tasks[idx];
+  },
+
+  async deferTask(id: string, mode: '+1h' | 'tomorrow', logicalToday: string): Promise<Task> {
+    if (isTauriEnv()) {
+      return invokeTauri<Task>('defer_task', { id, mode, logicalToday });
+    }
+    const tasks = loadDevTasks();
+    const idx = tasks.findIndex((t) => t.id === id);
+    if (idx === -1) throw new Error('Task not found');
+    const t = tasks[idx];
+    const now = new Date();
+    let updated: Task;
+    if (mode === '+1h') {
+      const baseMs = t.dueAt && Date.parse(t.dueAt) > now.getTime() ? Date.parse(t.dueAt) : now.getTime();
+      updated = {
+        ...t,
+        dueAt: new Date(baseMs + 3_600_000).toISOString(),
+        scheduledDate: logicalToday,
+        updatedAt: now.toISOString(),
+      };
+    } else {
+      const d = new Date(`${logicalToday}T00:00:00`);
+      d.setDate(d.getDate() + 1);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      updated = {
+        ...t,
+        scheduledDate: `${y}-${m}-${day}`,
+        isFocused: false,
+        focusStartedAt: null,
+        updatedAt: now.toISOString(),
+      };
+    }
+    tasks[idx] = updated;
+    saveDevTasks(tasks);
+    return updated;
+  },
+
+  async rolloverTasks(action: 'move_all' | 'abandon_all', ids: string[], logicalToday: string): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('rollover_tasks', { action, ids, logicalToday });
+    }
+    const tasks = loadDevTasks().map((t) => {
+      if (!ids.includes(t.id) || t.status !== 'pending') return t;
+      return action === 'move_all'
+        ? { ...t, scheduledDate: logicalToday, updatedAt: new Date().toISOString() }
+        : { ...t, status: 'abandoned' as const, isFocused: false, focusStartedAt: null };
+    });
+    saveDevTasks(tasks);
+  },
+
+  async reorderTasks(orderedIds: string[]): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('reorder_tasks', { orderedIds });
+    }
+    const orderMap = new Map(orderedIds.map((id, idx) => [id, idx]));
+    const tasks = loadDevTasks().map((t) =>
+      orderMap.has(t.id) ? { ...t, manualOrder: orderMap.get(t.id)! } : t,
+    );
+    saveDevTasks(tasks);
+  },
+
+  async addSubtask(taskId: string, title: string): Promise<Subtask> {
+    if (isTauriEnv()) {
+      return invokeTauri<Subtask>('add_subtask', { taskId, title });
+    }
+    const tasks = loadDevTasks();
+    const idx = tasks.findIndex((t) => t.id === taskId);
+    if (idx === -1) throw new Error('Task not found');
+    const sub: Subtask = {
+      id: crypto.randomUUID(),
+      taskId,
+      title: title.trim(),
+      completed: false,
+      sortOrder: tasks[idx].subtasks.length,
+      createdAt: new Date().toISOString(),
+    };
+    tasks[idx].subtasks.push(sub);
+    saveDevTasks(tasks);
+    return sub;
+  },
+
+  async toggleSubtask(subtaskId: string): Promise<void> {
+    if (isTauriEnv()) {
+      await invokeTauri('toggle_subtask', { subtaskId });
+      return;
+    }
+    const tasks = loadDevTasks();
+    for (const t of tasks) {
+      const sub = t.subtasks.find((s) => s.id === subtaskId);
+      if (sub) {
+        sub.completed = !sub.completed;
+        break;
+      }
+    }
+    saveDevTasks(tasks);
+  },
+
+  async deleteSubtask(subtaskId: string): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('delete_subtask', { subtaskId });
+    }
+    const tasks = loadDevTasks();
+    for (const t of tasks) {
+      t.subtasks = t.subtasks.filter((s) => s.id !== subtaskId);
+    }
+    saveDevTasks(tasks);
+  },
+
+  async saveSettings(settings: Settings): Promise<Settings> {
+    if (isTauriEnv()) {
+      return invokeTauri<Settings>('save_settings', { settings });
+    }
+    return saveDevSettings(settings);
+  },
+
+  async setWindowMode(mode: WindowMode): Promise<string> {
+    if (isTauriEnv()) {
+      return invokeTauri<string>('set_window_mode', { mode });
+    }
+    const s = loadDevSettings();
+    saveDevSettings({ ...s, windowMode: mode });
+    return mode;
+  },
+
+  async setCapsuleLayout(
+    topExtra: number,
+    bottomExtra: number,
+    width?: number,
+  ): Promise<'top' | 'bottom'> {
+    if (isTauriEnv()) {
+      const res = await invokeTauri<string>('set_capsule_layout', {
+        width: width ?? null,
+        topExtra,
+        bottomExtra,
+      });
+      return res === 'bottom' ? 'bottom' : 'top';
+    }
+    return 'top';
+  },
+
+  async toggleQuickCapture(): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('toggle_quick_capture');
+    }
+  },
+
+  async hideQuickCapture(): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('hide_quick_capture');
+    }
+  },
+
+  async showReminderPopup(payload: ReminderPopupPayload): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('show_reminder_popup', { payload });
+    }
+  },
+
+  async getReminderPopup(): Promise<ReminderPopupPayload | null> {
+    if (isTauriEnv()) {
+      return invokeTauri<ReminderPopupPayload | null>('get_reminder_popup');
+    }
+    return null;
+  },
+
+  async hideReminderPopup(): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('hide_reminder_popup');
+    }
+  },
+
+  async saveReminderPopupPosition(): Promise<Settings | null> {
+    if (isTauriEnv()) {
+      return invokeTauri<Settings>('save_reminder_popup_position');
+    }
+    return null;
+  },
+
+  async handleReminderPopupAction(
+    action: 'dismiss' | 'snooze_10m' | 'focus_task' | 'defer_1h',
+    payload: ReminderPopupPayload,
+    logicalToday: string,
+  ): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('handle_reminder_popup_action', {
+        action,
+        kind: payload.kind,
+        id: payload.id,
+        taskId: payload.taskId,
+        isPreview: payload.isPreview,
+        logicalToday,
+      });
+    }
+  },
+
+  async setClickThrough(enabled: boolean): Promise<boolean> {
+    if (isTauriEnv()) {
+      return invokeTauri<boolean>('set_click_through', { enabled });
+    }
+    return enabled;
+  },
+
+  async resetPanelSize(): Promise<Settings> {
+    if (isTauriEnv()) {
+      return invokeTauri<Settings>('reset_panel_size');
+    }
+    const next = { ...loadDevSettings(), panelWidth: null, panelHeight: null };
+    return saveDevSettings(next);
+  },
+
+  async updateShortcuts(
+    quickCapture: string,
+    clickThrough: string,
+    toggleMode: string,
+  ): Promise<Settings> {
+    if (isTauriEnv()) {
+      return invokeTauri<Settings>('update_shortcuts', {
+        quickCapture,
+        clickThrough,
+        toggleMode,
+      });
+    }
+    if (
+      quickCapture === clickThrough ||
+      quickCapture === toggleMode ||
+      clickThrough === toggleMode
+    ) {
+      throw new Error('3 个全局快捷键不能重复');
+    }
+    const next: Settings = {
+      ...loadDevSettings(),
+      shortcutQuickCapture: quickCapture,
+      shortcutClickThrough: clickThrough,
+      shortcutToggleMode: toggleMode,
+    };
+    return saveDevSettings(next);
+  },
+
+  async exportToFile(format: 'json' | 'md', logicalToday: string): Promise<string | null> {
+    if (isTauriEnv()) {
+      return invokeTauri<string | null>('export_to_file', { format, logicalToday });
+    }
+    const data =
+      format === 'md'
+        ? `# FloatPlan (${logicalToday})\n`
+        : JSON.stringify({ tasks: loadDevTasks(), settings: loadDevSettings() }, null, 2);
+    const blob = new Blob([data], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `FloatPlan-${logicalToday}.${format}`;
+    a.click();
+    URL.revokeObjectURL(url);
+    return a.download;
+  },
+
+  async importFromFile(): Promise<number> {
+    if (isTauriEnv()) {
+      return invokeTauri<number>('import_from_file');
+    }
+    return 0;
+  },
+
+  async startWindowDrag(): Promise<void> {
+    if (!isTauriEnv()) return;
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().startDragging();
+  },
+
+  getDefaultLogicalToday(): string {
+    return getLogicalDateString(new Date(), 4);
+  },
+};
