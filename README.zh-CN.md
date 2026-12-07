@@ -22,6 +22,34 @@
 
 **FloatPlan** 采用通透的 Slate Mist 磨砂玻璃质感与本地 SQLite 存储，安静悬浮于桌面之上。工作时可将主面板收起为极简「时间胶囊」，支持最多 4 项任务并行专注、跨天容量均摊计算，以及不打断思路的独立悬浮提醒窗口。
 
+## 介绍视频与实操截图
+
+- **28 秒产品介绍视频（1080p MP4）**：[点击查看 / 下载 `floatplan-intro.mp4`](docs/assets/floatplan-intro.mp4) —— 完整讲解产品目标痛点、主面板规划与跨天负荷、时间胶囊并行切换、独立提醒与桌面快捷键。
+  <sub>视频源码位于 [`video/`](video/)，可使用 <code>hyperframes render video -o docs/assets/floatplan-intro.mp4 -f 30</code> 重新渲染。</sub>
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshot-main-panel.png" alt="主面板与跨天负荷" width="320" /><br />
+      <sub><strong>主面板</strong> · 智能排序、4 项并行专注条与跨天均摊负荷预警</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshot-focus-capsule.png" alt="时间胶囊并行切换与子任务" width="440" /><br />
+      <sub><strong>时间胶囊</strong> · 悬停操作栏、并行任务秒切与胶囊内子任务勾选</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshot-reminder-popup.png" alt="独立悬浮提醒窗口" width="380" /><br />
+      <sub><strong>独立悬浮提醒</strong> · 任务截止告警（立即专注/顺延）与定期休息提醒</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshot-settings.png" alt="偏好设置与功能配置" width="320" /><br />
+      <sub><strong>偏好设置</strong> · 胶囊三档尺寸、macOS 全屏上方常驻与提醒位置预设</sub>
+    </td>
+  </tr>
+</table>
+
 ## 核心特性
 
 | 模块 | 功能亮点 |

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, initial-scale=1.0" />
+    <title>FloatPlan - 产品介绍</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="root"
+      data-width="1920"
+      data-height="1080"
+      data-fps="30"
+      data-duration="28"
+    >
+      <div class="bg-grid"></div>
+      <div class="orb-a"></div>
+      <div class="orb-b"></div>
+
+      <header class="hud-bar">
+        <div class="brand-mini">
+          <span class="brand-dot"></span>
+          <span>FloatPlan</span>
+        </div>
+        <div class="act-pill" id="hud-act-label">01 / 产品目标与核心痛点</div>
+      </header>
+
+      <div id="comp-act1" data-composition-id="act1" data-composition-src="./compositions/act1.html" data-start="0" data-duration="5.2" data-track-index="0"></div>
+      <div id="comp-act2" data-composition-id="act2" data-composition-src="./compositions/act2.html" data-start="5.0" data-duration="6.2" data-track-index="0"></div>
+      <div id="comp-act3" data-composition-id="act3" data-composition-src="./compositions/act3.html" data-start="11.0" data-duration="6.5" data-track-index="0"></div>
+      <div id="comp-act4" data-composition-id="act4" data-composition-src="./compositions/act4.html" data-start="17.3" data-duration="5.9" data-track-index="0"></div>
+      <div id="comp-act5" data-composition-id="act5" data-composition-src="./compositions/act5.html" data-start="23.0" data-duration="5.0" data-track-index="0"></div>
+
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+    </div>
+
+    <script src="./vendor/gsap.min.js"></script>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.to('#progress-fill', { scaleX: 1, duration: 28, ease: 'none' }, 0);
+      tl.set('#hud-act-label', { textContent: '01 / 产品目标与核心痛点' }, 0);
+      tl.set('#hud-act-label', { textContent: '02 / 主面板规划与跨天负荷' }, 5.0);
+      tl.set('#hud-act-label', { textContent: '03 / 时间胶囊与 4 项并行' }, 11.0);
+      tl.set('#hud-act-label', { textContent: '04 / 独立提醒与桌面热键' }, 17.3);
+      tl.set('#hud-act-label', { textContent: '05 / 本地隐私 · MIT 开源' }, 23.0);
+      window.__timelines = window.__timelines || {};
+      window.__timelines['root'] = tl;
+    </script>
+  </body>
+</html>

@@ -22,6 +22,34 @@
 
 **FloatPlan** stays discreetly above your workspace with a translucent Slate Mist frosted-glass interface and a local SQLite database. Collapse the main planner into a minimal Focus Capsule while working, track up to 4 parallel focus tasks without losing context, and get gentle floating reminders without cluttering your screen.
 
+## Product Video & Screenshots
+
+- **28s Product Intro Video (1080p MP4)**: [Watch / Download `floatplan-intro.mp4`](docs/assets/floatplan-intro.mp4) — covers target pain points, main panel planning, focus capsule parallel switching, floating reminders, and local SQLite privacy.
+  <sub>Source HyperFrames composition lives in [`video/`](video/) and can be re-rendered with <code>hyperframes render video -o docs/assets/floatplan-intro.mp4 -f 30</code>.</sub>
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshot-main-panel.png" alt="Main Panel & Cross-day Capacity" width="320" /><br />
+      <sub><strong>Main Panel</strong> · Smart sorting, 4-slot parallel focus &amp; prorated cross-day load</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshot-focus-capsule.png" alt="Focus Capsule & Subtask Drawer" width="440" /><br />
+      <sub><strong>Focus Capsule</strong> · Hover toolbar, parallel switcher &amp; interactive subtasks</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshot-reminder-popup.png" alt="Floating Reminder Popup" width="380" /><br />
+      <sub><strong>Floating Reminders</strong> · Task deadline alerts &amp; periodic rest popups</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshot-settings.png" alt="Settings & Customization" width="320" /><br />
+      <sub><strong>Settings</strong> · Capsule sizes, macOS fullscreen overlay &amp; reminder positions</sub>
+    </td>
+  </tr>
+</table>
+
 ## Core Features
 
 | Area | Highlights |

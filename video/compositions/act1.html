@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../styles.css" />
+  </head>
+  <body>
+    <div id="act1" data-composition-id="act1" data-width="1920" data-height="1080" data-duration="5.2">
+      <div class="scene-inner" id="act1-inner">
+        <div class="act1-wrap">
+          <div class="eyebrow" id="a1-eyebrow">
+            <span class="eyebrow-dot"></span>
+            <span>专为开发者与独立创作者（OPC）打造的桌面悬浮计划工具</span>
+          </div>
+          <h1 class="hero-title" id="a1-title">
+            让关键任务<span class="accent">始终留在视线里</span><br />
+            不再埋没于后台标签页
+          </h1>
+          <p class="hero-sub" id="a1-sub">
+            FloatPlan 用通透的桌面悬浮面板与极简「时间胶囊」，帮你管住多线并行任务、预估今日真实容量，并用不打扰的方式守住每一条截止时间。
+          </p>
+          <div class="pain-grid">
+            <div class="pain-card" id="a1-card1">
+              <span class="pain-badge">痛点 01</span>
+              <h3>任务藏得太深易遗忘</h3>
+              <p>切进 IDE 或全屏会议后，网页待办瞬间消失，重要节点常常错过。</p>
+            </div>
+            <div class="pain-card" id="a1-card2">
+              <span class="pain-badge">痛点 02</span>
+              <h3>多线并行切换丢上下文</h3>
+              <p>同时推进联调、Review 与排障时，缺少一目了然的并行专注切换器。</p>
+            </div>
+            <div class="pain-card" id="a1-card3">
+              <span class="pain-badge">痛点 03</span>
+              <h3>日程超载而不自知</h3>
+              <p>跨天长任务挤占单日精力，缺少按天均摊的容量预警与轻量化提醒。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script src="../vendor/gsap.min.js"></script>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#act1-inner', { opacity: 0 }, { opacity: 1, duration: 0.35, ease: 'power2.out' }, 0);
+      tl.fromTo('#a1-eyebrow', { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power2.out' }, 0.15);
+      tl.fromTo('#a1-title', { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: 'power3.out' }, 0.35);
+      tl.fromTo('#a1-sub', { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: 'power2.out' }, 0.65);
+      tl.fromTo('#a1-card1', { y: 28, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power2.out' }, 1.0);
+      tl.fromTo('#a1-card2', { y: 28, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power2.out' }, 1.2);
+      tl.fromTo('#a1-card3', { y: 28, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power2.out' }, 1.4);
+      tl.to('#act1-inner', { opacity: 0, duration: 0.35, ease: 'power2.in' }, 4.85);
+      window.__timelines = window.__timelines || {};
+      window.__timelines['act1'] = tl;
+    </script>
+  </body>
+</html>

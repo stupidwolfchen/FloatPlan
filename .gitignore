@@ -5,3 +5,4 @@ src-tauri/target/
 *.log
 *.tsbuildinfo
 .DS_Store
+.hyperframes/

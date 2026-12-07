@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../styles.css" />
+  </head>
+  <body>
+    <div id="act2" data-composition-id="act2" data-width="1920" data-height="1080" data-duration="6.2">
+      <div class="scene-inner" id="act2-inner">
+        <div class="split-layout">
+          <div class="copy-col">
+            <span class="section-kicker" id="a2-kicker">CORE FEATURE 01</span>
+            <h2 class="section-title" id="a2-title">
+              主面板智能规划<br />跨天负荷一目了然
+            </h2>
+            <p class="section-desc" id="a2-desc">
+              自然语言与快捷属性点选结合，自动按优先级、截止紧急度排序，实时核算今日工作饱和度。
+            </p>
+            <div class="feature-list">
+              <div class="feature-item" id="a2-f1">
+                <span class="feature-dot"></span>
+                <div class="feature-text">
+                  <strong>P0–P3 智能排序 &amp; 小数时长</strong>
+                  <span>支持 0.5h、1.5h 等小数工时预估，关键 P0 截止任务自动置顶。</span>
+                </div>
+              </div>
+              <div class="feature-item" id="a2-f2">
+                <span class="feature-dot rose"></span>
+                <div class="feature-text">
+                  <strong>跨天任务按天均摊负荷预警</strong>
+                  <span>多天跨度任务自动均摊到每日容量，超载立即高亮 Coral-Rose 提示。</span>
+                </div>
+              </div>
+              <div class="feature-item" id="a2-f3">
+                <span class="feature-dot"></span>
+                <div class="feature-text">
+                  <strong>无感 4 项并行专注槽位</strong>
+                  <span>一键加入「并行专注中」，子任务完成度进度条实时同步。</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="visual-col">
+            <div class="shot-frame" id="a2-shot">
+              <img class="shot-main" src="../assets/screenshot-main-panel.png" alt="FloatPlan 主面板实操截图" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script src="../vendor/gsap.min.js"></script>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#act2-inner', { opacity: 0 }, { opacity: 1, duration: 0.35, ease: 'power2.out' }, 0);
+      tl.fromTo('#a2-kicker', { x: -24, opacity: 0 }, { x: 0, opacity: 1, duration: 0.4, ease: 'power2.out' }, 0.15);
+      tl.fromTo('#a2-title', { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, 0.3);
+      tl.fromTo('#a2-desc', { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power2.out' }, 0.55);
+      tl.fromTo('#a2-shot', { scale: 0.94, x: 40, opacity: 0 }, { scale: 1, x: 0, opacity: 1, duration: 0.65, ease: 'power3.out' }, 0.4);
+      tl.fromTo('#a2-f1', { x: -20, opacity: 0 }, { x: 0, opacity: 1, duration: 0.4, ease: 'power2.out' }, 0.9);
+      tl.fromTo('#a2-f2', { x: -20, opacity: 0 }, { x: 0, opacity: 1, duration: 0.4, ease: 'power2.out' }, 1.25);
+      tl.fromTo('#a2-f3', { x: -20, opacity: 0 }, { x: 0, opacity: 1, duration: 0.4, ease: 'power2.out' }, 1.6);
+      tl.to('#act2-inner', { opacity: 0, duration: 0.35, ease: 'power2.in' }, 5.85);
+      window.__timelines = window.__timelines || {};
+      window.__timelines['act2'] = tl;
+    </script>
+  </body>
+</html>

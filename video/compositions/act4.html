@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="../styles.css" />
+  </head>
+  <body>
+    <div id="act4" data-composition-id="act4" data-width="1920" data-height="1080" data-duration="5.9">
+      <div class="scene-inner" id="act4-inner">
+        <div class="split-layout">
+          <div class="copy-col">
+            <span class="section-kicker" id="a4-kicker">CORE FEATURE 03</span>
+            <h2 class="section-title" id="a4-title">
+              独立悬浮提醒与<br />桌面级全局快捷键
+            </h2>
+            <p class="section-desc" id="a4-desc">
+              区别于系统横幅干扰，独立毛玻璃弹窗可直达操作；配合自定义全局热键，键盘流全程掌控。
+            </p>
+            <div class="feature-list">
+              <div class="feature-item" id="a4-f1">
+                <span class="feature-dot rose"></span>
+                <div class="feature-text">
+                  <strong>任务告警 &amp; 定期休息分级提醒</strong>
+                  <span>任务支持「立即专注 / 顺延 1h」，休息提醒可「延后 10m」且支持静音屏蔽。</span>
+                </div>
+              </div>
+              <div class="feature-item" id="a4-f2">
+                <span class="feature-dot"></span>
+                <div class="feature-text">
+                  <strong>5 种预设位置 + 拖拽自动记忆坐标</strong>
+                  <span>设置页一键真实弹窗预览，拖到哪儿下次就停在哪儿。</span>
+                </div>
+              </div>
+              <div class="feature-item" id="a4-f3">
+                <span class="feature-dot"></span>
+                <div class="feature-text">
+                  <strong>Alt+Space 极速录入 · Alt+L 穿透锁定</strong>
+                  <span>3 组全局快捷键均支持自定义录制，锁定后完全不遮挡底层点击。</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="visual-col">
+            <div class="dual-visual">
+              <div class="shot-frame" id="a4-shot1">
+                <img class="shot-popup" src="../assets/screenshot-reminder-popup.png" alt="独立悬浮提醒浮窗截图" />
+              </div>
+              <div class="shot-frame" id="a4-shot2">
+                <img class="shot-settings" src="../assets/screenshot-settings.png" alt="偏好设置与配置截图" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script src="../vendor/gsap.min.js"></script>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#act4-inner', { opacity: 0 }, { opacity: 1, duration: 0.35, ease: 'power2.out' }, 0);
+      tl.fromTo('#a4-kicker', { x: -24, opacity: 0 }, { x: 0, opacity: 1, duration: 0.4, ease: 'power2.out' }, 0.15);
+      tl.fromTo('#a4-title', { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, 0.3);
+      tl.fromTo('#a4-desc', { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: 'power2.out' }, 0.5);
+      tl.fromTo('#a4-shot1', { y: 28, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: 'power3.out' }, 0.4);
+      tl.fromTo('#a4-shot2', { y: -24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: 'power3.out' }, 0.65);
+      tl.fromTo('#a4-f1', { x: -20, opacity: 0 }, { x: 0, opacity: 1, duration: 0.38, ease: 'power2.out' }, 0.9);
+      tl.fromTo('#a4-f2', { x: -20, opacity: 0 }, { x: 0, opacity: 1, duration: 0.38, ease: 'power2.out' }, 1.2);
+      tl.fromTo('#a4-f3', { x: -20, opacity: 0 }, { x: 0, opacity: 1, duration: 0.38, ease: 'power2.out' }, 1.5);
+      tl.to('#act4-inner', { opacity: 0, duration: 0.35, ease: 'power2.in' }, 5.55);
+      window.__timelines = window.__timelines || {};
+      window.__timelines['act4'] = tl;
+    </script>
+  </body>
+</html>
