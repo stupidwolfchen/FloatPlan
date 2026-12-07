@@ -24,8 +24,9 @@
 
 ## 介绍视频与实操截图
 
-- **28 秒产品介绍视频（1080p MP4）**：[点击查看 / 下载 `floatplan-intro.mp4`](docs/assets/floatplan-intro.mp4) —— 完整讲解产品目标痛点、主面板规划与跨天负荷、时间胶囊并行切换、独立提醒与桌面快捷键。
-  <sub>视频源码位于 [`video/`](video/)，可使用 <code>hyperframes render video -o docs/assets/floatplan-intro.mp4 -f 30</code> 重新渲染。</sub>
+28 秒 1080p 产品介绍视频，涵盖产品目标痛点、主面板规划与跨天负荷、时间胶囊并行切换、独立提醒与桌面快捷键（[HyperFrames 源码](video/) · [本地 MP4](docs/assets/floatplan-intro.mp4)）：
+
+https://github.com/user-attachments/assets/0beed6bd-a968-4140-892f-3630bc1949f2
 
 <table>
   <tr>

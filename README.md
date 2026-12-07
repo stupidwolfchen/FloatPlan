@@ -24,8 +24,9 @@
 
 ## Product Video & Screenshots
 
-- **28s Product Intro Video (1080p MP4)**: [Watch / Download `floatplan-intro.mp4`](docs/assets/floatplan-intro.mp4) — covers target pain points, main panel planning, focus capsule parallel switching, floating reminders, and local SQLite privacy.
-  <sub>Source HyperFrames composition lives in [`video/`](video/) and can be re-rendered with <code>hyperframes render video -o docs/assets/floatplan-intro.mp4 -f 30</code>.</sub>
+28s 1080p product intro covering target pain points, main panel planning, focus capsule parallel switching, floating reminders, and local SQLite privacy ([HyperFrames source](video/) · [local MP4](docs/assets/floatplan-intro.mp4)):
+
+https://github.com/user-attachments/assets/0beed6bd-a968-4140-892f-3630bc1949f2
 
 <table>
   <tr>
