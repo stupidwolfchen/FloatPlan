@@ -1,10 +1,19 @@
+mod ai_service;
+mod api_server;
+mod cli;
 mod db;
+mod mcp_server;
 mod window;
 
+pub use cli::run_cli;
+pub use mcp_server::run_mcp_stdio;
+
+use ai_service::{build_ai_integration_info, AiIntegrationInfo};
+use api_server::{ApiServerState, OnTasksMutated};
 use db::{AppSnapshot, CreateTaskInput, Database, Settings, Subtask, Task, UpdateTaskInput};
 use std::fs;
 use std::str::FromStr;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -20,7 +29,7 @@ use window::{
     ClickThroughState, ReminderPopupActionEvent, ReminderPopupPayload, ReminderPopupState,
 };
 
-pub struct DbState(pub Mutex<Database>);
+pub struct DbState(pub Arc<Mutex<Database>>);
 
 #[derive(Debug, Clone, Default)]
 pub struct ActiveShortcuts {
@@ -196,8 +205,20 @@ fn save_settings(
 ) -> Result<Settings, String> {
     let saved = {
         let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-        db.save_settings(settings)?
+        let mut next = settings;
+        if next.ai_api_token.trim().is_empty() {
+            let existing = db.get_settings().unwrap_or_default();
+            next.ai_api_token = if existing.ai_api_token.trim().is_empty() {
+                db::generate_ai_api_token()
+            } else {
+                existing.ai_api_token
+            };
+        }
+        db.save_settings(next)?
     };
+    if let Some(api_state) = app.try_state::<ApiServerState>() {
+        api_state.sync(&saved)?;
+    }
     let autolaunch = app.autolaunch();
     if saved.autostart_enabled {
         let _ = autolaunch.enable();
@@ -415,6 +436,35 @@ fn import_from_file(app: AppHandle, state: State<DbState>) -> Result<usize, Stri
     let count = db.import_json(&json_str)?;
     emit_tasks_updated(&app);
     Ok(count)
+}
+
+#[tauri::command]
+fn get_ai_integration_info(
+    state: State<DbState>,
+    api_state: State<ApiServerState>,
+) -> Result<AiIntegrationInfo, String> {
+    let settings = {
+        let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        db.ensure_ai_api_token()?
+    };
+    let (running, bound_port) = api_state.status();
+    Ok(build_ai_integration_info(&settings, running, bound_port))
+}
+
+#[tauri::command]
+fn regenerate_ai_api_token(
+    app: AppHandle,
+    state: State<DbState>,
+    api_state: State<ApiServerState>,
+) -> Result<AiIntegrationInfo, String> {
+    let updated = {
+        let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        db.regenerate_ai_api_token()?
+    };
+    api_state.sync(&updated)?;
+    let _ = app.emit("settings-updated", &updated);
+    let (running, bound_port) = api_state.status();
+    Ok(build_ai_integration_info(&updated, running, bound_port))
 }
 
 fn setup_tray(app: &AppHandle) -> Result<(), String> {
@@ -658,9 +708,22 @@ pub fn run() {
                 .app_data_dir()
                 .map_err(|e| format!("app_data_dir: {e}"))?;
             let db = Database::open(&app_data_dir)?;
-            let initial_settings = db.get_settings().unwrap_or_default();
+            let initial_settings = db
+                .ensure_ai_api_token()
+                .unwrap_or_else(|_| db.get_settings().unwrap_or_default());
+            let db_arc = Arc::new(Mutex::new(db));
 
-            app.manage(DbState(Mutex::new(db)));
+            app.manage(DbState(Arc::clone(&db_arc)));
+            let app_handle_for_api = app.handle().clone();
+            let on_mutated: OnTasksMutated = Arc::new(move || {
+                emit_tasks_updated(&app_handle_for_api);
+            });
+            let api_server =
+                ApiServerState::new(app_data_dir.clone(), Arc::clone(&db_arc), on_mutated);
+            if let Err(e) = api_server.sync(&initial_settings) {
+                eprintln!("AI API server startup warning: {e}");
+            }
+            app.manage(api_server);
             {
                 let db_state = app.state::<DbState>();
                 if let Ok(db) = db_state.0.lock() {
@@ -762,9 +825,18 @@ pub fn run() {
             update_shortcuts,
             export_to_file,
             import_from_file,
+            get_ai_integration_info,
+            regenerate_ai_api_token,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running FloatPlan");
+        .build(tauri::generate_context!())
+        .expect("error while building FloatPlan")
+        .run(|app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                if let Some(srv) = app_handle.try_state::<ApiServerState>() {
+                    srv.stop();
+                }
+            }
+        });
 }
 
 #[cfg(test)]

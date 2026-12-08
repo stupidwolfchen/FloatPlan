@@ -1,4 +1,5 @@
 import type {
+  AiIntegrationInfo,
   AppSnapshot,
   CreateTaskInput,
   ReminderPopupPayload,
@@ -51,6 +52,9 @@ const DEFAULT_SETTINGS: Settings = {
   reminderX: null,
   reminderY: null,
   language: 'auto',
+  aiApiEnabled: true,
+  aiApiPort: 21740,
+  aiApiToken: 'dev-preview-token',
 };
 
 export function isTauriEnv(): boolean {
@@ -89,6 +93,46 @@ function saveDevSettings(settings: Settings): Settings {
   localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
   window.dispatchEvent(new CustomEvent('floatplan-dev-updated'));
   return settings;
+}
+
+function generateDevHexToken(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function buildDevAiIntegrationInfo(settings: Settings): AiIntegrationInfo {
+  const host = '127.0.0.1';
+  const port = settings.aiApiPort || 21740;
+  const baseUrl = `http://${host}:${port}`;
+  const token = settings.aiApiToken || 'dev-preview-token';
+  const binaryPath = '/Applications/FloatPlan.app/Contents/MacOS/FloatPlan';
+  const mcpConfigJson = JSON.stringify(
+    {
+      mcpServers: {
+        floatplan: {
+          command: binaryPath,
+          args: ['mcp'],
+        },
+      },
+    },
+    null,
+    2,
+  );
+  const cliExample = `${binaryPath} cli today`;
+  const curlExample = `curl -s ${baseUrl}/v1/today -H "Authorization: Bearer ${token}"`;
+  return {
+    enabled: settings.aiApiEnabled,
+    running: settings.aiApiEnabled,
+    host,
+    port,
+    baseUrl,
+    token,
+    binaryPath,
+    mcpConfigJson,
+    cliExample,
+    curlExample,
+  };
 }
 
 export const api = {
@@ -392,6 +436,24 @@ export const api = {
       return invokeTauri<Settings>('save_settings', { settings });
     }
     return saveDevSettings(settings);
+  },
+
+  async getAiIntegrationInfo(): Promise<AiIntegrationInfo> {
+    if (isTauriEnv()) {
+      return invokeTauri<AiIntegrationInfo>('get_ai_integration_info');
+    }
+    return buildDevAiIntegrationInfo(loadDevSettings());
+  },
+
+  async regenerateAiApiToken(): Promise<AiIntegrationInfo> {
+    if (isTauriEnv()) {
+      return invokeTauri<AiIntegrationInfo>('regenerate_ai_api_token');
+    }
+    const next = saveDevSettings({
+      ...loadDevSettings(),
+      aiApiToken: generateDevHexToken(),
+    });
+    return buildDevAiIntegrationInfo(next);
   },
 
   async setWindowMode(mode: WindowMode): Promise<string> {

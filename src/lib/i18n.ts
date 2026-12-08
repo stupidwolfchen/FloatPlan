@@ -391,6 +391,39 @@ export function getMessages(locale: ResolvedLocale) {
       importJsonBtn: isEn ? 'Import JSON' : '导入 JSON',
       exportedNotice: (p: string) => (isEn ? `Exported to ${p}` : `已导出到 ${p}`),
       importedNotice: (c: number) => (isEn ? `Imported ${c} tasks` : `已导入 ${c} 条任务`),
+      aiTitle: isEn ? 'AI Tool Integration' : 'AI 工具接入',
+      aiSubtitle: isEn ? 'Local HTTP API · MCP · CLI' : '本地 HTTP API + MCP + CLI',
+      aiStatusRunning: (host: string, port: number) =>
+        isEn ? `Running · ${host}:${port}` : `运行中 ${host}:${port}`,
+      aiStatusStopped: isEn ? 'Stopped' : '未启动',
+      aiStatusDisabled: isEn ? 'Disabled' : '已关闭',
+      aiEnableLabel: isEn ? 'Enable Local AI API' : '启用本地 AI 接口',
+      aiEnableHint: isEn
+        ? 'Loopback 127.0.0.1 only · Bearer Token auth'
+        : '仅监听 127.0.0.1，需 Bearer Token 鉴权',
+      aiTokenLabel: 'Bearer Token',
+      aiTokenShowTitle: isEn ? 'Show token' : '显示 Token',
+      aiTokenHideTitle: isEn ? 'Hide token' : '隐藏 Token',
+      aiTokenCopyTitle: isEn ? 'Copy token' : '复制 Token',
+      aiTokenRegenerateTitle: isEn ? 'Regenerate token' : '重置 Token',
+      aiTokenRegenConfirmText: isEn
+        ? 'Reset token? Existing clients must update.'
+        : '确认重置 Token？旧配置需更新。',
+      aiTokenConfirmBtn: isEn ? 'Confirm' : '确认',
+      aiTokenCancelBtn: isEn ? 'Cancel' : '取消',
+      aiCopyMcpBtn: isEn ? 'Copy MCP JSON' : '复制 MCP 配置',
+      aiCopyCliBtn: isEn ? 'Copy CLI Command' : '复制 CLI 命令',
+      aiCopyCurlBtn: isEn ? 'Copy HTTP curl' : '复制 curl 示例',
+      aiCopiedLabel: isEn ? 'Copied' : '已复制',
+      aiCopiedNotice: (label: string) => (isEn ? `Copied: ${label}` : `已复制：${label}`),
+      aiTokenRegeneratedNotice: isEn ? 'Bearer token regenerated' : '已重置 Bearer Token',
+      aiLoadError: isEn
+        ? 'Failed to load AI integration status'
+        : '无法获取 AI 接口状态',
+      aiCopyError: isEn
+        ? 'Clipboard write failed in current context'
+        : '当前环境无法写入剪贴板',
+      aiRegenError: isEn ? 'Failed to regenerate token' : '重置 Token 失败',
     },
 
     reminderPopup: {

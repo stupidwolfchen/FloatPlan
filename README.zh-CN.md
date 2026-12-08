@@ -88,6 +88,16 @@ https://github.com/user-attachments/assets/0beed6bd-a968-4140-892f-3630bc1949f2
 
 <p align="center"><img src="docs/assets/screenshot-settings.png" alt="四分组设置页" width="340" /></p>
 
+## AI 工具接入
+
+FloatPlan 提供本地三合一接入能力（需保持 FloatPlan 桌面端运行并在 **设置 → 通用 → AI 工具接入** 中开启），让 AI 编程助手与本地脚本安全读写**任务、子任务与每日容量摘要**：
+
+- **标准 MCP Server（`floatplan mcp`）**：内置 12 个 MCP 工具（`list_tasks`、`get_daily_summary`、`create_task`、`batch_create_tasks`、`update_task`、`complete_task`、`soft_delete_task`、`restore_task`、`defer_task`、`add_subtask`、`toggle_subtask`、`delete_subtask`）。
+- **命令行 CLI（`floatplan cli`）**：支持 `status`、`summary`、`list`、`add`、`batch-add`、`update`、`done`、`delete`、`restore`、`defer`、`subtask` 等子命令及 `--json` 结构化输出。
+- **本地 HTTP API**：仅监听本机回环地址（`127.0.0.1:21740..21760`），通过 **Bearer Token** 鉴权；可在 **设置 → 通用** 一键复制 MCP JSON 配置、CLI 命令与 Token。
+
+完整的 Agent Skill 模板与命令速查表见：[`skills/floatplan/SKILL.md`](skills/floatplan/SKILL.md)。
+
 ## 全局快捷键
 
 以下 3 组快捷键均可在「设置 → 快捷键」中自定义：
