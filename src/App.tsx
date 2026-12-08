@@ -49,6 +49,7 @@ export const App: React.FC = () => {
 
 const MainAppView: React.FC = () => {
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [clickThrough, setClickThrough] = useState(false);
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null);
   const [errorToast, setErrorToast] = useState<string | null>(null);
@@ -59,26 +60,70 @@ const MainAppView: React.FC = () => {
   } | null>(null);
   const notifiedKeysRef = useRef<Set<string>>(new Set());
   const periodicStateRef = useRef<Map<string, PeriodicReminderState>>(new Map());
+  const hasSnapshotRef = useRef(false);
+  const retryCountRef = useRef(0);
+  const retryTimerRef = useRef<number | null>(null);
   const undoTimerRef = useRef<number | null>(null);
   const errorTimerRef = useRef<number | null>(null);
 
   const rolloverHour = snapshot?.settings.rolloverHour ?? 4;
 
+  const showError = useCallback((msg: string) => {
+    if (errorTimerRef.current) {
+      window.clearTimeout(errorTimerRef.current);
+    }
+    setErrorToast(msg);
+    errorTimerRef.current = window.setTimeout(() => {
+      setErrorToast(null);
+    }, 3000);
+  }, []);
+
   const refresh = useCallback(async () => {
-    const logicalToday = getLogicalDateString(new Date(), rolloverHour);
-    const data = await api.getSnapshot(logicalToday);
-    setSnapshot(data);
-    document.documentElement.style.setProperty('--panel-opacity', String(data.settings.opacity));
-    const capOpacity = data.settings.capsuleOpacity ?? 0.72;
-    document.documentElement.style.setProperty('--capsule-opacity', String(capOpacity));
-    document.documentElement.style.setProperty(
-      '--capsule-hover-opacity',
-      String(Math.min(1, Number((capOpacity + 0.14).toFixed(2)))),
-    );
-  }, [rolloverHour]);
+    if (retryTimerRef.current) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    try {
+      const logicalToday = getLogicalDateString(new Date(), rolloverHour);
+      const data = await api.getSnapshot(logicalToday);
+      hasSnapshotRef.current = true;
+      retryCountRef.current = 0;
+      setLoadError(null);
+      setSnapshot(data);
+      document.documentElement.style.setProperty('--panel-opacity', String(data.settings.opacity));
+      const capOpacity = data.settings.capsuleOpacity ?? 0.72;
+      document.documentElement.style.setProperty('--capsule-opacity', String(capOpacity));
+      document.documentElement.style.setProperty(
+        '--capsule-hover-opacity',
+        String(Math.min(1, Number((capOpacity + 0.14).toFixed(2)))),
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!hasSnapshotRef.current) {
+        const retryDelays = [250, 500, 1000, 1500, 2000];
+        if (retryCountRef.current < retryDelays.length) {
+          const delay = retryDelays[retryCountRef.current];
+          retryCountRef.current += 1;
+          retryTimerRef.current = window.setTimeout(() => {
+            void refresh();
+          }, delay);
+        } else {
+          setLoadError(msg);
+        }
+      } else {
+        showError(msg);
+      }
+    }
+  }, [rolloverHour, showError]);
 
   useEffect(() => {
     void refresh();
+    return () => {
+      if (retryTimerRef.current) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
   }, [refresh]);
 
   // Cross-window sync (Tauri events + browser dev fallback)
@@ -206,16 +251,6 @@ const MainAppView: React.FC = () => {
     }, 3000);
   }, []);
 
-  const showError = useCallback((msg: string) => {
-    if (errorTimerRef.current) {
-      window.clearTimeout(errorTimerRef.current);
-    }
-    setErrorToast(msg);
-    errorTimerRef.current = window.setTimeout(() => {
-      setErrorToast(null);
-    }, 3000);
-  }, []);
-
   const handleToggleFocus = async (taskId: string) => {
     try {
       await api.toggleFocus(taskId);
@@ -336,8 +371,32 @@ const MainAppView: React.FC = () => {
   if (!snapshot) {
     return (
       <div className="h-full w-full p-1">
-        <div className="h-full w-full rounded-[22px] glass-surface flex items-center justify-center text-xs text-slate-300">
-          正在加载 FloatPlan...
+        <div className="h-full w-full rounded-[22px] glass-surface flex flex-col items-center justify-center gap-3 px-6 text-center text-xs text-slate-300">
+          {loadError ? (
+            <>
+              <div className="flex items-center gap-1.5 text-rose-300 font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>FloatPlan 加载失败</span>
+              </div>
+              <p className="max-w-full break-words rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-100 select-text">
+                {loadError}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  retryCountRef.current = 0;
+                  setLoadError(null);
+                  void refresh();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-400/20 px-3 py-1.5 text-xs font-medium text-sky-100 hover:bg-sky-400/30"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                重试
+              </button>
+            </>
+          ) : (
+            <span>正在加载 FloatPlan...</span>
+          )}
         </div>
       </div>
     );

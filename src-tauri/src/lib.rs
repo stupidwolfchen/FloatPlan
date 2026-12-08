@@ -475,6 +475,16 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
                 let _ = set_click_through_mode(app, false);
             }
             "quit" => {
+                if let (Some(win), Some(db_state)) = (
+                    app.get_webview_window("main"),
+                    app.try_state::<DbState>(),
+                ) {
+                    if let Ok(db) = db_state.0.lock() {
+                        if let Ok(settings) = db.get_settings() {
+                            save_current_window_geometry(app, &win, &db, &settings.window_mode);
+                        }
+                    }
+                }
                 app.exit(0);
             }
             _ => {}
@@ -650,9 +660,14 @@ pub fn run() {
             let db = Database::open(&app_data_dir)?;
             let initial_settings = db.get_settings().unwrap_or_default();
 
-            let _ = apply_window_mode(app.handle(), &db, &initial_settings.window_mode);
-            reposition_reminder_popup_if_visible(app.handle(), &initial_settings);
             app.manage(DbState(Mutex::new(db)));
+            {
+                let db_state = app.state::<DbState>();
+                if let Ok(db) = db_state.0.lock() {
+                    let _ = apply_window_mode(app.handle(), &db, &initial_settings.window_mode);
+                };
+            }
+            reposition_reminder_popup_if_visible(app.handle(), &initial_settings);
 
             setup_shortcuts(app.handle(), &initial_settings);
             if let Err(e) = setup_tray(app.handle()) {
@@ -664,6 +679,24 @@ pub fn run() {
                 qc_win.on_window_event(move |event| {
                     if let WindowEvent::Focused(false) = event {
                         let _ = hide_quick_capture_window(&app_handle);
+                    }
+                });
+            }
+
+            if let Some(reminder_win) = app.get_webview_window("reminder-popup") {
+                let app_handle = app.handle().clone();
+                reminder_win.on_window_event(move |event| {
+                    if let WindowEvent::Moved(_) = event {
+                        if let (Some(win), Some(db_state)) = (
+                            app_handle.get_webview_window("reminder-popup"),
+                            app_handle.try_state::<DbState>(),
+                        ) {
+                            if win.is_visible().unwrap_or(false) {
+                                if let Ok(db) = db_state.0.lock() {
+                                    let _ = save_reminder_popup_position_window(&app_handle, &db);
+                                }
+                            }
+                        }
                     }
                 });
             }

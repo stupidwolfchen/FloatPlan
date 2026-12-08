@@ -91,12 +91,17 @@ export function sortTasks(
 
 export interface CapacitySummary {
   totalPlannedMin: number;
+  spentMin: number;
+  actualFocusedMin: number;
   completedMin: number;
   remainingMin: number;
+  availableMin: number;
   capacityMin: number;
   overloadMin: number;
   ratio: number;
+  spentRatio: number;
   unestimatedCount: number;
+  inferredCount: number;
   crossDayCount: number;
 }
 
@@ -133,38 +138,88 @@ export function getTaskSpanInfo(task: Task): TaskSpanInfo {
   return { isCrossDay, spanDays, todayShareMin };
 }
 
-export function computeCapacity(tasks: Task[], capacityMin: number): CapacitySummary {
+function inferSameDayRangeMin(task: Task, isCrossDay: boolean): number {
+  if (isCrossDay || !task.startAt || !task.dueAt) return 0;
+  const startMs = Date.parse(task.startAt);
+  const dueMs = Date.parse(task.dueAt);
+  if (Number.isNaN(startMs) || Number.isNaN(dueMs) || dueMs <= startMs) return 0;
+  const diffMin = (dueMs - startMs) / 60_000;
+  if (diffMin <= 0 || diffMin > 720) return 0;
+  return Math.round(diffMin);
+}
+
+export function computeCapacity(
+  tasks: Task[],
+  capacityMin: number,
+  now: Date = new Date(),
+): CapacitySummary {
   const active = tasks.filter((t) => t.status !== 'abandoned' && !t.deletedAt);
-  let totalPlannedMin = 0;
-  let completedMin = 0;
-  let remainingMin = 0;
+  let spentMinRaw = 0;
+  let actualFocusedSec = 0;
+  let completedMinRaw = 0;
+  let remainingMinRaw = 0;
   let unestimatedCount = 0;
+  let inferredCount = 0;
   let crossDayCount = 0;
 
   for (const t of active) {
     const span = getTaskSpanInfo(t);
     if (span.isCrossDay) crossDayCount += 1;
+
+    const elapsedSec = getTaskElapsedSec(t, now);
+    actualFocusedSec += elapsedSec;
+    const actualMin = elapsedSec / 60;
+
+    let plannedTodayMin = 0;
     if (t.estimatedMin !== null && t.estimatedMin > 0) {
-      totalPlannedMin += span.todayShareMin;
-      if (t.status === 'completed') completedMin += span.todayShareMin;
-      else remainingMin += span.todayShareMin;
-    } else if (t.status === 'pending') {
-      unestimatedCount += 1;
+      plannedTodayMin = span.todayShareMin;
+    } else {
+      const inferred = inferSameDayRangeMin(t, span.isCrossDay);
+      if (inferred > 0) {
+        plannedTodayMin = inferred;
+        inferredCount += 1;
+      }
+    }
+
+    if (t.status === 'completed') {
+      const effectiveCompletedMin = actualMin > 0 ? actualMin : plannedTodayMin;
+      spentMinRaw += effectiveCompletedMin;
+      completedMinRaw += effectiveCompletedMin;
+    } else {
+      spentMinRaw += actualMin;
+      const rem = Math.max(0, plannedTodayMin - actualMin);
+      remainingMinRaw += rem;
+      if (plannedTodayMin === 0 && actualMin === 0) {
+        unestimatedCount += 1;
+      }
     }
   }
 
+  const spentMin = Math.round(spentMinRaw);
+  const actualFocusedMin = Math.round(actualFocusedSec / 60);
+  const completedMin = Math.round(completedMinRaw);
+  const remainingMin = Math.round(remainingMinRaw);
+  const totalPlannedMin = spentMin + remainingMin;
+
   const safeCap = Math.max(1, capacityMin);
   const overloadMin = Math.max(0, totalPlannedMin - safeCap);
+  const availableMin = Math.max(0, safeCap - totalPlannedMin);
   const ratio = totalPlannedMin / safeCap;
+  const spentRatio = spentMin / safeCap;
 
   return {
     totalPlannedMin,
+    spentMin,
+    actualFocusedMin,
     completedMin,
     remainingMin,
+    availableMin,
     capacityMin: safeCap,
     overloadMin,
     ratio,
+    spentRatio,
     unestimatedCount,
+    inferredCount,
     crossDayCount,
   };
 }

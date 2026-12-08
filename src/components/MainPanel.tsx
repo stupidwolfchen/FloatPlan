@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownUp,
@@ -159,12 +159,26 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     [pendingTasks, muted],
   );
 
+  const [capNow, setCapNow] = useState<Date>(() => new Date());
+  const hasActiveFocusTimer = useMemo(
+    () => pendingTasks.some((t) => t.isFocused && t.focusStartedAt !== null),
+    [pendingTasks],
+  );
+
+  useEffect(() => {
+    setCapNow(new Date());
+    if (!hasActiveFocusTimer) return;
+    const id = window.setInterval(() => setCapNow(new Date()), 30_000);
+    return () => window.clearInterval(id);
+  }, [hasActiveFocusTimer, todayTasks]);
+
   const capacity = useMemo(
-    () => computeCapacity(todayTasks, settings.dailyCapacityMin),
-    [todayTasks, settings.dailyCapacityMin],
+    () => computeCapacity(todayTasks, settings.dailyCapacityMin, capNow),
+    [todayTasks, settings.dailyCapacityMin, capNow],
   );
 
   const handleHeaderDrag = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest('button')) return;
     void api.startWindowDrag();
@@ -394,6 +408,20 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   };
 
   const capFillPct = Math.min(100, Math.round(capacity.ratio * 100));
+  const capSpentPct = Math.min(100, Math.round(capacity.spentRatio * 100));
+  const capRemainingPct = Math.min(100 - capSpentPct, Math.max(0, capFillPct - capSpentPct));
+  const capacityTooltip = [
+    `已投入/已完成：${formatMinutesCompact(capacity.spentMin)}（其中实际专注 ${formatMinutesCompact(capacity.actualFocusedMin)}）`,
+    `剩余待办预估：${formatMinutesCompact(capacity.remainingMin)}`,
+    capacity.overloadMin > 0
+      ? `超出上限：+${formatMinutesCompact(capacity.overloadMin)}`
+      : `剩余可用容量：${formatMinutesCompact(capacity.availableMin)}`,
+    capacity.inferredCount > 0 ? `含 ${capacity.inferredCount} 项由当日时段自动推算工时` : null,
+    capacity.crossDayCount > 0 ? `含 ${capacity.crossDayCount} 项跨天任务（按天均摊）` : null,
+    capacity.unestimatedCount > 0 ? `另有 ${capacity.unestimatedCount} 项未估时且未计时的待办` : null,
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   return (
     <div className="h-full w-full p-1 bg-transparent">
@@ -876,47 +904,79 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             </form>
 
             {/* Daily Capacity Load Bar */}
-            <div className="rounded-xl bg-[#282E3A]/60 border border-white/10 px-2.5 py-1.5 space-y-1 shrink-0">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-slate-300">今日容量负荷</span>
-                <div className="flex items-center gap-2 font-mono tabular-nums">
+            <div
+              className="rounded-xl bg-[#282E3A]/60 border border-white/10 px-2.5 py-1.5 space-y-1.5 shrink-0"
+              title={capacityTooltip}
+            >
+              <div className="flex items-center justify-between text-[11px] gap-2">
+                <span className="text-slate-300 shrink-0">今日工时负荷</span>
+                <div className="flex items-center gap-1.5 font-mono tabular-nums min-w-0">
                   <span className={capacity.overloadMin > 0 ? 'text-rose-300' : 'text-slate-200'}>
                     {(capacity.totalPlannedMin / 60).toFixed(1)}h /{' '}
                     {(capacity.capacityMin / 60).toFixed(1)}h
                   </span>
-                  {capacity.overloadMin > 0 && (
-                    <span className="rounded bg-rose-500/25 border border-rose-400/40 px-1.5 py-0.5 text-[10px] text-rose-200">
+                  {capacity.overloadMin > 0 ? (
+                    <span className="rounded bg-rose-500/25 border border-rose-400/40 px-1.5 py-0.5 text-[10px] text-rose-200 shrink-0">
                       超载 +{formatMinutesCompact(capacity.overloadMin)}
                     </span>
-                  )}
-                </div>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-150 ${
-                    capacity.overloadMin > 0 ? 'bg-rose-400' : 'bg-slate-200'
-                  }`}
-                  style={{ width: `${capFillPct}%` }}
-                />
-              </div>
-              {(capacity.unestimatedCount > 0 || capacity.crossDayCount > 0) && (
-                <div
-                  className="text-[10px] text-slate-400 truncate"
-                  title="跨天任务已按跨越天数均摊计入今日容量负荷"
-                >
-                  {capacity.unestimatedCount > 0 && (
-                    <span>另有 {capacity.unestimatedCount} 项未估时</span>
-                  )}
-                  {capacity.unestimatedCount > 0 && capacity.crossDayCount > 0 && (
-                    <span className="mx-1 text-slate-500">·</span>
-                  )}
-                  {capacity.crossDayCount > 0 && (
-                    <span className="text-sky-300/80">
-                      含 {capacity.crossDayCount} 项跨天(已按天均摊)
+                  ) : capacity.availableMin > 0 ? (
+                    <span className="text-[10px] text-slate-400 shrink-0">
+                      余 {formatMinutesCompact(capacity.availableMin)}
                     </span>
+                  ) : (
+                    <span className="text-[10px] text-sky-300/90 shrink-0">已满载</span>
                   )}
                 </div>
-              )}
+              </div>
+
+              <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden flex">
+                {capSpentPct > 0 && (
+                  <div
+                    className={`h-full transition-all duration-150 ${
+                      capacity.spentMin > capacity.capacityMin ? 'bg-rose-400' : 'bg-sky-400'
+                    }`}
+                    style={{ width: `${capSpentPct}%` }}
+                  />
+                )}
+                {capRemainingPct > 0 && (
+                  <div
+                    className={`h-full transition-all duration-150 ${
+                      capacity.overloadMin > 0 ? 'bg-rose-400/90' : 'bg-slate-200/80'
+                    }`}
+                    style={{ width: `${capRemainingPct}%` }}
+                  />
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                <div className="flex items-center gap-2 font-mono tabular-nums shrink-0">
+                  <span className="inline-flex items-center gap-1 text-sky-200/90">
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
+                    已投入 {formatMinutesCompact(capacity.spentMin)}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-slate-300">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        capacity.overloadMin > 0 ? 'bg-rose-400' : 'bg-slate-200/80'
+                      }`}
+                    />
+                    剩余 {formatMinutesCompact(capacity.remainingMin)}
+                  </span>
+                </div>
+                {(capacity.unestimatedCount > 0 ||
+                  capacity.crossDayCount > 0 ||
+                  capacity.inferredCount > 0) && (
+                  <div className="truncate text-right text-slate-400">
+                    {[
+                      capacity.unestimatedCount > 0 ? `${capacity.unestimatedCount}未估时` : null,
+                      capacity.inferredCount > 0 ? `${capacity.inferredCount}时段推算` : null,
+                      capacity.crossDayCount > 0 ? `${capacity.crossDayCount}跨天` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Scrollable Task List */}

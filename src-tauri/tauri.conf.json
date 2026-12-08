@@ -21,6 +21,7 @@
         "minHeight": 480,
         "maxWidth": 720,
         "maxHeight": 960,
+        "visible": false,
         "transparent": true,
         "decorations": false,
         "alwaysOnTop": true,

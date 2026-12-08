@@ -60,6 +60,7 @@ export const ReminderPopupWindow: React.FC = () => {
   }, [dismiss]);
 
   const handleDragStart = async (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest('button')) return;
     await api.startWindowDrag();

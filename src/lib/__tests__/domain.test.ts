@@ -118,8 +118,70 @@ describe('Smart sorting and capacity', () => {
     ];
     const cap = computeCapacity(tasks, 360);
     expect(cap.totalPlannedMin).toBe(420);
+    expect(cap.spentMin).toBe(0);
+    expect(cap.remainingMin).toBe(420);
     expect(cap.overloadMin).toBe(60);
+    expect(cap.availableMin).toBe(0);
     expect(cap.unestimatedCount).toBe(1);
+  });
+
+  it('computes dynamic workload from actual focus time, overruns, and same-day time ranges', () => {
+    const now = new Date('2026-12-06T12:30:00+08:00');
+    const tasks = [
+      // Completed with actual focus time (prefers 45m actual over 60m estimate)
+      makeTask({ id: 'done-timed', status: 'completed', estimatedMin: 60, actualSec: 45 * 60 }),
+      // Completed without focus timer (falls back to 30m estimate)
+      makeTask({ id: 'done-est', status: 'completed', estimatedMin: 30, actualSec: 0 }),
+      // Pending overrun: 60m estimate, already focused 80m (60m saved + 20m live) -> 80m spent, 0m remaining
+      makeTask({
+        id: 'overrun',
+        status: 'pending',
+        estimatedMin: 60,
+        actualSec: 60 * 60,
+        isFocused: true,
+        focusStartedAt: '2026-12-06T12:10:00+08:00',
+      }),
+      // Pending with no estimate but same-day startAt~dueAt (14:00-15:30 -> 90m inferred)
+      makeTask({
+        id: 'range-inferred',
+        status: 'pending',
+        estimatedMin: null,
+        startAt: '2026-12-06T14:00:00+08:00',
+        dueAt: '2026-12-06T15:30:00+08:00',
+      }),
+      // Pending unestimated but already focused 25m -> counts 25m spent, NOT unestimatedCount
+      makeTask({
+        id: 'unest-focused',
+        status: 'pending',
+        estimatedMin: null,
+        actualSec: 25 * 60,
+      }),
+      // Truly unestimated & unstarted cross-day task -> does not inflate to 24h/day
+      makeTask({
+        id: 'unest-cross',
+        status: 'pending',
+        estimatedMin: null,
+        startAt: '2026-12-06T09:00:00+08:00',
+        dueAt: '2026-12-08T18:00:00+08:00',
+      }),
+    ];
+
+    const cap = computeCapacity(tasks, 480, now);
+    // spent = 45 + 30 + 80 + 25 = 180m
+    expect(cap.spentMin).toBe(180);
+    // actualFocused = 45 + 80 + 25 = 150m
+    expect(cap.actualFocusedMin).toBe(150);
+    // completed = 45 + 30 = 75m
+    expect(cap.completedMin).toBe(75);
+    // remaining = 0 + 90 + 0 + 0 = 90m
+    expect(cap.remainingMin).toBe(90);
+    // total = 180 + 90 = 270m, available = 480 - 270 = 210m
+    expect(cap.totalPlannedMin).toBe(270);
+    expect(cap.availableMin).toBe(210);
+    expect(cap.overloadMin).toBe(0);
+    expect(cap.inferredCount).toBe(1);
+    expect(cap.unestimatedCount).toBe(1);
+    expect(cap.crossDayCount).toBe(1);
   });
 
   it('computes live elapsed seconds from wall-clock focusStartedAt', () => {

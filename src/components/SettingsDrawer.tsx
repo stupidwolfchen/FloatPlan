@@ -52,10 +52,58 @@ const TABS: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
   { id: 'general', label: '通用', icon: <Sliders className="w-3 h-3" /> },
 ];
 
-const CAPSULE_SIZE_OPTIONS: Array<{ value: CapsuleSize; label: string; hint: string }> = [
-  { value: 'compact', label: '紧凑', hint: '224×30' },
-  { value: 'standard', label: '标准', hint: '264×34' },
-  { value: 'large', label: '宽大', hint: '328×40' },
+const IS_MAC_PLATFORM =
+  typeof navigator !== 'undefined' &&
+  /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+
+const CAPSULE_SIZE_OPTIONS: Array<{
+  value: CapsuleSize;
+  label: string;
+  hint: string;
+  width: number;
+  pillHeightClass: string;
+  pxClass: string;
+  dotClass: string;
+  statusClass: string;
+  titleClass: string;
+  metaClass: string;
+}> = [
+  {
+    value: 'compact',
+    label: '紧凑',
+    hint: '224×30',
+    width: 224,
+    pillHeightClass: 'h-[28px]',
+    pxClass: 'px-2',
+    dotClass: 'w-1.5 h-1.5',
+    statusClass: 'text-[9.5px]',
+    titleClass: 'text-[11px]',
+    metaClass: 'text-[9.5px]',
+  },
+  {
+    value: 'standard',
+    label: '标准',
+    hint: '264×34',
+    width: 264,
+    pillHeightClass: 'h-[32px]',
+    pxClass: 'px-2.5',
+    dotClass: 'w-2 h-2',
+    statusClass: 'text-[10.5px]',
+    titleClass: 'text-[12px]',
+    metaClass: 'text-[10px]',
+  },
+  {
+    value: 'large',
+    label: '宽大',
+    hint: '328×40',
+    width: 328,
+    pillHeightClass: 'h-[38px]',
+    pxClass: 'px-3',
+    dotClass: 'w-2.5 h-2.5',
+    statusClass: 'text-[11px]',
+    titleClass: 'text-[13px]',
+    metaClass: 'text-[10.5px]',
+  },
 ];
 
 const REMINDER_POS_OPTIONS: Array<{ value: ReminderPosition; label: string }> = [
@@ -300,8 +348,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   ];
 
   const capsuleOpacity = settings.capsuleOpacity ?? 0.72;
-  const activeSizeHint =
-    CAPSULE_SIZE_OPTIONS.find((o) => o.value === settings.capsuleSize)?.hint ?? '264×34';
+  const activeSizeSpec =
+    CAPSULE_SIZE_OPTIONS.find((o) => o.value === settings.capsuleSize) ?? CAPSULE_SIZE_OPTIONS[1];
+  const activeSizeHint = activeSizeSpec.hint;
 
   return (
     <div className="flex-1 flex flex-col min-h-0 fp-surface-enter">
@@ -396,32 +445,86 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 />
               </div>
 
-              <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
-                <div>
-                  <span className="text-slate-200">时间胶囊尺寸</span>
-                  <span className="ml-1.5 font-mono text-[10px] text-sky-200/80">
-                    {activeSizeHint}
-                  </span>
+              <div className="pt-2 border-t border-white/10 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-slate-200">时间胶囊尺寸</span>
+                    <span className="ml-1.5 font-mono text-[10px] text-sky-200/80">
+                      {activeSizeHint}
+                    </span>
+                  </div>
+                  <div className="inline-flex items-center rounded-lg border border-white/15 bg-[#1e2430]/75 p-0.5">
+                    {CAPSULE_SIZE_OPTIONS.map((opt) => {
+                      const active = settings.capsuleSize === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => updateField('capsuleSize', opt.value)}
+                          className={`rounded-md px-2 py-0.5 text-[11px] transition-colors ${
+                            active
+                              ? 'bg-sky-400/25 text-sky-100 border border-sky-400/40'
+                              : 'text-slate-300 hover:text-slate-100 border border-transparent'
+                          }`}
+                          title={opt.hint}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="inline-flex items-center rounded-lg border border-white/15 bg-[#1e2430]/75 p-0.5">
-                  {CAPSULE_SIZE_OPTIONS.map((opt) => {
-                    const active = settings.capsuleSize === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => updateField('capsuleSize', opt.value)}
-                        className={`rounded-md px-2 py-0.5 text-[11px] transition-colors ${
-                          active
-                            ? 'bg-sky-400/25 text-sky-100 border border-sky-400/40'
-                            : 'text-slate-300 hover:text-slate-100 border border-transparent'
-                        }`}
-                        title={opt.hint}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
+
+                {/* 1:1 Real-Size Capsule Live Preview */}
+                <div
+                  className="rounded-xl border border-white/10 px-2.5 py-3 overflow-x-auto fp-scroll"
+                  style={{
+                    backgroundImage:
+                      'radial-gradient(circle at 20% 25%, rgba(56, 189, 248, 0.22), transparent 55%), radial-gradient(circle at 80% 75%, rgba(148, 163, 184, 0.18), transparent 55%), linear-gradient(135deg, rgba(20, 25, 35, 0.9), rgba(32, 39, 52, 0.85))',
+                  }}
+                >
+                  <div className="flex flex-col items-center gap-2 min-w-max">
+                    <div
+                      className={`glass-capsule rounded-full flex items-center justify-between gap-2 select-none ${activeSizeSpec.pillHeightClass} ${activeSizeSpec.pxClass}`}
+                      style={{
+                        width: `${activeSizeSpec.width}px`,
+                        backgroundColor: `rgba(52, 58, 70, ${capsuleOpacity})`,
+                      }}
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                        <span
+                          className={`rounded-full bg-sky-300 shadow-[0_0_8px_rgba(125,211,252,0.85)] shrink-0 ${activeSizeSpec.dotClass}`}
+                        />
+                        <span
+                          className={`shrink-0 font-medium text-sky-200/90 ${activeSizeSpec.statusClass}`}
+                        >
+                          专注
+                        </span>
+                        <span
+                          className={`truncate font-medium text-slate-50 ${activeSizeSpec.titleClass}`}
+                        >
+                          完成核心接口联调
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`rounded-full bg-white/10 px-1.5 py-0.2 font-mono tabular-nums text-slate-200 ${activeSizeSpec.metaClass}`}
+                        >
+                          2/3
+                        </span>
+                        {settings.showCapsuleTimer && (
+                          <span
+                            className={`font-mono tabular-nums text-sky-200 ${activeSizeSpec.metaClass}`}
+                          >
+                            18:45
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      1:1 实时预览 · {activeSizeSpec.hint}px · 透明度 {Math.round(capsuleOpacity * 100)}%
+                    </span>
+                  </div>
                 </div>
               </div>
             </section>
@@ -440,18 +543,20 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 />
               </div>
 
-              <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-slate-200">全屏应用上方显示（macOS）</div>
-                  <div className="text-[10.5px] text-slate-400">
-                    含时间胶囊、极速录入与独立提醒浮窗
+              {IS_MAC_PLATFORM && (
+                <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-slate-200">全屏应用上方显示（macOS）</div>
+                    <div className="text-[10.5px] text-slate-400">
+                      含时间胶囊、极速录入与独立提醒浮窗
+                    </div>
                   </div>
+                  <GlassToggle
+                    checked={settings.capsuleShowOverFullscreen}
+                    onChange={(v) => updateField('capsuleShowOverFullscreen', v)}
+                  />
                 </div>
-                <GlassToggle
-                  checked={settings.capsuleShowOverFullscreen}
-                  onChange={(v) => updateField('capsuleShowOverFullscreen', v)}
-                />
-              </div>
+              )}
 
               <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
                 <div>

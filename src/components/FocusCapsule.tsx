@@ -179,6 +179,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   };
 
   const handleDragStart = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest('button') || target.closest('input')) return;
     void api.startWindowDrag();
