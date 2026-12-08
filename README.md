@@ -86,6 +86,16 @@ A clean four-tab settings page (`Look` / `Alerts` / `Keys` / `General`):
 
 <p align="center"><img src="docs/assets/en/screenshot-settings.png" alt="Four-tab settings page" width="340" /></p>
 
+## AI Tool Integration
+
+Connect AI coding assistants, scripts, and local workflows to FloatPlan for **task & subtask management** and **daily capacity summaries** through a 3-in-1 local integration (available while the FloatPlan desktop app is running and enabled in **Settings → General → AI Tool Integration**):
+
+- **Standard MCP Server (`floatplan mcp`)**: 12 built-in MCP tools (`list_tasks`, `get_daily_summary`, `create_task`, `batch_create_tasks`, `update_task`, `complete_task`, `soft_delete_task`, `restore_task`, `defer_task`, `add_subtask`, `toggle_subtask`, `delete_subtask`).
+- **CLI (`floatplan cli`)**: Scriptable commands (`status`, `summary`, `list`, `add`, `batch-add`, `update`, `done`, `delete`, `restore`, `defer`, `subtask`) with `--json` output.
+- **Local HTTP API**: Loopback-only (`127.0.0.1:21740..21760`) REST API protected by a **Bearer Token**, with one-click MCP JSON, CLI command, and token copying in **Settings → General**.
+
+Ready-to-use Agent Skill guide & command reference: [`skills/floatplan/SKILL.md`](skills/floatplan/SKILL.md).
+
 ## Global Shortcuts
 
 All three can be rebound in **Settings → Keys**:

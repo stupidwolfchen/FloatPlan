@@ -96,6 +96,14 @@ fn default_true() -> bool {
     true
 }
 
+fn default_ai_api_port() -> u16 {
+    21740
+}
+
+pub fn generate_ai_api_token() -> String {
+    Uuid::new_v4().simple().to_string()
+}
+
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     T: Deserialize<'de>,
@@ -149,6 +157,12 @@ pub struct Settings {
     pub reminder_y: Option<i32>,
     #[serde(default = "default_language")]
     pub language: String,
+    #[serde(default = "default_true")]
+    pub ai_api_enabled: bool,
+    #[serde(default = "default_ai_api_port")]
+    pub ai_api_port: u16,
+    #[serde(default)]
+    pub ai_api_token: String,
 }
 
 impl Default for Settings {
@@ -181,6 +195,9 @@ impl Default for Settings {
             reminder_x: None,
             reminder_y: None,
             language: default_language(),
+            ai_api_enabled: true,
+            ai_api_port: default_ai_api_port(),
+            ai_api_token: String::new(),
         }
     }
 }
@@ -202,6 +219,17 @@ pub struct AppSnapshot {
     pub rollover_tasks: Vec<Task>,
     pub settings: Settings,
     pub backup_status: BackupStatus,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskFilter {
+    pub date: Option<String>,
+    pub status: Option<String>,
+    pub priority: Option<String>,
+    pub query: Option<String>,
+    #[serde(default)]
+    pub include_deleted: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -550,6 +578,111 @@ impl Database {
         Ok(map)
     }
 
+    pub fn list_tasks_filtered(&self, filter: &TaskFilter) -> Result<Vec<Task>, String> {
+        let all_subtasks = self.load_subtasks_map()?;
+        let sql = if filter.include_deleted {
+            "
+            SELECT id, title, priority, estimated_min, start_at, due_at, scheduled_date, status,
+                   is_focused, focus_started_at, actual_sec, manual_order,
+                   created_at, updated_at, completed_at, deleted_at
+            FROM tasks
+            ORDER BY manual_order ASC, created_at ASC
+            "
+        } else {
+            "
+            SELECT id, title, priority, estimated_min, start_at, due_at, scheduled_date, status,
+                   is_focused, focus_started_at, actual_sec, manual_order,
+                   created_at, updated_at, completed_at, deleted_at
+            FROM tasks
+            WHERE deleted_at IS NULL
+            ORDER BY manual_order ASC, created_at ASC
+            "
+        };
+
+        let mut stmt = self
+            .conn
+            .prepare(sql)
+            .map_err(|e| format!("prepare list tasks: {e}"))?;
+
+        let rows = stmt
+            .query_map([], |row| {
+                let id: String = row.get(0)?;
+                Ok(Task {
+                    id: id.clone(),
+                    title: row.get(1)?,
+                    priority: row.get(2)?,
+                    estimated_min: row.get(3)?,
+                    start_at: row.get(4)?,
+                    due_at: row.get(5)?,
+                    scheduled_date: row.get(6)?,
+                    status: row.get(7)?,
+                    is_focused: row.get::<_, i64>(8)? != 0,
+                    focus_started_at: row.get(9)?,
+                    actual_sec: row.get(10)?,
+                    manual_order: row.get(11)?,
+                    created_at: row.get(12)?,
+                    updated_at: row.get(13)?,
+                    completed_at: row.get(14)?,
+                    deleted_at: row.get(15)?,
+                    subtasks: Vec::new(),
+                })
+            })
+            .map_err(|e| format!("query list tasks: {e}"))?;
+
+        let date_filter = filter
+            .date
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let status_filter = filter
+            .status
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let priority_filter = filter
+            .priority
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let query_filter = filter
+            .query
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_lowercase);
+
+        let mut tasks = Vec::new();
+        for row in rows {
+            let mut task = row.map_err(|e| format!("read task row: {e}"))?;
+            if let Some(d) = date_filter {
+                if task.scheduled_date != d {
+                    continue;
+                }
+            }
+            if let Some(s) = status_filter {
+                if !task.status.eq_ignore_ascii_case(s) {
+                    continue;
+                }
+            }
+            if let Some(p) = priority_filter {
+                if !task.priority.eq_ignore_ascii_case(p) {
+                    continue;
+                }
+            }
+            if let Some(ref q) = query_filter {
+                if !task.title.to_lowercase().contains(q) {
+                    continue;
+                }
+            }
+            if let Some(subs) = all_subtasks.get(&task.id) {
+                task.subtasks = subs.clone();
+            }
+            tasks.push(task);
+        }
+
+        Ok(tasks)
+    }
+
     pub fn get_task_by_id(&self, id: &str) -> Result<Task, String> {
         let mut task = self
             .conn
@@ -656,6 +789,73 @@ impl Database {
         self.get_task_by_id(&id)
     }
 
+    pub fn create_task_with_subtasks(
+        &mut self,
+        input: CreateTaskInput,
+        subtasks: &[String],
+    ) -> Result<Task, String> {
+        let title = input.title.trim();
+        if title.is_empty() {
+            return Err("任务标题不能为空".to_string());
+        }
+        let clean_subtasks: Vec<String> = subtasks
+            .iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+
+        let now = Utc::now().to_rfc3339();
+        let id = Uuid::new_v4().to_string();
+        let priority = normalize_priority(input.priority.as_deref().unwrap_or("P2"));
+
+        let tx = self
+            .conn
+            .transaction()
+            .map_err(|e| format!("begin create task tx: {e}"))?;
+
+        let next_order: i64 = tx
+            .query_row(
+                "SELECT COALESCE(MAX(manual_order), -1) + 1 FROM tasks WHERE deleted_at IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap_or(0);
+
+        tx.execute(
+            "
+            INSERT INTO tasks (
+                id, title, priority, estimated_min, start_at, due_at, scheduled_date,
+                status, is_focused, focus_started_at, actual_sec, manual_order,
+                created_at, updated_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', 0, NULL, 0, ?8, ?9, ?9)
+            ",
+            params![
+                id,
+                title,
+                priority,
+                input.estimated_min,
+                input.start_at,
+                input.due_at,
+                input.scheduled_date,
+                next_order,
+                now
+            ],
+        )
+        .map_err(|e| format!("create task: {e}"))?;
+
+        for (idx, sub_title) in clean_subtasks.iter().enumerate() {
+            let sub_id = Uuid::new_v4().to_string();
+            tx.execute(
+                "INSERT INTO subtasks (id, task_id, title, completed, sort_order, created_at) VALUES (?1, ?2, ?3, 0, ?4, ?5)",
+                params![sub_id, id, sub_title, idx as i64, now],
+            )
+            .map_err(|e| format!("create subtask: {e}"))?;
+        }
+
+        tx.commit().map_err(|e| format!("commit create task tx: {e}"))?;
+        self.get_task_by_id(&id)
+    }
+
     pub fn update_task(&self, input: UpdateTaskInput) -> Result<Task, String> {
         let existing = self.get_task_by_id(&input.id)?;
         let title = match input.title {
@@ -745,6 +945,27 @@ impl Database {
         }
 
         self.get_task_by_id(id)
+    }
+
+    pub fn set_task_completed(&self, id: &str, completed: bool) -> Result<Task, String> {
+        let existing = self.get_task_by_id(id)?;
+        if completed && existing.status == "completed" {
+            return Ok(existing);
+        }
+        if !completed && existing.status == "pending" {
+            return Ok(existing);
+        }
+        if !completed && existing.status == "abandoned" {
+            let now = Utc::now().to_rfc3339();
+            self.conn
+                .execute(
+                    "UPDATE tasks SET status = 'pending', completed_at = NULL, updated_at = ?1 WHERE id = ?2",
+                    params![now, id],
+                )
+                .map_err(|e| format!("restore abandoned task to pending: {e}"))?;
+            return self.get_task_by_id(id);
+        }
+        self.toggle_complete(id)
     }
 
     pub fn toggle_focus(&self, id: &str) -> Result<Task, String> {
@@ -865,7 +1086,15 @@ impl Database {
         let now = now_utc.to_rfc3339();
 
         match mode {
-            "+1h" => {
+            "today" => {
+                self.conn
+                    .execute(
+                        "UPDATE tasks SET scheduled_date = ?1, updated_at = ?2 WHERE id = ?3",
+                        params![logical_today, now, id],
+                    )
+                    .map_err(|e| format!("defer today: {e}"))?;
+            }
+            "+1h" | "plus_1h" => {
                 let base = existing
                     .due_at
                     .as_deref()
@@ -1080,6 +1309,21 @@ impl Database {
             )
             .map_err(|e| format!("save settings: {e}"))?;
         Ok(settings)
+    }
+
+    pub fn ensure_ai_api_token(&self) -> Result<Settings, String> {
+        let mut settings = self.get_settings()?;
+        if settings.ai_api_token.trim().is_empty() {
+            settings.ai_api_token = generate_ai_api_token();
+            return self.save_settings(settings);
+        }
+        Ok(settings)
+    }
+
+    pub fn regenerate_ai_api_token(&self) -> Result<Settings, String> {
+        let mut settings = self.get_settings()?;
+        settings.ai_api_token = generate_ai_api_token();
+        self.save_settings(settings)
     }
 
     pub fn export_json(&self) -> Result<String, String> {
@@ -1534,5 +1778,69 @@ mod tests {
         assert!(snap.rollover_tasks.is_empty());
         assert_eq!(snap.today_tasks.len(), 1);
         assert_eq!(snap.today_tasks[0].id, ongoing.id);
+    }
+
+    #[test]
+    fn ai_helpers_token_filter_subtasks_complete_and_defer() {
+        let mut db = Database::open_in_memory(None).expect("open memory db");
+        let s1 = db.ensure_ai_api_token().expect("ensure token");
+        assert!(!s1.ai_api_token.is_empty());
+        assert!(s1.ai_api_enabled);
+        assert_eq!(s1.ai_api_port, 21740);
+
+        let s1_again = db.ensure_ai_api_token().expect("ensure token idempotent");
+        assert_eq!(s1_again.ai_api_token, s1.ai_api_token);
+
+        let s2 = db.regenerate_ai_api_token().expect("regen token");
+        assert!(!s2.ai_api_token.is_empty());
+        assert_ne!(s2.ai_api_token, s1.ai_api_token);
+
+        let created = db
+            .create_task_with_subtasks(
+                CreateTaskInput {
+                    title: "准备 Sprint 评审".to_string(),
+                    priority: Some("p0".to_string()),
+                    estimated_min: Some(45),
+                    start_at: None,
+                    due_at: None,
+                    scheduled_date: "2026-12-08".to_string(),
+                },
+                &["整理演示".to_string(), "  ".to_string(), "发送议程".to_string()],
+            )
+            .expect("create with subtasks");
+        assert_eq!(created.priority, "P0");
+        assert_eq!(created.subtasks.len(), 2);
+        assert_eq!(created.subtasks[0].title, "整理演示");
+        assert_eq!(created.subtasks[1].title, "发送议程");
+
+        let filtered = db
+            .list_tasks_filtered(&TaskFilter {
+                date: Some("2026-12-08".to_string()),
+                status: Some("pending".to_string()),
+                priority: Some("p0".to_string()),
+                query: Some("sprint".to_string()),
+                include_deleted: false,
+            })
+            .expect("list filtered");
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].id, created.id);
+
+        // Idempotent complete/reopen
+        let c1 = db.set_task_completed(&created.id, true).unwrap();
+        assert_eq!(c1.status, "completed");
+        let c2 = db.set_task_completed(&created.id, true).unwrap();
+        assert_eq!(c2.completed_at, c1.completed_at);
+        let p1 = db.set_task_completed(&created.id, false).unwrap();
+        assert_eq!(p1.status, "pending");
+        let p2 = db.set_task_completed(&created.id, false).unwrap();
+        assert_eq!(p2.status, "pending");
+
+        // Defer modes: plus_1h, tomorrow, today
+        let d1 = db.defer_task(&created.id, "plus_1h", "2026-12-08").unwrap();
+        assert!(d1.due_at.is_some());
+        let d2 = db.defer_task(&created.id, "tomorrow", "2026-12-08").unwrap();
+        assert_eq!(d2.scheduled_date, "2026-12-09");
+        let d3 = db.defer_task(&created.id, "today", "2026-12-08").unwrap();
+        assert_eq!(d3.scheduled_date, "2026-12-08");
     }
 }

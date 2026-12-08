@@ -1,22 +1,28 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BellOff,
   BellRing,
   Check,
+  Copy,
+  Cpu,
   Database,
   Download,
   Eye,
+  EyeOff,
   Keyboard,
   Minus,
   Plus,
+  RefreshCw,
   RotateCcw,
   Sliders,
   Sparkles,
+  Terminal,
   Trash2,
   Upload,
 } from 'lucide-react';
 import type {
+  AiIntegrationInfo,
   BackupStatus,
   CapsuleSize,
   PeriodicReminder,
@@ -163,6 +169,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     ok: boolean;
     msg: string;
   } | null>(null);
+  const [aiInfo, setAiInfo] = useState<AiIntegrationInfo | null>(null);
+  const [showToken, setShowToken] = useState(false);
+  const [confirmRegen, setConfirmRegen] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<'token' | 'mcp' | 'cli' | 'curl' | null>(null);
+  const [aiFeedback, setAiFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
     { id: 'appearance', label: s.tabs.appearance, icon: <Sparkles className="w-3 h-3" /> },
@@ -263,6 +276,80 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     setNotice(s.resetSizeNotice);
   };
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'general') return;
+    let cancelled = false;
+    api
+      .getAiIntegrationInfo()
+      .then((info) => {
+        if (!cancelled) {
+          setAiInfo(info);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setAiFeedback({
+            ok: false,
+            msg: err instanceof Error && err.message ? err.message : s.aiLoadError,
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, settings.aiApiEnabled, settings.aiApiPort, settings.aiApiToken, s.aiLoadError]);
+
+  const handleCopyAiSnippet = async (
+    key: 'token' | 'mcp' | 'cli' | 'curl',
+    text: string,
+    label: string,
+  ) => {
+    if (!text) return;
+    try {
+      if (!navigator?.clipboard?.writeText) {
+        throw new Error(s.aiCopyError);
+      }
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setAiFeedback({ ok: true, msg: s.aiCopiedNotice(label) });
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 1800);
+    } catch {
+      setAiFeedback({ ok: false, msg: s.aiCopyError });
+    }
+  };
+
+  const handleRegenerateToken = async () => {
+    if (regenerating) return;
+    setRegenerating(true);
+    try {
+      const nextInfo = await api.regenerateAiApiToken();
+      setAiInfo(nextInfo);
+      setConfirmRegen(false);
+      setAiFeedback({ ok: true, msg: s.aiTokenRegeneratedNotice });
+      await onImported();
+    } catch (err) {
+      setAiFeedback({
+        ok: false,
+        msg: err instanceof Error && err.message ? err.message : s.aiRegenError,
+      });
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
   const updateReminder = (id: string, patch: Partial<PeriodicReminder>) => {
     const nextList = settings.periodicReminders.map((r) =>
       r.id === id ? { ...r, ...patch } : r,
@@ -345,6 +432,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const activeSizeSpec =
     CAPSULE_SIZE_OPTIONS.find((o) => o.value === settings.capsuleSize) ?? CAPSULE_SIZE_OPTIONS[1];
   const activeSizeHint = activeSizeSpec.hint;
+
+  const aiEnabled = aiInfo?.enabled ?? settings.aiApiEnabled;
+  const aiRunning = Boolean(aiInfo?.running);
+  const aiHost = aiInfo?.host ?? '127.0.0.1';
+  const aiPort = aiInfo?.port ?? settings.aiApiPort;
+  const effectiveToken = aiInfo?.token ?? settings.aiApiToken;
 
   return (
     <div className="flex-1 flex flex-col min-h-0 fp-surface-enter">
@@ -956,6 +1049,179 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   onChange={(v) => updateField('autostartEnabled', v)}
                 />
               </div>
+            </section>
+
+            <section className="space-y-2.5 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="inline-flex items-center gap-1.5 text-slate-200 font-medium">
+                    <Cpu className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                    <span>{s.aiTitle}</span>
+                  </div>
+                  <div className="text-[10.5px] text-slate-400">{s.aiSubtitle}</div>
+                </div>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-mono shrink-0 ${
+                    aiRunning
+                      ? 'bg-sky-400/15 border border-sky-400/40 text-sky-200'
+                      : 'bg-white/5 border border-white/15 text-slate-400'
+                  }`}
+                >
+                  {aiRunning
+                    ? s.aiStatusRunning(aiHost, aiPort)
+                    : aiEnabled
+                      ? s.aiStatusStopped
+                      : s.aiStatusDisabled}
+                </span>
+              </div>
+
+              <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-slate-200">{s.aiEnableLabel}</div>
+                  <div className="text-[10.5px] text-slate-400">{s.aiEnableHint}</div>
+                </div>
+                <GlassToggle
+                  checked={settings.aiApiEnabled}
+                  onChange={(v) => updateField('aiApiEnabled', v)}
+                />
+              </div>
+
+              <div className="pt-2 border-t border-white/10 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-300">{s.aiTokenLabel}</span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowToken((v) => !v)}
+                      title={showToken ? s.aiTokenHideTitle : s.aiTokenShowTitle}
+                      aria-label={showToken ? s.aiTokenHideTitle : s.aiTokenShowTitle}
+                      className="p-1 rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-slate-100 transition-colors"
+                    >
+                      {showToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyAiSnippet('token', effectiveToken, s.aiTokenLabel)
+                      }
+                      title={s.aiTokenCopyTitle}
+                      aria-label={s.aiTokenCopyTitle}
+                      className="p-1 rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-sky-200 transition-colors"
+                    >
+                      {copiedKey === 'token' ? (
+                        <Check className="w-3 h-3 text-sky-300" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRegen((v) => !v)}
+                      title={s.aiTokenRegenerateTitle}
+                      aria-label={s.aiTokenRegenerateTitle}
+                      className={`p-1 rounded-md border transition-colors ${
+                        confirmRegen
+                          ? 'border-sky-400/40 bg-sky-400/15 text-sky-200'
+                          : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-slate-100'
+                      }`}
+                    >
+                      <RefreshCw className={`w-3 h-3 ${regenerating ? 'animate-spin' : ''}`} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-white/10 bg-[#1e2430]/75 px-2.5 py-1.5 font-mono text-[11px] text-slate-200 truncate select-all">
+                  {showToken ? effectiveToken : '••••••••••••••••'}
+                </div>
+
+                {confirmRegen && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-sky-400/30 bg-sky-400/10 px-2.5 py-1.5">
+                    <span className="text-[10.5px] text-slate-200">
+                      {s.aiTokenRegenConfirmText}
+                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={regenerating}
+                        onClick={() => void handleRegenerateToken()}
+                        className="rounded-md border border-sky-400/40 bg-sky-400/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/30 disabled:opacity-50"
+                      >
+                        {s.aiTokenConfirmBtn}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={regenerating}
+                        onClick={() => setConfirmRegen(false)}
+                        className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10 disabled:opacity-50"
+                      >
+                        {s.aiTokenCancelBtn}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5 pt-1">
+                {(
+                  [
+                    {
+                      key: 'mcp' as const,
+                      text: aiInfo?.mcpConfigJson ?? '',
+                      label: s.aiCopyMcpBtn,
+                      Icon: Copy,
+                      accent: false,
+                    },
+                    {
+                      key: 'cli' as const,
+                      text: aiInfo?.cliExample ?? '',
+                      label: s.aiCopyCliBtn,
+                      Icon: Terminal,
+                      accent: false,
+                    },
+                    {
+                      key: 'curl' as const,
+                      text: aiInfo?.curlExample ?? '',
+                      label: s.aiCopyCurlBtn,
+                      Icon: Copy,
+                      accent: true,
+                    },
+                  ] as const
+                ).map(({ key, text, label, Icon, accent }) => {
+                  const isCopied = copiedKey === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      disabled={!text}
+                      onClick={() => void handleCopyAiSnippet(key, text, label)}
+                      className={`inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 px-1 text-[10.5px] transition-colors disabled:opacity-50 ${
+                        isCopied
+                          ? 'border-sky-400/40 bg-sky-400/15 text-sky-100'
+                          : accent
+                            ? 'border-sky-400/40 bg-sky-400/15 text-sky-100 hover:bg-sky-400/25'
+                            : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
+                      }`}
+                    >
+                      {isCopied ? (
+                        <Check className="w-3 h-3 text-sky-300 shrink-0" />
+                      ) : (
+                        <Icon className="w-3 h-3 shrink-0" />
+                      )}
+                      <span className="truncate">{isCopied ? s.aiCopiedLabel : label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {aiFeedback && (
+                <div
+                  className={`text-[11px] break-all ${
+                    aiFeedback.ok ? 'text-sky-200' : 'text-rose-300'
+                  }`}
+                >
+                  {aiFeedback.msg}
+                </div>
+              )}
             </section>
 
             <section className="space-y-2.5 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">

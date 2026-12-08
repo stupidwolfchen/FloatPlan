@@ -85,6 +85,22 @@ export interface Settings {
   reminderX: number | null;
   reminderY: number | null;
   language: AppLanguage;
+  aiApiEnabled: boolean;
+  aiApiPort: number;
+  aiApiToken: string;
+}
+
+export interface AiIntegrationInfo {
+  enabled: boolean;
+  running: boolean;
+  host: string;
+  port: number;
+  baseUrl: string;
+  token: string;
+  binaryPath: string;
+  mcpConfigJson: string;
+  cliExample: string;
+  curlExample: string;
 }
 
 export interface BackupStatus {
