@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { formatMinutesCompact } from '../lib/sorting';
 
 export function toLocalDateStr(d: Date): string {
@@ -50,10 +51,14 @@ export function addMinutesToDateTime(
   return { date: toLocalDateStr(next), time: toLocalTimeStr(next) };
 }
 
-function formatDateChipLabel(dateStr: string, logicalToday: string): string {
-  if (!dateStr || dateStr === logicalToday) return '今天';
-  if (dateStr === offsetDaysDate(logicalToday, 1)) return '明天';
-  if (dateStr === offsetDaysDate(logicalToday, 2)) return '后天';
+function formatDateChipLabel(
+  dateStr: string,
+  logicalToday: string,
+  t: ReturnType<typeof getMessages>['timeRange'],
+): string {
+  if (!dateStr || dateStr === logicalToday) return t.today;
+  if (dateStr === offsetDaysDate(logicalToday, 1)) return t.tomorrow;
+  if (dateStr === offsetDaysDate(logicalToday, 2)) return t.dayAfter;
   return dateStr.slice(5);
 }
 
@@ -107,6 +112,7 @@ interface TimeRangePickerProps {
   dueDate: string;
   dueTime: string;
   estimatedMin: number | null;
+  locale?: ResolvedLocale;
   compact?: boolean;
   onChangeRange: (next: TimeRangeValue) => void;
 }
@@ -120,9 +126,11 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
   dueDate,
   dueTime,
   estimatedMin,
+  locale = 'zh-CN',
   compact = false,
   onChangeRange,
 }) => {
+  const t = getMessages(locale).timeRange;
   const [popover, setPopover] = useState<ActivePopover>(null);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -339,13 +347,13 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
       {/* Row 1: Quick Time Range Presets */}
       <div className="flex items-center justify-between gap-1 flex-wrap">
         <div className="flex items-center gap-1 flex-wrap">
-          <span className="text-slate-400 text-[10.5px]">时段</span>
+          <span className="text-slate-400 text-[10.5px]">{t.rangeLabel}</span>
           <button
             type="button"
             onClick={() => applyPreset('now1h')}
             className={`rounded-md border border-white/10 bg-white/5 text-slate-200 hover:bg-sky-400/15 hover:border-sky-400/35 transition-colors ${pyPreset}`}
           >
-            现在起1h
+            {t.now1h}
           </button>
           <button
             type="button"
@@ -353,7 +361,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
             className={`rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 transition-colors ${pyPreset}`}
             title="09:30 - 12:00"
           >
-            上午
+            {t.morning}
           </button>
           <button
             type="button"
@@ -361,7 +369,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
             className={`rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 transition-colors ${pyPreset}`}
             title="14:00 - 18:00"
           >
-            下午
+            {t.afternoon}
           </button>
           <button
             type="button"
@@ -369,14 +377,14 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
             className={`rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 transition-colors ${pyPreset}`}
             title="19:30 - 21:30"
           >
-            今晚
+            {t.evening}
           </button>
           <button
             type="button"
             onClick={() => applyPreset('tomorrow')}
             className={`rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 transition-colors ${pyPreset}`}
           >
-            明天
+            {t.tomorrow}
           </button>
         </div>
 
@@ -385,10 +393,10 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
             type="button"
             onClick={clearRange}
             className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-white/10 hover:text-rose-300 transition-colors"
-            title="清除起止时间"
+            title={t.clearTitle}
           >
             <X className="w-3 h-3" />
-            清除
+            {t.clear}
           </button>
         )}
       </div>
@@ -400,16 +408,16 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
             type="button"
             onClick={() => setPopover((p) => (p === 'startDate' ? null : 'startDate'))}
             className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10 hover:text-sky-200 transition-colors"
-            title="选择开始日期"
+            title={t.pickStartDateTitle}
           >
             <Calendar className="w-3 h-3 text-slate-400" />
-            <span>{formatDateChipLabel(effectiveStartDate, logicalToday)}</span>
+            <span>{formatDateChipLabel(effectiveStartDate, logicalToday, t)}</span>
           </button>
 
           <input
             type="text"
             inputMode="numeric"
-            placeholder="开始"
+            placeholder={t.startPlaceholder}
             value={startTime}
             onFocus={() => setPopover('startTime')}
             onChange={(e) => handleTimeInputChange('start', e.target.value)}
@@ -427,16 +435,16 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
                   ? 'bg-sky-400/15 text-sky-200'
                   : 'text-slate-400 hover:bg-white/10 hover:text-slate-200'
               }`}
-              title="选择结束日期（支持跨天）"
+              title={t.pickEndDateTitle}
             >
-              {formatDateChipLabel(effectiveDueDate, logicalToday)}
+              {formatDateChipLabel(effectiveDueDate, logicalToday, t)}
             </button>
           )}
 
           <input
             type="text"
             inputMode="numeric"
-            placeholder="结束"
+            placeholder={t.endPlaceholder}
             value={dueTime}
             onFocus={() => setPopover('dueTime')}
             onChange={(e) => handleTimeInputChange('due', e.target.value)}
@@ -448,18 +456,16 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
               type="button"
               onClick={() => setPopover((p) => (p === 'dueDate' ? null : 'dueDate'))}
               className="rounded px-1 py-0.5 text-[10px] text-slate-400 hover:bg-white/10 hover:text-sky-200"
-              title="设为跨天结束"
+              title={t.crossDayTitle}
             >
-              +天
+              {t.crossDayBtn}
             </button>
           )}
         </div>
 
         {(rangeMin !== null || spanDays > 1) && (
           <span className="rounded-md border border-sky-400/35 bg-sky-400/15 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-sky-100">
-            {spanDays > 1 ? `跨${spanDays}天` : ''}
-            {spanDays > 1 && rangeMin !== null ? ' · ' : ''}
-            {rangeMin !== null ? formatMinutesCompact(rangeMin) : ''}
+            {t.spanBadge(spanDays, rangeMin !== null ? formatMinutesCompact(rangeMin) : null)}
           </span>
         )}
       </div>
@@ -468,13 +474,13 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
       {(popover === 'startDate' || popover === 'dueDate') && (
         <div className="absolute left-0 top-full mt-1 z-30 w-56 rounded-xl border border-white/15 bg-[#282E3A]/95 backdrop-blur-xl p-2 shadow-xl space-y-1.5 fp-surface-enter">
           <div className="text-[10.5px] text-slate-400 px-0.5">
-            {popover === 'startDate' ? '开始日期' : '结束日期'}
+            {popover === 'startDate' ? t.startDateHeader : t.endDateHeader}
           </div>
           <div className="grid grid-cols-3 gap-1">
             {[
-              { label: '今天', val: logicalToday },
-              { label: '明天', val: offsetDaysDate(logicalToday, 1) },
-              { label: '后天', val: offsetDaysDate(logicalToday, 2) },
+              { label: t.today, val: logicalToday },
+              { label: t.tomorrow, val: offsetDaysDate(logicalToday, 1) },
+              { label: t.dayAfter, val: offsetDaysDate(logicalToday, 2) },
             ].map((opt) => {
               const current =
                 popover === 'startDate' ? effectiveStartDate : effectiveDueDate;
@@ -509,7 +515,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
                 );
               }}
               className="p-1 rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
-              title="前一天"
+              title={t.prevDayTitle}
             >
               <ChevronLeft className="w-3 h-3" />
             </button>
@@ -527,7 +533,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
                 );
               }}
               className="p-1 rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
-              title="后一天"
+              title={t.nextDayTitle}
             >
               <ChevronRight className="w-3 h-3" />
             </button>
@@ -540,7 +546,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
         <div className="absolute left-0 top-full mt-1 z-30 w-64 rounded-xl border border-white/15 bg-[#282E3A]/95 backdrop-blur-xl p-2 shadow-xl space-y-1.5 fp-surface-enter">
           <div className="flex items-center justify-between px-0.5">
             <span className="text-[10.5px] text-slate-400">
-              {popover === 'startTime' ? '选择或输入开始时间' : '选择或输入结束时间'}
+              {popover === 'startTime' ? t.pickStartTimeHeader : t.pickEndTimeHeader}
             </span>
             <button
               type="button"
@@ -551,7 +557,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
               }}
               className="rounded px-1.5 py-0.5 text-[10px] bg-sky-400/15 border border-sky-400/35 text-sky-200 hover:bg-sky-400/25"
             >
-              此刻
+              {t.nowBtn}
             </button>
           </div>
           <div className="grid grid-cols-4 gap-1 max-h-36 overflow-y-auto fp-scroll pr-0.5">

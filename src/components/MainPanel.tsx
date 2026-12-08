@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import type { AppSnapshot, PeriodicReminder, Priority, Settings, Task } from '../types';
 import { api } from '../lib/api';
+import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { parseQuickCaptureInput } from '../lib/nlp';
 import { isRemindersMuted } from '../lib/reminders';
 import { formatShortcutDisplay } from '../lib/shortcuts';
@@ -51,6 +52,7 @@ import {
 
 interface MainPanelProps {
   snapshot: AppSnapshot;
+  locale: ResolvedLocale;
   clickThrough: boolean;
   activePeriodicReminder: PeriodicReminder | null;
   previewTaskAlert: { title: string; subtitle: string } | null;
@@ -84,6 +86,7 @@ const HOUR_PRESETS = [
 
 export const MainPanel: React.FC<MainPanelProps> = ({
   snapshot,
+  locale,
   clickThrough,
   activePeriodicReminder,
   previewTaskAlert,
@@ -99,6 +102,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   onSoftDeleteWithUndo,
   onToggleFocus,
 }) => {
+  const t = getMessages(locale).panel;
   const [showSettings, setShowSettings] = useState(false);
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   const [inlineInput, setInlineInput] = useState('');
@@ -186,7 +190,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   const handleInlineSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = parseQuickCaptureInput(inlineInput, new Date(), settings.rolloverHour);
+    const parsed = parseQuickCaptureInput(inlineInput, new Date(), settings.rolloverHour, locale);
     if (!parsed.title.trim()) return;
 
     const effectivePriority = draftPriority ?? parsed.priority;
@@ -410,18 +414,16 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const capFillPct = Math.min(100, Math.round(capacity.ratio * 100));
   const capSpentPct = Math.min(100, Math.round(capacity.spentRatio * 100));
   const capRemainingPct = Math.min(100 - capSpentPct, Math.max(0, capFillPct - capSpentPct));
-  const capacityTooltip = [
-    `已投入/已完成：${formatMinutesCompact(capacity.spentMin)}（其中实际专注 ${formatMinutesCompact(capacity.actualFocusedMin)}）`,
-    `剩余待办预估：${formatMinutesCompact(capacity.remainingMin)}`,
-    capacity.overloadMin > 0
-      ? `超出上限：+${formatMinutesCompact(capacity.overloadMin)}`
-      : `剩余可用容量：${formatMinutesCompact(capacity.availableMin)}`,
-    capacity.inferredCount > 0 ? `含 ${capacity.inferredCount} 项由当日时段自动推算工时` : null,
-    capacity.crossDayCount > 0 ? `含 ${capacity.crossDayCount} 项跨天任务（按天均摊）` : null,
-    capacity.unestimatedCount > 0 ? `另有 ${capacity.unestimatedCount} 项未估时且未计时的待办` : null,
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const capacityTooltip = t.capacityTooltip({
+    spent: formatMinutesCompact(capacity.spentMin),
+    actual: formatMinutesCompact(capacity.actualFocusedMin),
+    remaining: formatMinutesCompact(capacity.remainingMin),
+    overload: capacity.overloadMin > 0 ? formatMinutesCompact(capacity.overloadMin) : null,
+    available: formatMinutesCompact(capacity.availableMin),
+    inferredCount: capacity.inferredCount,
+    crossDayCount: capacity.crossDayCount,
+    unestimatedCount: capacity.unestimatedCount,
+  });
 
   return (
     <div className="h-full w-full p-1 bg-transparent">
@@ -434,7 +436,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             onCollapseCapsule();
           }}
           className="flex items-center justify-between gap-1.5 cursor-grab active:cursor-grabbing shrink-0 select-none"
-          title="拖拽移动窗口，双击空白处收起为胶囊"
+          title={t.headerTitleTooltip}
         >
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="w-2.5 h-2.5 rounded-full bg-sky-300 shadow-[0_0_8px_rgba(125,211,252,0.65)] shrink-0" />
@@ -455,10 +457,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   ? 'bg-sky-400/15 text-sky-200 border border-sky-400/30'
                   : 'bg-white/10 text-slate-200 border border-white/15'
               }`}
-              title="切换智能排序 / 手动排序"
+              title={t.sortTitle}
             >
               <ArrowDownUp className="w-3 h-3" />
-              {settings.sortMode === 'smart' ? '智能' : '手动'}
+              {settings.sortMode === 'smart' ? t.sortSmart : t.sortManual}
             </button>
             <button
               type="button"
@@ -468,7 +470,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   ? 'bg-red-500/25 text-red-200'
                   : 'hover:bg-white/10 text-slate-300'
               }`}
-              title={`鼠标穿透锁定 (${formatShortcutDisplay(settings.shortcutClickThrough)})`}
+              title={t.clickThroughTitle(formatShortcutDisplay(settings.shortcutClickThrough))}
             >
               <Lock className="w-3.5 h-3.5" />
             </button>
@@ -481,7 +483,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     ? 'bg-rose-500/20 text-rose-200 border border-rose-400/35'
                     : 'hover:bg-white/10 text-slate-300'
                 }`}
-                title={muted ? '提醒已屏蔽（点击管理）' : '提醒屏蔽 / 免打扰'}
+                title={muted ? t.muteTitleMuted : t.muteTitleActive}
               >
                 {muted ? <BellOff className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
               </button>
@@ -492,28 +494,28 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     onClick={() => applyQuickMute('1h')}
                     className="rounded-lg px-2 py-1 text-left text-slate-200 hover:bg-white/10"
                   >
-                    静音 1 小时
+                    {t.mute1h}
                   </button>
                   <button
                     type="button"
                     onClick={() => applyQuickMute('2h')}
                     className="rounded-lg px-2 py-1 text-left text-slate-200 hover:bg-white/10"
                   >
-                    静音 2 小时
+                    {t.mute2h}
                   </button>
                   <button
                     type="button"
                     onClick={() => applyQuickMute('today')}
                     className="rounded-lg px-2 py-1 text-left text-slate-200 hover:bg-white/10"
                   >
-                    今日屏蔽全部提醒
+                    {t.muteToday}
                   </button>
                   <button
                     type="button"
                     onClick={() => applyQuickMute('forever')}
                     className="rounded-lg px-2 py-1 text-left text-slate-200 hover:bg-white/10"
                   >
-                    持续屏蔽
+                    {t.muteForever}
                   </button>
                   {muted && (
                     <button
@@ -521,7 +523,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       onClick={() => applyQuickMute('off')}
                       className="rounded-lg px-2 py-1 text-left text-sky-200 bg-sky-400/15 hover:bg-sky-400/25 mt-0.5"
                     >
-                      恢复提醒
+                      {t.muteOff}
                     </button>
                   )}
                 </div>
@@ -533,7 +535,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               className={`p-1.5 rounded-lg transition-colors ${
                 showSettings ? 'bg-sky-400/20 text-sky-200' : 'hover:bg-white/10 text-slate-300'
               }`}
-              title="偏好设置与备份"
+              title={t.settingsTitle}
             >
               <SettingsIcon className="w-3.5 h-3.5" />
             </button>
@@ -541,24 +543,24 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               type="button"
               onClick={onCollapseCapsule}
               className="inline-flex items-center gap-1 rounded-lg border border-sky-400/35 bg-sky-400/15 px-1.5 py-1 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/25 transition-colors whitespace-nowrap"
-              title="收起为桌面专注胶囊"
+              title={t.collapseCapsuleTitle}
             >
               <Minimize2 className="w-3 h-3" />
-              胶囊
+              {t.collapseCapsule}
             </button>
           </div>
         </header>
 
         {clickThrough && (
           <div className="rounded-xl border border-red-400/40 bg-red-500/15 px-2.5 py-1.5 text-[11px] text-red-100 shrink-0">
-            已开启鼠标穿透锁定，按{' '}
-            <kbd className="font-mono">{formatShortcutDisplay(settings.shortcutClickThrough)}</kbd>{' '}
-            或托盘菜单解除
+            {t.clickThroughPrefix}
+            <kbd className="font-mono">{formatShortcutDisplay(settings.shortcutClickThrough)}</kbd>{t.clickThroughSuffix}
           </div>
         )}
 
         {showSettings ? (
           <SettingsDrawer
+            locale={locale}
             settings={settings}
             backupStatus={backupStatus}
             logicalToday={logicalToday}
@@ -577,7 +579,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   <Coffee className="w-4 h-4 text-sky-300 shrink-0" />
                   <div className="min-w-0">
                     <div className="text-[11px] font-medium text-sky-200">
-                      定期提醒 · 每 {activePeriodicReminder.intervalMin} 分钟
+                      {t.periodicLabel(activePeriodicReminder.intervalMin)}
                     </div>
                     <div className="text-xs text-slate-50 truncate">
                       {activePeriodicReminder.title}
@@ -590,14 +592,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     onClick={onDismissPeriodic}
                     className="rounded-lg border border-sky-400/45 bg-sky-400/20 px-2 py-1 text-[11px] font-medium text-sky-100 hover:bg-sky-400/30"
                   >
-                    知道了
+                    {t.gotIt}
                   </button>
                   <button
                     type="button"
                     onClick={onSnoozePeriodic}
                     className="rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[11px] text-slate-200 hover:bg-white/15"
                   >
-                    延后 10m
+                    {t.snooze10m}
                   </button>
                 </div>
               </div>
@@ -620,7 +622,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   onClick={onClearPreviewTaskAlert}
                   className="shrink-0 rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[11px] text-slate-100 hover:bg-white/15"
                 >
-                  关闭预览
+                  {t.closePreview}
                 </button>
               </div>
             )}
@@ -632,7 +634,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   <AlertTriangle className="w-4 h-4 text-red-300 shrink-0" />
                   <div className="min-w-0">
                     <div className="text-[11px] font-medium text-red-200">
-                      {isTaskOverdue(urgentAlertTask) ? '任务已逾期' : '紧急任务即将到期'}
+                      {isTaskOverdue(urgentAlertTask) ? t.taskOverdue : t.taskDueSoon}
                     </div>
                     <div className="text-xs text-red-50 truncate">{urgentAlertTask.title}</div>
                   </div>
@@ -643,7 +645,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     onClick={() => void onToggleFocus(urgentAlertTask.id)}
                     className="rounded-lg border border-red-300/45 bg-red-500/25 px-2 py-1 text-[11px] font-medium text-red-50 hover:bg-red-500/35"
                   >
-                    立即专注
+                    {t.focusNow}
                   </button>
                   <button
                     type="button"
@@ -652,7 +654,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     }
                     className="rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[11px] text-slate-200 hover:bg-white/15"
                   >
-                    顺延 1h
+                    {t.defer1h}
                   </button>
                 </div>
               </div>
@@ -664,7 +666,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 <div className="flex items-center gap-2 min-w-0">
                   <History className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                   <span className="text-xs text-slate-200 truncate">
-                    昨日遗留 <strong className="font-mono">{rolloverTasks.length}</strong> 项未完成
+                    {t.rolloverPrefix}<strong className="font-mono">{rolloverTasks.length}</strong>{t.rolloverSuffix}
                   </span>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
@@ -681,7 +683,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     }
                     className="rounded-lg border border-sky-400/40 bg-sky-400/20 px-2 py-1 text-[11px] text-sky-100 hover:bg-sky-400/30"
                   >
-                    全部移入
+                    {t.moveAll}
                   </button>
                   <button
                     type="button"
@@ -696,7 +698,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     }
                     className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10"
                   >
-                    忽略
+                    {t.ignoreAll}
                   </button>
                 </div>
               </div>
@@ -710,14 +712,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     type="button"
                     onClick={() => setFocusStripCollapsed((c) => !c)}
                     className="inline-flex items-center gap-1 font-medium hover:text-sky-100"
-                    title={focusStripCollapsed ? '展开并行专注列表' : '收起并行专注列表'}
+                    title={focusStripCollapsed ? t.focusStripExpand : t.focusStripCollapse}
                   >
                     {focusStripCollapsed ? (
                       <ChevronRight className="w-3.5 h-3.5" />
                     ) : (
                       <ChevronDown className="w-3.5 h-3.5" />
                     )}
-                    <span>并行专注中（{focusedTasks.length}/4）</span>
+                    <span>{t.focusStripTitle(focusedTasks.length)}</span>
                   </button>
                   <button
                     type="button"
@@ -725,7 +727,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-400/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/30 transition-colors whitespace-nowrap"
                   >
                     <Minimize2 className="w-3 h-3" />
-                    收起为胶囊
+                    {t.collapseToCapsuleBtn}
                   </button>
                 </div>
                 {!focusStripCollapsed && (
@@ -750,7 +752,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               type="button"
                               onClick={() => void onToggleFocus(ft.id)}
                               className="p-1 rounded hover:bg-white/10 text-slate-200"
-                              title={running ? '暂停' : '继续'}
+                              title={running ? t.pause : t.resume}
                             >
                               {running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
                             </button>
@@ -758,7 +760,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               type="button"
                               onClick={() => void onToggleCompleteWithUndo(ft)}
                               className="p-1 rounded hover:bg-sky-400/20 text-sky-200"
-                              title="完成"
+                              title={t.complete}
                             >
                               <Check className="w-3 h-3" />
                             </button>
@@ -766,7 +768,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               type="button"
                               onClick={() => void api.stopFocus(ft.id).then(onRefresh)}
                               className="p-1 rounded hover:bg-white/10 text-slate-400"
-                              title="移出专注"
+                              title={t.removeFocus}
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -787,14 +789,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   value={inlineInput}
                   onFocus={() => setDraftFocused(true)}
                   onChange={(e) => setInlineInput(e.target.value)}
-                  placeholder="添加今日任务（可输入或点选属性）..."
+                  placeholder={t.inlinePlaceholder}
                   className="flex-1 rounded-xl border border-white/15 bg-[#282E3A]/75 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-400 focus:border-sky-400/50 focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={!inlineInput.trim()}
                   className="shrink-0 rounded-xl border border-sky-400/45 bg-sky-400/20 p-2 text-sky-100 hover:bg-sky-400/30 disabled:opacity-40"
-                  title="添加任务"
+                  title={t.addTaskBtn}
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -804,7 +806,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 <div className="rounded-xl border border-white/10 bg-[#282E3A]/70 p-2 space-y-1.5 text-[11px] fp-surface-enter">
                   <div className="flex items-center justify-between gap-1.5 flex-wrap">
                     <div className="flex items-center gap-1">
-                      <span className="text-slate-400 text-[10.5px]">优先级</span>
+                      <span className="text-slate-400 text-[10.5px]">{t.priorityLabel}</span>
                       {ALL_PRIORITIES.map((p) => {
                         const active = (draftPriority ?? 'P2') === p;
                         return (
@@ -827,7 +829,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1">
-                      <span className="text-slate-400 text-[10.5px]">时长</span>
+                      <span className="text-slate-400 text-[10.5px]">{t.durationLabel}</span>
                       {HOUR_PRESETS.map((preset) => (
                         <button
                           key={preset.label}
@@ -849,7 +851,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         <input
                           type="text"
                           inputMode="decimal"
-                          placeholder="如 1.5"
+                          placeholder={t.durationPlaceholder}
                           value={draftHoursText}
                           onChange={(e) => {
                             const raw = e.target.value;
@@ -863,6 +865,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   </div>
 
                   <TimeRangePicker
+                    locale={locale}
                     logicalToday={logicalToday}
                     startDate={draftStartDate}
                     startTime={draftStartTime}
@@ -896,7 +899,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       }}
                       className="text-[10.5px] text-slate-400 hover:text-slate-200"
                     >
-                      收起选项
+                      {t.collapseOptions}
                     </button>
                   </div>
                 </div>
@@ -909,7 +912,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               title={capacityTooltip}
             >
               <div className="flex items-center justify-between text-[11px] gap-2">
-                <span className="text-slate-300 shrink-0">今日工时负荷</span>
+                <span className="text-slate-300 shrink-0">{t.capacityLabel}</span>
                 <div className="flex items-center gap-1.5 font-mono tabular-nums min-w-0">
                   <span className={capacity.overloadMin > 0 ? 'text-rose-300' : 'text-slate-200'}>
                     {(capacity.totalPlannedMin / 60).toFixed(1)}h /{' '}
@@ -917,14 +920,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   </span>
                   {capacity.overloadMin > 0 ? (
                     <span className="rounded bg-rose-500/25 border border-rose-400/40 px-1.5 py-0.5 text-[10px] text-rose-200 shrink-0">
-                      超载 +{formatMinutesCompact(capacity.overloadMin)}
+                      {t.overloadTag(formatMinutesCompact(capacity.overloadMin))}
                     </span>
                   ) : capacity.availableMin > 0 ? (
                     <span className="text-[10px] text-slate-400 shrink-0">
-                      余 {formatMinutesCompact(capacity.availableMin)}
+                      {t.availableTag(formatMinutesCompact(capacity.availableMin))}
                     </span>
                   ) : (
-                    <span className="text-[10px] text-sky-300/90 shrink-0">已满载</span>
+                    <span className="text-[10px] text-sky-300/90 shrink-0">{t.fullTag}</span>
                   )}
                 </div>
               </div>
@@ -952,7 +955,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 <div className="flex items-center gap-2 font-mono tabular-nums shrink-0">
                   <span className="inline-flex items-center gap-1 text-sky-200/90">
                     <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
-                    已投入 {formatMinutesCompact(capacity.spentMin)}
+                    {t.spentLegend(formatMinutesCompact(capacity.spentMin))}
                   </span>
                   <span className="inline-flex items-center gap-1 text-slate-300">
                     <span
@@ -960,7 +963,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         capacity.overloadMin > 0 ? 'bg-rose-400' : 'bg-slate-200/80'
                       }`}
                     />
-                    剩余 {formatMinutesCompact(capacity.remainingMin)}
+                    {t.remainingLegend(formatMinutesCompact(capacity.remainingMin))}
                   </span>
                 </div>
                 {(capacity.unestimatedCount > 0 ||
@@ -968,9 +971,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   capacity.inferredCount > 0) && (
                   <div className="truncate text-right text-slate-400">
                     {[
-                      capacity.unestimatedCount > 0 ? `${capacity.unestimatedCount}未估时` : null,
-                      capacity.inferredCount > 0 ? `${capacity.inferredCount}时段推算` : null,
-                      capacity.crossDayCount > 0 ? `${capacity.crossDayCount}跨天` : null,
+                      capacity.unestimatedCount > 0 ? t.unestimatedShort(capacity.unestimatedCount) : null,
+                      capacity.inferredCount > 0 ? t.inferredShort(capacity.inferredCount) : null,
+                      capacity.crossDayCount > 0 ? t.crossDayShort(capacity.crossDayCount) : null,
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -983,11 +986,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             <div className="flex-1 min-h-0 overflow-y-auto fp-scroll space-y-1.5 pr-0.5">
               {pendingTasks.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-white/15 py-10 text-center text-xs text-slate-400">
-                  今日待办已清空，按{' '}
+                  {t.emptyListPrefix}
                   <kbd className="font-mono text-slate-300">
                     {formatShortcutDisplay(settings.shortcutQuickCapture)}
-                  </kbd>{' '}
-                  随时录入
+                  </kbd>
+                  {t.emptyListSuffix}
                 </div>
               ) : (
                 pendingTasks.map((task) => {
@@ -1023,7 +1026,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           type="button"
                           onClick={() => void onToggleCompleteWithUndo(task)}
                           className="mt-0.5 w-4 h-4 rounded-md border border-slate-300/45 hover:border-sky-300 flex items-center justify-center shrink-0"
-                          title="完成任务"
+                          title={t.completeTaskTitle}
                         />
 
                         <div className="flex-1 min-w-0">
@@ -1032,7 +1035,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               type="button"
                               onClick={() => openTaskEditor(task)}
                               className={`mt-[2px] shrink-0 rounded border px-1 py-0.2 text-[10px] font-mono hover:brightness-110 ${PRIORITY_BADGE[task.priority]}`}
-                              title="点击编辑优先级、时长或截止时间"
+                              title={t.editPropsTitle}
                             >
                               {task.priority}
                             </button>
@@ -1047,7 +1050,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                 type="button"
                                 onClick={() => openTaskEditor(task)}
                                 className="inline-flex items-center gap-0.5 whitespace-nowrap hover:text-sky-200"
-                                title="点击修改预估时长"
+                                title={t.editEstimateTitle}
                               >
                                 <Clock className="w-3 h-3" />
                                 {formatMinutesCompact(task.estimatedMin)}
@@ -1058,9 +1061,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                 type="button"
                                 onClick={() => openTaskEditor(task)}
                                 className="whitespace-nowrap hover:text-sky-200"
-                                title="点击修改开始时间"
+                                title={t.editStartTitle}
                               >
-                                开始 {startLabel}
+                                {t.startPrefix}{startLabel}
                               </button>
                             )}
                             {dueLabel && (
@@ -1068,18 +1071,20 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                 type="button"
                                 onClick={() => openTaskEditor(task)}
                                 className={`whitespace-nowrap hover:underline ${overdue ? 'text-red-300' : ''}`}
-                                title="点击修改截止时间"
+                                title={t.editDueTitle}
                               >
-                                截止 {dueLabel}
-                                {overdue ? ' · 已逾期' : ''}
+                                {t.duePrefix}{dueLabel}
+                                {overdue ? t.overdueSuffix : ''}
                               </button>
                             )}
                             {spanInfo.isCrossDay && (
                               <span className="whitespace-nowrap rounded bg-sky-400/15 border border-sky-400/30 px-1 py-0.2 text-[10px] text-sky-200">
-                                跨 {spanInfo.spanDays} 天
-                                {spanInfo.todayShareMin > 0
-                                  ? ` · 今日均摊 ${formatMinutesCompact(spanInfo.todayShareMin)}`
-                                  : ''}
+                                {t.spanDays(
+                                  spanInfo.spanDays,
+                                  spanInfo.todayShareMin > 0
+                                    ? formatMinutesCompact(spanInfo.todayShareMin)
+                                    : '',
+                                )}
                               </span>
                             )}
                             {task.subtasks.length > 0 && (
@@ -1089,7 +1094,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                 className="inline-flex items-center gap-1.5 text-sky-200 hover:text-sky-100"
                               >
                                 <span>
-                                  子任务 {doneSubs}/{task.subtasks.length}
+                                  {t.subtasksLabel(doneSubs, task.subtasks.length)}
                                 </span>
                                 <span className="w-10 h-1 rounded-full bg-white/10 overflow-hidden">
                                   <span
@@ -1115,7 +1120,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           onClick={() => void onToggleFocus(task.id)}
                           className="p-1 rounded hover:bg-sky-400/20 text-sky-200"
                           title={
-                            task.isFocused && task.focusStartedAt ? '暂停专注' : '开始专注'
+                            task.isFocused && task.focusStartedAt ? t.pauseFocusTitle : t.startFocusTitle
                           }
                         >
                           {task.isFocused && task.focusStartedAt ? (
@@ -1130,7 +1135,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                             void api.deferTask(task.id, '+1h', logicalToday).then(onRefresh)
                           }
                           className="px-1 py-0.5 rounded text-[10px] font-mono hover:bg-white/10 text-slate-300"
-                          title="顺延 1 小时"
+                          title={t.defer1hTitle}
                         >
                           +1h
                         </button>
@@ -1140,7 +1145,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                             void api.deferTask(task.id, 'tomorrow', logicalToday).then(onRefresh)
                           }
                           className="p-1 rounded hover:bg-white/10 text-slate-300"
-                          title="移到明天"
+                          title={t.moveTomorrowTitle}
                         >
                           <CalendarArrowUp className="w-3.5 h-3.5" />
                         </button>
@@ -1148,7 +1153,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           type="button"
                           onClick={() => void handleCopyTask(task)}
                           className="p-1 rounded hover:bg-white/10 text-slate-300"
-                          title="复制任务与子任务文本"
+                          title={t.copyTaskTitle}
                         >
                           {copiedTaskId === task.id ? (
                             <Check className="w-3.5 h-3.5 text-sky-300" />
@@ -1164,7 +1169,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               ? 'bg-sky-400/20 text-sky-200'
                               : 'hover:bg-white/10 text-slate-300'
                           }`}
-                          title="编辑优先级、时长与截止时间"
+                          title={t.editPropsTitle}
                         >
                           <SlidersHorizontal className="w-3.5 h-3.5" />
                         </button>
@@ -1172,7 +1177,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           type="button"
                           onClick={() => toggleSubtaskDrawer(task.id)}
                           className="p-1 rounded hover:bg-white/10 text-slate-300"
-                          title="管理子任务"
+                          title={t.manageSubtasksTitle}
                         >
                           <ListPlus className="w-3.5 h-3.5" />
                         </button>
@@ -1180,7 +1185,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           type="button"
                           onClick={() => void onSoftDeleteWithUndo(task)}
                           className="p-1 rounded hover:bg-rose-500/20 text-rose-300"
-                          title="删除任务"
+                          title={t.deleteTaskTitle}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1191,7 +1196,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         <div className="mt-2 rounded-xl border border-sky-400/30 bg-[#282E3A]/85 p-2 space-y-2 text-[11px] fp-surface-enter">
                           <div className="flex items-center justify-between gap-1.5 flex-wrap">
                             <div className="flex items-center gap-1">
-                              <span className="text-slate-400 text-[10.5px]">优先级</span>
+                              <span className="text-slate-400 text-[10.5px]">{t.priorityLabel}</span>
                               {ALL_PRIORITIES.map((p) => (
                                 <button
                                   key={p}
@@ -1209,7 +1214,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                             </div>
 
                             <div className="flex items-center gap-1">
-                              <span className="text-slate-400 text-[10.5px]">时长</span>
+                              <span className="text-slate-400 text-[10.5px]">{t.durationLabel}</span>
                               {HOUR_PRESETS.map((preset) => (
                                 <button
                                   key={preset.label}
@@ -1231,7 +1236,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                 <input
                                   type="text"
                                   inputMode="decimal"
-                                  placeholder="如 1.5"
+                                  placeholder={t.durationPlaceholder}
                                   value={editHoursText}
                                   onChange={(e) => {
                                     const raw = e.target.value;
@@ -1245,6 +1250,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           </div>
 
                           <TimeRangePicker
+                            locale={locale}
                             logicalToday={logicalToday}
                             startDate={editStartDate}
                             startTime={editStartTime}
@@ -1269,14 +1275,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               onClick={() => setEditingTaskId(null)}
                               className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10"
                             >
-                              取消
+                              {t.cancel}
                             </button>
                             <button
                               type="button"
                               onClick={() => void handleSaveTaskEdit(task)}
                               className="rounded-md border border-sky-400/45 bg-sky-400/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/30"
                             >
-                              保存
+                              {t.save}
                             </button>
                           </div>
                         </div>
@@ -1299,7 +1305,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                       ? 'bg-sky-400/30 border-sky-300/70'
                                       : 'border-slate-300/40 bg-white/5 hover:border-sky-300/70'
                                   }`}
-                                  title="切换子任务状态"
+                                  title={t.toggleSubtaskTitle}
                                 >
                                   {sub.completed && <Check className="w-2.5 h-2.5 text-sky-100" />}
                                 </button>
@@ -1317,7 +1323,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                 type="button"
                                 onClick={() => void api.deleteSubtask(sub.id).then(onRefresh)}
                                 className="p-0.5 rounded opacity-0 group-hover/sub:opacity-100 text-slate-400 hover:text-rose-300 transition-opacity"
-                                title="删除子任务"
+                                title={t.deleteSubtaskTitle}
                               >
                                 <X className="w-3 h-3" />
                               </button>
@@ -1340,7 +1346,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                   void handleAddSubtask(task.id);
                                 }
                               }}
-                              placeholder="添加子任务，按 Enter..."
+                              placeholder={t.addSubtaskPlaceholder}
                               className="flex-1 bg-transparent py-1 text-[11px] text-slate-100 placeholder:text-slate-400 focus:outline-none"
                             />
                             {(subtaskDrafts[task.id] ?? '').trim() && (
@@ -1349,7 +1355,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                 onClick={() => void handleAddSubtask(task.id)}
                                 className="rounded-md bg-sky-400/20 border border-sky-400/40 px-1.5 py-0.5 text-[10px] text-sky-100 hover:bg-sky-400/30"
                               >
-                                添加
+                                {t.addSubtaskBtn}
                               </button>
                             )}
                           </div>
@@ -1373,7 +1379,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     ) : (
                       <ChevronRight className="w-3.5 h-3.5" />
                     )}
-                    已完成（{completedTasks.length}）
+                    {t.completedTitle(completedTasks.length)}
                   </button>
                   {showCompleted && (
                     <div className="space-y-1 mt-1">
@@ -1389,7 +1395,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                 type="button"
                                 onClick={() => void onToggleCompleteWithUndo(ct)}
                                 className="w-3.5 h-3.5 rounded bg-sky-400/25 border border-sky-400/45 flex items-center justify-center shrink-0"
-                                title="恢复为待办"
+                                title={t.restorePendingTitle}
                               >
                                 <Check className="w-2.5 h-2.5 text-sky-200" />
                               </button>
@@ -1398,8 +1404,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               </span>
                             </div>
                             <span className="shrink-0 font-mono text-[10px] tabular-nums text-slate-500">
-                              实际 {formatMinutesCompact(actualMin)}
-                              {ct.estimatedMin ? ` / 预估 ${formatMinutesCompact(ct.estimatedMin)}` : ''}
+                              {t.actualLabel(
+                                formatMinutesCompact(actualMin),
+                                ct.estimatedMin ? formatMinutesCompact(ct.estimatedMin) : null,
+                              )}
                             </span>
                           </div>
                         );

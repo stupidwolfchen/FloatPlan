@@ -50,6 +50,7 @@ const DEFAULT_SETTINGS: Settings = {
   reminderPosition: 'top-right',
   reminderX: null,
   reminderY: null,
+  language: 'auto',
 };
 
 export function isTauriEnv(): boolean {

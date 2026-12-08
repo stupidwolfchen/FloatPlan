@@ -1,4 +1,5 @@
 import type { Priority } from '../types';
+import type { ResolvedLocale } from './i18n';
 
 export interface ParsedTaskDraft {
   title: string;
@@ -32,13 +33,13 @@ export function getLogicalDateString(now: Date = new Date(), rolloverHour = 4): 
 function parsePriorityToken(raw: string): { priority: Priority; cleaned: string } {
   let priority: Priority = 'P2';
   const cleaned = raw.replace(
-    /(?:^|\s)[!！](p[0-3]|紧急|高|中|低)(?=\s|$)/gi,
+    /(?:^|\s)[!！](p[0-3]|紧急|高|中|低|urgent|high|med|medium|low)(?=\s|$)/gi,
     (_m, token: string) => {
       const lower = token.toLowerCase();
-      if (lower === 'p0' || lower === '紧急') priority = 'P0';
-      else if (lower === 'p1' || lower === '高') priority = 'P1';
-      else if (lower === 'p2' || lower === '中') priority = 'P2';
-      else if (lower === 'p3' || lower === '低') priority = 'P3';
+      if (lower === 'p0' || lower === '紧急' || lower === 'urgent') priority = 'P0';
+      else if (lower === 'p1' || lower === '高' || lower === 'high') priority = 'P1';
+      else if (lower === 'p2' || lower === '中' || lower === 'med' || lower === 'medium') priority = 'P2';
+      else if (lower === 'p3' || lower === '低' || lower === 'low') priority = 'P3';
       return ' ';
     },
   );
@@ -68,6 +69,7 @@ export function parseQuickCaptureInput(
   rawInput: string,
   now: Date = new Date(),
   rolloverHour = 4,
+  locale: ResolvedLocale = 'zh-CN',
 ): ParsedTaskDraft {
   const logicalToday = getLogicalDateString(now, rolloverHour);
   let text = rawInput.trim();
@@ -80,12 +82,16 @@ export function parseQuickCaptureInput(
   text = afterDuration;
 
   let dayOffset = 0;
-  text = text.replace(/(?:^|\s)(今天|今日|明天|明日|后天)(?=\s|$)/g, (_m, kw: string) => {
-    if (kw === '明天' || kw === '明日') dayOffset = 1;
-    else if (kw === '后天') dayOffset = 2;
-    else dayOffset = 0;
-    return ' ';
-  });
+  text = text.replace(
+    /(?:^|\s)(今天|今日|明天|明日|后天|today|tomorrow)(?=\s|$)/gi,
+    (_m, kw: string) => {
+      const lower = kw.toLowerCase();
+      if (lower === '明天' || lower === '明日' || lower === 'tomorrow') dayOffset = 1;
+      else if (lower === '后天') dayOffset = 2;
+      else dayOffset = 0;
+      return ' ';
+    },
+  );
 
   let startHours: number | null = null;
   let startMinutes: number | null = null;
@@ -131,7 +137,16 @@ export function parseQuickCaptureInput(
 
   const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset);
   const scheduledDate = dayOffset === 0 ? logicalToday : formatLocalDate(baseDate);
-  const dayPrefix = dayOffset === 1 ? '明天 ' : dayOffset === 2 ? '后天 ' : '';
+  const dayPrefix =
+    dayOffset === 1
+      ? locale === 'en'
+        ? 'Tomorrow '
+        : '明天 '
+      : dayOffset === 2
+        ? locale === 'en'
+          ? '+2d '
+          : '后天 '
+        : '';
 
   let startAt: string | null = null;
   let dueAt: string | null = null;

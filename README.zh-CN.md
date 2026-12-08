@@ -1,7 +1,7 @@
 <div align="center">
   <img src="src-tauri/icons/128x128.png" width="72" alt="FloatPlan" />
   <h1>FloatPlan</h1>
-  <p>轻量级跨平台桌面悬浮计划任务与并行专注工具（支持 macOS &amp; Windows）。</p>
+  <p>磨砂玻璃质感的桌面悬浮计划与并行专注工具（macOS &amp; Windows），为同时驱动多个 AI 智能体与异步任务的人而设计。</p>
 
   <p>
     <a href="README.md">English</a> | <strong>简体中文</strong>
@@ -12,64 +12,91 @@
     <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=111" alt="React 19" />
     <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
     <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-64748B?style=flat-square" alt="macOS & Windows" />
+    <img src="https://img.shields.io/badge/UI-English%20%7C%20%E4%B8%AD%E6%96%87-7DD3FC?style=flat-square" alt="English | 中文" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-38BDF8?style=flat-square" alt="License: MIT" /></a>
   </p>
+
+  <img src="docs/assets/floatplan-demo.gif" alt="FloatPlan 12 秒演示" width="760" />
+
+  <details>
+    <summary><strong>▶ 观看 28 秒完整介绍视频</strong></summary>
+    <br />
+
+https://github.com/user-attachments/assets/0beed6bd-a968-4140-892f-3630bc1949f2
+
+  <p><a href="docs/assets/floatplan-intro.mp4">本地 MP4</a></p>
+  </details>
 </div>
 
 ---
 
-## 简介
+## 为什么需要 FloatPlan？专为 AI 时代多任务并行而生
 
-**FloatPlan** 采用通透的 Slate Mist 磨砂玻璃质感与本地 SQLite 存储，安静悬浮于桌面之上。工作时可将主面板收起为极简「时间胶囊」，支持最多 4 项任务并行专注、跨天容量均摊计算，以及不打断思路的独立悬浮提醒窗口。
+有了 AI 智能体，一天的工作方式变了：你让编码 Agent 跑着，同时有一个长时间的 LLM 任务和一条 CI 流水线，自己还在 Review 另一个 PR。传统待办工具默认「一次只做一件事」，FloatPlan 默认你不是。
 
-## 介绍视频与实操截图
-
-28 秒 1080p 产品介绍视频，涵盖产品目标痛点、主面板规划与跨天负荷、时间胶囊并行切换、独立提醒与桌面快捷键（[HyperFrames 源码](video/) · [本地 MP4](docs/assets/floatplan-intro.mp4)）：
-
-https://github.com/user-attachments/assets/0beed6bd-a968-4140-892f-3630bc1949f2
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/assets/screenshot-main-panel.png" alt="主面板与跨天负荷" width="320" /><br />
-      <sub><strong>主面板</strong> · 智能排序、4 项并行专注条与跨天均摊负荷预警</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/assets/screenshot-focus-capsule.png" alt="时间胶囊并行切换与子任务" width="440" /><br />
-      <sub><strong>时间胶囊</strong> · 悬停操作栏、并行任务秒切与胶囊内子任务勾选</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/assets/screenshot-reminder-popup.png" alt="独立悬浮提醒窗口" width="380" /><br />
-      <sub><strong>独立悬浮提醒</strong> · 任务截止告警（立即专注/顺延）与定期休息提醒</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/assets/screenshot-settings.png" alt="偏好设置与功能配置" width="320" /><br />
-      <sub><strong>偏好设置</strong> · 胶囊三档尺寸、macOS 全屏上方常驻与提醒位置预设</sub>
-    </td>
-  </tr>
-</table>
-
-## 核心特性
-
-| 模块 | 功能亮点 |
+| AI 时代的痛点 | FloatPlan 的解法 |
 | --- | --- |
-| **主面板与时间胶囊** | 主面板支持自由缩放并记忆尺寸；可一键收起为三档尺寸的时间胶囊（紧凑 / 标准 / 宽屏），支持悬停操作栏、快速切换进行中任务及子任务进度抽屉。 |
-| **并行专注与计时** | 支持最多 **4 项任务并行专注**，胶囊可选开启剩余倒计时与 25+5 番茄钟提示。 |
-| **智能规划与容量负荷** | 支持小时小数预估（如 `0.5h`）、开始/截止时间设置、跨天任务按天均摊计入今日负荷，以及基于 `P0`–`P3` 的智能排序。 |
-| **独立悬浮提醒** | 独立的毛玻璃提醒弹窗，支持 **5 个预设位置 + 拖拽自定义位置**、定期休息提醒、任务开始/截止提醒、静音/延后与设置内真实弹窗预览。 |
-| **桌面级交互与数据安全** | 鼠标穿透锁定、自定义全局快捷键、极速录入浮窗、macOS 全屏应用上方展示胶囊与提醒（可配置），以及本地 SQLite 7 天自动快照与 JSON/Markdown 导入导出。 |
+| **同时驱动 3–4 个 Agent / 异步任务**，不知道下一个该回到哪个线程。 | **4 项并行专注**，配合常驻的**时间胶囊**：一键秒切进行中任务，实时显示倒计时 / 已用时与子任务进度。 |
+| **全屏 IDE / 终端 / 浏览器**，为了看任务清单切换 Space 就打断心流。 | **macOS 全屏上方悬浮**：胶囊、极速录入与提醒浮窗稳定显示在全屏应用之上且不抢焦点；**胶囊透明度独立可调（20%–100%）**，悬停自动提亮。 |
+| **跨天、模糊的异步截止时间**，任务悄悄堆积，逾期时才发现超载。 | **自然语言极速录入**（`联调接口 14:00-16:00 !p0`）、统一**时间范围选择器**，以及**跨天容量均摊条**，超载时变为珊瑚红预警。 |
+
+所有数据保存在本地 SQLite，无需账号，无需云端。
+
+## MVP 功能实操
+
+### 1. 极速录入 · `Alt + Space`
+
+用自然语言输入任务后回车即可。系统自动识别优先级（`!p0`）、时长、`14:00-16:00` 这样的时间范围（支持 `23:00-01:00` 跨夜）以及「今天 / 明天 / 后天」。展开窗口还可点选预设或自定义跨天起止时间，与时长双向联动。
+
+<p align="center"><img src="docs/assets/screenshot-quick-capture.png" alt="极速录入与可展开时间范围" width="560" /></p>
+
+### 2. 主面板与跨天容量规划
+
+- `P0`–`P3` 智能排序（逾期置顶）或手动拖拽排序。
+- 顶部最多 **4 项并行专注** 条。
+- 小时小数预估、开始 / 截止时间，以及把跨天任务按跨越天数均摊的**每日容量负荷条**。
+- 昨日遗留任务可一键全部移入或忽略。
+
+<p align="center"><img src="docs/assets/screenshot-main-panel.png" alt="主面板、并行专注条与容量负荷" width="340" /></p>
+
+### 3. 时间胶囊与 macOS 全屏悬浮
+
+主面板可收起为常驻置顶的极简胶囊。悬停显示暂停、完成、子任务与 +10m；在并行任务间秒切，不离开当前工作即可勾选子任务，并一键完结主任务。提供 `紧凑 / 标准 / 宽大` 三档尺寸。
+
+在 macOS 上，应用以菜单栏形态（`LSUIElement`）运行，窗口基于非激活 `NSPanel`，因此能跨所有 Space 悬浮在全屏应用之上，而不会把你从当前应用里拽出来。
+
+<p align="center"><img src="docs/assets/screenshot-focus-capsule.png" alt="时间胶囊并行切换与子任务" width="640" /></p>
+
+### 4. 不打断思路的独立悬浮提醒
+
+独立、可拖拽的毛玻璃提醒卡片（5 个预设位置或自定义坐标）。
+
+- **任务开始 / 截止提醒**：同时弹出悬浮卡片**和**系统通知，支持「立即专注」「顺延 1h」。
+- **定期休息提醒**：只显示悬浮卡片（可选轻提示音），**不会**发送系统通知，支持「延后 10m」。
+- 面板顶部可快速静音 1 小时、2 小时、今日或持续屏蔽。
+
+<p align="center"><img src="docs/assets/screenshot-reminder-popup.png" alt="独立悬浮提醒窗口" width="400" /></p>
+
+### 5. 偏好设置、中英双语与本地优先
+
+清爽的四分组设置页（`外观` / `提醒` / `快捷键` / `通用`）：
+
+- 界面语言：**自动（跟随系统）/ 中文 / English**。
+- 面板与胶囊透明度独立设置、胶囊尺寸、全屏悬浮开关、鼠标穿透锁定。
+- 可自定义全局快捷键、开机自启。
+- 本地 SQLite，7 天自动快照，支持 JSON / Markdown 导出与 JSON 导入。
+
+<p align="center"><img src="docs/assets/screenshot-settings.png" alt="四分组设置页" width="340" /></p>
 
 ## 全局快捷键
 
-以下 3 组全局快捷键均可在「设置」中自定义：
+以下 3 组快捷键均可在「设置 → 快捷键」中自定义：
 
 | 默认快捷键 | 功能 |
 | --- | --- |
-| `Alt + Space` | 呼出 / 隐藏极速录入浮窗 |
+| `Alt + Space` | 呼出 / 隐藏极速录入 |
 | `Alt + L` | 开启 / 解除鼠标穿透锁定 |
-| `Alt + M` | 切换主面板 / 时间胶囊模式 |
+| `Alt + M` | 切换主面板 / 时间胶囊 |
 
 ## 快速开始
 
@@ -95,7 +122,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 cargo tauri build
 ```
 
-> 推送 `v*` 标签后，[`.github/workflows/release.yml`](.github/workflows/release.yml) 会自动构建 macOS Universal（`.dmg` / `.app`）与 Windows（`.exe` / `.msi`）产物。
+> 推送 `v*` 标签后，[`.github/workflows/release.yml`](.github/workflows/release.yml) 会自动构建 macOS Universal（`.dmg` / `.app`）与 Windows（`.exe` / `.msi`）草稿发布。
 
 ## 开源协议
 

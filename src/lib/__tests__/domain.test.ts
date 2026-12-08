@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PeriodicReminder, Settings, Task } from '../../types';
+import { resolveLocale } from '../i18n';
 import { getLogicalDateString, parseQuickCaptureInput } from '../nlp';
 import {
   evaluatePeriodicReminders,
@@ -83,6 +84,15 @@ describe('NLP quick capture parser', () => {
     const overnightRange = parseQuickCaptureInput('夜间发布 23:00-01:00', now, 4);
     expect(overnightRange.estimatedMin).toBe(120);
     expect(Date.parse(overnightRange.dueAt!)).toBeGreaterThan(Date.parse(overnightRange.startAt!));
+
+    const enParsed = parseQuickCaptureInput('Review agent PR tomorrow 10:00-12:00 !urgent', now, 4, 'en');
+    expect(enParsed.title).toBe('Review agent PR');
+    expect(enParsed.priority).toBe('P0');
+    expect(enParsed.estimatedMin).toBe(120);
+    expect(enParsed.scheduledDate).toBe('2026-12-07');
+    expect(enParsed.timeLabel).toBe('Tomorrow 10:00-12:00');
+    expect(resolveLocale('en')).toBe('en');
+    expect(resolveLocale('zh-CN')).toBe('zh-CN');
   });
 
   it('respects 04:00 logical rollover boundary', () => {

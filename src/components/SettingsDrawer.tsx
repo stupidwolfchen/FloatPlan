@@ -20,10 +20,10 @@ import type {
   BackupStatus,
   CapsuleSize,
   PeriodicReminder,
-  ReminderPosition,
   Settings,
 } from '../types';
 import { api } from '../lib/api';
+import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { isRemindersMuted } from '../lib/reminders';
 import {
   DEFAULT_SHORTCUTS,
@@ -35,6 +35,7 @@ interface SettingsDrawerProps {
   settings: Settings;
   backupStatus: BackupStatus;
   logicalToday: string;
+  locale: ResolvedLocale;
   onSaveSettings: (next: Settings) => Promise<void>;
   onClose: () => void;
   onImported: () => Promise<void>;
@@ -44,13 +45,6 @@ interface SettingsDrawerProps {
 
 type SettingsTab = 'appearance' | 'reminders' | 'shortcuts' | 'general';
 type ShortcutSlot = 'quickCapture' | 'clickThrough' | 'toggleMode';
-
-const TABS: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
-  { id: 'appearance', label: '外观', icon: <Sparkles className="w-3 h-3" /> },
-  { id: 'reminders', label: '提醒', icon: <BellRing className="w-3 h-3" /> },
-  { id: 'shortcuts', label: '快捷键', icon: <Keyboard className="w-3 h-3" /> },
-  { id: 'general', label: '通用', icon: <Sliders className="w-3 h-3" /> },
-];
 
 const IS_MAC_PLATFORM =
   typeof navigator !== 'undefined' &&
@@ -70,7 +64,7 @@ const CAPSULE_SIZE_OPTIONS: Array<{
 }> = [
   {
     value: 'compact',
-    label: '紧凑',
+    label: 'compact',
     hint: '224×30',
     width: 224,
     pillHeightClass: 'h-[28px]',
@@ -82,7 +76,7 @@ const CAPSULE_SIZE_OPTIONS: Array<{
   },
   {
     value: 'standard',
-    label: '标准',
+    label: 'standard',
     hint: '264×34',
     width: 264,
     pillHeightClass: 'h-[32px]',
@@ -94,7 +88,7 @@ const CAPSULE_SIZE_OPTIONS: Array<{
   },
   {
     value: 'large',
-    label: '宽大',
+    label: 'large',
     hint: '328×40',
     width: 328,
     pillHeightClass: 'h-[38px]',
@@ -104,15 +98,6 @@ const CAPSULE_SIZE_OPTIONS: Array<{
     titleClass: 'text-[13px]',
     metaClass: 'text-[10.5px]',
   },
-];
-
-const REMINDER_POS_OPTIONS: Array<{ value: ReminderPosition; label: string }> = [
-  { value: 'top-right', label: '右上角' },
-  { value: 'top-left', label: '左上角' },
-  { value: 'top-center', label: '顶部居中' },
-  { value: 'bottom-right', label: '右下角' },
-  { value: 'bottom-left', label: '左下角' },
-  { value: 'custom', label: '自定义(拖拽)' },
 ];
 
 const GlassToggle: React.FC<{ checked: boolean; onChange: (next: boolean) => void }> = ({
@@ -163,12 +148,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   settings,
   backupStatus,
   logicalToday,
+  locale,
   onSaveSettings,
   onClose,
   onImported,
   onPreviewPeriodic,
   onPreviewTaskAlert,
 }) => {
+  const s = getMessages(locale).settings;
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
   const [notice, setNotice] = useState<string | null>(null);
   const [recordingSlot, setRecordingSlot] = useState<ShortcutSlot | null>(null);
@@ -176,6 +163,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     ok: boolean;
     msg: string;
   } | null>(null);
+
+  const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
+    { id: 'appearance', label: s.tabs.appearance, icon: <Sparkles className="w-3 h-3" /> },
+    { id: 'reminders', label: s.tabs.reminders, icon: <BellRing className="w-3 h-3" /> },
+    { id: 'shortcuts', label: s.tabs.shortcuts, icon: <Keyboard className="w-3 h-3" /> },
+    { id: 'general', label: s.tabs.general, icon: <Sliders className="w-3 h-3" /> },
+  ];
 
   const updateField = <K extends keyof Settings>(key: K, value: Settings[K]) => {
     void onSaveSettings({ ...settings, [key]: value });
@@ -214,7 +208,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         await onSaveSettings(updated);
         setShortcutFeedback({
           ok: true,
-          msg: `已更新快捷键为 ${formatShortcutDisplay(nextShortcut)}`,
+          msg: s.shortcutUpdated(formatShortcutDisplay(nextShortcut)),
         });
       } catch (err) {
         setShortcutFeedback({
@@ -228,7 +222,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [recordingSlot, settings, onSaveSettings]);
+  }, [recordingSlot, settings, onSaveSettings, s]);
 
   const handleResetShortcuts = async () => {
     try {
@@ -239,7 +233,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       );
       await onSaveSettings(updated);
       setRecordingSlot(null);
-      setShortcutFeedback({ ok: true, msg: '已恢复默认全局快捷键' });
+      setShortcutFeedback({ ok: true, msg: s.shortcutResetOk });
     } catch (err) {
       setShortcutFeedback({
         ok: false,
@@ -251,14 +245,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const handleExport = async (format: 'json' | 'md') => {
     const path = await api.exportToFile(format, logicalToday);
     if (path) {
-      setNotice(`已导出到 ${path}`);
+      setNotice(s.exportedNotice(path));
     }
   };
 
   const handleImport = async () => {
     const count = await api.importFromFile();
     if (count > 0) {
-      setNotice(`已导入 ${count} 条任务`);
+      setNotice(s.importedNotice(count));
       await onImported();
     }
   };
@@ -266,7 +260,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const handleResetSize = async () => {
     const updated = await api.resetPanelSize();
     await onSaveSettings(updated);
-    setNotice('已恢复默认窗口尺寸 (420×660)');
+    setNotice(s.resetSizeNotice);
   };
 
   const updateReminder = (id: string, patch: Partial<PeriodicReminder>) => {
@@ -279,7 +273,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const handleAddReminder = () => {
     const nextRule: PeriodicReminder = {
       id: `rule-${Date.now()}`,
-      title: '喝水休息一下',
+      title: s.defaultRuleTitle,
       intervalMin: 60,
       startTime: '09:00',
       endTime: '18:00',
@@ -342,9 +336,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       : '';
 
   const shortcutItems: Array<{ slot: ShortcutSlot; label: string; value: string }> = [
-    { slot: 'quickCapture', label: '极速录入浮窗', value: settings.shortcutQuickCapture },
-    { slot: 'clickThrough', label: '鼠标穿透锁定', value: settings.shortcutClickThrough },
-    { slot: 'toggleMode', label: '切换面板 / 胶囊', value: settings.shortcutToggleMode },
+    { slot: 'quickCapture', label: s.shortcutLabels.quickCapture, value: settings.shortcutQuickCapture },
+    { slot: 'clickThrough', label: s.shortcutLabels.clickThrough, value: settings.shortcutClickThrough },
+    { slot: 'toggleMode', label: s.shortcutLabels.toggleMode, value: settings.shortcutToggleMode },
   ];
 
   const capsuleOpacity = settings.capsuleOpacity ?? 0.72;
@@ -362,23 +356,23 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               type="button"
               onClick={onClose}
               className="p-1.5 rounded-lg hover:bg-white/10 text-slate-200 transition-colors"
-              title="返回任务列表"
+              title={s.backTitle}
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
-            <h2 className="font-display text-sm font-semibold text-slate-50">偏好设置</h2>
+            <h2 className="font-display text-sm font-semibold text-slate-50">{s.title}</h2>
           </div>
           <span className="text-[10.5px] font-mono text-slate-400">
-            {backupStatus.dbOk ? 'SQLite 正常' : 'SQLite 异常'}
+            {backupStatus.dbOk ? s.dbOk : s.dbErr}
           </span>
         </div>
 
         <div
           role="tablist"
-          aria-label="设置分类"
+          aria-label={s.title}
           className="grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-[#1e2430]/70 p-1"
         >
-          {TABS.map((tab) => {
+          {tabs.map((tab) => {
             const active = activeTab === tab.id;
             return (
               <button
@@ -408,7 +402,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             <section className="space-y-3 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
               <div>
                 <div className="flex justify-between mb-1">
-                  <span className="text-slate-200">面板透明度</span>
+                  <span className="text-slate-200">{s.panelOpacity}</span>
                   <span className="font-mono tabular-nums text-sky-200">
                     {Math.round(settings.opacity * 100)}%
                   </span>
@@ -427,8 +421,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               <div className="pt-2 border-t border-white/10">
                 <div className="flex justify-between mb-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-slate-200">时间胶囊透明度</span>
-                    <span className="text-[10px] text-slate-400">悬停自动轻微提亮</span>
+                    <span className="text-slate-200">{s.capsuleOpacity}</span>
+                    <span className="text-[10px] text-slate-400">{s.capsuleHoverHint}</span>
                   </div>
                   <span className="font-mono tabular-nums text-sky-200">
                     {Math.round(capsuleOpacity * 100)}%
@@ -448,7 +442,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               <div className="pt-2 border-t border-white/10 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <span className="text-slate-200">时间胶囊尺寸</span>
+                    <span className="text-slate-200">{s.capsuleSizeLabel}</span>
                     <span className="ml-1.5 font-mono text-[10px] text-sky-200/80">
                       {activeSizeHint}
                     </span>
@@ -468,7 +462,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           }`}
                           title={opt.hint}
                         >
-                          {opt.label}
+                          {s.capsuleSizes.find((o) => o.value === opt.value)?.label ?? opt.label}
                         </button>
                       );
                     })}
@@ -498,12 +492,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         <span
                           className={`shrink-0 font-medium text-sky-200/90 ${activeSizeSpec.statusClass}`}
                         >
-                          专注
+                          {s.capsulePreviewStatus}
                         </span>
                         <span
                           className={`truncate font-medium text-slate-50 ${activeSizeSpec.titleClass}`}
                         >
-                          完成核心接口联调
+                          {s.capsulePreviewTitle}
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -522,7 +516,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       </div>
                     </div>
                     <span className="text-[10px] font-mono text-slate-400">
-                      1:1 实时预览 · {activeSizeSpec.hint}px · 透明度 {Math.round(capsuleOpacity * 100)}%
+                      {s.capsulePreviewCaption(activeSizeSpec.hint, Math.round(capsuleOpacity * 100))}
                     </span>
                   </div>
                 </div>
@@ -532,10 +526,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             <section className="space-y-2.5 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-slate-200">胶囊显示专注计时</div>
-                  <div className="text-[10.5px] text-slate-400">
-                    有预估显示倒计时，无预估显示正计时
-                  </div>
+                  <div className="text-slate-200">{s.capsuleTimerLabel}</div>
+                  <div className="text-[10.5px] text-slate-400">{s.capsuleTimerHint}</div>
                 </div>
                 <GlassToggle
                   checked={settings.showCapsuleTimer}
@@ -546,9 +538,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               {IS_MAC_PLATFORM && (
                 <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-slate-200">全屏应用上方显示（macOS）</div>
+                    <div className="text-slate-200">{s.fullscreenOverlayLabel}</div>
                     <div className="text-[10.5px] text-slate-400">
-                      含时间胶囊、极速录入与独立提醒浮窗
+                      {s.fullscreenOverlayHint}
                     </div>
                   </div>
                   <GlassToggle
@@ -560,16 +552,16 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
               <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-slate-200">主面板尺寸</div>
-                  <div className="text-[10.5px] text-slate-400">拖拽边缘可自由调整并记忆</div>
+                  <div className="text-slate-200">{s.panelSizeLabel}</div>
+                  <div className="text-[10.5px] text-slate-400">{s.panelSizeHint}</div>
                 </div>
                 <button
                   type="button"
                   onClick={handleResetSize}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[11px] text-slate-200 hover:bg-white/10"
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[11px] text-slate-200 hover:bg-white/10 shrink-0"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  恢复 420×660
+                  {s.resetSizeBtn}
                 </button>
               </div>
             </section>
@@ -583,7 +575,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             <section className="space-y-2.5 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="text-slate-200 font-medium">提醒与免打扰</span>
+                  <span className="text-slate-200 font-medium">{s.remindersStatusTitle}</span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-mono ${
                       muted
@@ -592,14 +584,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     }`}
                   >
                     {settings.remindersMuted
-                      ? '持续屏蔽'
+                      ? s.mutedForever
                       : muted && muteUntilLabel
-                        ? `静音至 ${muteUntilLabel}`
-                        : '已开启'}
+                        ? s.mutedUntil(muteUntilLabel)
+                        : s.alertsEnabled}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] text-slate-400">提示音</span>
+                  <span className="text-[11px] text-slate-400">{s.soundLabel}</span>
                   <GlassToggle
                     checked={settings.soundEnabled}
                     onChange={(v) => updateField('soundEnabled', v)}
@@ -609,7 +601,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
               <div className="space-y-1.5 pt-1.5 border-t border-white/10">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-300">浮窗位置</span>
+                  <span className="text-slate-300">{s.popupPositionLabel}</span>
                   {settings.reminderPosition === 'custom' &&
                     settings.reminderX !== null &&
                     settings.reminderY !== null && (
@@ -619,7 +611,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     )}
                 </div>
                 <div className="grid grid-cols-3 gap-1">
-                  {REMINDER_POS_OPTIONS.map((opt) => {
+                  {s.reminderPositions.map((opt) => {
                     const active = settings.reminderPosition === opt.value;
                     return (
                       <button
@@ -646,7 +638,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-400/15 py-1.5 text-[11px] text-sky-100 hover:bg-sky-400/25"
                 >
                   <Eye className="w-3 h-3" />
-                  预览定期提醒
+                  {s.previewPeriodicBtn}
                 </button>
                 <button
                   type="button"
@@ -654,7 +646,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/15 py-1.5 text-[11px] text-red-100 hover:bg-red-500/25"
                 >
                   <Eye className="w-3 h-3" />
-                  预览任务告警
+                  {s.previewTaskBtn}
                 </button>
               </div>
 
@@ -664,28 +656,28 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   onClick={() => applyMute('1h')}
                   className="rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[10.5px] text-slate-200 hover:bg-white/10"
                 >
-                  静音 1h
+                  {s.mute1h}
                 </button>
                 <button
                   type="button"
                   onClick={() => applyMute('2h')}
                   className="rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[10.5px] text-slate-200 hover:bg-white/10"
                 >
-                  静音 2h
+                  {s.mute2h}
                 </button>
                 <button
                   type="button"
                   onClick={() => applyMute('today')}
                   className="rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[10.5px] text-slate-200 hover:bg-white/10"
                 >
-                  今日屏蔽
+                  {s.muteToday}
                 </button>
                 <button
                   type="button"
                   onClick={() => applyMute('forever')}
                   className="rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[10.5px] text-slate-200 hover:bg-white/10"
                 >
-                  持续屏蔽
+                  {s.muteForever}
                 </button>
                 {muted && (
                   <button
@@ -694,7 +686,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     className="inline-flex items-center gap-1 rounded-md border border-sky-400/45 bg-sky-400/20 px-2 py-1 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/30"
                   >
                     <BellOff className="w-3 h-3" />
-                    恢复提醒
+                    {s.unmuteBtn}
                   </button>
                 )}
               </div>
@@ -703,8 +695,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             <section className="space-y-2 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="text-slate-200 font-medium">定期休息提醒</span>
-                  <span className="ml-1.5 text-[10.5px] text-slate-400">仅悬浮轻提示</span>
+                  <span className="text-slate-200 font-medium">{s.periodicSectionTitle}</span>
+                  <span className="ml-1.5 text-[10.5px] text-slate-400">
+                    {s.periodicSectionHint}
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -712,12 +706,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   className="inline-flex items-center gap-1 rounded-lg border border-sky-400/40 bg-sky-400/15 px-2 py-0.5 text-[11px] text-sky-100 hover:bg-sky-400/25"
                 >
                   <Plus className="w-3 h-3" />
-                  新增
+                  {s.addRuleBtn}
                 </button>
               </div>
 
               {settings.periodicReminders.length === 0 ? (
-                <div className="text-[11px] text-slate-400 py-1">暂无定期提醒规则</div>
+                <div className="text-[11px] text-slate-400 py-1">{s.noRulesHint}</div>
               ) : (
                 <div className="space-y-2">
                   {settings.periodicReminders.map((rule) => (
@@ -740,7 +734,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           type="button"
                           onClick={() => handleDeleteReminder(rule.id)}
                           className="p-1 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 shrink-0 transition-colors"
-                          title="删除规则"
+                          title={s.deleteRuleTitle}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -748,7 +742,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
                       <div className="flex items-center justify-between gap-1.5 flex-wrap text-[11px] text-slate-300 font-mono">
                         <div className="inline-flex items-center gap-1">
-                          <span>每</span>
+                          <span>{s.everyPrefix}</span>
                           <div className="inline-flex items-center rounded-lg border border-white/15 bg-[#282E3A]/85 overflow-hidden">
                             <button
                               type="button"
@@ -789,7 +783,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                               <Plus className="w-2.5 h-2.5" />
                             </button>
                           </div>
-                          <span>分</span>
+                          <span>{s.minSuffix}</span>
                         </div>
 
                         <div className="inline-flex items-center gap-1">
@@ -819,7 +813,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                             checked={rule.weekdaysOnly}
                             onChange={(v) => updateReminder(rule.id, { weekdaysOnly: v })}
                           />
-                          <span>工作日</span>
+                          <span>{s.weekdaysLabel}</span>
                         </button>
                       </div>
                     </div>
@@ -832,12 +826,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
         {activeTab === 'shortcuts' && (
           <section className="space-y-2.5 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-slate-200 font-medium">全局快捷键</div>
-                <div className="text-[10.5px] text-slate-400">
-                  点击右侧胶囊后按下新组合键（需含 Cmd/Ctrl/Alt），Esc 取消
-                </div>
+                <div className="text-slate-200 font-medium">{s.shortcutsTitle}</div>
+                <div className="text-[10.5px] text-slate-400">{s.shortcutsHint}</div>
               </div>
               <button
                 type="button"
@@ -845,7 +837,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 className="shrink-0 inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10"
               >
                 <RotateCcw className="w-2.5 h-2.5" />
-                恢复默认
+                {s.resetShortcutsBtn}
               </button>
             </div>
 
@@ -867,7 +859,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           : 'border-white/15 bg-white/10 text-slate-200 hover:border-sky-400/45 hover:bg-sky-400/15'
                       }`}
                     >
-                      {isRecording ? '请按下组合键...' : formatShortcutDisplay(item.value)}
+                      {isRecording ? s.pressShortcutPrompt : formatShortcutDisplay(item.value)}
                     </button>
                   </div>
                 );
@@ -889,11 +881,37 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         {activeTab === 'general' && (
           <>
             <section className="space-y-3 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
-              <div>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-slate-200">{s.languageLabel}</div>
+                  <div className="text-[10.5px] text-slate-400">{s.languageHint}</div>
+                </div>
+                <div className="inline-flex items-center rounded-lg border border-white/15 bg-[#1e2430]/75 p-0.5">
+                  {s.languageOptions.map((opt) => {
+                    const active = (settings.language ?? 'auto') === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => updateField('language', opt.value)}
+                        className={`rounded-md px-2 py-0.5 text-[11px] transition-colors ${
+                          active
+                            ? 'bg-sky-400/25 text-sky-100 border border-sky-400/40'
+                            : 'text-slate-300 hover:text-slate-100 border border-transparent'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-white/10">
                 <div className="flex justify-between mb-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-slate-200">每日容量上限</span>
-                    <span className="text-[10px] text-slate-400">用于判断今日是否超载</span>
+                    <span className="text-slate-200">{s.dailyCapacityLabel}</span>
+                    <span className="text-[10px] text-slate-400">{s.dailyCapacityHint}</span>
                   </div>
                   <span className="font-mono tabular-nums text-sky-200">
                     {(settings.dailyCapacityMin / 60).toFixed(1)}h
@@ -912,8 +930,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
               <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-slate-200">跨日结转时间点</div>
-                  <div className="text-[10.5px] text-slate-400">凌晨该时刻前任务仍归属前一天</div>
+                  <div className="text-slate-200">{s.rolloverHourLabel}</div>
+                  <div className="text-[10.5px] text-slate-400">{s.rolloverHourHint}</div>
                 </div>
                 <select
                   value={settings.rolloverHour}
@@ -930,8 +948,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
               <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-slate-200">开机自动启动</div>
-                  <div className="text-[10.5px] text-slate-400">登录系统后后台静默启动</div>
+                  <div className="text-slate-200">{s.autostartLabel}</div>
+                  <div className="text-[10.5px] text-slate-400">{s.autostartHint}</div>
                 </div>
                 <GlassToggle
                   checked={settings.autostartEnabled}
@@ -944,15 +962,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-slate-200 font-medium">
                   <Database className="w-3.5 h-3.5 text-sky-300" />
-                  本地 SQLite 存储
+                  {s.sqliteTitle}
                 </span>
                 <span className="text-[11px] text-sky-200">
-                  {backupStatus.dbOk ? '正常' : '异常'} · {backupStatus.backupCount} 份快照
+                  {s.sqliteStatus(backupStatus.dbOk, backupStatus.backupCount)}
                 </span>
               </div>
               {backupStatus.lastBackupAt && (
                 <div className="text-[11px] text-slate-400 font-mono">
-                  最近快照：{backupStatus.lastBackupAt}（保留最近 7 天）
+                  {s.lastBackup(backupStatus.lastBackupAt)}
                 </div>
               )}
               <div className="grid grid-cols-3 gap-1.5 pt-0.5">
@@ -962,7 +980,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   className="inline-flex items-center justify-center gap-1 rounded-lg border border-white/15 bg-white/5 py-1.5 text-[11px] text-slate-200 hover:bg-white/10"
                 >
                   <Download className="w-3 h-3" />
-                  Markdown
+                  {s.exportMdBtn}
                 </button>
                 <button
                   type="button"
@@ -970,7 +988,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   className="inline-flex items-center justify-center gap-1 rounded-lg border border-white/15 bg-white/5 py-1.5 text-[11px] text-slate-200 hover:bg-white/10"
                 >
                   <Download className="w-3 h-3" />
-                  导出 JSON
+                  {s.exportJsonBtn}
                 </button>
                 <button
                   type="button"
@@ -978,7 +996,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   className="inline-flex items-center justify-center gap-1 rounded-lg border border-sky-400/40 bg-sky-400/15 py-1.5 text-[11px] text-sky-100 hover:bg-sky-400/25"
                 >
                   <Upload className="w-3 h-3" />
-                  导入 JSON
+                  {s.importJsonBtn}
                 </button>
               </div>
               {notice && <div className="text-[11px] text-sky-200 break-all">{notice}</div>}

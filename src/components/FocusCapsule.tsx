@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { CapsuleSize, PeriodicReminder, Settings, Task } from '../types';
 import { api } from '../lib/api';
+import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import {
   computeTaskProgress,
   formatClockMMSS,
@@ -21,6 +22,7 @@ import {
 interface FocusCapsuleProps {
   focusedTasks: Task[];
   settings: Settings;
+  locale: ResolvedLocale;
   activePeriodicReminder: PeriodicReminder | null;
   onDismissPeriodic: () => void;
   onSnoozePeriodic: () => void;
@@ -76,6 +78,7 @@ const CAPSULE_SIZE_MAP: Record<
 export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   focusedTasks,
   settings,
+  locale,
   activePeriodicReminder,
   onDismissPeriodic,
   onSnoozePeriodic,
@@ -86,6 +89,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   onToggleSubtask,
   onAddSubtask,
 }) => {
+  const c = getMessages(locale).capsule;
   const [subtasksOpen, setSubtasksOpen] = useState(false);
   const [subtaskDraft, setSubtaskDraft] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -204,13 +208,13 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               onClick={onDismissPeriodic}
               className="rounded-full border border-sky-400/45 bg-sky-400/25 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/35"
             >
-              知道了
+              {c.gotIt}
             </button>
             <button
               type="button"
               onClick={onSnoozePeriodic}
               className="rounded-full border border-white/15 bg-white/10 px-1.5 py-0.5 text-[10.5px] font-mono text-slate-200 hover:bg-white/15"
-              title="延后 10 分钟"
+              title={c.snooze10mTitle}
             >
               +10m
             </button>
@@ -230,7 +234,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <span className={`${sizeSpec.dotClass} rounded-full bg-sky-300/70 shrink-0`} />
             <span className={`${sizeSpec.titleClass} font-medium text-slate-200 truncate`}>
-              FloatPlan · 暂无专注
+              {c.noFocus}
             </span>
           </div>
           <button
@@ -239,7 +243,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             className="shrink-0 inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-400/15 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/25"
           >
             <Maximize2 className="w-2.5 h-2.5" />
-            展开
+            {c.expand}
           </button>
         </div>
       </div>
@@ -276,20 +280,20 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           type="button"
           onClick={() => onToggleFocus(primaryTask.id)}
           className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] text-slate-100 hover:bg-white/15"
-          title={isRunning ? '暂停专注' : '继续专注'}
+          title={isRunning ? c.pauseFocusTitle : c.resumeFocusTitle}
         >
           {isRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-          <span>{isRunning ? '暂停' : '继续'}</span>
+          <span>{isRunning ? c.pause : c.resume}</span>
         </button>
 
         <button
           type="button"
           onClick={() => onToggleComplete(primaryTask.id)}
           className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] text-sky-200 hover:bg-sky-400/20"
-          title="完成当前任务"
+          title={c.completeTitle}
         >
           <Check className="w-3 h-3" />
-          <span>完成</span>
+          <span>{c.complete}</span>
         </button>
 
         <button
@@ -302,10 +306,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               ? 'bg-sky-400/25 text-sky-100'
               : 'text-slate-200 hover:bg-white/15'
           }`}
-          title="查看或切换子任务"
+          title={c.subtasksTitle}
         >
           <ListChecks className="w-3 h-3" />
-          <span>{totalSubs > 0 ? `${doneSubs}/${totalSubs}` : '子任务'}</span>
+          <span>{totalSubs > 0 ? `${doneSubs}/${totalSubs}` : c.subtasksEmptyLabel}</span>
         </button>
 
         {settings.showCapsuleTimer && hasEstimatedMin && (
@@ -313,7 +317,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             type="button"
             onClick={() => setExtraSec((s) => s + 600)}
             className="rounded-full px-1.5 py-0.5 text-[10px] font-mono text-slate-300 hover:bg-white/15"
-            title="延长 10 分钟"
+            title={c.extend10mTitle}
           >
             +10m
           </button>
@@ -323,7 +327,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           type="button"
           onClick={onExpandPanel}
           className="p-1 rounded-full text-slate-200 hover:bg-white/15"
-          title="展开主面板"
+          title={c.expandPanelTitle}
         >
           <Maximize2 className="w-3 h-3" />
         </button>
@@ -358,7 +362,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           }`}
         />
         <span className={`shrink-0 ${sizeSpec.statusClass} text-sky-200/85 font-medium`}>
-          {isRunning ? '正在处理' : '已暂停'}
+          {isRunning ? c.focusing : c.paused}
         </span>
         <span className="text-slate-400/70 shrink-0 text-[10px]">·</span>
         <span className={`${sizeSpec.titleClass} font-medium text-slate-50 truncate select-text`}>
@@ -370,7 +374,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         {settings.showCapsuleTimer && (
           <span
             className={`font-mono ${sizeSpec.metaClass} tabular-nums text-sky-200`}
-            title={hasEstimatedMin ? '剩余预估倒计时' : '累计专注时长'}
+            title={hasEstimatedMin ? c.remainingTimerTitle : c.elapsedTimerTitle}
           >
             {formatClockMMSS(displayTimerSec)}
           </span>
@@ -387,7 +391,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             className={`rounded-full bg-white/10 px-1.5 py-0.2 ${sizeSpec.metaClass} font-mono tabular-nums text-slate-200 ${
               totalSubs > 0 ? 'hover:bg-sky-400/20 hover:text-sky-100 cursor-pointer' : 'cursor-default'
             }`}
-            title={totalSubs > 0 ? '点击展开子任务' : '预估时间进度'}
+            title={totalSubs > 0 ? c.openSubtasksTitle : c.timeProgressTitle}
           >
             {progress.label}
           </button>
@@ -455,7 +459,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                     type="button"
                     onClick={() => onToggleFocus(t.id)}
                     className="p-0.5 rounded hover:bg-white/15 text-slate-200"
-                    title={running ? '暂停' : '继续'}
+                    title={running ? c.pause : c.resume}
                   >
                     {running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
                   </button>
@@ -463,7 +467,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                     type="button"
                     onClick={() => onToggleComplete(t.id)}
                     className="p-0.5 rounded hover:bg-sky-400/25 text-sky-200"
-                    title="完成"
+                    title={c.complete}
                   >
                     <Check className="w-3 h-3" />
                   </button>
@@ -471,7 +475,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                     type="button"
                     onClick={() => onStopFocus(t.id)}
                     className="p-0.5 rounded hover:bg-rose-500/25 text-rose-200"
-                    title="移出专注"
+                    title={c.unfocus}
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -485,12 +489,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       {subtasksOpen && !showSwitcherList && (
         <div className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-surface-enter">
           <div className="flex items-center justify-between text-[10.5px] text-slate-300 px-0.5">
-            <span>子任务进度（{doneSubs}/{totalSubs}）</span>
+            <span>{c.subtaskProgressTitle(doneSubs, totalSubs)}</span>
             <button
               type="button"
               onClick={() => setSubtasksOpen(false)}
               className="p-0.5 rounded hover:bg-white/10 text-slate-400"
-              title="收起子任务"
+              title={c.collapseSubtasksTitle}
             >
               <X className="w-3 h-3" />
             </button>
@@ -525,7 +529,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               ))}
             </div>
           ) : (
-            <div className="text-[10.5px] text-slate-400 px-1 py-0.5">暂无子任务，可直接添加</div>
+            <div className="text-[10.5px] text-slate-400 px-1 py-0.5">{c.noSubtasksHint}</div>
           )}
 
           <form onSubmit={handleSubmitSubtask} className="flex items-center gap-1 pt-0.5 border-t border-white/10">
@@ -534,14 +538,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               type="text"
               value={subtaskDraft}
               onChange={(e) => setSubtaskDraft(e.target.value)}
-              placeholder="添加子任务，按 Enter..."
+              placeholder={c.addSubtaskPlaceholder}
               className="flex-1 bg-transparent py-0.5 text-[11px] text-slate-100 placeholder:text-slate-400 focus:outline-none"
             />
           </form>
 
           {allSubsDone && (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-400/35 bg-sky-400/15 px-2 py-1 text-[10.5px]">
-              <span className="text-sky-100">子任务已全部完成</span>
+              <span className="text-sky-100">{c.allSubtasksDone}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -550,7 +554,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 }}
                 className="rounded-lg border border-sky-300/50 bg-sky-400/25 px-2 py-0.5 font-medium text-sky-50 hover:bg-sky-400/35"
               >
-                完成主任务
+                {c.completeMainTask}
               </button>
             </div>
           )}

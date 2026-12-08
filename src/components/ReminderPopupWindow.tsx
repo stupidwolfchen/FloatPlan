@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Coffee, Play, X } from 'lucide-react';
 import type { ReminderPopupPayload, Settings } from '../types';
 import { api, isTauriEnv } from '../lib/api';
+import { getMessages, resolveLocale, type ResolvedLocale } from '../lib/i18n';
 import { getLogicalDateString } from '../lib/nlp';
 
 export const ReminderPopupWindow: React.FC = () => {
   const [payload, setPayload] = useState<ReminderPopupPayload | null>(null);
   const [rolloverHour, setRolloverHour] = useState<number>(4);
+  const [locale, setLocale] = useState<ResolvedLocale>(() => resolveLocale('auto'));
 
   const dismiss = useCallback(() => {
     if (payload) {
@@ -27,6 +29,7 @@ export const ReminderPopupWindow: React.FC = () => {
 
     void api.getSnapshot(api.getDefaultLogicalToday()).then((snap) => {
       setRolloverHour(snap.settings.rolloverHour);
+      setLocale(resolveLocale(snap.settings.language));
       document.documentElement.style.setProperty('--panel-opacity', String(snap.settings.opacity));
     });
 
@@ -38,6 +41,7 @@ export const ReminderPopupWindow: React.FC = () => {
         }).then((u) => unlisteners.push(u));
         listen<Settings>('settings-updated', (ev) => {
           setRolloverHour(ev.payload.rolloverHour);
+          setLocale(resolveLocale(ev.payload.language));
           document.documentElement.style.setProperty('--panel-opacity', String(ev.payload.opacity));
         }).then((u) => unlisteners.push(u));
       });
@@ -79,6 +83,7 @@ export const ReminderPopupWindow: React.FC = () => {
     );
   };
 
+  const rp = getMessages(locale).reminderPopup;
   const isTaskAlert = payload?.kind === 'task';
 
   return (
@@ -105,7 +110,7 @@ export const ReminderPopupWindow: React.FC = () => {
                     isTaskAlert ? 'text-red-200' : 'text-sky-200'
                   }`}
                 >
-                  {payload?.subtitle ?? 'FloatPlan 提醒'}
+                  {payload?.subtitle ?? rp.defaultSubtitle}
                 </span>
                 {payload?.isPreview && (
                   <span
@@ -115,12 +120,12 @@ export const ReminderPopupWindow: React.FC = () => {
                         : 'bg-sky-400/20 border border-sky-400/35 text-sky-100'
                     }`}
                   >
-                    预览
+                    {rp.previewBadge}
                   </span>
                 )}
               </div>
               <div className="mt-0.5 text-[12.5px] font-medium text-slate-50 line-clamp-2 break-words select-text cursor-text">
-                {payload?.title ?? '正在加载提醒内容...'}
+                {payload?.title ?? rp.loadingBody}
               </div>
             </div>
           </div>
@@ -129,7 +134,7 @@ export const ReminderPopupWindow: React.FC = () => {
             type="button"
             onClick={dismiss}
             className="p-1 rounded-lg text-slate-400 hover:bg-white/10 hover:text-slate-100 shrink-0"
-            title="关闭提醒 (Esc)"
+            title={rp.closeTitle}
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -146,14 +151,14 @@ export const ReminderPopupWindow: React.FC = () => {
                     className="inline-flex items-center gap-1 rounded-lg border border-red-300/45 bg-red-500/25 px-2.5 py-1 text-[11px] font-medium text-red-50 hover:bg-red-500/35"
                   >
                     <Play className="w-3 h-3" />
-                    立即专注
+                    {rp.focusNow}
                   </button>
                   <button
                     type="button"
                     onClick={() => triggerAction('defer_1h')}
                     className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-white/15"
                   >
-                    顺延 1h
+                    {rp.defer1h}
                   </button>
                 </>
               )}
@@ -162,7 +167,7 @@ export const ReminderPopupWindow: React.FC = () => {
                 onClick={() => triggerAction('dismiss')}
                 className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-white/15"
               >
-                {payload?.isPreview ? '关闭预览' : '知道了'}
+                {payload?.isPreview ? rp.closePreview : rp.gotIt}
               </button>
             </>
           ) : (
@@ -172,14 +177,14 @@ export const ReminderPopupWindow: React.FC = () => {
                 onClick={() => triggerAction('snooze_10m')}
                 className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-white/15"
               >
-                延后 10m
+                {rp.snooze10m}
               </button>
               <button
                 type="button"
                 onClick={() => triggerAction('dismiss')}
                 className="rounded-lg border border-sky-400/45 bg-sky-400/20 px-2.5 py-1 text-[11px] font-medium text-sky-100 hover:bg-sky-400/30"
               >
-                知道了
+                {rp.gotIt}
               </button>
             </>
           )}

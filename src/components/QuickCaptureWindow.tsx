@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { Priority } from '../types';
 import { api, isTauriEnv } from '../lib/api';
+import { getMessages, resolveLocale, type ResolvedLocale } from '../lib/i18n';
 import { getLogicalDateString, parseQuickCaptureInput } from '../lib/nlp';
 import { DEFAULT_SHORTCUTS, formatShortcutDisplay } from '../lib/shortcuts';
 import {
@@ -34,6 +35,7 @@ export const QuickCaptureWindow: React.FC = () => {
   const [rangeOpen, setRangeOpen] = useState(false);
   const [logicalToday, setLogicalToday] = useState(() => api.getDefaultLogicalToday());
   const [rolloverHour, setRolloverHour] = useState(4);
+  const [locale, setLocale] = useState<ResolvedLocale>(() => resolveLocale('auto'));
   const [manualStartDate, setManualStartDate] = useState('');
   const [manualStartTime, setManualStartTime] = useState('');
   const [manualDueDate, setManualDueDate] = useState('');
@@ -64,6 +66,7 @@ export const QuickCaptureWindow: React.FC = () => {
         .then((snap) => {
           setShortcutLabel(snap.settings.shortcutQuickCapture);
           setRolloverHour(snap.settings.rolloverHour);
+          setLocale(resolveLocale(snap.settings.language));
           setLogicalToday(getLogicalDateString(new Date(), snap.settings.rolloverHour));
           document.documentElement.style.setProperty(
             '--panel-opacity',
@@ -91,9 +94,11 @@ export const QuickCaptureWindow: React.FC = () => {
     };
   }, []);
 
+  const qc = getMessages(locale).quickCapture;
+
   const parsed = useMemo(
-    () => parseQuickCaptureInput(raw, new Date(), rolloverHour),
-    [raw, rolloverHour],
+    () => parseQuickCaptureInput(raw, new Date(), rolloverHour, locale),
+    [raw, rolloverHour, locale],
   );
 
   const effectivePriority = overridePriority ?? parsed.priority;
@@ -133,9 +138,9 @@ export const QuickCaptureWindow: React.FC = () => {
       const endPrefix = dDate !== sDate ? `${dDate.slice(5)} ` : '';
       return `${dayTag}${manualStartTime}-${endPrefix}${manualDueTime}`;
     }
-    if (manualStartTime) return `${dayTag}${manualStartTime} 起`;
-    return `${dDate !== logicalToday ? `${dDate.slice(5)} ` : ''}${manualDueTime} 止`;
-  }, [manualStartDate, manualStartTime, manualDueDate, manualDueTime, logicalToday]);
+    if (manualStartTime) return qc.startSuffix(`${dayTag}${manualStartTime}`);
+    return qc.dueSuffix(`${dDate !== logicalToday ? `${dDate.slice(5)} ` : ''}${manualDueTime}`);
+  }, [manualStartDate, manualStartTime, manualDueDate, manualDueTime, logicalToday, qc]);
 
   const handleToggleRange = () => {
     const next = !rangeOpen;
@@ -171,7 +176,7 @@ export const QuickCaptureWindow: React.FC = () => {
       lastSubmitRef.current.title === title &&
       nowMs - lastSubmitRef.current.at < 3000
     ) {
-      setStatusMsg('3 秒内请勿重复提交相同任务');
+      setStatusMsg(qc.duplicateGuard);
       return;
     }
 
@@ -228,7 +233,7 @@ export const QuickCaptureWindow: React.FC = () => {
               setStatusMsg(null);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="输入今日任务，如：联调支付接口 14:00-16:00 !p0"
+            placeholder={qc.placeholder}
             className="w-full bg-transparent text-[15px] font-medium text-slate-50 placeholder:text-slate-400 focus:outline-none"
           />
           <kbd className="shrink-0 rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 text-[10px] font-mono text-slate-300">
@@ -240,6 +245,7 @@ export const QuickCaptureWindow: React.FC = () => {
           <div className="fp-surface-enter">
             <TimeRangePicker
               compact
+              locale={locale}
               logicalToday={logicalToday}
               startDate={manualStartDate}
               startTime={manualStartTime}
@@ -265,7 +271,7 @@ export const QuickCaptureWindow: React.FC = () => {
               type="button"
               onClick={cyclePriority}
               className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium transition-colors ${PRIORITY_STYLE[effectivePriority]}`}
-              title="点击切换优先级"
+              title={qc.cyclePriorityTitle}
             >
               <Tag className="w-3 h-3" />
               {effectivePriority}
@@ -305,7 +311,7 @@ export const QuickCaptureWindow: React.FC = () => {
                   ? 'bg-sky-400/20 border-sky-400/45 text-sky-100'
                   : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
               }`}
-              title="展开或收起时间范围选择器"
+              title={qc.toggleRangeTitle}
             >
               <CalendarClock className="w-3 h-3" />
               <span>
@@ -313,9 +319,9 @@ export const QuickCaptureWindow: React.FC = () => {
                   ? manualRangeBadge
                   : parsed.timeLabel
                     ? useTomorrowDue
-                      ? `明天 ${parsed.timeLabel}`
+                      ? qc.tomorrowPrefix(parsed.timeLabel)
                       : parsed.timeLabel
-                    : '时间范围'}
+                    : qc.timeRangeBtn}
               </span>
             </button>
 
@@ -329,7 +335,7 @@ export const QuickCaptureWindow: React.FC = () => {
                   className="inline-flex items-center gap-1 rounded-md border border-rose-400/45 bg-rose-500/20 px-1.5 py-0.5 text-[11px] text-rose-200 hover:bg-rose-500/30"
                 >
                   <AlertTriangle className="w-3 h-3" />
-                  时间已过，改为明天 {parsed.timeLabel}
+                  {qc.pastTimeTomorrow(parsed.timeLabel ?? '')}
                 </button>
               )}
 
@@ -342,7 +348,7 @@ export const QuickCaptureWindow: React.FC = () => {
             className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-sky-400/45 bg-sky-400/20 px-2.5 py-1 text-xs font-medium text-sky-100 hover:bg-sky-400/30 disabled:opacity-40"
           >
             <CornerDownLeft className="w-3.5 h-3.5" />
-            保存
+            {qc.save}
           </button>
         </div>
       </form>

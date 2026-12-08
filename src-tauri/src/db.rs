@@ -88,6 +88,10 @@ fn default_capsule_opacity() -> f64 {
     0.72
 }
 
+fn default_language() -> String {
+    "auto".to_string()
+}
+
 fn default_true() -> bool {
     true
 }
@@ -143,6 +147,8 @@ pub struct Settings {
     pub reminder_x: Option<i32>,
     #[serde(default)]
     pub reminder_y: Option<i32>,
+    #[serde(default = "default_language")]
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -174,6 +180,7 @@ impl Default for Settings {
             reminder_position: default_reminder_position(),
             reminder_x: None,
             reminder_y: None,
+            language: default_language(),
         }
     }
 }

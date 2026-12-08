@@ -6,6 +6,8 @@ export type SortMode = 'smart' | 'manual';
 
 export type WindowMode = 'panel' | 'capsule';
 
+export type AppLanguage = 'auto' | 'zh-CN' | 'en';
+
 export type CapsuleSize = 'compact' | 'standard' | 'large';
 
 export type ReminderPosition =
@@ -82,6 +84,7 @@ export interface Settings {
   reminderPosition: ReminderPosition;
   reminderX: number | null;
   reminderY: number | null;
+  language: AppLanguage;
 }
 
 export interface BackupStatus {

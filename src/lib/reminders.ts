@@ -1,4 +1,5 @@
 import type { Settings, Task } from '../types';
+import type { ResolvedLocale } from './i18n';
 
 export interface ReminderAlert {
   key: string;
@@ -20,6 +21,7 @@ export function collectDueReminders(
   tasks: Task[],
   notifiedKeys: Set<string>,
   now: Date = new Date(),
+  locale: ResolvedLocale = 'zh-CN',
 ): ReminderAlert[] {
   const nowMs = now.getTime();
   const minuteBucket = Math.floor(nowMs / 60_000);
@@ -73,20 +75,40 @@ export function collectDueReminders(
   const hasP0 = candidates.some(
     (c) => c.kind === 'due' && (c.task.priority === 'P0' || c.leadMin <= 0),
   );
+  const isEn = locale === 'en';
   if (candidates.length === 1) {
     const { task, leadMin, kind } = candidates[0];
     const body =
       kind === 'start'
         ? leadMin <= 0
-          ? `「${task.title}」已到计划开始时间`
-          : `「${task.title}」将在 ${leadMin} 分钟后开始`
+          ? isEn
+            ? `"${task.title}" is scheduled to start now`
+            : `「${task.title}」已到计划开始时间`
+          : isEn
+            ? `"${task.title}" starts in ${leadMin} min`
+            : `「${task.title}」将在 ${leadMin} 分钟后开始`
         : leadMin <= 0
-          ? `「${task.title}」已到达或超过截止时间`
-          : `「${task.title}」将在 ${leadMin} 分钟后到期`;
+          ? isEn
+            ? `"${task.title}" is past its deadline`
+            : `「${task.title}」已到达或超过截止时间`
+          : isEn
+            ? `"${task.title}" is due in ${leadMin} min`
+            : `「${task.title}」将在 ${leadMin} 分钟后到期`;
     return [
       {
         key: `${task.id}:${minuteBucket}`,
-        title: kind === 'start' ? 'FloatPlan 开始提醒' : hasP0 ? 'FloatPlan 紧急提醒' : 'FloatPlan 任务提醒',
+        title:
+          kind === 'start'
+            ? isEn
+              ? 'FloatPlan Start Reminder'
+              : 'FloatPlan 开始提醒'
+            : hasP0
+              ? isEn
+                ? 'FloatPlan Urgent Alert'
+                : 'FloatPlan 紧急提醒'
+              : isEn
+                ? 'FloatPlan Task Reminder'
+                : 'FloatPlan 任务提醒',
         body,
         isUrgent: hasP0,
         taskIds: [task.id],
@@ -94,12 +116,14 @@ export function collectDueReminders(
     ];
   }
 
-  const titles = candidates.map((c) => c.task.title).slice(0, 3).join('、');
+  const titles = candidates.map((c) => c.task.title).slice(0, 3).join(isEn ? ', ' : '、');
   return [
     {
       key: `batch:${minuteBucket}`,
-      title: `FloatPlan · ${candidates.length} 项任务时间提醒`,
-      body: titles + (candidates.length > 3 ? ' 等' : ''),
+      title: isEn
+        ? `FloatPlan · ${candidates.length} Task Alerts`
+        : `FloatPlan · ${candidates.length} 项任务时间提醒`,
+      body: titles + (candidates.length > 3 ? (isEn ? ' ...' : ' 等') : ''),
       isUrgent: hasP0,
       taskIds: candidates.map((c) => c.task.id),
     },

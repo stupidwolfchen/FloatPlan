@@ -828,5 +828,6 @@ mod tests {
         assert!(legacy.capsule_show_over_fullscreen);
         assert_eq!(legacy.reminder_position, "top-right");
         assert_eq!(legacy.reminder_x, None);
+        assert_eq!(legacy.language, "auto");
     }
 }
