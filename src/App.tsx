@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, RotateCcw } from 'lucide-react';
 import type {
   AppSnapshot,
+  FocusState,
   PeriodicReminder,
   ReminderPopupActionEvent,
   Settings,
@@ -18,6 +19,7 @@ import {
   collectDueReminders,
   dispatchSystemNotification,
   isRemindersMuted,
+  playCompletionSound,
   playSoftChime,
 } from './lib/reminders';
 import { FocusCapsule } from './components/FocusCapsule';
@@ -66,6 +68,9 @@ const MainAppView: React.FC = () => {
   const retryTimerRef = useRef<number | null>(null);
   const undoTimerRef = useRef<number | null>(null);
   const errorTimerRef = useRef<number | null>(null);
+  const estimateTimersRef = useRef<Map<string, number>>(new Map());
+  const latestSettingsRef = useRef<Settings | null>(null);
+  latestSettingsRef.current = snapshot?.settings ?? null;
 
   const rolloverHour = snapshot?.settings.rolloverHour ?? 4;
   const locale = resolveLocale(snapshot?.settings.language);
@@ -140,6 +145,13 @@ const MainAppView: React.FC = () => {
         listen('tasks-updated', () => void refresh()).then((u) => unlisteners.push(u));
         listen('settings-updated', () => void refresh()).then((u) => unlisteners.push(u));
         listen('window-mode-changed', () => void refresh()).then((u) => unlisteners.push(u));
+        listen('focus-attention-pulse', () => {
+          void refresh();
+          const curSettings = latestSettingsRef.current;
+          if (curSettings?.soundEnabled && !isRemindersMuted(curSettings)) {
+            playSoftChime();
+          }
+        }).then((u) => unlisteners.push(u));
         listen<boolean>('click-through-changed', (ev) => {
           setClickThrough(Boolean(ev.payload));
         }).then((u) => unlisteners.push(u));
@@ -254,13 +266,187 @@ const MainAppView: React.FC = () => {
     }, 3000);
   }, []);
 
+  const patchTaskInSnapshot = useCallback(
+    (taskId: string, updater: (task: Task) => Task) => {
+      setSnapshot((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          todayTasks: prev.todayTasks.map((t) => (t.id === taskId ? updater(t) : t)),
+        };
+      });
+    },
+    [],
+  );
+
   const handleToggleFocus = async (taskId: string) => {
+    const prevSnapshot = snapshot;
+    const target = prevSnapshot?.todayTasks.find((t) => t.id === taskId);
+    if (target) {
+      const nowIso = new Date().toISOString();
+      if (!target.isFocused) {
+        const focusedCount = prevSnapshot!.todayTasks.filter(
+          (t) => t.status === 'pending' && t.isFocused,
+        ).length;
+        if (focusedCount < 4) {
+          patchTaskInSnapshot(taskId, (t) => ({
+            ...t,
+            isFocused: true,
+            focusStartedAt: nowIso,
+            updatedAt: nowIso,
+          }));
+        }
+      } else if (target.focusStartedAt) {
+        const extraSec = Math.max(
+          0,
+          Math.floor((Date.now() - Date.parse(target.focusStartedAt)) / 1000),
+        );
+        patchTaskInSnapshot(taskId, (t) => ({
+          ...t,
+          focusStartedAt: null,
+          actualSec: t.actualSec + extraSec,
+          updatedAt: nowIso,
+        }));
+      } else {
+        patchTaskInSnapshot(taskId, (t) => ({
+          ...t,
+          focusStartedAt: nowIso,
+          updatedAt: nowIso,
+        }));
+      }
+    }
+
     try {
       await api.toggleFocus(taskId);
       await refresh();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      showError(msg);
+      if (prevSnapshot) setSnapshot(prevSnapshot);
+      const errMsg = err instanceof Error ? err.message : String(err);
+      showError(errMsg);
+    }
+  };
+
+  const handleStopFocus = async (taskId: string) => {
+    const prevSnapshot = snapshot;
+    const nowIso = new Date().toISOString();
+    patchTaskInSnapshot(taskId, (t) => {
+      const extraSec = t.focusStartedAt
+        ? Math.max(0, Math.floor((Date.now() - Date.parse(t.focusStartedAt)) / 1000))
+        : 0;
+      return {
+        ...t,
+        isFocused: false,
+        focusStartedAt: null,
+        actualSec: t.actualSec + extraSec,
+        updatedAt: nowIso,
+      };
+    });
+    try {
+      await api.stopFocus(taskId);
+      await refresh();
+    } catch (err) {
+      if (prevSnapshot) setSnapshot(prevSnapshot);
+      const errMsg = err instanceof Error ? err.message : String(err);
+      showError(errMsg);
+    }
+  };
+
+  const handleToggleSubtask = async (subtaskId: string) => {
+    const prevSnapshot = snapshot;
+    let becomingCompleted = false;
+    setSnapshot((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        todayTasks: prev.todayTasks.map((t) => {
+          if (!t.subtasks.some((s) => s.id === subtaskId)) return t;
+          return {
+            ...t,
+            subtasks: t.subtasks.map((s) => {
+              if (s.id !== subtaskId) return s;
+              becomingCompleted = !s.completed;
+              return { ...s, completed: !s.completed };
+            }),
+          };
+        }),
+      };
+    });
+    if (becomingCompleted && prevSnapshot?.settings.soundEnabled) {
+      playCompletionSound();
+    }
+    try {
+      await api.toggleSubtask(subtaskId);
+      await refresh();
+    } catch (err) {
+      if (prevSnapshot) setSnapshot(prevSnapshot);
+      const errMsg = err instanceof Error ? err.message : String(err);
+      showError(errMsg);
+    }
+  };
+
+  const handleUpdateEstimate = useCallback(
+    (taskId: string, nextMin: number) => {
+      patchTaskInSnapshot(taskId, (t) => ({
+        ...t,
+        estimatedMin: nextMin,
+        updatedAt: new Date().toISOString(),
+      }));
+      const prevTimer = estimateTimersRef.current.get(taskId);
+      if (prevTimer) {
+        window.clearTimeout(prevTimer);
+      }
+      const timerId = window.setTimeout(() => {
+        estimateTimersRef.current.delete(taskId);
+        void api
+          .updateTask({ id: taskId, estimatedMin: nextMin })
+          .then(() => refresh())
+          .catch((err) => {
+            showError(err instanceof Error ? err.message : String(err));
+            void refresh();
+          });
+      }, 300);
+      estimateTimersRef.current.set(taskId, timerId);
+    },
+    [patchTaskInSnapshot, refresh, showError],
+  );
+
+  const handleSetFocusState = async (
+    taskId: string,
+    focusState: FocusState,
+    attentionMessage?: string | null,
+  ) => {
+    const prevSnapshot = snapshot;
+    const nowIso = new Date().toISOString();
+    patchTaskInSnapshot(taskId, (t) => {
+      const extraSec =
+        t.focusStartedAt && focusState !== 'focusing'
+          ? Math.max(0, Math.floor((Date.now() - Date.parse(t.focusStartedAt)) / 1000))
+          : 0;
+      return {
+        ...t,
+        focusState,
+        attentionMessage:
+          focusState === 'focusing' ? null : (attentionMessage ?? t.attentionMessage ?? null),
+        focusStartedAt: focusState === 'focusing' ? (t.focusStartedAt ?? nowIso) : null,
+        actualSec: t.actualSec + extraSec,
+        updatedAt: nowIso,
+      };
+    });
+    try {
+      await api.setFocusState(taskId, focusState, attentionMessage);
+      await refresh();
+    } catch (err) {
+      if (prevSnapshot) setSnapshot(prevSnapshot);
+      showError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleJumpToSource = async (taskId: string) => {
+    try {
+      await api.jumpToSourceWindow(taskId);
+      await refresh();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -352,13 +538,40 @@ const MainAppView: React.FC = () => {
   };
 
   const handleToggleCompleteWithUndo = async (task: Task) => {
-    await api.toggleComplete(task.id);
-    await refresh();
-    if (task.status === 'pending') {
-      showUndo(msg.app.completedUndo(task.title), async () => {
-        await api.toggleComplete(task.id);
-        await refresh();
-      });
+    const prevSnapshot = snapshot;
+    const completing = task.status === 'pending';
+    const nowIso = new Date().toISOString();
+    patchTaskInSnapshot(task.id, (t) => {
+      const extraSec =
+        t.isFocused && t.focusStartedAt
+          ? Math.max(0, Math.floor((Date.now() - Date.parse(t.focusStartedAt)) / 1000))
+          : 0;
+      return {
+        ...t,
+        status: completing ? 'completed' : 'pending',
+        isFocused: completing ? false : t.isFocused,
+        focusStartedAt: completing ? null : t.focusStartedAt,
+        actualSec: t.actualSec + extraSec,
+        completedAt: completing ? nowIso : null,
+        updatedAt: nowIso,
+      };
+    });
+    if (completing && prevSnapshot?.settings.soundEnabled) {
+      playCompletionSound();
+    }
+
+    try {
+      await api.toggleComplete(task.id);
+      await refresh();
+      if (completing) {
+        showUndo(msg.app.completedUndo(task.title), async () => {
+          await api.toggleComplete(task.id);
+          await refresh();
+        });
+      }
+    } catch (err) {
+      if (prevSnapshot) setSnapshot(prevSnapshot);
+      showError(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -417,16 +630,19 @@ const MainAppView: React.FC = () => {
           onSnoozePeriodic={handleSnoozePeriodic}
           onExpandPanel={() => void api.setWindowMode('panel').then(refresh)}
           onToggleFocus={(id) => void handleToggleFocus(id)}
-          onStopFocus={(id) => void api.stopFocus(id).then(refresh)}
+          onStopFocus={(id) => void handleStopFocus(id)}
           onToggleComplete={(id) => {
             const found = snapshot.todayTasks.find((t) => t.id === id);
             if (found) void handleToggleCompleteWithUndo(found);
           }}
-          onToggleSubtask={(subtaskId) => void api.toggleSubtask(subtaskId).then(refresh)}
+          onToggleSubtask={(subtaskId) => void handleToggleSubtask(subtaskId)}
           onAddSubtask={async (taskId, title) => {
             await api.addSubtask(taskId, title);
             await refresh();
           }}
+          onUpdateEstimate={handleUpdateEstimate}
+          onSetFocusState={(id, st) => void handleSetFocusState(id, st)}
+          onJumpToSource={(id) => void handleJumpToSource(id)}
         />
       ) : (
         <MainPanel
@@ -446,6 +662,11 @@ const MainAppView: React.FC = () => {
           onToggleCompleteWithUndo={handleToggleCompleteWithUndo}
           onSoftDeleteWithUndo={handleSoftDeleteWithUndo}
           onToggleFocus={handleToggleFocus}
+          onStopFocus={handleStopFocus}
+          onToggleSubtask={handleToggleSubtask}
+          onUpdateEstimate={handleUpdateEstimate}
+          onSetFocusState={handleSetFocusState}
+          onJumpToSource={handleJumpToSource}
         />
       )}
 

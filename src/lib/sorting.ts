@@ -306,3 +306,21 @@ export function computeTaskProgress(task: Task, now: Date = new Date()): TaskPro
   }
   return null;
 }
+
+/**
+ * Step task estimated minutes by ±5m on mouse wheel scroll.
+ * Scroll up (deltaY < 0) increases; scroll down (deltaY > 0) decreases.
+ * Unset tasks start at 15m on first scroll. Clamped to [5, 1440].
+ */
+export function stepEstimatedMinutes(current: number | null, deltaY: number): number {
+  if (deltaY === 0) {
+    return current !== null && current > 0 ? Math.max(5, Math.min(1440, current)) : 15;
+  }
+  const step = deltaY < 0 ? 5 : -5;
+  if (current === null || current <= 0) {
+    return 15;
+  }
+  const snapped = Math.round(current / 5) * 5;
+  const next = snapped + step;
+  return Math.max(5, Math.min(1440, next));
+}

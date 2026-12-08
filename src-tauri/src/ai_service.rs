@@ -570,6 +570,7 @@ mod tests {
             estimated_min: Some(30),
             start_at: None,
             due_at: None,
+            notes: None,
             scheduled_date: "2026-12-07".to_string(),
         })
         .unwrap();
@@ -582,6 +583,7 @@ mod tests {
                 estimated_min: Some(60),
                 start_at: None,
                 due_at: Some("2020-01-01T00:00:00Z".to_string()),
+                notes: None,
                 scheduled_date: today.to_string(),
             })
             .unwrap();
@@ -594,6 +596,7 @@ mod tests {
                 estimated_min: Some(120),
                 start_at: None,
                 due_at: None,
+                notes: None,
                 scheduled_date: today.to_string(),
             })
             .unwrap();

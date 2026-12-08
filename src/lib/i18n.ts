@@ -87,6 +87,16 @@ export function getMessages(locale: ResolvedLocale) {
       resume: isEn ? 'Resume' : '继续',
       complete: isEn ? 'Done' : '完成',
       removeFocus: isEn ? 'Unfocus' : '移出专注',
+      stateFocusing: isEn ? 'Active' : '专注',
+      stateWaiting: isEn ? 'Wait AI' : '等AI',
+      stateAttention: isEn ? 'Action' : '待介入',
+      cycleFocusStateTitle: isEn
+        ? 'Cycle slot state: Active → Waiting → Needs Attention'
+        : '切换槽位状态：专注中 → 等待外部 → 待我介入',
+      jumpSourceTitle: (app?: string | null) =>
+        isEn
+          ? `Switch to ${app || 'source window'}`
+          : `一键切回 ${app || '来源窗口'}`,
 
       inlinePlaceholder: isEn
         ? 'Add task (e.g. API sync 14:00-16:00 !p0)...'
@@ -161,6 +171,9 @@ export function getMessages(locale: ResolvedLocale) {
         ? 'Click to edit priority, estimate or time range'
         : '点击编辑优先级、时长或时间范围',
       editEstimateTitle: isEn ? 'Click to edit estimate' : '点击修改预估时长',
+      wheelEstimateTitle: isEn
+        ? 'Scroll wheel ±5m · Click to edit'
+        : '滚轮微调 ±5m · 点击编辑',
       editStartTitle: isEn ? 'Click to edit start time' : '点击修改开始时间',
       editDueTitle: isEn ? 'Click to edit due time' : '点击修改截止时间',
       startPrefix: isEn ? 'Start ' : '开始 ',
@@ -213,6 +226,18 @@ export function getMessages(locale: ResolvedLocale) {
       expandPanelTitle: isEn ? 'Expand Main Panel' : '展开主面板',
       focusing: isEn ? 'Focusing' : '正在处理',
       paused: isEn ? 'Paused' : '已暂停',
+      waitingExternal: isEn ? 'Waiting' : '等外部',
+      needsAttention: isEn ? 'Action' : '待介入',
+      stateFocusingShort: isEn ? 'Focus' : '专注',
+      stateWaitingShort: isEn ? 'Wait' : '等AI',
+      stateAttentionShort: isEn ? 'Alert' : '介入',
+      cycleStateTitle: isEn
+        ? 'Switch slot state (Focusing / Waiting / Needs Attention)'
+        : '切换槽位状态（专注中 / 等待外部 / 待我介入）',
+      jumpSourceTitle: (app?: string | null) =>
+        isEn ? `Jump back to ${app || 'source window'}` : `切回 ${app || '来源窗口'}`,
+      jumpSourceBtn: (app?: string | null) =>
+        isEn ? `${app || 'Back'}` : `切回${app ? ` ${app}` : ''}`,
       remainingTimerTitle: isEn ? 'Remaining estimated countdown' : '剩余预估倒计时',
       elapsedTimerTitle: isEn ? 'Elapsed focus time' : '累计专注时长',
       openSubtasksTitle: isEn ? 'Click to expand subtasks' : '点击展开子任务',
@@ -225,6 +250,11 @@ export function getMessages(locale: ResolvedLocale) {
       addSubtaskPlaceholder: isEn ? 'Add subtask, Enter...' : '添加子任务，按 Enter...',
       allSubtasksDone: isEn ? 'All subtasks completed' : '子任务已全部完成',
       completeMainTask: isEn ? 'Finish Task' : '完成主任务',
+      pinCapsuleTitle: isEn ? 'Pin capsule open (disable auto-hide)' : '固定胶囊（暂停贴边自动半隐）',
+      unpinCapsuleTitle: isEn ? 'Unpin (resume auto-hide)' : '取消固定（恢复自动半隐）',
+      collapseEdgeTitle: isEn ? 'Collapse to edge strip' : '收起为边缘微光条',
+      hoverToExpandTitle: isEn ? 'Hover to expand Focus Capsule' : '轻扫边缘展开专注胶囊',
+      openNoteUrlTitle: isEn ? 'Open attached link' : '打开附带链接',
     },
 
     quickCapture: {
@@ -243,6 +273,22 @@ export function getMessages(locale: ResolvedLocale) {
       dueSuffix: (txt: string) => (isEn ? `By ${txt}` : `${txt} 止`),
       tomorrowPrefix: (label: string) => (isEn ? `Tomorrow ${label}` : `明天 ${label}`),
       save: isEn ? 'Save' : '保存',
+      saveAndFocusHint: isEn ? 'Cmd/Ctrl+Enter to focus now' : 'Cmd/Ctrl+Enter 直入专注',
+      focusSlotsFullNotice: isEn
+        ? 'Saved, but 4/4 focus slots are full'
+        : '任务已保存，但并行专注槽位已满 (4/4)',
+      cancelTokenTitle: isEn ? 'Click or Backspace to keep as plain text' : '点击或按 Backspace 取消此解析',
+      clipboardUrlHint: (preview: string) =>
+        isEn
+          ? `Clipboard link: ${preview} · Press Tab to attach`
+          : `剪贴板链接：${preview} · 按 Tab 附带为备注`,
+      clipboardErrHint: (preview: string) =>
+        isEn
+          ? `Clipboard snippet: ${preview} · Press Tab to attach`
+          : `剪贴板片段：${preview} · 按 Tab 附带为备注`,
+      attachedNoteLabel: (preview: string) =>
+        isEn ? `Note: ${preview}` : `已附带备注：${preview}`,
+      clearAttachedNoteTitle: isEn ? 'Remove attached note' : '移除附带备注',
     },
 
     timeRange: {
@@ -315,6 +361,12 @@ export function getMessages(locale: ResolvedLocale) {
       capsuleTimerHint: isEn
         ? 'Countdown when estimated, elapsed timer otherwise'
         : '有预估显示倒计时，无预估显示正计时',
+      capsuleAutoHideLabel: isEn
+        ? 'Auto-Hide Docked Capsule (5s)'
+        : '贴边 5 秒自动半隐为微光条',
+      capsuleAutoHideHint: isEn
+        ? 'Dock capsule to left, right or top edge; hover strip to pop out'
+        : '拖拽贴近屏幕左/右/顶边后，失焦 5 秒收起为 4px 呼吸灯条',
       fullscreenOverlayLabel: isEn
         ? 'Show Above Fullscreen Apps (macOS)'
         : '全屏应用上方显示（macOS）',

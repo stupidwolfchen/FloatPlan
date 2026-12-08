@@ -3,6 +3,7 @@ mod api_server;
 mod cli;
 mod db;
 mod mcp_server;
+mod source_window;
 mod window;
 
 pub use cli::run_cli;
@@ -21,12 +22,13 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use window::{
-    apply_macos_fullscreen_overlay, apply_window_mode, get_reminder_popup_data,
-    hide_quick_capture_window, hide_reminder_popup_window, reposition_reminder_popup_if_visible,
-    reset_panel_size_window, save_current_window_geometry, save_reminder_popup_position_window,
-    set_capsule_layout_window, set_click_through_mode, set_quick_capture_expanded_window,
-    show_reminder_popup_window, toggle_quick_capture_window, CapsuleLayoutState,
-    ClickThroughState, ReminderPopupActionEvent, ReminderPopupPayload, ReminderPopupState,
+    apply_macos_fullscreen_overlay, apply_window_mode, finish_capsule_drag_window,
+    get_reminder_popup_data, hide_quick_capture_window, hide_reminder_popup_window,
+    reposition_reminder_popup_if_visible, reset_panel_size_window, save_current_window_geometry,
+    save_reminder_popup_position_window, set_capsule_collapsed_window, set_capsule_layout_window,
+    set_click_through_mode, set_quick_capture_expanded_window, show_reminder_popup_window,
+    toggle_quick_capture_window, CapsuleCollapsedState, CapsuleLayoutState, ClickThroughState,
+    ReminderPopupActionEvent, ReminderPopupPayload, ReminderPopupState,
 };
 
 pub struct DbState(pub Arc<Mutex<Database>>);
@@ -96,6 +98,57 @@ fn stop_focus(app: AppHandle, state: State<DbState>, id: String) -> Result<Task,
     let task = db.stop_focus(&id)?;
     emit_tasks_updated(&app);
     Ok(task)
+}
+
+#[tauri::command]
+fn set_focus_state(
+    app: AppHandle,
+    state: State<DbState>,
+    id: String,
+    focus_state: String,
+    attention_message: Option<String>,
+) -> Result<Task, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let task = db.set_focus_state(
+        &id,
+        &focus_state,
+        attention_message.as_deref(),
+        None,
+        false,
+    )?;
+    emit_tasks_updated(&app);
+    Ok(task)
+}
+
+#[tauri::command]
+fn jump_to_source_window(
+    app: AppHandle,
+    state: State<DbState>,
+    id: String,
+) -> Result<String, String> {
+    let (meta, was_attention) = {
+        let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        let task = db.get_task_by_id(&id)?;
+        (
+            source_window::SourceWindowMeta {
+                source_app: task.source_app,
+                source_bundle_id: task.source_bundle_id,
+                source_window_title: task.source_window_title,
+                source_pid: task.source_pid,
+                source_cwd: task.source_cwd,
+            },
+            task.focus_state == "needs_attention",
+        )
+    };
+
+    let target_name = source_window::activate_source_window(&meta)?;
+    if was_attention {
+        if let Ok(db) = state.0.lock() {
+            let _ = db.set_focus_state(&id, "focusing", None, None, false);
+            emit_tasks_updated(&app);
+        }
+    }
+    Ok(target_name)
 }
 
 #[tauri::command]
@@ -256,6 +309,81 @@ fn set_capsule_layout(
 ) -> Result<String, String> {
     let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     set_capsule_layout_window(&app, &db, width, top_extra, bottom_extra)
+}
+
+#[tauri::command]
+fn set_capsule_collapsed(
+    app: AppHandle,
+    state: State<DbState>,
+    collapsed: bool,
+) -> Result<bool, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    set_capsule_collapsed_window(&app, &db, collapsed)
+}
+
+#[tauri::command]
+fn finish_capsule_drag(app: AppHandle, state: State<DbState>) -> Result<Settings, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    finish_capsule_drag_window(&app, &db)
+}
+
+#[tauri::command]
+fn read_clipboard_text() -> Result<String, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("pbpaste")
+            .output()
+            .map_err(|e| format!("pbpaste failed: {e}"))?;
+        if !output.status.success() {
+            return Ok(String::new());
+        }
+        return Ok(String::from_utf8_lossy(&output.stdout).to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let output = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", "Get-Clipboard -Raw"])
+            .output()
+            .map_err(|e| format!("powershell clipboard failed: {e}"))?;
+        if !output.status.success() {
+            return Ok(String::new());
+        }
+        return Ok(String::from_utf8_lossy(&output.stdout).to_string());
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        Ok(String::new())
+    }
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        return Err("Only http/https URLs are supported".to_string());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| format!("open url: {e}"))?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", trimmed])
+            .spawn()
+            .map_err(|e| format!("open url: {e}"))?;
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| format!("open url: {e}"))?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -697,6 +825,7 @@ pub fn run() {
         ))
         .manage(ClickThroughState(Mutex::new(false)))
         .manage(CapsuleLayoutState(Mutex::new(0.0)))
+        .manage(CapsuleCollapsedState(Mutex::new(false)))
         .manage(ReminderPopupState(Mutex::new(None)))
         .manage(ShortcutStateStore(Mutex::new(ActiveShortcuts::default())))
         .setup(|app| {
@@ -720,6 +849,10 @@ pub fn run() {
             });
             let api_server =
                 ApiServerState::new(app_data_dir.clone(), Arc::clone(&db_arc), on_mutated);
+            let app_handle_for_pulse = app.handle().clone();
+            api_server.set_attention_handler(Arc::new(move |payload| {
+                let _ = app_handle_for_pulse.emit("focus-attention-pulse", payload);
+            }));
             if let Err(e) = api_server.sync(&initial_settings) {
                 eprintln!("AI API server startup warning: {e}");
             }
@@ -800,6 +933,8 @@ pub fn run() {
             toggle_complete,
             toggle_focus,
             stop_focus,
+            set_focus_state,
+            jump_to_source_window,
             soft_delete_task,
             restore_task,
             defer_task,
@@ -812,6 +947,10 @@ pub fn run() {
             save_settings,
             set_window_mode,
             set_capsule_layout,
+            set_capsule_collapsed,
+            finish_capsule_drag,
+            read_clipboard_text,
+            open_external_url,
             toggle_quick_capture,
             hide_quick_capture,
             set_quick_capture_expanded,
@@ -901,5 +1040,28 @@ mod tests {
         assert_eq!(legacy.reminder_position, "top-right");
         assert_eq!(legacy.reminder_x, None);
         assert_eq!(legacy.language, "auto");
+        assert!(legacy.capsule_auto_hide);
+        assert_eq!(legacy.capsule_dock_edge, "none");
+    }
+
+    #[test]
+    fn resolves_capsule_edge_docking() {
+        use crate::window::resolve_capsule_dock;
+        let bounds = (0.0, 0.0, 1440.0, 900.0);
+
+        let (edge_l, xl, _) = resolve_capsule_dock(8.0, 300.0, 264.0, 34.0, bounds);
+        assert_eq!(edge_l, "left");
+        assert_eq!(xl, 2.0);
+
+        let (edge_r, xr, _) = resolve_capsule_dock(1165.0, 300.0, 264.0, 34.0, bounds);
+        assert_eq!(edge_r, "right");
+        assert_eq!(xr, 1440.0 - 264.0 - 2.0);
+
+        let (edge_t, _, yt) = resolve_capsule_dock(500.0, 35.0, 264.0, 34.0, bounds);
+        assert_eq!(edge_t, "top");
+        assert_eq!(yt, 28.0);
+
+        let (edge_n, _, _) = resolve_capsule_dock(500.0, 300.0, 264.0, 34.0, bounds);
+        assert_eq!(edge_n, "none");
     }
 }

@@ -10,6 +10,10 @@ export type AppLanguage = 'auto' | 'zh-CN' | 'en';
 
 export type CapsuleSize = 'compact' | 'standard' | 'large';
 
+export type CapsuleDockEdge = 'none' | 'left' | 'right' | 'top';
+
+export type FocusState = 'focusing' | 'waiting' | 'needs_attention';
+
 export type ReminderPosition =
   | 'top-right'
   | 'top-left'
@@ -34,10 +38,18 @@ export interface Task {
   estimatedMin: number | null;
   startAt: string | null;
   dueAt: string | null;
+  notes?: string | null;
   scheduledDate: string;
   status: TaskStatus;
   isFocused: boolean;
   focusStartedAt: string | null;
+  focusState?: FocusState;
+  attentionMessage?: string | null;
+  sourceApp?: string | null;
+  sourceBundleId?: string | null;
+  sourceWindowTitle?: string | null;
+  sourcePid?: number | null;
+  sourceCwd?: string | null;
   actualSec: number;
   manualOrder: number;
   createdAt: string;
@@ -81,6 +93,8 @@ export interface Settings {
   capsuleOpacity: number;
   capsuleSize: CapsuleSize;
   capsuleShowOverFullscreen: boolean;
+  capsuleAutoHide?: boolean;
+  capsuleDockEdge?: CapsuleDockEdge;
   reminderPosition: ReminderPosition;
   reminderX: number | null;
   reminderY: number | null;
@@ -124,6 +138,7 @@ export interface CreateTaskInput {
   estimatedMin?: number | null;
   startAt?: string | null;
   dueAt?: string | null;
+  notes?: string | null;
   scheduledDate: string;
 }
 
@@ -134,6 +149,7 @@ export interface UpdateTaskInput {
   estimatedMin?: number | null;
   startAt?: string | null;
   dueAt?: string | null;
+  notes?: string | null;
   scheduledDate?: string;
 }
 

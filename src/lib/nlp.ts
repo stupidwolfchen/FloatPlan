@@ -1,6 +1,15 @@
 import type { Priority } from '../types';
 import type { ResolvedLocale } from './i18n';
 
+export type ParsedTokenKind = 'priority' | 'duration' | 'date' | 'timeRange';
+
+export interface ParsedToken {
+  id: string;
+  kind: ParsedTokenKind;
+  raw: string;
+  label: string;
+}
+
 export interface ParsedTaskDraft {
   title: string;
   priority: Priority;
@@ -13,6 +22,13 @@ export interface ParsedTaskDraft {
   suggestedTomorrowDueAt: string | null;
   startTimeLabel: string | null;
   timeLabel: string | null;
+  tokens: ParsedToken[];
+}
+
+export interface ClipboardSnippet {
+  kind: 'url' | 'error';
+  preview: string;
+  content: string;
 }
 
 function formatLocalDate(d: Date): string {
@@ -30,39 +46,120 @@ export function getLogicalDateString(now: Date = new Date(), rolloverHour = 4): 
   return formatLocalDate(adjusted);
 }
 
-function parsePriorityToken(raw: string): { priority: Priority; cleaned: string } {
-  let priority: Priority = 'P2';
-  const cleaned = raw.replace(
-    /(?:^|\s)[!！](p[0-3]|紧急|高|中|低|urgent|high|med|medium|low)(?=\s|$)/gi,
-    (_m, token: string) => {
-      const lower = token.toLowerCase();
-      if (lower === 'p0' || lower === '紧急' || lower === 'urgent') priority = 'P0';
-      else if (lower === 'p1' || lower === '高' || lower === 'high') priority = 'P1';
-      else if (lower === 'p2' || lower === '中' || lower === 'med' || lower === 'medium') priority = 'P2';
-      else if (lower === 'p3' || lower === '低' || lower === 'low') priority = 'P3';
-      return ' ';
-    },
-  );
-  return { priority, cleaned };
+export function detectClipboardSnippet(rawText: string): ClipboardSnippet | null {
+  const trimmed = rawText.trim();
+  if (!trimmed || trimmed.length < 6) return null;
+  const capped = trimmed.length > 1500 ? `${trimmed.slice(0, 1500)}…` : trimmed;
+
+  if (/^https?:\/\/\S+$/i.test(capped)) {
+    const preview = capped.length > 52 ? `${capped.slice(0, 49)}…` : capped;
+    return { kind: 'url', preview, content: capped };
+  }
+
+  const hasErrorSignal =
+    /(?:Error:|Exception|Traceback|panic:|FAIL\b|ERR!|at\s+\S+:\d+)/i.test(capped) ||
+    capped.split(/\r?\n/).filter((l) => l.trim().length > 0).length >= 2;
+  if (hasErrorSignal) {
+    const firstLine = capped.split(/\r?\n/).find((l) => l.trim().length > 0)?.trim() ?? capped;
+    const preview = firstLine.length > 48 ? `${firstLine.slice(0, 45)}…` : firstLine;
+    return { kind: 'error', preview, content: capped };
+  }
+
+  return null;
 }
 
-function parseDurationToken(raw: string): { estimatedMin: number | null; cleaned: string } {
-  let estimatedMin: number | null = null;
+function parsePriorityToken(
+  raw: string,
+  ignoredTokens?: ReadonlySet<string>,
+): { priority: Priority; cleaned: string; token: ParsedToken | null } {
+  let priority: Priority = 'P2';
+  let matchedToken: ParsedToken | null = null;
+
   const cleaned = raw.replace(
-    /(?:^|\s)(\d+(?:\.\d+)?)\s*(h|hr|hrs|小时|m|min|mins|分钟|分)(?=\s|$)/gi,
-    (_m, numStr: string, unit: string) => {
-      const val = parseFloat(numStr);
-      if (!Number.isFinite(val) || val <= 0) return _m;
-      const u = unit.toLowerCase();
-      if (u === 'h' || u === 'hr' || u === 'hrs' || u === '小时') {
-        estimatedMin = Math.round(val * 60);
-      } else {
-        estimatedMin = Math.round(val);
+    /(?:^|\s)([!！](?:p[0-3]|紧急|高|中|低|urgent|high|med|medium|low)|紧急)(?=\s|$)/gi,
+    (full, token: string) => {
+      const tokenId = `priority:${token}`;
+      if (ignoredTokens?.has(tokenId)) {
+        return full;
       }
+      const lower = token.replace(/^[!！]/, '').toLowerCase();
+      let resolved: Priority = 'P2';
+      if (lower === 'p0' || lower === '紧急' || lower === 'urgent') resolved = 'P0';
+      else if (lower === 'p1' || lower === '高' || lower === 'high') resolved = 'P1';
+      else if (lower === 'p2' || lower === '中' || lower === 'med' || lower === 'medium') resolved = 'P2';
+      else if (lower === 'p3' || lower === '低' || lower === 'low') resolved = 'P3';
+
+      priority = resolved;
+      matchedToken = {
+        id: tokenId,
+        kind: 'priority',
+        raw: token,
+        label: resolved,
+      };
       return ' ';
     },
   );
-  return { estimatedMin, cleaned };
+  return { priority, cleaned, token: matchedToken };
+}
+
+function parseDurationToken(
+  raw: string,
+  ignoredTokens?: ReadonlySet<string>,
+): { estimatedMin: number | null; cleaned: string; token: ParsedToken | null } {
+  let estimatedMin: number | null = null;
+  let matchedToken: ParsedToken | null = null;
+
+  let cleaned = raw.replace(
+    /(?:^|\s)(半小时|半个小时|一刻钟|一小时|两小时|俩小时)(?=\s|$)/g,
+    (full, kw: string) => {
+      const tokenId = `duration:${kw}`;
+      if (ignoredTokens?.has(tokenId)) {
+        return full;
+      }
+      const mins =
+        kw === '一刻钟'
+          ? 15
+          : kw === '半小时' || kw === '半个小时'
+            ? 30
+            : kw === '一小时'
+              ? 60
+              : 120;
+      estimatedMin = mins;
+      matchedToken = {
+        id: tokenId,
+        kind: 'duration',
+        raw: kw,
+        label: mins >= 60 ? `${Number((mins / 60).toFixed(2))}h` : `${mins}m`,
+      };
+      return ' ';
+    },
+  );
+
+  cleaned = cleaned.replace(
+    /(?:^|\s)((\d+(?:\.\d+)?)\s*(h|hr|hrs|小时|m|min|mins|分钟|分))(?=\s|$)/gi,
+    (full, tokenRaw: string, numStr: string, unit: string) => {
+      const tokenId = `duration:${tokenRaw}`;
+      if (ignoredTokens?.has(tokenId)) {
+        return full;
+      }
+      const val = parseFloat(numStr);
+      if (!Number.isFinite(val) || val <= 0) return full;
+      const u = unit.toLowerCase();
+      const mins =
+        u === 'h' || u === 'hr' || u === 'hrs' || u === '小时'
+          ? Math.round(val * 60)
+          : Math.round(val);
+      estimatedMin = mins;
+      matchedToken = {
+        id: tokenId,
+        kind: 'duration',
+        raw: tokenRaw,
+        label: mins >= 60 ? `${Number((mins / 60).toFixed(2))}h` : `${mins}m`,
+      };
+      return ' ';
+    },
+  );
+  return { estimatedMin, cleaned, token: matchedToken };
 }
 
 export function parseQuickCaptureInput(
@@ -70,70 +167,172 @@ export function parseQuickCaptureInput(
   now: Date = new Date(),
   rolloverHour = 4,
   locale: ResolvedLocale = 'zh-CN',
+  ignoredTokens?: ReadonlySet<string>,
 ): ParsedTaskDraft {
   const logicalToday = getLogicalDateString(now, rolloverHour);
   let text = rawInput.trim();
+  const tokens: ParsedToken[] = [];
 
-  const { priority, cleaned: afterPriority } = parsePriorityToken(text);
+  const { priority, cleaned: afterPriority, token: priToken } = parsePriorityToken(
+    text,
+    ignoredTokens,
+  );
   text = afterPriority;
+  if (priToken) tokens.push(priToken);
 
-  const { estimatedMin: explicitEstimatedMin, cleaned: afterDuration } =
-    parseDurationToken(text);
+  const {
+    estimatedMin: explicitEstimatedMin,
+    cleaned: afterDuration,
+    token: durToken,
+  } = parseDurationToken(text, ignoredTokens);
   text = afterDuration;
+  if (durToken) tokens.push(durToken);
 
   let dayOffset = 0;
+  let defaultPeriodHours: number | null = null;
+  let dateToken: ParsedToken | null = null;
+
   text = text.replace(
-    /(?:^|\s)(今天|今日|明天|明日|后天|today|tomorrow)(?=\s|$)/gi,
-    (_m, kw: string) => {
+    /(?:^|\s)(明天早上|明天上午|明早|明晚|今早|今晚|今天|今日|明天|明日|后天|today|tomorrow)(?=\s|\d|$)/gi,
+    (full, kw: string) => {
+      const tokenId = `date:${kw}`;
+      if (ignoredTokens?.has(tokenId)) {
+        return full;
+      }
       const lower = kw.toLowerCase();
-      if (lower === '明天' || lower === '明日' || lower === 'tomorrow') dayOffset = 1;
-      else if (lower === '后天') dayOffset = 2;
-      else dayOffset = 0;
+      if (lower === '明天早上' || lower === '明天上午' || lower === '明早') {
+        dayOffset = 1;
+        defaultPeriodHours = 9;
+      } else if (lower === '明晚') {
+        dayOffset = 1;
+        defaultPeriodHours = 19;
+      } else if (lower === '今早') {
+        dayOffset = 0;
+        defaultPeriodHours = 9;
+      } else if (lower === '今晚') {
+        dayOffset = 0;
+        defaultPeriodHours = 21;
+      } else if (lower === '明天' || lower === '明日' || lower === 'tomorrow') {
+        dayOffset = 1;
+      } else if (lower === '后天') {
+        dayOffset = 2;
+      } else {
+        dayOffset = 0;
+      }
+      dateToken = {
+        id: tokenId,
+        kind: 'date',
+        raw: kw,
+        label: kw,
+      };
       return ' ';
     },
   );
+  if (dateToken) tokens.push(dateToken);
 
   let startHours: number | null = null;
   let startMinutes: number | null = null;
   let targetHours: number | null = null;
   let targetMinutes: number | null = null;
+  let timeToken: ParsedToken | null = null;
 
   // Parse time ranges (e.g. 14:00-16:00, 14:00~16:00, 14:00至16:00) before single time tokens
   text = text.replace(
-    /(?:^|\s)([01]?\d|2[0-3])[:：]([0-5]\d)\s*[-~～至到]\s*([01]?\d|2[0-3])[:：]([0-5]\d)(?=\s|$)/g,
-    (_m, sh: string, sm: string, eh: string, em: string) => {
+    /(?:^|\s)(([01]?\d|2[0-3])[:：]([0-5]\d)\s*[-~～至到]\s*([01]?\d|2[0-3])[:：]([0-5]\d))(?=\s|$)/g,
+    (full, tokenRaw: string, sh: string, sm: string, eh: string, em: string) => {
+      const tokenId = `timeRange:${tokenRaw}`;
+      if (ignoredTokens?.has(tokenId)) {
+        return full;
+      }
       startHours = parseInt(sh, 10);
       startMinutes = parseInt(sm, 10);
       targetHours = parseInt(eh, 10);
       targetMinutes = parseInt(em, 10);
+      timeToken = {
+        id: tokenId,
+        kind: 'timeRange',
+        raw: tokenRaw,
+        label: `${String(startHours).padStart(2, '0')}:${String(startMinutes).padStart(2, '0')}-${String(targetHours).padStart(2, '0')}:${String(targetMinutes).padStart(2, '0')}`,
+      };
       return ' ';
     },
   );
 
   if (startHours === null) {
-    text = text.replace(/(?:^|\s)(下班|午休|今晚)(?=\s|$)/g, (_m, kw: string) => {
-      if (kw === '下班') {
+    text = text.replace(/(?:^|\s)(下班前|下班|午休前|午休)(?=\s|$)/g, (full, kw: string) => {
+      const tokenId = `timeRange:${kw}`;
+      if (ignoredTokens?.has(tokenId)) {
+        return full;
+      }
+      if (kw === '下班前' || kw === '下班') {
         targetHours = 18;
+        targetMinutes = 0;
+      } else if (kw === '午休前') {
+        targetHours = 12;
         targetMinutes = 0;
       } else if (kw === '午休') {
         targetHours = 12;
         targetMinutes = 30;
-      } else if (kw === '今晚') {
-        targetHours = 21;
-        targetMinutes = 0;
       }
+      timeToken = {
+        id: tokenId,
+        kind: 'timeRange',
+        raw: kw,
+        label: `${String(targetHours).padStart(2, '0')}:${String(targetMinutes).padStart(2, '0')}`,
+      };
       return ' ';
     });
 
     text = text.replace(
-      /(?:^|\s)([01]?\d|2[0-3])[:：]([0-5]\d)(?=\s|$)/g,
-      (_m, hh: string, mm: string) => {
+      /(?:^|\s)((早上|上午|中午|下午|晚上)?([01]?\d|2[0-3])点(半|([0-5]\d)分?)?)(?=\s|$)/g,
+      (full, tokenRaw: string, meridiem: string | undefined, hhStr: string, _tail: string, mmStr: string | undefined) => {
+        const tokenId = `timeRange:${tokenRaw}`;
+        if (ignoredTokens?.has(tokenId)) {
+          return full;
+        }
+        let hh = parseInt(hhStr, 10);
+        if ((meridiem === '下午' || meridiem === '晚上') && hh < 12) {
+          hh += 12;
+        }
+        const mm = tokenRaw.includes('点半') ? 30 : mmStr ? parseInt(mmStr, 10) : 0;
+        targetHours = hh;
+        targetMinutes = mm;
+        timeToken = {
+          id: tokenId,
+          kind: 'timeRange',
+          raw: tokenRaw,
+          label: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
+        };
+        return ' ';
+      },
+    );
+
+    text = text.replace(
+      /(?:^|\s)(([01]?\d|2[0-3])[:：]([0-5]\d))(?=\s|$)/g,
+      (full, tokenRaw: string, hh: string, mm: string) => {
+        const tokenId = `timeRange:${tokenRaw}`;
+        if (ignoredTokens?.has(tokenId)) {
+          return full;
+        }
         targetHours = parseInt(hh, 10);
         targetMinutes = parseInt(mm, 10);
+        timeToken = {
+          id: tokenId,
+          kind: 'timeRange',
+          raw: tokenRaw,
+          label: `${String(targetHours).padStart(2, '0')}:${String(targetMinutes).padStart(2, '0')}`,
+        };
         return ' ';
       },
     );
   }
+
+  if (targetHours === null && defaultPeriodHours !== null) {
+    targetHours = defaultPeriodHours;
+    targetMinutes = 0;
+  }
+
+  if (timeToken) tokens.push(timeToken);
 
   const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset);
   const scheduledDate = dayOffset === 0 ? logicalToday : formatLocalDate(baseDate);
@@ -247,5 +446,6 @@ export function parseQuickCaptureInput(
     suggestedTomorrowDueAt,
     startTimeLabel,
     timeLabel,
+    tokens,
   };
 }

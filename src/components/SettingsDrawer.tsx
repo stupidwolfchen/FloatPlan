@@ -628,6 +628,17 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 />
               </div>
 
+              <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-slate-200">{s.capsuleAutoHideLabel}</div>
+                  <div className="text-[10.5px] text-slate-400">{s.capsuleAutoHideHint}</div>
+                </div>
+                <GlassToggle
+                  checked={settings.capsuleAutoHide !== false}
+                  onChange={(v) => updateField('capsuleAutoHide', v)}
+                />
+              </div>
+
               {IS_MAC_PLATFORM && (
                 <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
                   <div>

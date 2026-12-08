@@ -2,6 +2,7 @@ import type {
   AiIntegrationInfo,
   AppSnapshot,
   CreateTaskInput,
+  FocusState,
   ReminderPopupPayload,
   Settings,
   Subtask,
@@ -48,6 +49,8 @@ const DEFAULT_SETTINGS: Settings = {
   capsuleOpacity: 0.72,
   capsuleSize: 'standard',
   capsuleShowOverFullscreen: true,
+  capsuleAutoHide: true,
+  capsuleDockEdge: 'none',
   reminderPosition: 'top-right',
   reminderX: null,
   reminderY: null,
@@ -169,10 +172,18 @@ export const api = {
       estimatedMin: input.estimatedMin ?? null,
       startAt: input.startAt ?? null,
       dueAt: input.dueAt ?? null,
+      notes: input.notes ?? null,
       scheduledDate: input.scheduledDate,
       status: 'pending',
       isFocused: false,
       focusStartedAt: null,
+      focusState: 'focusing',
+      attentionMessage: null,
+      sourceApp: null,
+      sourceBundleId: null,
+      sourceWindowTitle: null,
+      sourcePid: null,
+      sourceCwd: null,
       actualSec: 0,
       manualOrder: nextOrder,
       createdAt: now,
@@ -200,6 +211,7 @@ export const api = {
       estimatedMin: input.estimatedMin !== undefined ? input.estimatedMin : tasks[idx].estimatedMin,
       startAt: input.startAt !== undefined ? input.startAt : tasks[idx].startAt,
       dueAt: input.dueAt !== undefined ? input.dueAt : tasks[idx].dueAt,
+      notes: input.notes !== undefined ? input.notes : tasks[idx].notes,
       scheduledDate: input.scheduledDate ?? tasks[idx].scheduledDate,
       updatedAt: new Date().toISOString(),
     };
@@ -286,12 +298,58 @@ export const api = {
       ...t,
       isFocused: false,
       focusStartedAt: null,
+      focusState: 'focusing',
+      attentionMessage: null,
       actualSec: t.actualSec + extraSec,
       updatedAt: now.toISOString(),
     };
     tasks[idx] = updated;
     saveDevTasks(tasks);
     return updated;
+  },
+
+  async setFocusState(
+    id: string,
+    focusState: FocusState,
+    attentionMessage?: string | null,
+  ): Promise<Task> {
+    if (isTauriEnv()) {
+      return invokeTauri<Task>('set_focus_state', {
+        id,
+        focusState,
+        attentionMessage: attentionMessage ?? null,
+      });
+    }
+    const tasks = loadDevTasks();
+    const idx = tasks.findIndex((t) => t.id === id);
+    if (idx === -1) throw new Error('Task not found');
+    const t = tasks[idx];
+    const now = new Date();
+    const extraSec =
+      t.focusStartedAt && focusState !== 'focusing'
+        ? Math.max(0, Math.floor((now.getTime() - Date.parse(t.focusStartedAt)) / 1000))
+        : 0;
+    const updated: Task = {
+      ...t,
+      focusState,
+      attentionMessage: focusState === 'focusing' ? null : (attentionMessage ?? t.attentionMessage ?? null),
+      focusStartedAt:
+        focusState === 'focusing'
+          ? (t.focusStartedAt ?? now.toISOString())
+          : null,
+      actualSec: t.actualSec + extraSec,
+      updatedAt: now.toISOString(),
+    };
+    tasks[idx] = updated;
+    saveDevTasks(tasks);
+    return updated;
+  },
+
+  async jumpToSourceWindow(id: string): Promise<string> {
+    if (isTauriEnv()) {
+      return invokeTauri<string>('jump_to_source_window', { id });
+    }
+    return 'Preview';
   },
 
   async softDeleteTask(id: string): Promise<void> {
@@ -614,6 +672,45 @@ export const api = {
     if (!isTauriEnv()) return;
     const { getCurrentWindow } = await import('@tauri-apps/api/window');
     await getCurrentWindow().startDragging();
+  },
+
+  async finishCapsuleDrag(): Promise<Settings | null> {
+    if (isTauriEnv()) {
+      return invokeTauri<Settings>('finish_capsule_drag');
+    }
+    return null;
+  },
+
+  async setCapsuleCollapsed(collapsed: boolean): Promise<boolean> {
+    if (isTauriEnv()) {
+      return invokeTauri<boolean>('set_capsule_collapsed', { collapsed });
+    }
+    return collapsed;
+  },
+
+  async readClipboardText(): Promise<string> {
+    if (isTauriEnv()) {
+      try {
+        return await invokeTauri<string>('read_clipboard_text');
+      } catch {
+        // Fallback below
+      }
+    }
+    try {
+      if (navigator?.clipboard?.readText) {
+        return await navigator.clipboard.readText();
+      }
+    } catch {
+      // Clipboard read denied or unavailable
+    }
+    return '';
+  },
+
+  async openExternalUrl(url: string): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('open_external_url', { url });
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
   },
 
   getDefaultLogicalToday(): string {

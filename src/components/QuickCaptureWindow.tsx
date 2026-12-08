@@ -4,13 +4,21 @@ import {
   CalendarClock,
   Clock,
   CornerDownLeft,
+  Paperclip,
   Sparkles,
   Tag,
+  X,
 } from 'lucide-react';
 import type { Priority } from '../types';
 import { api, isTauriEnv } from '../lib/api';
 import { getMessages, resolveLocale, type ResolvedLocale } from '../lib/i18n';
-import { getLogicalDateString, parseQuickCaptureInput } from '../lib/nlp';
+import {
+  detectClipboardSnippet,
+  getLogicalDateString,
+  parseQuickCaptureInput,
+  type ClipboardSnippet,
+  type ParsedToken,
+} from '../lib/nlp';
 import { DEFAULT_SHORTCUTS, formatShortcutDisplay } from '../lib/shortcuts';
 import {
   addMinutesToDateTime,
@@ -42,6 +50,9 @@ export const QuickCaptureWindow: React.FC = () => {
   const [manualDueTime, setManualDueTime] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [shortcutLabel, setShortcutLabel] = useState<string>(DEFAULT_SHORTCUTS.quickCapture);
+  const [ignoredTokens, setIgnoredTokens] = useState<Set<string>>(() => new Set());
+  const [clipboardSnippet, setClipboardSnippet] = useState<ClipboardSnippet | null>(null);
+  const [attachedNote, setAttachedNote] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastSubmitRef = useRef<{ title: string; at: number } | null>(null);
 
@@ -56,10 +67,23 @@ export const QuickCaptureWindow: React.FC = () => {
     setManualDueDate('');
     setManualDueTime('');
     setStatusMsg(null);
+    setIgnoredTokens(new Set());
+    setClipboardSnippet(null);
+    setAttachedNote(null);
+  };
+
+  const inspectClipboard = () => {
+    void api
+      .readClipboardText()
+      .then((text) => {
+        setClipboardSnippet(detectClipboardSnippet(text));
+      })
+      .catch(() => {});
   };
 
   useEffect(() => {
     inputRef.current?.focus();
+    inspectClipboard();
     const loadSettings = () => {
       void api
         .getSnapshot(api.getDefaultLogicalToday())
@@ -84,6 +108,7 @@ export const QuickCaptureWindow: React.FC = () => {
           resetAllDrafts();
           void api.setQuickCaptureExpanded(false);
           loadSettings();
+          inspectClipboard();
           setTimeout(() => inputRef.current?.focus(), 20);
         }).then((fn) => unlisteners.push(fn));
         listen('settings-updated', loadSettings).then((fn) => unlisteners.push(fn));
@@ -97,8 +122,8 @@ export const QuickCaptureWindow: React.FC = () => {
   const qc = getMessages(locale).quickCapture;
 
   const parsed = useMemo(
-    () => parseQuickCaptureInput(raw, new Date(), rolloverHour, locale),
-    [raw, rolloverHour, locale],
+    () => parseQuickCaptureInput(raw, new Date(), rolloverHour, locale, ignoredTokens),
+    [raw, rolloverHour, locale, ignoredTokens],
   );
 
   const effectivePriority = overridePriority ?? parsed.priority;
@@ -165,8 +190,7 @@ export const QuickCaptureWindow: React.FC = () => {
     }
   };
 
-  const handleSubmit = async (e?: React.FormEvent) => {
-    e?.preventDefault();
+  const submitTask = async (focusAfterCreate: boolean) => {
     const title = parsed.title.trim();
     if (!title) return;
 
@@ -187,21 +211,69 @@ export const QuickCaptureWindow: React.FC = () => {
         ? parsed.suggestedTomorrowDueAt.slice(0, 10)
         : parsed.scheduledDate;
 
-    await api.createTask({
+    const created = await api.createTask({
       title,
       priority: effectivePriority,
       estimatedMin: effectiveEst,
       startAt: effectiveStartAt,
       dueAt: effectiveDueAt,
+      notes: attachedNote,
       scheduledDate,
     });
+
+    if (focusAfterCreate) {
+      try {
+        await api.toggleFocus(created.id);
+      } catch {
+        resetAllDrafts();
+        setStatusMsg(qc.focusSlotsFullNotice);
+        return;
+      }
+    }
 
     resetAllDrafts();
     await api.setQuickCaptureExpanded(false);
     await api.hideQuickCapture();
   };
 
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    await submitTask(false);
+  };
+
+  const ignoreToken = (tokenId: string) => {
+    setIgnoredTokens((prev) => {
+      const next = new Set(prev);
+      next.add(tokenId);
+      return next;
+    });
+  };
+
   const handleKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Tab' && clipboardSnippet && !attachedNote) {
+      e.preventDefault();
+      setAttachedNote(clipboardSnippet.content);
+      return;
+    }
+    if (
+      e.key === 'Backspace' &&
+      parsed.tokens.length > 0 &&
+      e.currentTarget.selectionStart === raw.length &&
+      e.currentTarget.selectionEnd === raw.length
+    ) {
+      const lastToken = parsed.tokens[parsed.tokens.length - 1];
+      const trimmedEnd = raw.trimEnd();
+      if (trimmedEnd.endsWith(lastToken.raw)) {
+        e.preventDefault();
+        ignoreToken(lastToken.id);
+        return;
+      }
+    }
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      await submitTask(true);
+      return;
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       resetAllDrafts();
@@ -240,6 +312,74 @@ export const QuickCaptureWindow: React.FC = () => {
             {formatShortcutDisplay(shortcutLabel)}
           </kbd>
         </div>
+
+        {(parsed.tokens.length > 0 || attachedNote || clipboardSnippet) && (
+          <div className="flex items-center gap-1.5 flex-wrap text-[10.5px]">
+            {parsed.tokens.map((tok: ParsedToken) => {
+              const chipTone =
+                tok.kind === 'priority'
+                  ? PRIORITY_STYLE[effectivePriority]
+                  : tok.kind === 'duration'
+                    ? 'border-amber-400/40 bg-amber-400/15 text-amber-100'
+                    : tok.kind === 'date'
+                      ? 'border-emerald-400/40 bg-emerald-400/15 text-emerald-100'
+                      : 'border-sky-400/40 bg-sky-400/15 text-sky-100';
+              return (
+                <span
+                  key={tok.id}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono ${chipTone}`}
+                  title={qc.cancelTokenTitle}
+                >
+                  <span className="opacity-70">{tok.raw}</span>
+                  <span>→</span>
+                  <span className="font-semibold">{tok.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => ignoreToken(tok.id)}
+                    className="ml-0.5 rounded-full hover:bg-white/20 p-0.5"
+                    title={qc.cancelTokenTitle}
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                </span>
+              );
+            })}
+
+            {attachedNote ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/40 bg-violet-400/15 px-2 py-0.5 text-violet-100 max-w-[260px]">
+                <Paperclip className="w-2.5 h-2.5 shrink-0" />
+                <span className="truncate">
+                  {qc.attachedNoteLabel(
+                    attachedNote.split(/\r?\n/)[0]?.slice(0, 32) ?? '',
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAttachedNote(null)}
+                  className="ml-0.5 rounded-full hover:bg-white/20 p-0.5 shrink-0"
+                  title={qc.clearAttachedNoteTitle}
+                >
+                  <X className="w-2.5 h-2.5" />
+                </button>
+              </span>
+            ) : (
+              clipboardSnippet && (
+                <button
+                  type="button"
+                  onClick={() => setAttachedNote(clipboardSnippet.content)}
+                  className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-slate-400 hover:text-slate-200 hover:bg-white/10 max-w-full truncate"
+                >
+                  <Paperclip className="w-2.5 h-2.5 shrink-0" />
+                  <span className="truncate">
+                    {clipboardSnippet.kind === 'url'
+                      ? qc.clipboardUrlHint(clipboardSnippet.preview)
+                      : qc.clipboardErrHint(clipboardSnippet.preview)}
+                  </span>
+                </button>
+              )
+            )}
+          </div>
+        )}
 
         {rangeOpen && (
           <div className="fp-surface-enter">
@@ -345,6 +485,7 @@ export const QuickCaptureWindow: React.FC = () => {
           <button
             type="submit"
             disabled={!parsed.title.trim()}
+            title={qc.saveAndFocusHint}
             className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-sky-400/45 bg-sky-400/20 px-2.5 py-1 text-xs font-medium text-sky-100 hover:bg-sky-400/30 disabled:opacity-40"
           >
             <CornerDownLeft className="w-3.5 h-3.5" />
