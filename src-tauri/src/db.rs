@@ -84,6 +84,10 @@ fn default_reminder_position() -> String {
     "top-right".to_string()
 }
 
+fn default_capsule_opacity() -> f64 {
+    0.72
+}
+
 fn default_true() -> bool {
     true
 }
@@ -127,6 +131,8 @@ pub struct Settings {
     pub panel_height: Option<u32>,
     pub capsule_x: Option<i32>,
     pub capsule_y: Option<i32>,
+    #[serde(default = "default_capsule_opacity")]
+    pub capsule_opacity: f64,
     #[serde(default = "default_capsule_size")]
     pub capsule_size: String,
     #[serde(default = "default_true")]
@@ -162,6 +168,7 @@ impl Default for Settings {
             panel_height: None,
             capsule_x: None,
             capsule_y: None,
+            capsule_opacity: default_capsule_opacity(),
             capsule_size: default_capsule_size(),
             capsule_show_over_fullscreen: true,
             reminder_position: default_reminder_position(),

@@ -15,9 +15,9 @@ use window::{
     apply_macos_fullscreen_overlay, apply_window_mode, get_reminder_popup_data,
     hide_quick_capture_window, hide_reminder_popup_window, reposition_reminder_popup_if_visible,
     reset_panel_size_window, save_current_window_geometry, save_reminder_popup_position_window,
-    set_capsule_layout_window, set_click_through_mode, show_reminder_popup_window,
-    toggle_quick_capture_window, CapsuleLayoutState, ClickThroughState, ReminderPopupActionEvent,
-    ReminderPopupPayload, ReminderPopupState,
+    set_capsule_layout_window, set_click_through_mode, set_quick_capture_expanded_window,
+    show_reminder_popup_window, toggle_quick_capture_window, CapsuleLayoutState,
+    ClickThroughState, ReminderPopupActionEvent, ReminderPopupPayload, ReminderPopupState,
 };
 
 pub struct DbState(pub Mutex<Database>);
@@ -245,6 +245,11 @@ fn toggle_quick_capture(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn hide_quick_capture(app: AppHandle) -> Result<(), String> {
     hide_quick_capture_window(&app)
+}
+
+#[tauri::command]
+fn set_quick_capture_expanded(app: AppHandle, expanded: bool) -> Result<(), String> {
+    set_quick_capture_expanded_window(&app, expanded)
 }
 
 #[tauri::command]
@@ -496,8 +501,15 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
             }
         });
 
-    if let Some(icon) = app.default_window_icon().cloned() {
-        builder = builder.icon(icon);
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.icon_templated(tauri::include_image!("./icons/tray-template.png"));
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        if let Some(icon) = app.default_window_icon().cloned() {
+            builder = builder.icon(icon);
+        }
     }
 
     builder.build(app).map_err(|e| format!("build tray: {e}"))?;
@@ -628,6 +640,9 @@ pub fn run() {
         .manage(ReminderPopupState(Mutex::new(None)))
         .manage(ShortcutStateStore(Mutex::new(ActiveShortcuts::default())))
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
             let app_data_dir = app
                 .path()
                 .app_data_dir()
@@ -703,6 +718,7 @@ pub fn run() {
             set_capsule_layout,
             toggle_quick_capture,
             hide_quick_capture,
+            set_quick_capture_expanded,
             show_reminder_popup,
             get_reminder_popup,
             hide_reminder_popup,
@@ -775,6 +791,7 @@ mod tests {
         )
         .expect("deserialize legacy settings");
         assert_eq!(legacy.capsule_size, "standard");
+        assert!((legacy.capsule_opacity - 0.72).abs() < f64::EPSILON);
         assert!(legacy.capsule_show_over_fullscreen);
         assert_eq!(legacy.reminder_position, "top-right");
         assert_eq!(legacy.reminder_x, None);

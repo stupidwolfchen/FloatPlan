@@ -189,7 +189,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       <div className="h-full w-full p-[1px] bg-transparent select-none">
         <div
           onPointerDown={handleDragStart}
-          className="h-[36px] w-full rounded-full glass-surface border-sky-400/50 bg-sky-400/15 px-3 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing fp-surface-enter"
+          className="h-[36px] w-full rounded-full glass-capsule border-sky-400/50 bg-sky-400/15 px-3 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing fp-surface-enter"
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <Coffee className="w-3.5 h-3.5 text-sky-300 shrink-0" />
@@ -224,7 +224,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       <div className="h-full w-full p-[1px] bg-transparent select-none">
         <div
           onPointerDown={handleDragStart}
-          className={`${sizeSpec.pillHeightClass} w-full rounded-full glass-surface ${sizeSpec.pxClass} flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing fp-surface-enter`}
+          className={`${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${sizeSpec.pxClass} flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing fp-surface-enter`}
         >
           <div className="flex items-center gap-2 min-w-0">
             <span className={`${sizeSpec.dotClass} rounded-full bg-sky-300/70 shrink-0`} />
@@ -270,7 +270,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         toolbarPlacement === 'top' ? 'items-end pb-[6px]' : 'items-start pt-[6px]'
       }`}
     >
-      <div className="h-[30px] rounded-full glass-surface px-2 flex items-center gap-1 shadow-lg fp-surface-enter">
+      <div className="h-[30px] rounded-full glass-capsule glass-capsule-hovered px-2 flex items-center gap-1 shadow-lg fp-surface-enter">
         <button
           type="button"
           onClick={() => onToggleFocus(primaryTask.id)}
@@ -340,7 +340,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           setSubtasksOpen(false);
         }
       }}
-      className={`relative overflow-hidden ${sizeSpec.pillHeightClass} w-full rounded-full glass-surface ${sizeSpec.pxClass} flex items-center justify-between gap-1.5 cursor-grab active:cursor-grabbing transition-colors ${
+      className={`relative overflow-hidden ${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${
+        hovered ? 'glass-capsule-hovered' : ''
+      } ${sizeSpec.pxClass} flex items-center justify-between gap-1.5 cursor-grab active:cursor-grabbing transition-colors ${
         isUrgent ? 'border-red-400/50 bg-red-500/15' : ''
       }`}
     >
@@ -416,7 +418,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       {toolbarPlacement === 'bottom' && floatingToolbar}
 
       {showSwitcherList && (
-        <div className="mt-1 rounded-2xl glass-surface p-1.5 flex flex-col gap-1 fp-scroll overflow-y-auto max-h-[168px] fp-surface-enter">
+        <div className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-1.5 flex flex-col gap-1 fp-scroll overflow-y-auto max-h-[168px] fp-surface-enter">
           {visibleFocused.map((t) => {
             const running = t.focusStartedAt !== null;
             const selected = t.id === primaryTask.id;
@@ -480,7 +482,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       )}
 
       {subtasksOpen && !showSwitcherList && (
-        <div className="mt-1 rounded-2xl glass-surface p-2 flex flex-col gap-1.5 fp-surface-enter">
+        <div className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-surface-enter">
           <div className="flex items-center justify-between text-[10.5px] text-slate-300 px-0.5">
             <span>子任务进度（{doneSubs}/{totalSubs}）</span>
             <button

@@ -44,6 +44,7 @@ const DEFAULT_SETTINGS: Settings = {
   panelHeight: null,
   capsuleX: null,
   capsuleY: null,
+  capsuleOpacity: 0.72,
   capsuleSize: 'standard',
   capsuleShowOverFullscreen: true,
   reminderPosition: 'top-right',
@@ -426,6 +427,12 @@ export const api = {
   async hideQuickCapture(): Promise<void> {
     if (isTauriEnv()) {
       return invokeTauri<void>('hide_quick_capture');
+    }
+  },
+
+  async setQuickCaptureExpanded(expanded: boolean): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('set_quick_capture_expanded', { expanded });
     }
   },
 

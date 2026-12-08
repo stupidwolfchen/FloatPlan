@@ -62,6 +62,29 @@ describe('NLP quick capture parser', () => {
     expect(parsed.suggestedTomorrowDueAt).not.toBeNull();
   });
 
+  it('parses time ranges and auto-computes duration unless explicitly provided', () => {
+    const now = new Date(2026, 11, 6, 10, 0, 0);
+    const rangeParsed = parseQuickCaptureInput('接口联调 14:00-16:30 !p1', now, 4);
+    expect(rangeParsed.title).toBe('接口联调');
+    expect(rangeParsed.priority).toBe('P1');
+    expect(rangeParsed.estimatedMin).toBe(150);
+    expect(rangeParsed.startAt).not.toBeNull();
+    expect(rangeParsed.dueAt).not.toBeNull();
+    expect(rangeParsed.timeLabel).toBe('14:00-16:30');
+    expect(rangeParsed.isPastDueTime).toBe(false);
+
+    const tomorrowRange = parseQuickCaptureInput('明天 10:00～12:00 需求评审 45m', now, 4);
+    expect(tomorrowRange.title).toBe('需求评审');
+    expect(tomorrowRange.scheduledDate).toBe('2026-12-07');
+    expect(tomorrowRange.estimatedMin).toBe(45);
+    expect(tomorrowRange.timeLabel).toBe('明天 10:00-12:00');
+    expect(tomorrowRange.isPastDueTime).toBe(false);
+
+    const overnightRange = parseQuickCaptureInput('夜间发布 23:00-01:00', now, 4);
+    expect(overnightRange.estimatedMin).toBe(120);
+    expect(Date.parse(overnightRange.dueAt!)).toBeGreaterThan(Date.parse(overnightRange.startAt!));
+  });
+
   it('respects 04:00 logical rollover boundary', () => {
     const lateNight = new Date(2026, 11, 7, 2, 30, 0);
     expect(getLogicalDateString(lateNight, 4)).toBe('2026-12-06');

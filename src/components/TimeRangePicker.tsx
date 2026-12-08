@@ -1,0 +1,584 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { formatMinutesCompact } from '../lib/sorting';
+
+export function toLocalDateStr(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function toLocalTimeStr(d: Date): string {
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export function buildIsoFromLocalDateTime(dateStr: string, timeStr: string): string | null {
+  if (!dateStr || !timeStr || !/^\d{2}:\d{2}$/.test(timeStr)) return null;
+  const parsed = new Date(`${dateStr}T${timeStr}:00`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString();
+}
+
+export function offsetDaysDate(baseDateStr: string, deltaDays: number): string {
+  const d = new Date(`${baseDateStr}T00:00:00`);
+  d.setDate(d.getDate() + deltaDays);
+  return toLocalDateStr(d);
+}
+
+export function computeRangeMinutes(
+  startDate: string,
+  startTime: string,
+  dueDate: string,
+  dueTime: string,
+): number | null {
+  const sIso = buildIsoFromLocalDateTime(startDate, startTime);
+  const eIso = buildIsoFromLocalDateTime(dueDate, dueTime);
+  if (!sIso || !eIso) return null;
+  const diffMin = Math.round((Date.parse(eIso) - Date.parse(sIso)) / 60_000);
+  return diffMin > 0 ? diffMin : null;
+}
+
+export function addMinutesToDateTime(
+  dateStr: string,
+  timeStr: string,
+  addMin: number,
+): { date: string; time: string } | null {
+  const iso = buildIsoFromLocalDateTime(dateStr, timeStr);
+  if (!iso || addMin <= 0) return null;
+  const next = new Date(Date.parse(iso) + addMin * 60_000);
+  return { date: toLocalDateStr(next), time: toLocalTimeStr(next) };
+}
+
+function formatDateChipLabel(dateStr: string, logicalToday: string): string {
+  if (!dateStr || dateStr === logicalToday) return '今天';
+  if (dateStr === offsetDaysDate(logicalToday, 1)) return '明天';
+  if (dateStr === offsetDaysDate(logicalToday, 2)) return '后天';
+  return dateStr.slice(5);
+}
+
+const TIME_SLOTS: string[] = [
+  '08:00',
+  '08:30',
+  '09:00',
+  '09:30',
+  '10:00',
+  '10:30',
+  '11:00',
+  '11:30',
+  '12:00',
+  '13:00',
+  '13:30',
+  '14:00',
+  '14:30',
+  '15:00',
+  '15:30',
+  '16:00',
+  '16:30',
+  '17:00',
+  '17:30',
+  '18:00',
+  '18:30',
+  '19:00',
+  '19:30',
+  '20:00',
+  '20:30',
+  '21:00',
+  '21:30',
+  '22:00',
+  '22:30',
+  '23:00',
+  '23:30',
+  '00:00',
+];
+
+export interface TimeRangeValue {
+  startDate: string;
+  startTime: string;
+  dueDate: string;
+  dueTime: string;
+  estimatedMin?: number | null;
+}
+
+interface TimeRangePickerProps {
+  logicalToday: string;
+  startDate: string;
+  startTime: string;
+  dueDate: string;
+  dueTime: string;
+  estimatedMin: number | null;
+  compact?: boolean;
+  onChangeRange: (next: TimeRangeValue) => void;
+}
+
+type ActivePopover = 'startDate' | 'startTime' | 'dueDate' | 'dueTime' | null;
+
+export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
+  logicalToday,
+  startDate,
+  startTime,
+  dueDate,
+  dueTime,
+  estimatedMin,
+  compact = false,
+  onChangeRange,
+}) => {
+  const [popover, setPopover] = useState<ActivePopover>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!popover) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setPopover(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [popover]);
+
+  const effectiveStartDate = startDate || logicalToday;
+  const effectiveDueDate = dueDate || startDate || logicalToday;
+  const hasAnyTime = startTime.trim() !== '' || dueTime.trim() !== '';
+  const isCrossDay =
+    Boolean(startDate && dueDate && dueDate !== startDate) ||
+    (!startTime && Boolean(dueDate && dueDate !== logicalToday));
+
+  const rangeMin =
+    startTime && dueTime
+      ? computeRangeMinutes(effectiveStartDate, startTime, effectiveDueDate, dueTime)
+      : null;
+
+  const spanDays =
+    startDate && dueDate && dueDate > startDate
+      ? Math.round(
+          (Date.parse(`${dueDate}T00:00:00`) - Date.parse(`${startDate}T00:00:00`)) / 86_400_000,
+        ) + 1
+      : 1;
+
+  const emitWithLinkedEstimate = (
+    nextStartDate: string,
+    nextStartTime: string,
+    nextDueDate: string,
+    nextDueTime: string,
+    forceEst?: number | null,
+  ) => {
+    if (forceEst !== undefined) {
+      onChangeRange({
+        startDate: nextStartDate,
+        startTime: nextStartTime,
+        dueDate: nextDueDate,
+        dueTime: nextDueTime,
+        estimatedMin: forceEst,
+      });
+      return;
+    }
+
+    const diff =
+      nextStartTime && nextDueTime
+        ? computeRangeMinutes(
+            nextStartDate || logicalToday,
+            nextStartTime,
+            nextDueDate || nextStartDate || logicalToday,
+            nextDueTime,
+          )
+        : null;
+
+    if (diff !== null && diff <= 720) {
+      onChangeRange({
+        startDate: nextStartDate,
+        startTime: nextStartTime,
+        dueDate: nextDueDate,
+        dueTime: nextDueTime,
+        estimatedMin: diff,
+      });
+    } else {
+      onChangeRange({
+        startDate: nextStartDate,
+        startTime: nextStartTime,
+        dueDate: nextDueDate,
+        dueTime: nextDueTime,
+      });
+    }
+  };
+
+  const applyPreset = (preset: 'now1h' | 'morning' | 'afternoon' | 'evening' | 'tomorrow') => {
+    setPopover(null);
+    if (preset === 'now1h') {
+      const now = new Date();
+      const dur = estimatedMin && estimatedMin > 0 && estimatedMin <= 480 ? estimatedMin : 60;
+      const end = new Date(now.getTime() + dur * 60_000);
+      emitWithLinkedEstimate(
+        toLocalDateStr(now),
+        toLocalTimeStr(now),
+        toLocalDateStr(end),
+        toLocalTimeStr(end),
+        dur,
+      );
+      return;
+    }
+    if (preset === 'morning') {
+      emitWithLinkedEstimate(logicalToday, '09:30', logicalToday, '12:00', 150);
+      return;
+    }
+    if (preset === 'afternoon') {
+      emitWithLinkedEstimate(logicalToday, '14:00', logicalToday, '18:00', 240);
+      return;
+    }
+    if (preset === 'evening') {
+      emitWithLinkedEstimate(logicalToday, '19:30', logicalToday, '21:30', 120);
+      return;
+    }
+    const tomorrow = offsetDaysDate(logicalToday, 1);
+    if (startTime || dueTime) {
+      emitWithLinkedEstimate(
+        tomorrow,
+        startTime || '09:30',
+        tomorrow,
+        dueTime || '12:00',
+      );
+    } else {
+      emitWithLinkedEstimate(tomorrow, '09:30', tomorrow, '12:00', 150);
+    }
+  };
+
+  const handleSelectStartTime = (timeStr: string) => {
+    const sDate = startDate || logicalToday;
+    let nextDueDate = dueDate;
+    let nextDueTime = dueTime;
+
+    if (!nextDueTime && estimatedMin && estimatedMin > 0) {
+      const computed = addMinutesToDateTime(sDate, timeStr, estimatedMin);
+      if (computed) {
+        nextDueDate = computed.date;
+        nextDueTime = computed.time;
+      }
+    } else if (nextDueTime) {
+      const dDate = nextDueDate || sDate;
+      const sIso = buildIsoFromLocalDateTime(sDate, timeStr);
+      const eIso = buildIsoFromLocalDateTime(dDate, nextDueTime);
+      if (sIso && eIso && Date.parse(eIso) <= Date.parse(sIso)) {
+        nextDueDate = offsetDaysDate(sDate, 1);
+      }
+    }
+
+    setPopover(null);
+    emitWithLinkedEstimate(sDate, timeStr, nextDueDate, nextDueTime);
+  };
+
+  const handleSelectDueTime = (timeStr: string) => {
+    const baseDate = startTime ? effectiveStartDate : dueDate || logicalToday;
+    let nextDueDate = dueDate || baseDate;
+    if (startTime) {
+      const sIso = buildIsoFromLocalDateTime(effectiveStartDate, startTime);
+      const eSameIso = buildIsoFromLocalDateTime(effectiveStartDate, timeStr);
+      if (sIso && eSameIso) {
+        nextDueDate =
+          Date.parse(eSameIso) <= Date.parse(sIso)
+            ? offsetDaysDate(effectiveStartDate, 1)
+            : effectiveStartDate;
+      }
+    }
+    setPopover(null);
+    emitWithLinkedEstimate(startDate, startTime, nextDueDate, timeStr);
+  };
+
+  const handleTimeInputChange = (which: 'start' | 'due', raw: string) => {
+    const cleaned = raw.replace(/[^0-9:]/g, '').slice(0, 5);
+    if (which === 'start') {
+      const sDate = startDate || logicalToday;
+      if (/^\d{2}:\d{2}$/.test(cleaned)) {
+        emitWithLinkedEstimate(sDate, cleaned, dueDate, dueTime);
+      } else {
+        onChangeRange({
+          startDate: sDate,
+          startTime: cleaned,
+          dueDate,
+          dueTime,
+        });
+      }
+    } else {
+      const dDate = dueDate || startDate || logicalToday;
+      if (/^\d{2}:\d{2}$/.test(cleaned)) {
+        emitWithLinkedEstimate(startDate, startTime, dDate, cleaned);
+      } else {
+        onChangeRange({
+          startDate,
+          startTime,
+          dueDate: dDate,
+          dueTime: cleaned,
+        });
+      }
+    }
+  };
+
+  const handleSetDate = (which: 'start' | 'due', nextDate: string) => {
+    if (which === 'start') {
+      const nextDueDate = !dueDate || dueDate < nextDate ? nextDate : dueDate;
+      emitWithLinkedEstimate(nextDate, startTime, nextDueDate, dueTime);
+    } else {
+      emitWithLinkedEstimate(startDate, startTime, nextDate, dueTime);
+    }
+    setPopover(null);
+  };
+
+  const clearRange = () => {
+    setPopover(null);
+    onChangeRange({
+      startDate: '',
+      startTime: '',
+      dueDate: '',
+      dueTime: '',
+    });
+  };
+
+  const pyPreset = compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-1.5 py-0.5 text-[10.5px]';
+
+  return (
+    <div ref={rootRef} className="relative space-y-1.5 pt-1 border-t border-white/10">
+      {/* Row 1: Quick Time Range Presets */}
+      <div className="flex items-center justify-between gap-1 flex-wrap">
+        <div className="flex items-center gap-1 flex-wrap">
+          <span className="text-slate-400 text-[10.5px]">时段</span>
+          <button
+            type="button"
+            onClick={() => applyPreset('now1h')}
+            className={`rounded-md border border-white/10 bg-white/5 text-slate-200 hover:bg-sky-400/15 hover:border-sky-400/35 transition-colors ${pyPreset}`}
+          >
+            现在起1h
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('morning')}
+            className={`rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 transition-colors ${pyPreset}`}
+            title="09:30 - 12:00"
+          >
+            上午
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('afternoon')}
+            className={`rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 transition-colors ${pyPreset}`}
+            title="14:00 - 18:00"
+          >
+            下午
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('evening')}
+            className={`rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 transition-colors ${pyPreset}`}
+            title="19:30 - 21:30"
+          >
+            今晚
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('tomorrow')}
+            className={`rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 transition-colors ${pyPreset}`}
+          >
+            明天
+          </button>
+        </div>
+
+        {hasAnyTime && (
+          <button
+            type="button"
+            onClick={clearRange}
+            className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-white/10 hover:text-rose-300 transition-colors"
+            title="清除起止时间"
+          >
+            <X className="w-3 h-3" />
+            清除
+          </button>
+        )}
+      </div>
+
+      {/* Row 2: Unified Single-line Start → End Capsule */}
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="inline-flex items-center gap-1 rounded-lg border border-white/12 bg-[#303745]/85 px-1.5 py-0.5">
+          <button
+            type="button"
+            onClick={() => setPopover((p) => (p === 'startDate' ? null : 'startDate'))}
+            className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10 hover:text-sky-200 transition-colors"
+            title="选择开始日期"
+          >
+            <Calendar className="w-3 h-3 text-slate-400" />
+            <span>{formatDateChipLabel(effectiveStartDate, logicalToday)}</span>
+          </button>
+
+          <input
+            type="text"
+            inputMode="numeric"
+            placeholder="开始"
+            value={startTime}
+            onFocus={() => setPopover('startTime')}
+            onChange={(e) => handleTimeInputChange('start', e.target.value)}
+            className="w-11 bg-transparent text-center font-mono text-[11px] text-sky-200 placeholder:text-slate-500 focus:outline-none"
+          />
+
+          <span className="text-slate-500 text-[11px] select-none">→</span>
+
+          {(isCrossDay || dueTime === '') && (
+            <button
+              type="button"
+              onClick={() => setPopover((p) => (p === 'dueDate' ? null : 'dueDate'))}
+              className={`rounded px-1 py-0.5 text-[10.5px] transition-colors ${
+                effectiveDueDate !== effectiveStartDate
+                  ? 'bg-sky-400/15 text-sky-200'
+                  : 'text-slate-400 hover:bg-white/10 hover:text-slate-200'
+              }`}
+              title="选择结束日期（支持跨天）"
+            >
+              {formatDateChipLabel(effectiveDueDate, logicalToday)}
+            </button>
+          )}
+
+          <input
+            type="text"
+            inputMode="numeric"
+            placeholder="结束"
+            value={dueTime}
+            onFocus={() => setPopover('dueTime')}
+            onChange={(e) => handleTimeInputChange('due', e.target.value)}
+            className="w-11 bg-transparent text-center font-mono text-[11px] text-sky-200 placeholder:text-slate-500 focus:outline-none"
+          />
+
+          {!isCrossDay && dueTime !== '' && (
+            <button
+              type="button"
+              onClick={() => setPopover((p) => (p === 'dueDate' ? null : 'dueDate'))}
+              className="rounded px-1 py-0.5 text-[10px] text-slate-400 hover:bg-white/10 hover:text-sky-200"
+              title="设为跨天结束"
+            >
+              +天
+            </button>
+          )}
+        </div>
+
+        {(rangeMin !== null || spanDays > 1) && (
+          <span className="rounded-md border border-sky-400/35 bg-sky-400/15 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-sky-100">
+            {spanDays > 1 ? `跨${spanDays}天` : ''}
+            {spanDays > 1 && rangeMin !== null ? ' · ' : ''}
+            {rangeMin !== null ? formatMinutesCompact(rangeMin) : ''}
+          </span>
+        )}
+      </div>
+
+      {/* Inline Date Popover (stays inside DOM so QuickCapture never loses focus) */}
+      {(popover === 'startDate' || popover === 'dueDate') && (
+        <div className="absolute left-0 top-full mt-1 z-30 w-56 rounded-xl border border-white/15 bg-[#282E3A]/95 backdrop-blur-xl p-2 shadow-xl space-y-1.5 fp-surface-enter">
+          <div className="text-[10.5px] text-slate-400 px-0.5">
+            {popover === 'startDate' ? '开始日期' : '结束日期'}
+          </div>
+          <div className="grid grid-cols-3 gap-1">
+            {[
+              { label: '今天', val: logicalToday },
+              { label: '明天', val: offsetDaysDate(logicalToday, 1) },
+              { label: '后天', val: offsetDaysDate(logicalToday, 2) },
+            ].map((opt) => {
+              const current =
+                popover === 'startDate' ? effectiveStartDate : effectiveDueDate;
+              const active = current === opt.val;
+              return (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() =>
+                    handleSetDate(popover === 'startDate' ? 'start' : 'due', opt.val)
+                  }
+                  className={`rounded-lg border py-1 text-[10.5px] transition-colors ${
+                    active
+                      ? 'border-sky-400/50 bg-sky-400/20 text-sky-100'
+                      : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between gap-1 pt-1 border-t border-white/10">
+            <button
+              type="button"
+              onClick={() => {
+                const base =
+                  popover === 'startDate' ? effectiveStartDate : effectiveDueDate;
+                handleSetDate(
+                  popover === 'startDate' ? 'start' : 'due',
+                  offsetDaysDate(base, -1),
+                );
+              }}
+              className="p-1 rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+              title="前一天"
+            >
+              <ChevronLeft className="w-3 h-3" />
+            </button>
+            <span className="font-mono text-[11px] text-sky-200">
+              {popover === 'startDate' ? effectiveStartDate : effectiveDueDate}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const base =
+                  popover === 'startDate' ? effectiveStartDate : effectiveDueDate;
+                handleSetDate(
+                  popover === 'startDate' ? 'start' : 'due',
+                  offsetDaysDate(base, 1),
+                );
+              }}
+              className="p-1 rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+              title="后一天"
+            >
+              <ChevronRight className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Inline 30-min Time Slot Grid Popover */}
+      {(popover === 'startTime' || popover === 'dueTime') && (
+        <div className="absolute left-0 top-full mt-1 z-30 w-64 rounded-xl border border-white/15 bg-[#282E3A]/95 backdrop-blur-xl p-2 shadow-xl space-y-1.5 fp-surface-enter">
+          <div className="flex items-center justify-between px-0.5">
+            <span className="text-[10.5px] text-slate-400">
+              {popover === 'startTime' ? '选择或输入开始时间' : '选择或输入结束时间'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const nowTime = toLocalTimeStr(new Date());
+                if (popover === 'startTime') handleSelectStartTime(nowTime);
+                else handleSelectDueTime(nowTime);
+              }}
+              className="rounded px-1.5 py-0.5 text-[10px] bg-sky-400/15 border border-sky-400/35 text-sky-200 hover:bg-sky-400/25"
+            >
+              此刻
+            </button>
+          </div>
+          <div className="grid grid-cols-4 gap-1 max-h-36 overflow-y-auto fp-scroll pr-0.5">
+            {TIME_SLOTS.map((slot) => {
+              const active =
+                (popover === 'startTime' ? startTime : dueTime) === slot;
+              return (
+                <button
+                  key={slot}
+                  type="button"
+                  onClick={() => {
+                    if (popover === 'startTime') handleSelectStartTime(slot);
+                    else handleSelectDueTime(slot);
+                  }}
+                  className={`rounded-md border py-1 font-mono text-[10.5px] transition-colors ${
+                    active
+                      ? 'border-sky-400/50 bg-sky-400/20 text-sky-100'
+                      : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
+                  }`}
+                >
+                  {slot}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -15,6 +15,7 @@ pub const MIN_CAPSULE_WIDTH: f64 = 210.0;
 pub const MAX_CAPSULE_WIDTH: f64 = 360.0;
 pub const QUICK_CAPTURE_WIDTH: f64 = 520.0;
 pub const QUICK_CAPTURE_HEIGHT: f64 = 156.0;
+pub const QUICK_CAPTURE_EXPANDED_HEIGHT: f64 = 256.0;
 pub const REMINDER_POPUP_WIDTH: f64 = 348.0;
 pub const REMINDER_POPUP_HEIGHT: f64 = 124.0;
 
@@ -85,9 +86,55 @@ pub fn resolve_reminder_popup_position(
 }
 
 #[cfg(target_os = "macos")]
+unsafe fn ensure_nspanel(ptr: *mut objc2_app_kit::NSWindow) {
+    use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
+    use objc2::{sel, ClassType};
+    use objc2_app_kit::NSPanel;
+    use std::sync::OnceLock;
+
+    extern "C-unwind" fn can_become_key_window(_this: &AnyObject, _sel: Sel) -> Bool {
+        Bool::YES
+    }
+
+    extern "C-unwind" fn can_become_main_window(_this: &AnyObject, _sel: Sel) -> Bool {
+        Bool::NO
+    }
+
+    static PANEL_CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
+    let panel_cls = *PANEL_CLASS.get_or_init(|| {
+        if let Some(existing) = AnyClass::get(c"FloatPlanPanel") {
+            return existing;
+        }
+        let mut builder = ClassBuilder::new(c"FloatPlanPanel", NSPanel::class())
+            .expect("register FloatPlanPanel subclass");
+        builder.add_method(
+            sel!(canBecomeKeyWindow),
+            can_become_key_window as extern "C-unwind" fn(_, _) -> _,
+        );
+        builder.add_method(
+            sel!(canBecomeMainWindow),
+            can_become_main_window as extern "C-unwind" fn(_, _) -> _,
+        );
+        builder.register()
+    });
+
+    let obj = ptr as *mut AnyObject;
+    let target_cls = panel_cls as *const AnyClass;
+    if objc2::ffi::object_getClass(obj as *const AnyObject) != target_cls {
+        objc2::ffi::object_setClass(obj, target_cls);
+    }
+
+    let panel: &NSPanel = &*(ptr as *const NSPanel);
+    panel.setFloatingPanel(true);
+    panel.setHidesOnDeactivate(false);
+    panel.setBecomesKeyOnlyIfNeeded(false);
+}
+
+#[cfg(target_os = "macos")]
 pub fn apply_macos_fullscreen_overlay(win: &WebviewWindow, enabled: bool) {
     use objc2_app_kit::{
-        NSFloatingWindowLevel, NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior,
+        NSFloatingWindowLevel, NSPopUpMenuWindowLevel, NSWindow, NSWindowCollectionBehavior,
+        NSWindowStyleMask,
     };
 
     let win_clone = win.clone();
@@ -96,22 +143,27 @@ pub fn apply_macos_fullscreen_overlay(win: &WebviewWindow, enabled: bool) {
             let ptr = raw_ptr as *mut NSWindow;
             if !ptr.is_null() {
                 unsafe {
+                    ensure_nspanel(ptr);
                     let ns_win: &NSWindow = &*ptr;
-                    let mut behavior = ns_win.collectionBehavior();
+                    let mut mask = ns_win.styleMask();
                     if enabled {
-                        behavior.remove(NSWindowCollectionBehavior::MoveToActiveSpace);
-                        behavior.insert(
+                        mask.insert(NSWindowStyleMask::NonactivatingPanel);
+                        ns_win.setStyleMask(mask);
+                        ns_win.setCollectionBehavior(
                             NSWindowCollectionBehavior::CanJoinAllSpaces
-                                | NSWindowCollectionBehavior::FullScreenAuxiliary,
+                                | NSWindowCollectionBehavior::FullScreenAuxiliary
+                                | NSWindowCollectionBehavior::Stationary
+                                | NSWindowCollectionBehavior::IgnoresCycle,
                         );
-                        ns_win.setCollectionBehavior(behavior);
-                        ns_win.setLevel(NSStatusWindowLevel);
+                        ns_win.setLevel(NSPopUpMenuWindowLevel);
+                        ns_win.setHidesOnDeactivate(false);
+                        if win_clone.is_visible().unwrap_or(false) {
+                            ns_win.orderFrontRegardless();
+                        }
                     } else {
-                        behavior.remove(
-                            NSWindowCollectionBehavior::CanJoinAllSpaces
-                                | NSWindowCollectionBehavior::FullScreenAuxiliary,
-                        );
-                        ns_win.setCollectionBehavior(behavior);
+                        mask.remove(NSWindowStyleMask::NonactivatingPanel);
+                        ns_win.setStyleMask(mask);
+                        ns_win.setCollectionBehavior(NSWindowCollectionBehavior::MoveToActiveSpace);
                         ns_win.setLevel(NSFloatingWindowLevel);
                     }
                 }
@@ -246,11 +298,6 @@ pub fn apply_window_mode(
         (pw, ph)
     };
 
-    apply_macos_fullscreen_overlay(
-        &win,
-        target_mode == "capsule" && settings.capsule_show_over_fullscreen,
-    );
-
     win.set_size(LogicalSize::new(w, h))
         .map_err(|e| format!("set_size: {e}"))?;
 
@@ -276,6 +323,10 @@ pub fn apply_window_mode(
     let (cx, cy) = clamp_to_bounds(raw_x, raw_y, w, h, bounds);
     let _ = win.set_position(LogicalPosition::new(cx, cy));
     let _ = win.show();
+    apply_macos_fullscreen_overlay(
+        &win,
+        target_mode == "capsule" && settings.capsule_show_over_fullscreen,
+    );
     let _ = app.emit("window-mode-changed", &target_mode);
 
     Ok(target_mode)
@@ -379,9 +430,27 @@ pub fn toggle_quick_capture_window(app: &AppHandle) -> Result<(), String> {
     let y = bounds.1 + (bounds.3 * 0.20);
     let _ = win.set_size(LogicalSize::new(QUICK_CAPTURE_WIDTH, QUICK_CAPTURE_HEIGHT));
     let _ = win.set_position(LogicalPosition::new(x, y));
+    let show_over_fullscreen = app
+        .try_state::<crate::DbState>()
+        .and_then(|s| s.0.lock().ok().and_then(|db| db.get_settings().ok()))
+        .map(|s| s.capsule_show_over_fullscreen)
+        .unwrap_or(true);
     let _ = win.show();
     let _ = win.set_focus();
+    apply_macos_fullscreen_overlay(&win, show_over_fullscreen);
     let _ = app.emit("quick-capture-opened", ());
+    Ok(())
+}
+
+pub fn set_quick_capture_expanded_window(app: &AppHandle, expanded: bool) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("quick-capture") {
+        let target_h = if expanded {
+            QUICK_CAPTURE_EXPANDED_HEIGHT
+        } else {
+            QUICK_CAPTURE_HEIGHT
+        };
+        let _ = win.set_size(LogicalSize::new(QUICK_CAPTURE_WIDTH, target_h));
+    }
     Ok(())
 }
 
@@ -418,14 +487,15 @@ pub fn show_reminder_popup_window(
     ));
     let _ = win.set_position(LogicalPosition::new(x, y));
     let _ = win.show();
+    apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
     let _ = app.emit("reminder-popup-data", &payload);
     Ok(())
 }
 
 pub fn reposition_reminder_popup_if_visible(app: &AppHandle, settings: &crate::db::Settings) {
     if let Some(win) = app.get_webview_window("reminder-popup") {
-        apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
         if win.is_visible().unwrap_or(false) {
+            apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
             let bounds = primary_logical_bounds(&win);
             let (x, y) = resolve_reminder_popup_position(settings, bounds);
             let _ = win.set_position(LogicalPosition::new(x, y));

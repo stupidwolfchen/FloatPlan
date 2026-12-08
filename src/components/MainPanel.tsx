@@ -41,6 +41,13 @@ import {
   sortTasks,
 } from '../lib/sorting';
 import { SettingsDrawer } from './SettingsDrawer';
+import {
+  addMinutesToDateTime,
+  buildIsoFromLocalDateTime,
+  TimeRangePicker,
+  toLocalDateStr,
+  toLocalTimeStr,
+} from './TimeRangePicker';
 
 interface MainPanelProps {
   snapshot: AppSnapshot;
@@ -74,30 +81,6 @@ const HOUR_PRESETS = [
   { label: '1.5h', min: 90 },
   { label: '2h', min: 120 },
 ];
-
-function toLocalDateStr(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function toLocalTimeStr(d: Date): string {
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
-
-function buildIsoFromLocalDateTime(dateStr: string, timeStr: string): string | null {
-  if (!dateStr || !timeStr) return null;
-  const parsed = new Date(`${dateStr}T${timeStr}:00`);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toISOString();
-}
-
-function offsetDaysDate(baseDateStr: string, deltaDays: number): string {
-  const d = new Date(`${baseDateStr}T00:00:00`);
-  d.setDate(d.getDate() + deltaDays);
-  return toLocalDateStr(d);
-}
 
 export const MainPanel: React.FC<MainPanelProps> = ({
   snapshot,
@@ -200,8 +183,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         : null;
     const manualDueAt =
       draftDueTime.trim() !== ''
-        ? buildIsoFromLocalDateTime(draftDueDate || logicalToday, draftDueTime)
+        ? buildIsoFromLocalDateTime(
+            draftDueDate || draftStartDate || logicalToday,
+            draftDueTime,
+          )
         : null;
+    const effectiveStartAt = manualStartAt ?? parsed.startAt;
     const effectiveDueAt = manualDueAt ?? parsed.dueAt;
     const effectiveScheduled =
       draftStartDate || (manualDueAt && draftDueDate ? draftDueDate : parsed.scheduledDate);
@@ -210,7 +197,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       title: parsed.title,
       priority: effectivePriority,
       estimatedMin: effectiveEst,
-      startAt: manualStartAt,
+      startAt: effectiveStartAt,
       dueAt: effectiveDueAt,
       scheduledDate: effectiveScheduled,
     });
@@ -223,13 +210,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     setDraftDueDate('');
     setDraftDueTime('');
     await onRefresh();
-  };
-
-  const applyDraftStartPreset = (preset: 'now' | '+30m') => {
-    const now = new Date();
-    const target = preset === 'now' ? now : new Date(now.getTime() + 1_800_000);
-    setDraftStartDate(toLocalDateStr(target));
-    setDraftStartTime(toLocalTimeStr(target));
   };
 
   const applyQuickMute = (mode: '1h' | '2h' | 'today' | 'forever' | 'off') => {
@@ -286,21 +266,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     }
   };
 
-  const applyDraftDeadlinePreset = (preset: '+1h' | '18:00' | 'tomorrow') => {
-    const now = new Date();
-    if (preset === '+1h') {
-      const target = new Date(now.getTime() + 3_600_000);
-      setDraftDueDate(toLocalDateStr(target));
-      setDraftDueTime(toLocalTimeStr(target));
-    } else if (preset === '18:00') {
-      setDraftDueDate(logicalToday);
-      setDraftDueTime('18:00');
-    } else {
-      setDraftDueDate(offsetDaysDate(logicalToday, 1));
-      setDraftDueTime('18:00');
-    }
-  };
-
   const openTaskEditor = (task: Task) => {
     if (editingTaskId === task.id) {
       setEditingTaskId(null);
@@ -342,7 +307,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         : null;
     const nextDueAt =
       editDueTime.trim() !== ''
-        ? buildIsoFromLocalDateTime(editDueDate || task.scheduledDate || logicalToday, editDueTime)
+        ? buildIsoFromLocalDateTime(
+            editDueDate || editStartDate || task.scheduledDate || logicalToday,
+            editDueTime,
+          )
         : null;
 
     await api.updateTask({
@@ -354,6 +322,32 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     });
     setEditingTaskId(null);
     await onRefresh();
+  };
+
+  const updateDraftEstimate = (nextMin: number | null, nextHoursText?: string) => {
+    setDraftEstMin(nextMin);
+    setDraftHoursText(nextHoursText ?? formatMinutesToHoursInput(nextMin));
+    if (nextMin && draftStartTime) {
+      const computed = addMinutesToDateTime(draftStartDate || logicalToday, draftStartTime, nextMin);
+      if (computed) {
+        if (!draftStartDate) setDraftStartDate(logicalToday);
+        setDraftDueDate(computed.date);
+        setDraftDueTime(computed.time);
+      }
+    }
+  };
+
+  const updateEditEstimate = (nextMin: number | null, nextHoursText?: string) => {
+    setEditEstMin(nextMin);
+    setEditHoursText(nextHoursText ?? formatMinutesToHoursInput(nextMin));
+    if (nextMin && editStartTime) {
+      const computed = addMinutesToDateTime(editStartDate || logicalToday, editStartTime, nextMin);
+      if (computed) {
+        if (!editStartDate) setEditStartDate(logicalToday);
+        setEditDueDate(computed.date);
+        setEditDueTime(computed.time);
+      }
+    }
   };
 
   const showDraftToolbar =
@@ -812,8 +806,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           type="button"
                           onClick={() => {
                             const next = draftEstMin === preset.min ? null : preset.min;
-                            setDraftEstMin(next);
-                            setDraftHoursText(formatMinutesToHoursInput(next));
+                            updateDraftEstimate(next);
                           }}
                           className={`rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] transition-colors ${
                             draftEstMin === preset.min
@@ -832,8 +825,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           value={draftHoursText}
                           onChange={(e) => {
                             const raw = e.target.value;
-                            setDraftHoursText(raw);
-                            setDraftEstMin(parseHoursToMinutes(raw));
+                            updateDraftEstimate(parseHoursToMinutes(raw), raw);
                           }}
                           className="w-10 bg-transparent text-center font-mono text-[10.5px] text-sky-200 placeholder:text-slate-500 focus:outline-none"
                         />
@@ -842,106 +834,26 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-white/10">
-                    <span className="text-slate-400 text-[10.5px]">开始</span>
-                    <button
-                      type="button"
-                      onClick={() => applyDraftStartPreset('now')}
-                      className="rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10"
-                    >
-                      现在
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => applyDraftStartPreset('+30m')}
-                      className="rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-300 hover:bg-white/10"
-                    >
-                      +0.5h
-                    </button>
-                    <input
-                      type="date"
-                      value={draftStartDate || logicalToday}
-                      onChange={(e) => setDraftStartDate(e.target.value)}
-                      className="rounded-md border border-white/10 bg-[#303745]/85 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-200 focus:border-sky-400/45 focus:outline-none"
-                    />
-                    <input
-                      type="time"
-                      value={draftStartTime}
-                      onChange={(e) => {
-                        if (!draftStartDate) setDraftStartDate(logicalToday);
-                        setDraftStartTime(e.target.value);
-                      }}
-                      className="rounded-md border border-white/10 bg-[#303745]/85 px-1.5 py-0.5 font-mono text-[10.5px] text-sky-200 focus:border-sky-400/45 focus:outline-none"
-                    />
-                    {draftStartTime && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDraftStartTime('');
-                          setDraftStartDate('');
-                        }}
-                        className="p-0.5 text-slate-400 hover:text-rose-300"
-                        title="清除开始时间"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
+                  <TimeRangePicker
+                    logicalToday={logicalToday}
+                    startDate={draftStartDate}
+                    startTime={draftStartTime}
+                    dueDate={draftDueDate}
+                    dueTime={draftDueTime}
+                    estimatedMin={draftEstMin}
+                    onChangeRange={(next) => {
+                      setDraftStartDate(next.startDate);
+                      setDraftStartTime(next.startTime);
+                      setDraftDueDate(next.dueDate);
+                      setDraftDueTime(next.dueTime);
+                      if (next.estimatedMin !== undefined) {
+                        setDraftEstMin(next.estimatedMin);
+                        setDraftHoursText(formatMinutesToHoursInput(next.estimatedMin));
+                      }
+                    }}
+                  />
 
-                  <div className="flex items-center justify-between gap-1.5 flex-wrap pt-1 border-t border-white/10">
-                    <div className="flex items-center gap-1 flex-wrap">
-                      <span className="text-slate-400 text-[10.5px]">截止</span>
-                      <button
-                        type="button"
-                        onClick={() => applyDraftDeadlinePreset('+1h')}
-                        className="rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-300 hover:bg-white/10"
-                      >
-                        +1h
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => applyDraftDeadlinePreset('18:00')}
-                        className="rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-300 hover:bg-white/10"
-                      >
-                        今天 18:00
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => applyDraftDeadlinePreset('tomorrow')}
-                        className="rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10"
-                      >
-                        明天
-                      </button>
-                      <input
-                        type="date"
-                        value={draftDueDate || logicalToday}
-                        onChange={(e) => setDraftDueDate(e.target.value)}
-                        className="rounded-md border border-white/10 bg-[#303745]/85 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-200 focus:border-sky-400/45 focus:outline-none"
-                      />
-                      <input
-                        type="time"
-                        value={draftDueTime}
-                        onChange={(e) => {
-                          if (!draftDueDate) setDraftDueDate(logicalToday);
-                          setDraftDueTime(e.target.value);
-                        }}
-                        className="rounded-md border border-white/10 bg-[#303745]/85 px-1.5 py-0.5 font-mono text-[10.5px] text-sky-200 focus:border-sky-400/45 focus:outline-none"
-                      />
-                      {draftDueTime && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDraftDueTime('');
-                            setDraftDueDate('');
-                          }}
-                          className="p-0.5 text-slate-400 hover:text-rose-300"
-                          title="清除截止时间"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-
+                  <div className="flex justify-end pt-0.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -1244,8 +1156,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                   type="button"
                                   onClick={() => {
                                     const next = editEstMin === preset.min ? null : preset.min;
-                                    setEditEstMin(next);
-                                    setEditHoursText(formatMinutesToHoursInput(next));
+                                    updateEditEstimate(next);
                                   }}
                                   className={`rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] ${
                                     editEstMin === preset.min
@@ -1264,8 +1175,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                   value={editHoursText}
                                   onChange={(e) => {
                                     const raw = e.target.value;
-                                    setEditHoursText(raw);
-                                    setEditEstMin(parseHoursToMinutes(raw));
+                                    updateEditEstimate(parseHoursToMinutes(raw), raw);
                                   }}
                                   className="w-10 bg-transparent text-center font-mono text-[10.5px] text-sky-200 placeholder:text-slate-500 focus:outline-none"
                                 />
@@ -1274,73 +1184,40 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1 flex-wrap pt-1 border-t border-white/10">
-                            <span className="text-slate-400 text-[10.5px]">开始</span>
-                            <input
-                              type="date"
-                              value={editStartDate}
-                              onChange={(e) => setEditStartDate(e.target.value)}
-                              className="rounded-md border border-white/10 bg-[#303745] px-1.5 py-0.5 font-mono text-[10.5px] text-slate-200 focus:outline-none"
-                            />
-                            <input
-                              type="time"
-                              value={editStartTime}
-                              onChange={(e) => setEditStartTime(e.target.value)}
-                              className="rounded-md border border-white/10 bg-[#303745] px-1.5 py-0.5 font-mono text-[10.5px] text-sky-200 focus:outline-none"
-                            />
-                            {editStartTime && (
-                              <button
-                                type="button"
-                                onClick={() => setEditStartTime('')}
-                                className="rounded px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-white/10 hover:text-rose-200"
-                              >
-                                清除开始
-                              </button>
-                            )}
-                          </div>
+                          <TimeRangePicker
+                            logicalToday={logicalToday}
+                            startDate={editStartDate}
+                            startTime={editStartTime}
+                            dueDate={editDueDate}
+                            dueTime={editDueTime}
+                            estimatedMin={editEstMin}
+                            onChangeRange={(next) => {
+                              setEditStartDate(next.startDate);
+                              setEditStartTime(next.startTime);
+                              setEditDueDate(next.dueDate);
+                              setEditDueTime(next.dueTime);
+                              if (next.estimatedMin !== undefined) {
+                                setEditEstMin(next.estimatedMin);
+                                setEditHoursText(formatMinutesToHoursInput(next.estimatedMin));
+                              }
+                            }}
+                          />
 
-                          <div className="flex items-center justify-between gap-1.5 flex-wrap pt-1 border-t border-white/10">
-                            <div className="flex items-center gap-1 flex-wrap">
-                              <span className="text-slate-400 text-[10.5px]">截止</span>
-                              <input
-                                type="date"
-                                value={editDueDate}
-                                onChange={(e) => setEditDueDate(e.target.value)}
-                                className="rounded-md border border-white/10 bg-[#303745] px-1.5 py-0.5 font-mono text-[10.5px] text-slate-200 focus:outline-none"
-                              />
-                              <input
-                                type="time"
-                                value={editDueTime}
-                                onChange={(e) => setEditDueTime(e.target.value)}
-                                className="rounded-md border border-white/10 bg-[#303745] px-1.5 py-0.5 font-mono text-[10.5px] text-sky-200 focus:outline-none"
-                              />
-                              {editDueTime && (
-                                <button
-                                  type="button"
-                                  onClick={() => setEditDueTime('')}
-                                  className="rounded px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-white/10 hover:text-rose-200"
-                                >
-                                  清除截止
-                                </button>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => setEditingTaskId(null)}
-                                className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10"
-                              >
-                                取消
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void handleSaveTaskEdit(task)}
-                                className="rounded-md border border-sky-400/45 bg-sky-400/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/30"
-                              >
-                                保存
-                              </button>
-                            </div>
+                          <div className="flex items-center justify-end gap-1 pt-1 border-t border-white/10">
+                            <button
+                              type="button"
+                              onClick={() => setEditingTaskId(null)}
+                              className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10"
+                            >
+                              取消
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleSaveTaskEdit(task)}
+                              className="rounded-md border border-sky-400/45 bg-sky-400/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/30"
+                            >
+                              保存
+                            </button>
                           </div>
                         </div>
                       )}

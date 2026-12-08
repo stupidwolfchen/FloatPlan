@@ -76,6 +76,7 @@ export interface Settings {
   panelHeight: number | null;
   capsuleX: number | null;
   capsuleY: number | null;
+  capsuleOpacity: number;
   capsuleSize: CapsuleSize;
   capsuleShowOverFullscreen: boolean;
   reminderPosition: ReminderPosition;

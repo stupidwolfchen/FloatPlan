@@ -69,6 +69,12 @@ const MainAppView: React.FC = () => {
     const data = await api.getSnapshot(logicalToday);
     setSnapshot(data);
     document.documentElement.style.setProperty('--panel-opacity', String(data.settings.opacity));
+    const capOpacity = data.settings.capsuleOpacity ?? 0.72;
+    document.documentElement.style.setProperty('--capsule-opacity', String(capOpacity));
+    document.documentElement.style.setProperty(
+      '--capsule-hover-opacity',
+      String(Math.min(1, Number((capOpacity + 0.14).toFixed(2)))),
+    );
   }, [rolloverHour]);
 
   useEffect(() => {
@@ -297,6 +303,12 @@ const MainAppView: React.FC = () => {
 
   const handleSaveSettings = async (next: Settings) => {
     document.documentElement.style.setProperty('--panel-opacity', String(next.opacity));
+    const capOpacity = next.capsuleOpacity ?? 0.72;
+    document.documentElement.style.setProperty('--capsule-opacity', String(capOpacity));
+    document.documentElement.style.setProperty(
+      '--capsule-hover-opacity',
+      String(Math.min(1, Number((capOpacity + 0.14).toFixed(2)))),
+    );
     await api.saveSettings(next);
     await refresh();
   };

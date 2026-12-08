@@ -1,9 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Clock, CornerDownLeft, Sparkles, Tag } from 'lucide-react';
+import {
+  AlertTriangle,
+  CalendarClock,
+  Clock,
+  CornerDownLeft,
+  Sparkles,
+  Tag,
+} from 'lucide-react';
 import type { Priority } from '../types';
 import { api, isTauriEnv } from '../lib/api';
-import { parseQuickCaptureInput } from '../lib/nlp';
+import { getLogicalDateString, parseQuickCaptureInput } from '../lib/nlp';
 import { DEFAULT_SHORTCUTS, formatShortcutDisplay } from '../lib/shortcuts';
+import {
+  addMinutesToDateTime,
+  buildIsoFromLocalDateTime,
+  TimeRangePicker,
+} from './TimeRangePicker';
 
 const PRIORITIES: Priority[] = ['P0', 'P1', 'P2', 'P3'];
 
@@ -19,34 +31,59 @@ export const QuickCaptureWindow: React.FC = () => {
   const [overridePriority, setOverridePriority] = useState<Priority | null>(null);
   const [overrideEst, setOverrideEst] = useState<number | null>(null);
   const [useTomorrowDue, setUseTomorrowDue] = useState(false);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [logicalToday, setLogicalToday] = useState(() => api.getDefaultLogicalToday());
+  const [rolloverHour, setRolloverHour] = useState(4);
+  const [manualStartDate, setManualStartDate] = useState('');
+  const [manualStartTime, setManualStartTime] = useState('');
+  const [manualDueDate, setManualDueDate] = useState('');
+  const [manualDueTime, setManualDueTime] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [shortcutLabel, setShortcutLabel] = useState<string>(DEFAULT_SHORTCUTS.quickCapture);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastSubmitRef = useRef<{ title: string; at: number } | null>(null);
 
+  const resetAllDrafts = () => {
+    setRaw('');
+    setOverridePriority(null);
+    setOverrideEst(null);
+    setUseTomorrowDue(false);
+    setRangeOpen(false);
+    setManualStartDate('');
+    setManualStartTime('');
+    setManualDueDate('');
+    setManualDueTime('');
+    setStatusMsg(null);
+  };
+
   useEffect(() => {
     inputRef.current?.focus();
-    const loadShortcut = () => {
+    const loadSettings = () => {
       void api
         .getSnapshot(api.getDefaultLogicalToday())
-        .then((snap) => setShortcutLabel(snap.settings.shortcutQuickCapture))
+        .then((snap) => {
+          setShortcutLabel(snap.settings.shortcutQuickCapture);
+          setRolloverHour(snap.settings.rolloverHour);
+          setLogicalToday(getLogicalDateString(new Date(), snap.settings.rolloverHour));
+          document.documentElement.style.setProperty(
+            '--panel-opacity',
+            String(snap.settings.opacity),
+          );
+        })
         .catch(() => {});
     };
-    loadShortcut();
+    loadSettings();
 
     const unlisteners: Array<() => void> = [];
     if (isTauriEnv()) {
       import('@tauri-apps/api/event').then(({ listen }) => {
         listen('quick-capture-opened', () => {
-          setRaw('');
-          setOverridePriority(null);
-          setOverrideEst(null);
-          setUseTomorrowDue(false);
-          setStatusMsg(null);
-          loadShortcut();
+          resetAllDrafts();
+          void api.setQuickCaptureExpanded(false);
+          loadSettings();
           setTimeout(() => inputRef.current?.focus(), 20);
         }).then((fn) => unlisteners.push(fn));
-        listen('settings-updated', loadShortcut).then((fn) => unlisteners.push(fn));
+        listen('settings-updated', loadSettings).then((fn) => unlisteners.push(fn));
       });
     }
     return () => {
@@ -54,13 +91,74 @@ export const QuickCaptureWindow: React.FC = () => {
     };
   }, []);
 
-  const parsed = useMemo(() => parseQuickCaptureInput(raw), [raw]);
+  const parsed = useMemo(
+    () => parseQuickCaptureInput(raw, new Date(), rolloverHour),
+    [raw, rolloverHour],
+  );
+
   const effectivePriority = overridePriority ?? parsed.priority;
   const effectiveEst = overrideEst ?? parsed.estimatedMin;
-  const effectiveDueAt =
-    useTomorrowDue && parsed.suggestedTomorrowDueAt
+
+  const manualStartAt =
+    manualStartTime.trim() !== ''
+      ? buildIsoFromLocalDateTime(manualStartDate || logicalToday, manualStartTime)
+      : null;
+  const manualDueAt =
+    manualDueTime.trim() !== ''
+      ? buildIsoFromLocalDateTime(
+          manualDueDate || manualStartDate || logicalToday,
+          manualDueTime,
+        )
+      : null;
+  const hasManualRange = Boolean(manualStartAt || manualDueAt);
+
+  const effectiveStartAt = hasManualRange
+    ? manualStartAt
+    : useTomorrowDue && parsed.suggestedTomorrowStartAt
+      ? parsed.suggestedTomorrowStartAt
+      : parsed.startAt;
+  const effectiveDueAt = hasManualRange
+    ? manualDueAt
+    : useTomorrowDue && parsed.suggestedTomorrowDueAt
       ? parsed.suggestedTomorrowDueAt
       : parsed.dueAt;
+
+  const manualRangeBadge = useMemo(() => {
+    if (!manualStartTime && !manualDueTime) return null;
+    const sDate = manualStartDate || logicalToday;
+    const dDate = manualDueDate || sDate;
+    const dayTag =
+      sDate !== logicalToday ? `${sDate.slice(5)} ` : '';
+    if (manualStartTime && manualDueTime) {
+      const endPrefix = dDate !== sDate ? `${dDate.slice(5)} ` : '';
+      return `${dayTag}${manualStartTime}-${endPrefix}${manualDueTime}`;
+    }
+    if (manualStartTime) return `${dayTag}${manualStartTime} 起`;
+    return `${dDate !== logicalToday ? `${dDate.slice(5)} ` : ''}${manualDueTime} 止`;
+  }, [manualStartDate, manualStartTime, manualDueDate, manualDueTime, logicalToday]);
+
+  const handleToggleRange = () => {
+    const next = !rangeOpen;
+    setRangeOpen(next);
+    void api.setQuickCaptureExpanded(next);
+  };
+
+  const handleTogglePresetEst = (min: number) => {
+    const next = effectiveEst === min ? null : min;
+    setOverrideEst(next);
+    if (next && manualStartTime) {
+      const computed = addMinutesToDateTime(
+        manualStartDate || logicalToday,
+        manualStartTime,
+        next,
+      );
+      if (computed) {
+        if (!manualStartDate) setManualStartDate(logicalToday);
+        setManualDueDate(computed.date);
+        setManualDueTime(computed.time);
+      }
+    }
+  };
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -78,8 +176,9 @@ export const QuickCaptureWindow: React.FC = () => {
     }
 
     lastSubmitRef.current = { title, at: nowMs };
-    const scheduledDate =
-      useTomorrowDue && parsed.suggestedTomorrowDueAt
+    const scheduledDate = hasManualRange
+      ? manualStartDate || manualDueDate || logicalToday
+      : useTomorrowDue && parsed.suggestedTomorrowDueAt
         ? parsed.suggestedTomorrowDueAt.slice(0, 10)
         : parsed.scheduledDate;
 
@@ -87,22 +186,21 @@ export const QuickCaptureWindow: React.FC = () => {
       title,
       priority: effectivePriority,
       estimatedMin: effectiveEst,
+      startAt: effectiveStartAt,
       dueAt: effectiveDueAt,
       scheduledDate,
     });
 
-    setRaw('');
-    setOverridePriority(null);
-    setOverrideEst(null);
-    setUseTomorrowDue(false);
-    setStatusMsg(null);
+    resetAllDrafts();
+    await api.setQuickCaptureExpanded(false);
     await api.hideQuickCapture();
   };
 
   const handleKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
       e.preventDefault();
-      setRaw('');
+      resetAllDrafts();
+      await api.setQuickCaptureExpanded(false);
       await api.hideQuickCapture();
     }
   };
@@ -116,7 +214,7 @@ export const QuickCaptureWindow: React.FC = () => {
     <div className="h-full w-full p-1.5 bg-transparent">
       <form
         onSubmit={handleSubmit}
-        className="h-full w-full rounded-[20px] glass-surface px-4 py-3 flex flex-col justify-between fp-surface-enter"
+        className="h-full w-full rounded-[20px] glass-surface px-4 py-3 flex flex-col justify-between gap-2 fp-surface-enter"
       >
         <div className="flex items-center gap-2.5">
           <Sparkles className="w-4 h-4 text-sky-300 shrink-0" />
@@ -130,13 +228,36 @@ export const QuickCaptureWindow: React.FC = () => {
               setStatusMsg(null);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="输入今日任务，如：修复登录态 BUG 45m !p0 17:30"
+            placeholder="输入今日任务，如：联调支付接口 14:00-16:00 !p0"
             className="w-full bg-transparent text-[15px] font-medium text-slate-50 placeholder:text-slate-400 focus:outline-none"
           />
           <kbd className="shrink-0 rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 text-[10px] font-mono text-slate-300">
             {formatShortcutDisplay(shortcutLabel)}
           </kbd>
         </div>
+
+        {rangeOpen && (
+          <div className="fp-surface-enter">
+            <TimeRangePicker
+              compact
+              logicalToday={logicalToday}
+              startDate={manualStartDate}
+              startTime={manualStartTime}
+              dueDate={manualDueDate}
+              dueTime={manualDueTime}
+              estimatedMin={effectiveEst}
+              onChangeRange={(next) => {
+                setManualStartDate(next.startDate);
+                setManualStartTime(next.startTime);
+                setManualDueDate(next.dueDate);
+                setManualDueTime(next.dueTime);
+                if (next.estimatedMin !== undefined) {
+                  setOverrideEst(next.estimatedMin);
+                }
+              }}
+            />
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10">
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -157,7 +278,7 @@ export const QuickCaptureWindow: React.FC = () => {
                 <button
                   key={min}
                   type="button"
-                  onClick={() => setOverrideEst(active ? null : min)}
+                  onClick={() => handleTogglePresetEst(min)}
                   className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-mono tabular-nums transition-colors ${
                     active
                       ? 'bg-sky-400/20 border-sky-400/45 text-sky-100'
@@ -176,22 +297,41 @@ export const QuickCaptureWindow: React.FC = () => {
               </span>
             )}
 
-            {parsed.timeLabel && (
-              <span className="rounded-md border border-white/15 bg-white/10 px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-slate-200">
-                {useTomorrowDue ? `明天 ${parsed.timeLabel}` : parsed.timeLabel}
+            <button
+              type="button"
+              onClick={handleToggleRange}
+              className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] transition-colors ${
+                rangeOpen || hasManualRange || parsed.timeLabel
+                  ? 'bg-sky-400/20 border-sky-400/45 text-sky-100'
+                  : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+              }`}
+              title="展开或收起时间范围选择器"
+            >
+              <CalendarClock className="w-3 h-3" />
+              <span>
+                {manualRangeBadge
+                  ? manualRangeBadge
+                  : parsed.timeLabel
+                    ? useTomorrowDue
+                      ? `明天 ${parsed.timeLabel}`
+                      : parsed.timeLabel
+                    : '时间范围'}
               </span>
-            )}
+            </button>
 
-            {parsed.isPastDueTime && !useTomorrowDue && parsed.suggestedTomorrowDueAt && (
-              <button
-                type="button"
-                onClick={() => setUseTomorrowDue(true)}
-                className="inline-flex items-center gap-1 rounded-md border border-rose-400/45 bg-rose-500/20 px-1.5 py-0.5 text-[11px] text-rose-200 hover:bg-rose-500/30"
-              >
-                <AlertTriangle className="w-3 h-3" />
-                时间已过，改为明天 {parsed.timeLabel}
-              </button>
-            )}
+            {!hasManualRange &&
+              parsed.isPastDueTime &&
+              !useTomorrowDue &&
+              parsed.suggestedTomorrowDueAt && (
+                <button
+                  type="button"
+                  onClick={() => setUseTomorrowDue(true)}
+                  className="inline-flex items-center gap-1 rounded-md border border-rose-400/45 bg-rose-500/20 px-1.5 py-0.5 text-[11px] text-rose-200 hover:bg-rose-500/30"
+                >
+                  <AlertTriangle className="w-3 h-3" />
+                  时间已过，改为明天 {parsed.timeLabel}
+                </button>
+              )}
 
             {statusMsg && <span className="text-[11px] text-rose-300">{statusMsg}</span>}
           </div>
