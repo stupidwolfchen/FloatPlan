@@ -14,8 +14,8 @@ pub const CAPSULE_HEIGHT: f64 = 34.0;
 pub const MIN_CAPSULE_WIDTH: f64 = 210.0;
 pub const MAX_CAPSULE_WIDTH: f64 = 360.0;
 pub const QUICK_CAPTURE_WIDTH: f64 = 520.0;
-pub const QUICK_CAPTURE_HEIGHT: f64 = 156.0;
-pub const QUICK_CAPTURE_EXPANDED_HEIGHT: f64 = 256.0;
+pub const QUICK_CAPTURE_HEIGHT: f64 = 180.0;
+pub const QUICK_CAPTURE_EXPANDED_HEIGHT: f64 = 280.0;
 pub const REMINDER_POPUP_WIDTH: f64 = 348.0;
 pub const REMINDER_POPUP_HEIGHT: f64 = 124.0;
 
@@ -42,7 +42,45 @@ pub struct ReminderPopupActionEvent {
 
 pub struct ClickThroughState(pub Mutex<bool>);
 pub struct CapsuleLayoutState(pub Mutex<f64>);
+pub struct CapsuleCollapsedState(pub Mutex<bool>);
 pub struct ReminderPopupState(pub Mutex<Option<ReminderPopupPayload>>);
+
+pub const EDGE_DOCK_THRESHOLD: f64 = 24.0;
+pub const COLLAPSED_SIDE_W: f64 = 14.0;
+pub const COLLAPSED_SIDE_H: f64 = 96.0;
+pub const COLLAPSED_TOP_W: f64 = 128.0;
+pub const COLLAPSED_TOP_H: f64 = 14.0;
+
+pub fn resolve_capsule_dock(
+    x: f64,
+    y: f64,
+    win_w: f64,
+    win_h: f64,
+    bounds: (f64, f64, f64, f64),
+) -> (String, f64, f64) {
+    let (bx, by, bw, bh) = bounds;
+    let top_safe_y = by + 28.0;
+    let left_dist = (x - bx).abs();
+    let right_dist = ((bx + bw) - (x + win_w)).abs();
+    let top_dist = (y - top_safe_y).abs();
+
+    let clamped_y = y.clamp(top_safe_y, (by + bh - win_h - 8.0).max(top_safe_y));
+    let clamped_x = x.clamp(bx + 4.0, (bx + bw - win_w - 4.0).max(bx + 4.0));
+
+    if left_dist <= EDGE_DOCK_THRESHOLD && left_dist <= right_dist && left_dist <= top_dist {
+        ("left".to_string(), bx + 2.0, clamped_y)
+    } else if right_dist <= EDGE_DOCK_THRESHOLD && right_dist <= top_dist {
+        (
+            "right".to_string(),
+            (bx + bw - win_w - 2.0).max(bx + 2.0),
+            clamped_y,
+        )
+    } else if top_dist <= EDGE_DOCK_THRESHOLD {
+        ("top".to_string(), clamped_x, top_safe_y)
+    } else {
+        ("none".to_string(), clamped_x, clamped_y)
+    }
+}
 
 pub fn capsule_dimensions(size: &str) -> (f64, f64) {
     match size {
@@ -211,6 +249,14 @@ pub fn save_current_window_geometry(
     db: &Database,
     mode: &str,
 ) {
+    let is_collapsed = app
+        .try_state::<CapsuleCollapsedState>()
+        .and_then(|s| s.0.lock().ok().map(|v| *v))
+        .unwrap_or(false);
+    if mode == "capsule" && is_collapsed {
+        return;
+    }
+
     let scale = win.scale_factor().unwrap_or(1.0);
     let top_extra = if mode == "capsule" {
         app.try_state::<CapsuleLayoutState>()
@@ -234,8 +280,21 @@ pub fn save_current_window_geometry(
     if let Ok(mut settings) = db.get_settings() {
         if mode == "capsule" {
             if let Some((lx, ly)) = pos_opt {
-                settings.capsule_x = Some(lx);
-                settings.capsule_y = Some(ly);
+                let (base_w, base_h) = capsule_dimensions(&settings.capsule_size);
+                let bounds = primary_logical_bounds(win);
+                let (edge, snap_x, snap_y) =
+                    resolve_capsule_dock(lx as f64, ly as f64, base_w, base_h, bounds);
+                let prev_edge = settings.capsule_dock_edge.clone();
+                settings.capsule_dock_edge = edge.clone();
+                settings.capsule_x = Some(snap_x.round() as i32);
+                settings.capsule_y = Some(snap_y.round() as i32);
+
+                if (snap_x - lx as f64).abs() > 1.0 || (snap_y - ly as f64).abs() > 1.0 {
+                    let _ = win.set_position(LogicalPosition::new(snap_x, snap_y - top_extra));
+                }
+                if prev_edge != edge {
+                    let _ = app.emit("capsule-dock-changed", &edge);
+                }
             }
         } else {
             if let Some((lx, ly)) = pos_opt {
@@ -247,8 +306,20 @@ pub fn save_current_window_geometry(
                 settings.panel_height = Some(lh);
             }
         }
-        let _ = db.save_settings(settings);
+        if let Ok(saved) = db.save_settings(settings) {
+            if mode == "capsule" {
+                let _ = app.emit("settings-updated", &saved);
+            }
+        }
     }
+}
+
+pub fn finish_capsule_drag_window(app: &AppHandle, db: &Database) -> Result<crate::db::Settings, String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    save_current_window_geometry(app, &win, db, "capsule");
+    db.get_settings()
 }
 
 pub fn apply_window_mode(
@@ -271,6 +342,11 @@ pub fn apply_window_mode(
     if let Some(layout_state) = app.try_state::<CapsuleLayoutState>() {
         if let Ok(mut lock) = layout_state.0.lock() {
             *lock = 0.0;
+        }
+    }
+    if let Some(collapsed_state) = app.try_state::<CapsuleCollapsedState>() {
+        if let Ok(mut lock) = collapsed_state.0.lock() {
+            *lock = false;
         }
     }
 
@@ -359,6 +435,138 @@ pub fn reset_panel_size_window(app: &AppHandle, db: &Database) -> Result<crate::
     Ok(saved)
 }
 
+pub fn set_capsule_collapsed_window(
+    app: &AppHandle,
+    db: &Database,
+    collapsed: bool,
+) -> Result<bool, String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    let mut settings = db.get_settings()?;
+    if settings.window_mode != "capsule" {
+        return Ok(false);
+    }
+
+    let was_collapsed = app
+        .try_state::<CapsuleCollapsedState>()
+        .and_then(|s| s.0.lock().ok().map(|v| *v))
+        .unwrap_or(false);
+
+    let bounds = primary_logical_bounds(&win);
+    let (bx, by, bw, bh) = bounds;
+    let (base_w, base_h) = capsule_dimensions(&settings.capsule_size);
+
+    if collapsed {
+        if !was_collapsed {
+            let scale = win.scale_factor().unwrap_or(1.0);
+            let top_extra = app
+                .try_state::<CapsuleLayoutState>()
+                .and_then(|s| s.0.lock().ok().map(|v| *v))
+                .unwrap_or(0.0);
+            if let Ok(pos) = win.outer_position() {
+                let lx = (pos.x as f64 / scale).round();
+                let ly = ((pos.y as f64 / scale) + top_extra).round();
+                settings.capsule_x = Some(lx as i32);
+                settings.capsule_y = Some(ly as i32);
+            }
+        }
+
+        let cur_x = settings.capsule_x.map(|v| v as f64).unwrap_or(bx + 24.0);
+        let cur_y = settings
+            .capsule_y
+            .map(|v| v as f64)
+            .unwrap_or(by + bh - base_h - 36.0);
+
+        let edge = if matches!(settings.capsule_dock_edge.as_str(), "left" | "right" | "top") {
+            settings.capsule_dock_edge.clone()
+        } else {
+            let dist_left = (cur_x - bx).abs();
+            let dist_right = ((bx + bw) - (cur_x + base_w)).abs();
+            if dist_left <= dist_right {
+                "left".to_string()
+            } else {
+                "right".to_string()
+            }
+        };
+        if settings.capsule_dock_edge != edge {
+            settings.capsule_dock_edge = edge.clone();
+            let saved = db.save_settings(settings)?;
+            let _ = app.emit("capsule-dock-changed", &edge);
+            let _ = app.emit("settings-updated", &saved);
+        } else {
+            let _ = db.save_settings(settings);
+        }
+
+        if let Some(collapsed_state) = app.try_state::<CapsuleCollapsedState>() {
+            if let Ok(mut lock) = collapsed_state.0.lock() {
+                *lock = true;
+            }
+        }
+        if let Some(layout_state) = app.try_state::<CapsuleLayoutState>() {
+            if let Ok(mut lock) = layout_state.0.lock() {
+                *lock = 0.0;
+            }
+        }
+
+        let (cw, ch, cx, cy) = match edge.as_str() {
+            "right" => (
+                COLLAPSED_SIDE_W,
+                COLLAPSED_SIDE_H,
+                bx + bw - COLLAPSED_SIDE_W,
+                cur_y.clamp(by + 28.0, (by + bh - COLLAPSED_SIDE_H - 12.0).max(by + 28.0)),
+            ),
+            "top" => (
+                COLLAPSED_TOP_W,
+                COLLAPSED_TOP_H,
+                cur_x.clamp(bx + 12.0, (bx + bw - COLLAPSED_TOP_W - 12.0).max(bx + 12.0)),
+                by + 26.0,
+            ),
+            _ => (
+                COLLAPSED_SIDE_W,
+                COLLAPSED_SIDE_H,
+                bx,
+                cur_y.clamp(by + 28.0, (by + bh - COLLAPSED_SIDE_H - 12.0).max(by + 28.0)),
+            ),
+        };
+
+        win.set_size(LogicalSize::new(cw, ch))
+            .map_err(|e| format!("set collapsed size: {e}"))?;
+        let _ = win.set_position(LogicalPosition::new(cx, cy));
+        let _ = app.emit("capsule-collapsed-changed", true);
+        Ok(true)
+    } else {
+        if let Some(collapsed_state) = app.try_state::<CapsuleCollapsedState>() {
+            if let Ok(mut lock) = collapsed_state.0.lock() {
+                *lock = false;
+            }
+        }
+        let raw_x = settings.capsule_x.map(|v| v as f64).unwrap_or(bx + 24.0);
+        let raw_y = settings
+            .capsule_y
+            .map(|v| v as f64)
+            .unwrap_or(by + bh - base_h - 36.0);
+        let (cx, cy) = match settings.capsule_dock_edge.as_str() {
+            "left" => (bx + 2.0, raw_y.clamp(by + 28.0, (by + bh - base_h - 8.0).max(by + 28.0))),
+            "right" => (
+                (bx + bw - base_w - 2.0).max(bx + 2.0),
+                raw_y.clamp(by + 28.0, (by + bh - base_h - 8.0).max(by + 28.0)),
+            ),
+            "top" => (
+                raw_x.clamp(bx + 4.0, (bx + bw - base_w - 4.0).max(bx + 4.0)),
+                by + 28.0,
+            ),
+            _ => clamp_to_bounds(raw_x, raw_y, base_w, base_h, bounds),
+        };
+
+        win.set_size(LogicalSize::new(base_w, base_h))
+            .map_err(|e| format!("restore capsule size: {e}"))?;
+        let _ = win.set_position(LogicalPosition::new(cx, cy));
+        let _ = app.emit("capsule-collapsed-changed", false);
+        Ok(false)
+    }
+}
+
 pub fn set_capsule_layout_window(
     app: &AppHandle,
     db: &Database,
@@ -366,6 +574,14 @@ pub fn set_capsule_layout_window(
     top_extra: f64,
     bottom_extra: f64,
 ) -> Result<String, String> {
+    let is_collapsed = app
+        .try_state::<CapsuleCollapsedState>()
+        .and_then(|s| s.0.lock().ok().map(|v| *v))
+        .unwrap_or(false);
+    if is_collapsed {
+        return Ok("top".to_string());
+    }
+
     let win = app
         .get_webview_window("main")
         .ok_or_else(|| "main window not found".to_string())?;

@@ -1,4 +1,5 @@
 use crate::ai_service::{percent_encode, AiClientError, AiHttpClient};
+use crate::source_window::detect_current_source_metadata;
 use serde_json::{json, Map, Value};
 use std::fs;
 use std::io::Read;
@@ -196,6 +197,12 @@ pub(crate) fn execute_cli_with_stdin(
                 .map_err(|e| CliError::from_client(e, json_mode))?
         }
         "subtask" => handle_subtask_cmd(rest, client, json_mode)?,
+        "notify" => {
+            let (path, body) = parse_notify_args(rest, json_mode)?;
+            client
+                .request("POST", &path, Some(&body))
+                .map_err(|e| CliError::from_client(e, json_mode))?
+        }
         other => {
             return Err(CliError::new(
                 "UNKNOWN_COMMAND",
@@ -303,6 +310,7 @@ fn parse_add_args(args: &[String], json_mode: bool) -> Result<Value, CliError> {
     let mut scheduled_date: Option<String> = None;
     let mut start_at: Option<String> = None;
     let mut due_at: Option<String> = None;
+    let mut notes: Option<String> = None;
     let mut subtasks: Vec<String> = Vec::new();
 
     let mut i = 0;
@@ -320,6 +328,7 @@ fn parse_add_args(args: &[String], json_mode: bool) -> Result<Value, CliError> {
             "--date" => scheduled_date = Some(next_flag_value(args, &mut i, "--date", json_mode)?),
             "--start" => start_at = Some(next_flag_value(args, &mut i, "--start", json_mode)?),
             "--due" => due_at = Some(next_flag_value(args, &mut i, "--due", json_mode)?),
+            "--notes" => notes = Some(next_flag_value(args, &mut i, "--notes", json_mode)?),
             "--subtask" => subtasks.push(next_flag_value(args, &mut i, "--subtask", json_mode)?),
             other if other.starts_with('-') => {
                 return Err(CliError::new(
@@ -364,6 +373,9 @@ fn parse_add_args(args: &[String], json_mode: bool) -> Result<Value, CliError> {
     }
     if let Some(d) = due_at {
         map.insert("dueAt".to_string(), Value::String(d));
+    }
+    if let Some(n) = notes {
+        map.insert("notes".to_string(), Value::String(n));
     }
     if !subtasks.is_empty() {
         map.insert("subtasks".to_string(), json!(subtasks));
@@ -473,6 +485,14 @@ fn parse_update_args(args: &[String], json_mode: bool) -> Result<(String, Value)
                     body.insert("dueAt".to_string(), Value::String(raw));
                 }
             }
+            "--notes" => {
+                let raw = next_flag_value(args, &mut i, "--notes", json_mode)?;
+                if raw == "null" {
+                    body.insert("notes".to_string(), Value::Null);
+                } else {
+                    body.insert("notes".to_string(), Value::String(raw));
+                }
+            }
             other if other.starts_with('-') => {
                 return Err(CliError::new(
                     "INVALID_ARGS",
@@ -499,6 +519,106 @@ fn parse_update_args(args: &[String], json_mode: bool) -> Result<(String, Value)
         CliError::new("INVALID_ARGS", "Usage: update <id> [flags]", json_mode)
     })?;
     Ok((id, Value::Object(body)))
+}
+
+fn parse_notify_args(args: &[String], json_mode: bool) -> Result<(String, Value), CliError> {
+    let mut task_id: Option<String> = None;
+    let mut title: Option<String> = None;
+    let mut state: Option<String> = None;
+    let mut message: Option<String> = None;
+    let mut app_override: Option<String> = None;
+    let mut bundle_override: Option<String> = None;
+    let mut window_override: Option<String> = None;
+    let mut pid_override: Option<i64> = None;
+    let mut cwd_override: Option<String> = None;
+    let mut no_detect = false;
+    let mut auto_focus = true;
+
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        match arg {
+            "--title" => title = Some(next_flag_value(args, &mut i, "--title", json_mode)?),
+            "--state" => state = Some(next_flag_value(args, &mut i, "--state", json_mode)?),
+            "--message" | "-m" => message = Some(next_flag_value(args, &mut i, arg, json_mode)?),
+            "--app" => app_override = Some(next_flag_value(args, &mut i, "--app", json_mode)?),
+            "--bundle-id" => {
+                bundle_override = Some(next_flag_value(args, &mut i, "--bundle-id", json_mode)?)
+            }
+            "--window" => {
+                window_override = Some(next_flag_value(args, &mut i, "--window", json_mode)?)
+            }
+            "--pid" => {
+                let raw = next_flag_value(args, &mut i, "--pid", json_mode)?;
+                let pid = raw.parse::<i64>().map_err(|_| {
+                    CliError::new("INVALID_ARGS", format!("Invalid --pid integer: {raw}"), json_mode)
+                })?;
+                pid_override = Some(pid);
+            }
+            "--cwd" => cwd_override = Some(next_flag_value(args, &mut i, "--cwd", json_mode)?),
+            "--no-detect" => no_detect = true,
+            "--no-auto-focus" => auto_focus = false,
+            other if other.starts_with('-') => {
+                return Err(CliError::new(
+                    "INVALID_ARGS",
+                    format!("Unknown notify flag: {other}"),
+                    json_mode,
+                ));
+            }
+            pos => {
+                if task_id.is_none() {
+                    task_id = Some(pos.to_string());
+                } else {
+                    return Err(CliError::new(
+                        "INVALID_ARGS",
+                        format!("Unexpected extra positional argument: {pos}"),
+                        json_mode,
+                    ));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let detected = if no_detect {
+        Default::default()
+    } else {
+        detect_current_source_metadata()
+    };
+
+    let mut body = Map::new();
+    body.insert(
+        "state".to_string(),
+        Value::String(state.unwrap_or_else(|| "needs_attention".to_string())),
+    );
+    body.insert("autoFocus".to_string(), Value::Bool(auto_focus));
+    if let Some(t) = title {
+        body.insert("title".to_string(), Value::String(t));
+    }
+    if let Some(msg) = message {
+        body.insert("message".to_string(), Value::String(msg));
+    }
+    if let Some(app) = app_override.or(detected.source_app) {
+        body.insert("sourceApp".to_string(), Value::String(app));
+    }
+    if let Some(bundle) = bundle_override.or(detected.source_bundle_id) {
+        body.insert("sourceBundleId".to_string(), Value::String(bundle));
+    }
+    if let Some(win) = window_override.or(detected.source_window_title) {
+        body.insert("sourceWindowTitle".to_string(), Value::String(win));
+    }
+    if let Some(pid) = pid_override.or(detected.source_pid) {
+        body.insert("sourcePid".to_string(), json!(pid));
+    }
+    if let Some(cwd) = cwd_override.or(detected.source_cwd) {
+        body.insert("sourceCwd".to_string(), Value::String(cwd));
+    }
+
+    let path = match task_id {
+        Some(id) => format!("/api/v1/tasks/{}/notify", percent_encode(&id)),
+        None => "/api/v1/focus/notify".to_string(),
+    };
+    Ok((path, Value::Object(body)))
 }
 
 fn parse_done_args(args: &[String], json_mode: bool) -> Result<(String, bool), CliError> {
@@ -671,13 +791,14 @@ fn cli_help_text() -> String {
         "  status",
         "  summary [--date YYYY-MM-DD]",
         "  list [--date YYYY-MM-DD] [--status pending|completed|abandoned] [--priority P0|P1|P2|P3] [-q|--query TEXT] [--include-deleted]",
-        "  add <title> [--priority P0..P3] [--est MIN] [--date YYYY-MM-DD] [--start ISO] [--due ISO] [--subtask TEXT]...",
+        "  add <title> [--priority P0..P3] [--est MIN] [--date YYYY-MM-DD] [--start ISO] [--due ISO] [--notes TEXT] [--subtask TEXT]...",
         "  batch-add --stdin | --file <path>",
-        "  update <id> [--title ...] [--priority ...] [--est MIN|null] [--date ...] [--start ISO|null] [--due ISO|null]",
+        "  update <id> [--title ...] [--priority ...] [--est MIN|null] [--date ...] [--start ISO|null] [--due ISO|null] [--notes TEXT|null]",
         "  done <id> [--undo]",
         "  delete <id>",
         "  restore <id>",
         "  defer <id> <today|tomorrow|plus_1h|+1h>",
+        "  notify [<task_id>] [--title TEXT] [--state needs_attention|waiting|focusing] [--message TEXT] [--app NAME] [--bundle-id ID] [--window TITLE] [--pid N] [--cwd PATH] [--no-detect] [--no-auto-focus]",
         "  subtask add <task_id> <title>",
         "  subtask toggle <subtask_id>",
         "  subtask delete <subtask_id>",
@@ -814,6 +935,28 @@ mod tests {
         let (sum_out, _) =
             execute_cli(&vec_args(&["summary", "--date", "2026-12-08"]), &client).unwrap();
         assert!(sum_out.contains("2026-12-08"));
+
+        // notify with explicit app metadata
+        let (notify_out, _) = execute_cli(
+            &vec_args(&[
+                "notify",
+                &task_id,
+                "--state",
+                "needs_attention",
+                "--message",
+                "Needs input",
+                "--app",
+                "Cursor",
+                "--no-detect",
+                "--json",
+            ]),
+            &client,
+        )
+        .unwrap();
+        let notify_val: Value = serde_json::from_str(&notify_out).unwrap();
+        assert_eq!(notify_val["data"]["focusState"], "needs_attention");
+        assert_eq!(notify_val["data"]["attentionMessage"], "Needs input");
+        assert_eq!(notify_val["data"]["sourceApp"], "Cursor");
 
         // Stop server and check offline --json error
         server.stop();

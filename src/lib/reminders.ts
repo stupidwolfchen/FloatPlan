@@ -172,3 +172,39 @@ export function playSoftChime(): void {
     // Ignore audio context restrictions
   }
 }
+
+export function playCompletionSound(): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const t0 = ctx.currentTime;
+
+    const osc1 = ctx.createOscillator();
+    const gain1 = ctx.createGain();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(784, t0);
+    osc1.frequency.exponentialRampToValueAtTime(1046.5, t0 + 0.08);
+    gain1.gain.setValueAtTime(0.045, t0);
+    gain1.gain.exponentialRampToValueAtTime(0.001, t0 + 0.14);
+    osc1.connect(gain1);
+    gain1.connect(ctx.destination);
+    osc1.start(t0);
+    osc1.stop(t0 + 0.15);
+
+    const osc2 = ctx.createOscillator();
+    const gain2 = ctx.createGain();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(1318.5, t0 + 0.065);
+    gain2.gain.setValueAtTime(0.04, t0 + 0.065);
+    gain2.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
+    osc2.connect(gain2);
+    gain2.connect(ctx.destination);
+    osc2.start(t0 + 0.065);
+    osc2.stop(t0 + 0.25);
+  } catch {
+    // Ignore audio context restrictions
+  }
+}

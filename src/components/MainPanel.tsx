@@ -4,27 +4,16 @@ import {
   ArrowDownUp,
   Bell,
   BellOff,
-  CalendarArrowUp,
   Check,
   ChevronDown,
   ChevronRight,
-  Clock,
   Coffee,
-  Copy,
-  GripVertical,
-  History,
-  ListPlus,
   Lock,
   Minimize2,
-  Pause,
-  Play,
   Plus,
   Settings as SettingsIcon,
-  SlidersHorizontal,
-  Trash2,
-  X,
 } from 'lucide-react';
-import type { AppSnapshot, PeriodicReminder, Priority, Settings, Task } from '../types';
+import type { AppSnapshot, FocusState, PeriodicReminder, Priority, Settings, Task } from '../types';
 import { api } from '../lib/api';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { parseQuickCaptureInput } from '../lib/nlp';
@@ -32,10 +21,8 @@ import { isRemindersMuted } from '../lib/reminders';
 import { formatShortcutDisplay } from '../lib/shortcuts';
 import {
   computeCapacity,
-  formatDateTimeShort,
   formatMinutesCompact,
   formatMinutesToHoursInput,
-  getTaskSpanInfo,
   isTaskOverdue,
   isTaskUrgentSoon,
   parseHoursToMinutes,
@@ -49,6 +36,10 @@ import {
   toLocalDateStr,
   toLocalTimeStr,
 } from './TimeRangePicker';
+import { CapacityBar } from './panel/CapacityBar';
+import { FocusedStrip } from './panel/FocusedStrip';
+import { RolloverBanner } from './panel/RolloverBanner';
+import { PRIORITY_BADGE, TaskCard, type TaskEditDraft } from './panel/TaskCard';
 
 interface MainPanelProps {
   snapshot: AppSnapshot;
@@ -67,14 +58,12 @@ interface MainPanelProps {
   onToggleCompleteWithUndo: (task: Task) => Promise<void>;
   onSoftDeleteWithUndo: (task: Task) => Promise<void>;
   onToggleFocus: (taskId: string) => Promise<void>;
+  onStopFocus: (taskId: string) => Promise<void>;
+  onToggleSubtask: (subtaskId: string) => Promise<void>;
+  onUpdateEstimate: (taskId: string, nextMin: number) => void;
+  onSetFocusState: (taskId: string, state: FocusState) => Promise<void>;
+  onJumpToSource: (taskId: string) => Promise<void>;
 }
-
-const PRIORITY_BADGE: Record<Priority, string> = {
-  P0: 'bg-red-500/25 border-red-400/50 text-red-200',
-  P1: 'bg-rose-500/20 border-rose-400/40 text-rose-200',
-  P2: 'bg-sky-400/20 border-sky-400/40 text-sky-100',
-  P3: 'bg-slate-400/15 border-slate-300/25 text-slate-300',
-};
 
 const ALL_PRIORITIES: Priority[] = ['P0', 'P1', 'P2', 'P3'];
 const HOUR_PRESETS = [
@@ -83,6 +72,16 @@ const HOUR_PRESETS = [
   { label: '1.5h', min: 90 },
   { label: '2h', min: 120 },
 ];
+
+const EMPTY_EDIT_DRAFT: TaskEditDraft = {
+  priority: 'P2',
+  estMin: null,
+  hoursText: '',
+  startDate: '',
+  startTime: '',
+  dueDate: '',
+  dueTime: '',
+};
 
 export const MainPanel: React.FC<MainPanelProps> = ({
   snapshot,
@@ -101,6 +100,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   onToggleCompleteWithUndo,
   onSoftDeleteWithUndo,
   onToggleFocus,
+  onStopFocus,
+  onToggleSubtask,
+  onUpdateEstimate,
+  onSetFocusState,
+  onJumpToSource,
 }) => {
   const t = getMessages(locale).panel;
   const [showSettings, setShowSettings] = useState(false);
@@ -115,13 +119,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [draftDueDate, setDraftDueDate] = useState('');
   const [draftDueTime, setDraftDueTime] = useState('');
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
-  const [editPriority, setEditPriority] = useState<Priority>('P2');
-  const [editEstMin, setEditEstMin] = useState<number | null>(null);
-  const [editHoursText, setEditHoursText] = useState('');
-  const [editStartDate, setEditStartDate] = useState('');
-  const [editStartTime, setEditStartTime] = useState('');
-  const [editDueDate, setEditDueDate] = useState('');
-  const [editDueTime, setEditDueTime] = useState('');
+  const [editDraft, setEditDraft] = useState<TaskEditDraft>(EMPTY_EDIT_DRAFT);
   const [copiedTaskId, setCopiedTaskId] = useState<string | null>(null);
   const [expandedSubtaskIds, setExpandedSubtaskIds] = useState<Set<string>>(new Set());
   const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
@@ -289,52 +287,56 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setEditingTaskId(null);
       return;
     }
-    setEditingTaskId(task.id);
-    setEditPriority(task.priority);
-    setEditEstMin(task.estimatedMin);
-    setEditHoursText(formatMinutesToHoursInput(task.estimatedMin));
+    let startDate = task.scheduledDate || logicalToday;
+    let startTime = '';
     if (task.startAt) {
       const sd = new Date(task.startAt);
       if (!Number.isNaN(sd.getTime())) {
-        setEditStartDate(toLocalDateStr(sd));
-        setEditStartTime(toLocalTimeStr(sd));
-      } else {
-        setEditStartDate(task.scheduledDate || logicalToday);
-        setEditStartTime('');
+        startDate = toLocalDateStr(sd);
+        startTime = toLocalTimeStr(sd);
       }
-    } else {
-      setEditStartDate(task.scheduledDate || logicalToday);
-      setEditStartTime('');
     }
+    let dueDate = task.scheduledDate || logicalToday;
+    let dueTime = '';
     if (task.dueAt) {
       const d = new Date(task.dueAt);
       if (!Number.isNaN(d.getTime())) {
-        setEditDueDate(toLocalDateStr(d));
-        setEditDueTime(toLocalTimeStr(d));
-        return;
+        dueDate = toLocalDateStr(d);
+        dueTime = toLocalTimeStr(d);
       }
     }
-    setEditDueDate(task.scheduledDate || logicalToday);
-    setEditDueTime('');
+    setEditingTaskId(task.id);
+    setEditDraft({
+      priority: task.priority,
+      estMin: task.estimatedMin,
+      hoursText: formatMinutesToHoursInput(task.estimatedMin),
+      startDate,
+      startTime,
+      dueDate,
+      dueTime,
+    });
   };
 
   const handleSaveTaskEdit = async (task: Task) => {
     const nextStartAt =
-      editStartTime.trim() !== ''
-        ? buildIsoFromLocalDateTime(editStartDate || task.scheduledDate || logicalToday, editStartTime)
+      editDraft.startTime.trim() !== ''
+        ? buildIsoFromLocalDateTime(
+            editDraft.startDate || task.scheduledDate || logicalToday,
+            editDraft.startTime,
+          )
         : null;
     const nextDueAt =
-      editDueTime.trim() !== ''
+      editDraft.dueTime.trim() !== ''
         ? buildIsoFromLocalDateTime(
-            editDueDate || editStartDate || task.scheduledDate || logicalToday,
-            editDueTime,
+            editDraft.dueDate || editDraft.startDate || task.scheduledDate || logicalToday,
+            editDraft.dueTime,
           )
         : null;
 
     await api.updateTask({
       id: task.id,
-      priority: editPriority,
-      estimatedMin: editEstMin,
+      priority: editDraft.priority,
+      estimatedMin: editDraft.estMin,
       startAt: nextStartAt,
       dueAt: nextDueAt,
     });
@@ -351,19 +353,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         if (!draftStartDate) setDraftStartDate(logicalToday);
         setDraftDueDate(computed.date);
         setDraftDueTime(computed.time);
-      }
-    }
-  };
-
-  const updateEditEstimate = (nextMin: number | null, nextHoursText?: string) => {
-    setEditEstMin(nextMin);
-    setEditHoursText(nextHoursText ?? formatMinutesToHoursInput(nextMin));
-    if (nextMin && editStartTime) {
-      const computed = addMinutesToDateTime(editStartDate || logicalToday, editStartTime, nextMin);
-      if (computed) {
-        if (!editStartDate) setEditStartDate(logicalToday);
-        setEditDueDate(computed.date);
-        setEditDueTime(computed.time);
       }
     }
   };
@@ -411,24 +400,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     void onSaveSettings({ ...settings, sortMode: nextMode });
   };
 
-  const capFillPct = Math.min(100, Math.round(capacity.ratio * 100));
-  const capSpentPct = Math.min(100, Math.round(capacity.spentRatio * 100));
-  const capRemainingPct = Math.min(100 - capSpentPct, Math.max(0, capFillPct - capSpentPct));
-  const capacityTooltip = t.capacityTooltip({
-    spent: formatMinutesCompact(capacity.spentMin),
-    actual: formatMinutesCompact(capacity.actualFocusedMin),
-    remaining: formatMinutesCompact(capacity.remainingMin),
-    overload: capacity.overloadMin > 0 ? formatMinutesCompact(capacity.overloadMin) : null,
-    available: formatMinutesCompact(capacity.availableMin),
-    inferredCount: capacity.inferredCount,
-    crossDayCount: capacity.crossDayCount,
-    unestimatedCount: capacity.unestimatedCount,
-  });
-
   return (
     <div className="h-full w-full p-1 bg-transparent">
       <div className="h-full w-full rounded-[22px] glass-surface p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter">
-        {/* Draggable Header (double-click blank area to collapse to capsule) */}
+        {/* Draggable Header */}
         <header
           onPointerDown={handleHeaderDrag}
           onDoubleClick={(e) => {
@@ -443,7 +418,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             <h1 className="font-display text-[15px] font-semibold tracking-tight text-slate-50 whitespace-nowrap">
               FloatPlan
             </h1>
-            <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-mono text-slate-300 whitespace-nowrap shrink-0">
+            <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-slate-300 whitespace-nowrap shrink-0">
               {logicalToday.slice(5)}
             </span>
           </div>
@@ -554,7 +529,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         {clickThrough && (
           <div className="rounded-xl border border-red-400/40 bg-red-500/15 px-2.5 py-1.5 text-[11px] text-red-100 shrink-0">
             {t.clickThroughPrefix}
-            <kbd className="font-mono">{formatShortcutDisplay(settings.shortcutClickThrough)}</kbd>{t.clickThroughSuffix}
+            <kbd className="font-mono">{formatShortcutDisplay(settings.shortcutClickThrough)}</kbd>
+            {t.clickThroughSuffix}
           </div>
         )}
 
@@ -572,7 +548,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           />
         ) : (
           <>
-            {/* Periodic Rest / Custom Reminder Banner (in-panel only, no OS popup) */}
             {activePeriodicReminder && (
               <div className="rounded-xl border border-sky-400/40 bg-sky-400/15 px-3 py-2 flex items-center justify-between gap-2 shrink-0 fp-surface-enter">
                 <div className="flex items-center gap-2 min-w-0">
@@ -605,7 +580,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </div>
             )}
 
-            {/* Preview Task Alert Banner */}
             {previewTaskAlert && (
               <div className="rounded-xl border border-red-400/45 bg-red-500/18 px-3 py-2 flex items-center justify-between gap-2 shrink-0 fp-surface-enter">
                 <div className="flex items-center gap-2 min-w-0">
@@ -627,7 +601,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </div>
             )}
 
-            {/* P0 / Overdue Crimson Warning Banner */}
             {urgentAlertTask && !previewTaskAlert && (
               <div className="rounded-xl border border-red-400/45 bg-red-500/18 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
@@ -660,128 +633,43 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </div>
             )}
 
-            {/* Yesterday Rollover Banner */}
-            {rolloverTasks.length > 0 && (
-              <div className="rounded-xl border border-sky-400/30 bg-[#282E3A]/80 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <History className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                  <span className="text-xs text-slate-200 truncate">
-                    {t.rolloverPrefix}<strong className="font-mono">{rolloverTasks.length}</strong>{t.rolloverSuffix}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void api
-                        .rolloverTasks(
-                          'move_all',
-                          rolloverTasks.map((t) => t.id),
-                          logicalToday,
-                        )
-                        .then(onRefresh)
-                    }
-                    className="rounded-lg border border-sky-400/40 bg-sky-400/20 px-2 py-1 text-[11px] text-sky-100 hover:bg-sky-400/30"
-                  >
-                    {t.moveAll}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void api
-                        .rolloverTasks(
-                          'abandon_all',
-                          rolloverTasks.map((t) => t.id),
-                          logicalToday,
-                        )
-                        .then(onRefresh)
-                    }
-                    className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10"
-                  >
-                    {t.ignoreAll}
-                  </button>
-                </div>
-              </div>
-            )}
+            <RolloverBanner
+              rolloverTasks={rolloverTasks}
+              locale={locale}
+              onMoveAll={() =>
+                void api
+                  .rolloverTasks(
+                    'move_all',
+                    rolloverTasks.map((rt) => rt.id),
+                    logicalToday,
+                  )
+                  .then(onRefresh)
+              }
+              onAbandonAll={() =>
+                void api
+                  .rolloverTasks(
+                    'abandon_all',
+                    rolloverTasks.map((rt) => rt.id),
+                    logicalToday,
+                  )
+                  .then(onRefresh)
+              }
+            />
 
-            {/* Parallel Focus Strip */}
-            {focusedTasks.length > 0 && (
-              <div className="rounded-xl border border-sky-400/30 bg-sky-400/10 px-2.5 py-1.5 space-y-1 shrink-0">
-                <div className="flex items-center justify-between text-[11px] text-sky-200">
-                  <button
-                    type="button"
-                    onClick={() => setFocusStripCollapsed((c) => !c)}
-                    className="inline-flex items-center gap-1 font-medium hover:text-sky-100"
-                    title={focusStripCollapsed ? t.focusStripExpand : t.focusStripCollapse}
-                  >
-                    {focusStripCollapsed ? (
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    )}
-                    <span>{t.focusStripTitle(focusedTasks.length)}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onCollapseCapsule}
-                    className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-400/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/30 transition-colors whitespace-nowrap"
-                  >
-                    <Minimize2 className="w-3 h-3" />
-                    {t.collapseToCapsuleBtn}
-                  </button>
-                </div>
-                {!focusStripCollapsed && (
-                  <div className="space-y-1 max-h-[76px] overflow-y-auto fp-scroll">
-                    {focusedTasks.map((ft) => {
-                      const running = ft.focusStartedAt !== null;
-                      return (
-                        <div
-                          key={ft.id}
-                          className="flex items-center justify-between gap-2 rounded-lg bg-[#282E3A]/65 px-2 py-0.5 text-[11.5px]"
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span
-                              className={`w-2 h-2 rounded-full shrink-0 ${
-                                running ? 'bg-sky-300' : 'bg-slate-400'
-                              }`}
-                            />
-                            <span className="truncate text-slate-100">{ft.title}</span>
-                          </div>
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => void onToggleFocus(ft.id)}
-                              className="p-1 rounded hover:bg-white/10 text-slate-200"
-                              title={running ? t.pause : t.resume}
-                            >
-                              {running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void onToggleCompleteWithUndo(ft)}
-                              className="p-1 rounded hover:bg-sky-400/20 text-sky-200"
-                              title={t.complete}
-                            >
-                              <Check className="w-3 h-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void api.stopFocus(ft.id).then(onRefresh)}
-                              className="p-1 rounded hover:bg-white/10 text-slate-400"
-                              title={t.removeFocus}
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
+            <FocusedStrip
+              focusedTasks={focusedTasks}
+              locale={locale}
+              collapsed={focusStripCollapsed}
+              onToggleCollapse={() => setFocusStripCollapsed((c) => !c)}
+              onCollapseCapsule={onCollapseCapsule}
+              onToggleFocus={(id) => void onToggleFocus(id)}
+              onToggleComplete={(task) => void onToggleCompleteWithUndo(task)}
+              onStopFocus={(id) => void onStopFocus(id)}
+              onSetFocusState={(id, st) => void onSetFocusState(id, st)}
+              onJumpToSource={(id) => void onJumpToSource(id)}
+            />
 
-            {/* Inline Quick Capture with Auto-Expanding Property Bar */}
+            {/* Inline Quick Capture */}
             <form onSubmit={handleInlineSubmit} className="space-y-1.5 shrink-0">
               <div className="flex items-center gap-1.5">
                 <input
@@ -906,81 +794,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               )}
             </form>
 
-            {/* Daily Capacity Load Bar */}
-            <div
-              className="rounded-xl bg-[#282E3A]/60 border border-white/10 px-2.5 py-1.5 space-y-1.5 shrink-0"
-              title={capacityTooltip}
-            >
-              <div className="flex items-center justify-between text-[11px] gap-2">
-                <span className="text-slate-300 shrink-0">{t.capacityLabel}</span>
-                <div className="flex items-center gap-1.5 font-mono tabular-nums min-w-0">
-                  <span className={capacity.overloadMin > 0 ? 'text-rose-300' : 'text-slate-200'}>
-                    {(capacity.totalPlannedMin / 60).toFixed(1)}h /{' '}
-                    {(capacity.capacityMin / 60).toFixed(1)}h
-                  </span>
-                  {capacity.overloadMin > 0 ? (
-                    <span className="rounded bg-rose-500/25 border border-rose-400/40 px-1.5 py-0.5 text-[10px] text-rose-200 shrink-0">
-                      {t.overloadTag(formatMinutesCompact(capacity.overloadMin))}
-                    </span>
-                  ) : capacity.availableMin > 0 ? (
-                    <span className="text-[10px] text-slate-400 shrink-0">
-                      {t.availableTag(formatMinutesCompact(capacity.availableMin))}
-                    </span>
-                  ) : (
-                    <span className="text-[10px] text-sky-300/90 shrink-0">{t.fullTag}</span>
-                  )}
-                </div>
-              </div>
-
-              <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden flex">
-                {capSpentPct > 0 && (
-                  <div
-                    className={`h-full transition-all duration-150 ${
-                      capacity.spentMin > capacity.capacityMin ? 'bg-rose-400' : 'bg-sky-400'
-                    }`}
-                    style={{ width: `${capSpentPct}%` }}
-                  />
-                )}
-                {capRemainingPct > 0 && (
-                  <div
-                    className={`h-full transition-all duration-150 ${
-                      capacity.overloadMin > 0 ? 'bg-rose-400/90' : 'bg-slate-200/80'
-                    }`}
-                    style={{ width: `${capRemainingPct}%` }}
-                  />
-                )}
-              </div>
-
-              <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
-                <div className="flex items-center gap-2 font-mono tabular-nums shrink-0">
-                  <span className="inline-flex items-center gap-1 text-sky-200/90">
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
-                    {t.spentLegend(formatMinutesCompact(capacity.spentMin))}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-slate-300">
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        capacity.overloadMin > 0 ? 'bg-rose-400' : 'bg-slate-200/80'
-                      }`}
-                    />
-                    {t.remainingLegend(formatMinutesCompact(capacity.remainingMin))}
-                  </span>
-                </div>
-                {(capacity.unestimatedCount > 0 ||
-                  capacity.crossDayCount > 0 ||
-                  capacity.inferredCount > 0) && (
-                  <div className="truncate text-right text-slate-400">
-                    {[
-                      capacity.unestimatedCount > 0 ? t.unestimatedShort(capacity.unestimatedCount) : null,
-                      capacity.inferredCount > 0 ? t.inferredShort(capacity.inferredCount) : null,
-                      capacity.crossDayCount > 0 ? t.crossDayShort(capacity.crossDayCount) : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </div>
-                )}
-              </div>
-            </div>
+            <CapacityBar capacity={capacity} locale={locale} />
 
             {/* Scrollable Task List */}
             <div className="flex-1 min-h-0 overflow-y-auto fp-scroll space-y-1.5 pr-0.5">
@@ -993,377 +807,42 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   {t.emptyListSuffix}
                 </div>
               ) : (
-                pendingTasks.map((task) => {
-                  const overdue = isTaskOverdue(task);
-                  const startLabel = formatDateTimeShort(task.startAt, logicalToday);
-                  const dueLabel = formatDateTimeShort(task.dueAt, logicalToday);
-                  const spanInfo = getTaskSpanInfo(task);
-                  const expanded = expandedSubtaskIds.has(task.id);
-                  const doneSubs = task.subtasks.filter((s) => s.completed).length;
-
-                  return (
-                    <div
-                      key={task.id}
-                      draggable={settings.sortMode === 'manual'}
-                      onDragStart={() => setDraggedId(task.id)}
-                      onDragOver={(e) => {
-                        if (settings.sortMode === 'manual') e.preventDefault();
-                      }}
-                      onDrop={() => void handleManualDrop(task.id)}
-                      className={`group relative rounded-xl border px-2.5 py-2 transition-colors ${
-                        overdue
-                          ? 'border-red-400/40 bg-red-500/12'
-                          : task.isFocused
-                            ? 'border-sky-400/40 bg-sky-400/10'
-                            : 'border-white/10 bg-[#303745]/70 hover:bg-[#373F4E]/80'
-                      }`}
-                    >
-                      <div className="flex items-start gap-2">
-                        {settings.sortMode === 'manual' && (
-                          <GripVertical className="w-3.5 h-3.5 text-slate-500 mt-0.5 cursor-grab shrink-0" />
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => void onToggleCompleteWithUndo(task)}
-                          className="mt-0.5 w-4 h-4 rounded-md border border-slate-300/45 hover:border-sky-300 flex items-center justify-center shrink-0"
-                          title={t.completeTaskTitle}
-                        />
-
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-start gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openTaskEditor(task)}
-                              className={`mt-[2px] shrink-0 rounded border px-1 py-0.2 text-[10px] font-mono hover:brightness-110 ${PRIORITY_BADGE[task.priority]}`}
-                              title={t.editPropsTitle}
-                            >
-                              {task.priority}
-                            </button>
-                            <span className="text-[13px] font-medium text-slate-100 line-clamp-2 break-words leading-snug select-text cursor-text">
-                              {task.title}
-                            </span>
-                          </div>
-
-                          <div className="mt-1 flex items-center gap-2 flex-wrap text-[11px] text-slate-400 font-mono tabular-nums">
-                            {task.estimatedMin !== null && (
-                              <button
-                                type="button"
-                                onClick={() => openTaskEditor(task)}
-                                className="inline-flex items-center gap-0.5 whitespace-nowrap hover:text-sky-200"
-                                title={t.editEstimateTitle}
-                              >
-                                <Clock className="w-3 h-3" />
-                                {formatMinutesCompact(task.estimatedMin)}
-                              </button>
-                            )}
-                            {startLabel && (
-                              <button
-                                type="button"
-                                onClick={() => openTaskEditor(task)}
-                                className="whitespace-nowrap hover:text-sky-200"
-                                title={t.editStartTitle}
-                              >
-                                {t.startPrefix}{startLabel}
-                              </button>
-                            )}
-                            {dueLabel && (
-                              <button
-                                type="button"
-                                onClick={() => openTaskEditor(task)}
-                                className={`whitespace-nowrap hover:underline ${overdue ? 'text-red-300' : ''}`}
-                                title={t.editDueTitle}
-                              >
-                                {t.duePrefix}{dueLabel}
-                                {overdue ? t.overdueSuffix : ''}
-                              </button>
-                            )}
-                            {spanInfo.isCrossDay && (
-                              <span className="whitespace-nowrap rounded bg-sky-400/15 border border-sky-400/30 px-1 py-0.2 text-[10px] text-sky-200">
-                                {t.spanDays(
-                                  spanInfo.spanDays,
-                                  spanInfo.todayShareMin > 0
-                                    ? formatMinutesCompact(spanInfo.todayShareMin)
-                                    : '',
-                                )}
-                              </span>
-                            )}
-                            {task.subtasks.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => toggleSubtaskDrawer(task.id)}
-                                className="inline-flex items-center gap-1.5 text-sky-200 hover:text-sky-100"
-                              >
-                                <span>
-                                  {t.subtasksLabel(doneSubs, task.subtasks.length)}
-                                </span>
-                                <span className="w-10 h-1 rounded-full bg-white/10 overflow-hidden">
-                                  <span
-                                    className={`block h-full rounded-full transition-all duration-150 ${
-                                      doneSubs === task.subtasks.length
-                                        ? 'bg-sky-300'
-                                        : 'bg-sky-300/75'
-                                    }`}
-                                    style={{
-                                      width: `${Math.round((doneSubs / task.subtasks.length) * 100)}%`,
-                                    }}
-                                  />
-                                </span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 absolute right-1.5 top-1.5 z-10 rounded-lg border border-white/15 bg-[#282E3A]/95 backdrop-blur-md px-1 py-0.5 shadow-lg">
-                        <button
-                          type="button"
-                          onClick={() => void onToggleFocus(task.id)}
-                          className="p-1 rounded hover:bg-sky-400/20 text-sky-200"
-                          title={
-                            task.isFocused && task.focusStartedAt ? t.pauseFocusTitle : t.startFocusTitle
-                          }
-                        >
-                          {task.isFocused && task.focusStartedAt ? (
-                            <Pause className="w-3.5 h-3.5" />
-                          ) : (
-                            <Play className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void api.deferTask(task.id, '+1h', logicalToday).then(onRefresh)
-                          }
-                          className="px-1 py-0.5 rounded text-[10px] font-mono hover:bg-white/10 text-slate-300"
-                          title={t.defer1hTitle}
-                        >
-                          +1h
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void api.deferTask(task.id, 'tomorrow', logicalToday).then(onRefresh)
-                          }
-                          className="p-1 rounded hover:bg-white/10 text-slate-300"
-                          title={t.moveTomorrowTitle}
-                        >
-                          <CalendarArrowUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyTask(task)}
-                          className="p-1 rounded hover:bg-white/10 text-slate-300"
-                          title={t.copyTaskTitle}
-                        >
-                          {copiedTaskId === task.id ? (
-                            <Check className="w-3.5 h-3.5 text-sky-300" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openTaskEditor(task)}
-                          className={`p-1 rounded transition-colors ${
-                            editingTaskId === task.id
-                              ? 'bg-sky-400/20 text-sky-200'
-                              : 'hover:bg-white/10 text-slate-300'
-                          }`}
-                          title={t.editPropsTitle}
-                        >
-                          <SlidersHorizontal className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleSubtaskDrawer(task.id)}
-                          className="p-1 rounded hover:bg-white/10 text-slate-300"
-                          title={t.manageSubtasksTitle}
-                        >
-                          <ListPlus className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void onSoftDeleteWithUndo(task)}
-                          className="p-1 rounded hover:bg-rose-500/20 text-rose-300"
-                          title={t.deleteTaskTitle}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-
-                      {/* Inline Task Property Editor */}
-                      {editingTaskId === task.id && (
-                        <div className="mt-2 rounded-xl border border-sky-400/30 bg-[#282E3A]/85 p-2 space-y-2 text-[11px] fp-surface-enter">
-                          <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                            <div className="flex items-center gap-1">
-                              <span className="text-slate-400 text-[10.5px]">{t.priorityLabel}</span>
-                              {ALL_PRIORITIES.map((p) => (
-                                <button
-                                  key={p}
-                                  type="button"
-                                  onClick={() => setEditPriority(p)}
-                                  className={`rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] ${
-                                    editPriority === p
-                                      ? PRIORITY_BADGE[p]
-                                      : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
-                                  }`}
-                                >
-                                  {p}
-                                </button>
-                              ))}
-                            </div>
-
-                            <div className="flex items-center gap-1">
-                              <span className="text-slate-400 text-[10.5px]">{t.durationLabel}</span>
-                              {HOUR_PRESETS.map((preset) => (
-                                <button
-                                  key={preset.label}
-                                  type="button"
-                                  onClick={() => {
-                                    const next = editEstMin === preset.min ? null : preset.min;
-                                    updateEditEstimate(next);
-                                  }}
-                                  className={`rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] ${
-                                    editEstMin === preset.min
-                                      ? 'border-sky-400/45 bg-sky-400/20 text-sky-100'
-                                      : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
-                                  }`}
-                                >
-                                  {preset.label}
-                                </button>
-                              ))}
-                              <div className="inline-flex items-center rounded-md border border-white/10 bg-[#303745] px-1.5 py-0.5">
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  placeholder={t.durationPlaceholder}
-                                  value={editHoursText}
-                                  onChange={(e) => {
-                                    const raw = e.target.value;
-                                    updateEditEstimate(parseHoursToMinutes(raw), raw);
-                                  }}
-                                  className="w-10 bg-transparent text-center font-mono text-[10.5px] text-sky-200 placeholder:text-slate-500 focus:outline-none"
-                                />
-                                <span className="text-[10px] font-mono text-slate-400">h</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <TimeRangePicker
-                            locale={locale}
-                            logicalToday={logicalToday}
-                            startDate={editStartDate}
-                            startTime={editStartTime}
-                            dueDate={editDueDate}
-                            dueTime={editDueTime}
-                            estimatedMin={editEstMin}
-                            onChangeRange={(next) => {
-                              setEditStartDate(next.startDate);
-                              setEditStartTime(next.startTime);
-                              setEditDueDate(next.dueDate);
-                              setEditDueTime(next.dueTime);
-                              if (next.estimatedMin !== undefined) {
-                                setEditEstMin(next.estimatedMin);
-                                setEditHoursText(formatMinutesToHoursInput(next.estimatedMin));
-                              }
-                            }}
-                          />
-
-                          <div className="flex items-center justify-end gap-1 pt-1 border-t border-white/10">
-                            <button
-                              type="button"
-                              onClick={() => setEditingTaskId(null)}
-                              className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10"
-                            >
-                              {t.cancel}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleSaveTaskEdit(task)}
-                              className="rounded-md border border-sky-400/45 bg-sky-400/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/30"
-                            >
-                              {t.save}
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* 1-Level Subtasks */}
-                      {expanded && (
-                        <div className="mt-2 ml-2 pl-2.5 border-l border-white/15 space-y-1">
-                          {task.subtasks.map((sub) => (
-                            <div
-                              key={sub.id}
-                              className="group/sub flex items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-xs hover:bg-white/5 transition-colors"
-                            >
-                              <div className="flex items-center gap-2 min-w-0 flex-1">
-                                <button
-                                  type="button"
-                                  onClick={() => void api.toggleSubtask(sub.id).then(onRefresh)}
-                                  className={`w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-colors ${
-                                    sub.completed
-                                      ? 'bg-sky-400/30 border-sky-300/70'
-                                      : 'border-slate-300/40 bg-white/5 hover:border-sky-300/70'
-                                  }`}
-                                  title={t.toggleSubtaskTitle}
-                                >
-                                  {sub.completed && <Check className="w-2.5 h-2.5 text-sky-100" />}
-                                </button>
-                                <span
-                                  className={`truncate select-text cursor-text ${
-                                    sub.completed
-                                      ? 'line-through text-slate-500'
-                                      : 'text-slate-200'
-                                  }`}
-                                >
-                                  {sub.title}
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => void api.deleteSubtask(sub.id).then(onRefresh)}
-                                className="p-0.5 rounded opacity-0 group-hover/sub:opacity-100 text-slate-400 hover:text-rose-300 transition-opacity"
-                                title={t.deleteSubtaskTitle}
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            </div>
-                          ))}
-                          <div className="flex items-center gap-1.5 px-1.5 pt-0.5">
-                            <Plus className="w-3 h-3 text-slate-400 shrink-0" />
-                            <input
-                              type="text"
-                              value={subtaskDrafts[task.id] ?? ''}
-                              onChange={(e) =>
-                                setSubtaskDrafts((prev) => ({
-                                  ...prev,
-                                  [task.id]: e.target.value,
-                                }))
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  void handleAddSubtask(task.id);
-                                }
-                              }}
-                              placeholder={t.addSubtaskPlaceholder}
-                              className="flex-1 bg-transparent py-1 text-[11px] text-slate-100 placeholder:text-slate-400 focus:outline-none"
-                            />
-                            {(subtaskDrafts[task.id] ?? '').trim() && (
-                              <button
-                                type="button"
-                                onClick={() => void handleAddSubtask(task.id)}
-                                className="rounded-md bg-sky-400/20 border border-sky-400/40 px-1.5 py-0.5 text-[10px] text-sky-100 hover:bg-sky-400/30"
-                              >
-                                {t.addSubtaskBtn}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
+                pendingTasks.map((task) => (
+                  <TaskCard
+                    key={task.id}
+                    task={task}
+                    locale={locale}
+                    logicalToday={logicalToday}
+                    sortMode={settings.sortMode}
+                    isEditing={editingTaskId === task.id}
+                    editDraft={editDraft}
+                    isSubtasksExpanded={expandedSubtaskIds.has(task.id)}
+                    subtaskDraft={subtaskDrafts[task.id] ?? ''}
+                    copied={copiedTaskId === task.id}
+                    onDragStart={() => setDraggedId(task.id)}
+                    onDrop={() => void handleManualDrop(task.id)}
+                    onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
+                    onToggleFocus={(id) => void onToggleFocus(id)}
+                    onDefer1h={(id) => void api.deferTask(id, '+1h', logicalToday).then(onRefresh)}
+                    onMoveTomorrow={(id) =>
+                      void api.deferTask(id, 'tomorrow', logicalToday).then(onRefresh)
+                    }
+                    onCopyTask={(tk) => void handleCopyTask(tk)}
+                    onOpenEditor={openTaskEditor}
+                    onChangeEditDraft={setEditDraft}
+                    onCancelEdit={() => setEditingTaskId(null)}
+                    onSaveEdit={(tk) => void handleSaveTaskEdit(tk)}
+                    onToggleSubtaskDrawer={toggleSubtaskDrawer}
+                    onToggleSubtask={(subId) => void onToggleSubtask(subId)}
+                    onDeleteSubtask={(subId) => void api.deleteSubtask(subId).then(onRefresh)}
+                    onChangeSubtaskDraft={(id, val) =>
+                      setSubtaskDrafts((prev) => ({ ...prev, [id]: val }))
+                    }
+                    onAddSubtask={(id) => void handleAddSubtask(id)}
+                    onSoftDelete={(tk) => void onSoftDeleteWithUndo(tk)}
+                    onWheelEstimate={onUpdateEstimate}
+                  />
+                ))
               )}
 
               {/* Collapsible Completed Section */}

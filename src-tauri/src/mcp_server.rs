@@ -240,6 +240,7 @@ fn dispatch_tool_call(name: &str, args: &Value, client: &AiHttpClient) -> Value 
                 "estimatedMin",
                 "startAt",
                 "dueAt",
+                "notes",
                 "scheduledDate",
             ] {
                 if let Some(val) = args.get(key) {
@@ -317,6 +318,13 @@ fn dispatch_tool_call(name: &str, args: &Value, client: &AiHttpClient) -> Value 
             let path = format!("/api/v1/subtasks/{}", percent_encode(subtask_id));
             map_client_result(client.request("DELETE", &path, None))
         }
+        "notify_task" => {
+            let path = match args.get("taskId").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                Some(id) => format!("/api/v1/tasks/{}/notify", percent_encode(id)),
+                None => "/api/v1/focus/notify".to_string(),
+            };
+            map_client_result(client.request("POST", &path, Some(args)))
+        }
         _ => tool_error("UNKNOWN_TOOL", &format!("Unknown tool: {name}")),
     }
 }
@@ -358,6 +366,7 @@ pub fn mcp_tool_definitions() -> Vec<Value> {
                     "estimatedMin": { "type": "integer" },
                     "startAt": { "type": "string", "description": "ISO-8601 RFC3339 timestamp" },
                     "dueAt": { "type": "string", "description": "ISO-8601 RFC3339 timestamp" },
+                    "notes": { "type": "string", "description": "Optional URL, error snippet, or task notes" },
                     "scheduledDate": { "type": "string", "description": "YYYY-MM-DD (defaults to logical today)" },
                     "subtasks": {
                         "type": "array",
@@ -383,6 +392,7 @@ pub fn mcp_tool_definitions() -> Vec<Value> {
                                 "estimatedMin": { "type": "integer" },
                                 "startAt": { "type": "string" },
                                 "dueAt": { "type": "string" },
+                                "notes": { "type": "string" },
                                 "scheduledDate": { "type": "string" },
                                 "subtasks": {
                                     "type": "array",
@@ -408,6 +418,7 @@ pub fn mcp_tool_definitions() -> Vec<Value> {
                     "estimatedMin": { "type": ["integer", "null"] },
                     "startAt": { "type": ["string", "null"] },
                     "dueAt": { "type": ["string", "null"] },
+                    "notes": { "type": ["string", "null"] },
                     "scheduledDate": { "type": "string" }
                 },
                 "required": ["id"]
@@ -493,6 +504,25 @@ pub fn mcp_tool_definitions() -> Vec<Value> {
                 "required": ["subtaskId"]
             }
         }),
+        json!({
+            "name": "notify_task",
+            "description": "Update a parallel focus slot state (focusing, waiting, needs_attention), optionally trigger a capsule pulse, and attach source app/window metadata for one-click jump back.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "taskId": { "type": "string", "description": "Optional target task ID (defaults to active focused task or title match)" },
+                    "title": { "type": "string", "description": "Optional partial title match when taskId is omitted" },
+                    "state": { "type": "string", "enum": ["focusing", "waiting", "needs_attention"], "default": "needs_attention" },
+                    "message": { "type": "string", "description": "Short status or attention prompt shown on the Focus Capsule" },
+                    "autoFocus": { "type": "boolean", "default": true },
+                    "sourceApp": { "type": "string" },
+                    "sourceBundleId": { "type": "string" },
+                    "sourceWindowTitle": { "type": "string" },
+                    "sourcePid": { "type": "integer" },
+                    "sourceCwd": { "type": "string" }
+                }
+            }
+        }),
     ]
 }
 
@@ -524,7 +554,7 @@ mod tests {
         let list_resp: Value =
             serde_json::from_str(&handle_jsonrpc_line(list_line, &client).unwrap()).unwrap();
         let tools = list_resp["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 12);
+        assert_eq!(tools.len(), 13);
 
         let names: Vec<&str> = tools
             .iter()
@@ -543,6 +573,7 @@ mod tests {
             "add_subtask",
             "toggle_subtask",
             "delete_subtask",
+            "notify_task",
         ] {
             assert!(names.contains(&expected), "missing tool {expected}");
         }

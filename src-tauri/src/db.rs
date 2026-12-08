@@ -1,3 +1,4 @@
+use crate::source_window::SourceWindowMeta;
 use chrono::{DateTime, Duration, Local, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,10 @@ pub struct Subtask {
     pub created_at: String,
 }
 
+fn default_focus_state() -> String {
+    "focusing".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Task {
@@ -27,10 +32,26 @@ pub struct Task {
     #[serde(default)]
     pub start_at: Option<String>,
     pub due_at: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
     pub scheduled_date: String,
     pub status: String,
     pub is_focused: bool,
     pub focus_started_at: Option<String>,
+    #[serde(default = "default_focus_state")]
+    pub focus_state: String,
+    #[serde(default)]
+    pub attention_message: Option<String>,
+    #[serde(default)]
+    pub source_app: Option<String>,
+    #[serde(default)]
+    pub source_bundle_id: Option<String>,
+    #[serde(default)]
+    pub source_window_title: Option<String>,
+    #[serde(default)]
+    pub source_pid: Option<i64>,
+    #[serde(default)]
+    pub source_cwd: Option<String>,
     pub actual_sec: i64,
     pub manual_order: i64,
     pub created_at: String,
@@ -38,6 +59,38 @@ pub struct Task {
     pub completed_at: Option<String>,
     pub deleted_at: Option<String>,
     pub subtasks: Vec<Subtask>,
+}
+
+const TASK_SELECT_COLS: &str = "id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date, status, is_focused, focus_started_at, COALESCE(focus_state, 'focusing'), attention_message, source_app, source_bundle_id, source_window_title, source_pid, source_cwd, actual_sec, manual_order, created_at, updated_at, completed_at, deleted_at";
+
+fn task_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Task> {
+    Ok(Task {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        priority: row.get(2)?,
+        estimated_min: row.get(3)?,
+        start_at: row.get(4)?,
+        due_at: row.get(5)?,
+        notes: row.get(6)?,
+        scheduled_date: row.get(7)?,
+        status: row.get(8)?,
+        is_focused: row.get::<_, i64>(9)? != 0,
+        focus_started_at: row.get(10)?,
+        focus_state: row.get(11)?,
+        attention_message: row.get(12)?,
+        source_app: row.get(13)?,
+        source_bundle_id: row.get(14)?,
+        source_window_title: row.get(15)?,
+        source_pid: row.get(16)?,
+        source_cwd: row.get(17)?,
+        actual_sec: row.get(18)?,
+        manual_order: row.get(19)?,
+        created_at: row.get(20)?,
+        updated_at: row.get(21)?,
+        completed_at: row.get(22)?,
+        deleted_at: row.get(23)?,
+        subtasks: Vec::new(),
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -100,6 +153,10 @@ fn default_ai_api_port() -> u16 {
     21740
 }
 
+fn default_capsule_dock_edge() -> String {
+    "none".to_string()
+}
+
 pub fn generate_ai_api_token() -> String {
     Uuid::new_v4().simple().to_string()
 }
@@ -149,6 +206,10 @@ pub struct Settings {
     pub capsule_size: String,
     #[serde(default = "default_true")]
     pub capsule_show_over_fullscreen: bool,
+    #[serde(default = "default_true")]
+    pub capsule_auto_hide: bool,
+    #[serde(default = "default_capsule_dock_edge")]
+    pub capsule_dock_edge: String,
     #[serde(default = "default_reminder_position")]
     pub reminder_position: String,
     #[serde(default)]
@@ -191,6 +252,8 @@ impl Default for Settings {
             capsule_opacity: default_capsule_opacity(),
             capsule_size: default_capsule_size(),
             capsule_show_over_fullscreen: true,
+            capsule_auto_hide: true,
+            capsule_dock_edge: default_capsule_dock_edge(),
             reminder_position: default_reminder_position(),
             reminder_x: None,
             reminder_y: None,
@@ -241,6 +304,8 @@ pub struct CreateTaskInput {
     #[serde(default)]
     pub start_at: Option<String>,
     pub due_at: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
     pub scheduled_date: String,
 }
 
@@ -256,6 +321,8 @@ pub struct UpdateTaskInput {
     pub start_at: Option<Option<String>>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub due_at: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub notes: Option<Option<String>>,
     pub scheduled_date: Option<String>,
 }
 
@@ -319,10 +386,18 @@ impl Database {
                     estimated_min INTEGER,
                     start_at TEXT,
                     due_at TEXT,
+                    notes TEXT,
                     scheduled_date TEXT NOT NULL,
                     status TEXT NOT NULL DEFAULT 'pending',
                     is_focused INTEGER NOT NULL DEFAULT 0,
                     focus_started_at TEXT,
+                    focus_state TEXT NOT NULL DEFAULT 'focusing',
+                    attention_message TEXT,
+                    source_app TEXT,
+                    source_bundle_id TEXT,
+                    source_window_title TEXT,
+                    source_pid INTEGER,
+                    source_cwd TEXT,
                     actual_sec INTEGER NOT NULL DEFAULT 0,
                     manual_order INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
@@ -354,27 +429,41 @@ impl Database {
             )
             .map_err(|e| format!("init schema: {e}"))?;
 
-        let has_start_at = self
+        self.ensure_task_column("start_at", "TEXT")?;
+        self.ensure_task_column("notes", "TEXT")?;
+        self.ensure_task_column("focus_state", "TEXT NOT NULL DEFAULT 'focusing'")?;
+        self.ensure_task_column("attention_message", "TEXT")?;
+        self.ensure_task_column("source_app", "TEXT")?;
+        self.ensure_task_column("source_bundle_id", "TEXT")?;
+        self.ensure_task_column("source_window_title", "TEXT")?;
+        self.ensure_task_column("source_pid", "INTEGER")?;
+        self.ensure_task_column("source_cwd", "TEXT")?;
+
+        Ok(())
+    }
+
+    fn ensure_task_column(&self, column_name: &str, column_def: &str) -> Result<(), String> {
+        let mut stmt = self
             .conn
             .prepare("PRAGMA table_info(tasks)")
-            .and_then(|mut stmt| {
-                let mut rows = stmt.query([])?;
-                while let Some(row) = rows.next()? {
-                    let name: String = row.get(1)?;
-                    if name == "start_at" {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            })
-            .unwrap_or(true);
-
-        if !has_start_at {
-            self.conn
-                .execute("ALTER TABLE tasks ADD COLUMN start_at TEXT", [])
-                .map_err(|e| format!("migrate start_at: {e}"))?;
+            .map_err(|e| format!("pragma table_info(tasks): {e}"))?;
+        let mut rows = stmt
+            .query([])
+            .map_err(|e| format!("query pragma table_info: {e}"))?;
+        while let Some(row) = rows.next().map_err(|e| format!("next pragma row: {e}"))? {
+            let name: String = row.get(1).map_err(|e| format!("read column name: {e}"))?;
+            if name == column_name {
+                return Ok(());
+            }
         }
-
+        drop(rows);
+        drop(stmt);
+        self.conn
+            .execute(
+                &format!("ALTER TABLE tasks ADD COLUMN {column_name} {column_def}"),
+                [],
+            )
+            .map_err(|e| format!("migrate {column_name}: {e}"))?;
         Ok(())
     }
 
@@ -468,13 +557,9 @@ impl Database {
     pub fn get_snapshot(&self, logical_today: &str) -> Result<AppSnapshot, String> {
         let all_subtasks = self.load_subtasks_map()?;
 
-        let mut stmt = self
-            .conn
-            .prepare(
-                "
-                SELECT id, title, priority, estimated_min, start_at, due_at, scheduled_date, status,
-                       is_focused, focus_started_at, actual_sec, manual_order,
-                       created_at, updated_at, completed_at, deleted_at
+        let snapshot_sql = format!(
+            "
+                SELECT {TASK_SELECT_COLS}
                 FROM tasks
                 WHERE deleted_at IS NULL
                   AND (
@@ -482,33 +567,15 @@ impl Database {
                     OR (scheduled_date < ?1 AND status = 'pending')
                   )
                 ORDER BY manual_order ASC, created_at ASC
-                ",
-            )
+            "
+        );
+        let mut stmt = self
+            .conn
+            .prepare(&snapshot_sql)
             .map_err(|e| format!("prepare snapshot: {e}"))?;
 
         let rows = stmt
-            .query_map(params![logical_today], |row| {
-                let id: String = row.get(0)?;
-                Ok(Task {
-                    id: id.clone(),
-                    title: row.get(1)?,
-                    priority: row.get(2)?,
-                    estimated_min: row.get(3)?,
-                    start_at: row.get(4)?,
-                    due_at: row.get(5)?,
-                    scheduled_date: row.get(6)?,
-                    status: row.get(7)?,
-                    is_focused: row.get::<_, i64>(8)? != 0,
-                    focus_started_at: row.get(9)?,
-                    actual_sec: row.get(10)?,
-                    manual_order: row.get(11)?,
-                    created_at: row.get(12)?,
-                    updated_at: row.get(13)?,
-                    completed_at: row.get(14)?,
-                    deleted_at: row.get(15)?,
-                    subtasks: Vec::new(),
-                })
-            })
+            .query_map(params![logical_today], task_from_row)
             .map_err(|e| format!("query snapshot: {e}"))?;
 
         let mut today_tasks = Vec::new();
@@ -581,52 +648,22 @@ impl Database {
     pub fn list_tasks_filtered(&self, filter: &TaskFilter) -> Result<Vec<Task>, String> {
         let all_subtasks = self.load_subtasks_map()?;
         let sql = if filter.include_deleted {
-            "
-            SELECT id, title, priority, estimated_min, start_at, due_at, scheduled_date, status,
-                   is_focused, focus_started_at, actual_sec, manual_order,
-                   created_at, updated_at, completed_at, deleted_at
-            FROM tasks
-            ORDER BY manual_order ASC, created_at ASC
-            "
+            format!(
+                "SELECT {TASK_SELECT_COLS} FROM tasks ORDER BY manual_order ASC, created_at ASC"
+            )
         } else {
-            "
-            SELECT id, title, priority, estimated_min, start_at, due_at, scheduled_date, status,
-                   is_focused, focus_started_at, actual_sec, manual_order,
-                   created_at, updated_at, completed_at, deleted_at
-            FROM tasks
-            WHERE deleted_at IS NULL
-            ORDER BY manual_order ASC, created_at ASC
-            "
+            format!(
+                "SELECT {TASK_SELECT_COLS} FROM tasks WHERE deleted_at IS NULL ORDER BY manual_order ASC, created_at ASC"
+            )
         };
 
         let mut stmt = self
             .conn
-            .prepare(sql)
+            .prepare(&sql)
             .map_err(|e| format!("prepare list tasks: {e}"))?;
 
         let rows = stmt
-            .query_map([], |row| {
-                let id: String = row.get(0)?;
-                Ok(Task {
-                    id: id.clone(),
-                    title: row.get(1)?,
-                    priority: row.get(2)?,
-                    estimated_min: row.get(3)?,
-                    start_at: row.get(4)?,
-                    due_at: row.get(5)?,
-                    scheduled_date: row.get(6)?,
-                    status: row.get(7)?,
-                    is_focused: row.get::<_, i64>(8)? != 0,
-                    focus_started_at: row.get(9)?,
-                    actual_sec: row.get(10)?,
-                    manual_order: row.get(11)?,
-                    created_at: row.get(12)?,
-                    updated_at: row.get(13)?,
-                    completed_at: row.get(14)?,
-                    deleted_at: row.get(15)?,
-                    subtasks: Vec::new(),
-                })
-            })
+            .query_map([], task_from_row)
             .map_err(|e| format!("query list tasks: {e}"))?;
 
         let date_filter = filter
@@ -684,38 +721,10 @@ impl Database {
     }
 
     pub fn get_task_by_id(&self, id: &str) -> Result<Task, String> {
+        let sql = format!("SELECT {TASK_SELECT_COLS} FROM tasks WHERE id = ?1");
         let mut task = self
             .conn
-            .query_row(
-                "
-                SELECT id, title, priority, estimated_min, start_at, due_at, scheduled_date, status,
-                       is_focused, focus_started_at, actual_sec, manual_order,
-                       created_at, updated_at, completed_at, deleted_at
-                FROM tasks WHERE id = ?1
-                ",
-                params![id],
-                |row| {
-                    Ok(Task {
-                        id: row.get(0)?,
-                        title: row.get(1)?,
-                        priority: row.get(2)?,
-                        estimated_min: row.get(3)?,
-                        start_at: row.get(4)?,
-                        due_at: row.get(5)?,
-                        scheduled_date: row.get(6)?,
-                        status: row.get(7)?,
-                        is_focused: row.get::<_, i64>(8)? != 0,
-                        focus_started_at: row.get(9)?,
-                        actual_sec: row.get(10)?,
-                        manual_order: row.get(11)?,
-                        created_at: row.get(12)?,
-                        updated_at: row.get(13)?,
-                        completed_at: row.get(14)?,
-                        deleted_at: row.get(15)?,
-                        subtasks: Vec::new(),
-                    })
-                },
-            )
+            .query_row(&sql, params![id], task_from_row)
             .map_err(|e| format!("task not found ({id}): {e}"))?;
 
         let mut stmt = self
@@ -767,10 +776,10 @@ impl Database {
             .execute(
                 "
                 INSERT INTO tasks (
-                    id, title, priority, estimated_min, start_at, due_at, scheduled_date,
+                    id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date,
                     status, is_focused, focus_started_at, actual_sec, manual_order,
                     created_at, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', 0, NULL, 0, ?8, ?9, ?9)
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', 0, NULL, 0, ?9, ?10, ?10)
                 ",
                 params![
                     id,
@@ -779,6 +788,7 @@ impl Database {
                     input.estimated_min,
                     input.start_at,
                     input.due_at,
+                    input.notes,
                     input.scheduled_date,
                     next_order,
                     now
@@ -824,10 +834,10 @@ impl Database {
         tx.execute(
             "
             INSERT INTO tasks (
-                id, title, priority, estimated_min, start_at, due_at, scheduled_date,
+                id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date,
                 status, is_focused, focus_started_at, actual_sec, manual_order,
                 created_at, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', 0, NULL, 0, ?8, ?9, ?9)
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', 0, NULL, 0, ?9, ?10, ?10)
             ",
             params![
                 id,
@@ -836,6 +846,7 @@ impl Database {
                 input.estimated_min,
                 input.start_at,
                 input.due_at,
+                input.notes,
                 input.scheduled_date,
                 next_order,
                 now
@@ -876,6 +887,7 @@ impl Database {
         let estimated_min = input.estimated_min.unwrap_or(existing.estimated_min);
         let start_at = input.start_at.unwrap_or(existing.start_at);
         let due_at = input.due_at.unwrap_or(existing.due_at);
+        let notes = input.notes.unwrap_or(existing.notes);
         let scheduled_date = input.scheduled_date.unwrap_or(existing.scheduled_date);
         let now = Utc::now().to_rfc3339();
 
@@ -884,8 +896,8 @@ impl Database {
                 "
                 UPDATE tasks
                 SET title = ?1, priority = ?2, estimated_min = ?3, start_at = ?4, due_at = ?5,
-                    scheduled_date = ?6, updated_at = ?7
-                WHERE id = ?8
+                    notes = ?6, scheduled_date = ?7, updated_at = ?8
+                WHERE id = ?9
                 ",
                 params![
                     title,
@@ -893,6 +905,7 @@ impl Database {
                     estimated_min,
                     start_at,
                     due_at,
+                    notes,
                     scheduled_date,
                     now,
                     input.id
@@ -936,6 +949,7 @@ impl Database {
                     "
                     UPDATE tasks
                     SET status = 'completed', is_focused = 0, focus_started_at = NULL,
+                        focus_state = 'focusing', attention_message = NULL,
                         actual_sec = ?1, completed_at = ?2, updated_at = ?2
                     WHERE id = ?3
                     ",
@@ -993,7 +1007,8 @@ impl Database {
                 .execute(
                     "
                     UPDATE tasks
-                    SET is_focused = 1, focus_started_at = ?1, updated_at = ?1
+                    SET is_focused = 1, focus_started_at = ?1, focus_state = 'focusing',
+                        attention_message = NULL, updated_at = ?1
                     WHERE id = ?2
                     ",
                     params![now, id],
@@ -1018,7 +1033,8 @@ impl Database {
                 .execute(
                     "
                     UPDATE tasks
-                    SET focus_started_at = ?1, updated_at = ?1
+                    SET focus_started_at = ?1, focus_state = 'focusing',
+                        attention_message = NULL, updated_at = ?1
                     WHERE id = ?2
                     ",
                     params![now, id],
@@ -1039,7 +1055,8 @@ impl Database {
             .execute(
                 "
                 UPDATE tasks
-                SET is_focused = 0, focus_started_at = NULL, actual_sec = ?1, updated_at = ?2
+                SET is_focused = 0, focus_started_at = NULL, focus_state = 'focusing',
+                    attention_message = NULL, actual_sec = ?1, updated_at = ?2
                 WHERE id = ?3
                 ",
                 params![total_sec, now, id],
@@ -1047,6 +1064,172 @@ impl Database {
             .map_err(|e| format!("stop focus: {e}"))?;
 
         self.get_task_by_id(id)
+    }
+
+    pub fn set_focus_state(
+        &self,
+        id: &str,
+        state: &str,
+        attention_message: Option<&str>,
+        source: Option<&SourceWindowMeta>,
+        auto_focus: bool,
+    ) -> Result<Task, String> {
+        let normalized_state = match state.trim().to_ascii_lowercase().as_str() {
+            "focusing" | "focus" | "active" => "focusing",
+            "waiting" | "wait" | "pending_external" => "waiting",
+            "needs_attention" | "attention" | "alert" | "ready" => "needs_attention",
+            other => {
+                return Err(format!(
+                    "Invalid focusState '{other}'. Expected focusing, waiting, or needs_attention"
+                ))
+            }
+        };
+
+        let existing = self.get_task_by_id(id)?;
+        if existing.status != "pending" {
+            return Err("仅待办任务可更新专注状态".to_string());
+        }
+        if !existing.is_focused && auto_focus {
+            let active_count: i64 = self
+                .conn
+                .query_row(
+                    "SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL AND status = 'pending' AND is_focused = 1",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap_or(0);
+            if active_count >= 4 {
+                return Err("最多同时专注 4 项任务，请先移出或完成其中一项".to_string());
+            }
+        }
+
+        let now_dt = Utc::now();
+        let now = now_dt.to_rfc3339();
+
+        let (next_is_focused, next_started_at, next_actual_sec, next_msg) = match normalized_state
+        {
+            "focusing" => {
+                let will_focus = existing.is_focused || auto_focus;
+                let started = if will_focus {
+                    Some(existing.focus_started_at.clone().unwrap_or_else(|| now.clone()))
+                } else {
+                    None
+                };
+                (will_focus, started, existing.actual_sec, None)
+            }
+            _ => {
+                // waiting / needs_attention: settle and pause active focus timer
+                let total_sec = Self::settle_elapsed(&existing, now_dt);
+                let msg = attention_message
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                (existing.is_focused || auto_focus, None, total_sec, msg)
+            }
+        };
+
+        let clean_opt = |opt: &Option<String>| {
+            opt.as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        };
+        let next_source_app = source
+            .and_then(|s| clean_opt(&s.source_app))
+            .or(existing.source_app);
+        let next_source_bundle_id = source
+            .and_then(|s| clean_opt(&s.source_bundle_id))
+            .or(existing.source_bundle_id);
+        let next_source_window_title = source
+            .and_then(|s| clean_opt(&s.source_window_title))
+            .or(existing.source_window_title);
+        let next_source_pid = source.and_then(|s| s.source_pid).or(existing.source_pid);
+        let next_source_cwd = source
+            .and_then(|s| clean_opt(&s.source_cwd))
+            .or(existing.source_cwd);
+
+        self.conn
+            .execute(
+                "
+                UPDATE tasks
+                SET is_focused = ?1,
+                    focus_started_at = ?2,
+                    actual_sec = ?3,
+                    focus_state = ?4,
+                    attention_message = ?5,
+                    source_app = ?6,
+                    source_bundle_id = ?7,
+                    source_window_title = ?8,
+                    source_pid = ?9,
+                    source_cwd = ?10,
+                    updated_at = ?11
+                WHERE id = ?12
+                ",
+                params![
+                    if next_is_focused { 1 } else { 0 },
+                    next_started_at,
+                    next_actual_sec,
+                    normalized_state,
+                    next_msg,
+                    next_source_app,
+                    next_source_bundle_id,
+                    next_source_window_title,
+                    next_source_pid,
+                    next_source_cwd,
+                    now,
+                    id,
+                ],
+            )
+            .map_err(|e| format!("set focus state: {e}"))?;
+
+        self.get_task_by_id(id)
+    }
+
+    pub fn resolve_notify_target(
+        &self,
+        task_id: Option<&str>,
+        title: Option<&str>,
+    ) -> Result<String, String> {
+        if let Some(id) = task_id.map(str::trim).filter(|s| !s.is_empty()) {
+            let _ = self.get_task_by_id(id)?;
+            return Ok(id.to_string());
+        }
+
+        let pending = self.list_tasks_filtered(&TaskFilter {
+            status: Some("pending".to_string()),
+            ..Default::default()
+        })?;
+
+        if let Some(q) = title.map(str::trim).filter(|s| !s.is_empty()) {
+            let q_lower = q.to_ascii_lowercase();
+            if let Some(exact) = pending
+                .iter()
+                .find(|t| t.is_focused && t.title.eq_ignore_ascii_case(q))
+                .or_else(|| pending.iter().find(|t| t.title.eq_ignore_ascii_case(q)))
+            {
+                return Ok(exact.id.clone());
+            }
+            if let Some(partial) = pending
+                .iter()
+                .find(|t| t.is_focused && t.title.to_ascii_lowercase().contains(&q_lower))
+                .or_else(|| {
+                    pending
+                        .iter()
+                        .find(|t| t.title.to_ascii_lowercase().contains(&q_lower))
+                })
+            {
+                return Ok(partial.id.clone());
+            }
+            return Err(format!("No pending task matching title '{q}'"));
+        }
+
+        let mut focused: Vec<&Task> = pending.iter().filter(|t| t.is_focused).collect();
+        focused.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        if let Some(top) = focused.first() {
+            return Ok(top.id.clone());
+        }
+
+        Err("No focused task found; pass a task ID or --title".to_string())
     }
 
     pub fn soft_delete_task(&self, id: &str) -> Result<(), String> {
@@ -1328,43 +1511,16 @@ impl Database {
 
     pub fn export_json(&self) -> Result<String, String> {
         let subtasks_map = self.load_subtasks_map()?;
+        let sql = format!(
+            "SELECT {TASK_SELECT_COLS} FROM tasks WHERE deleted_at IS NULL ORDER BY scheduled_date DESC, manual_order ASC"
+        );
         let mut stmt = self
             .conn
-            .prepare(
-                "
-                SELECT id, title, priority, estimated_min, start_at, due_at, scheduled_date, status,
-                       is_focused, focus_started_at, actual_sec, manual_order,
-                       created_at, updated_at, completed_at, deleted_at
-                FROM tasks
-                WHERE deleted_at IS NULL
-                ORDER BY scheduled_date DESC, manual_order ASC
-                ",
-            )
+            .prepare(&sql)
             .map_err(|e| format!("prepare export: {e}"))?;
 
         let rows = stmt
-            .query_map([], |row| {
-                let id: String = row.get(0)?;
-                Ok(Task {
-                    id: id.clone(),
-                    title: row.get(1)?,
-                    priority: row.get(2)?,
-                    estimated_min: row.get(3)?,
-                    start_at: row.get(4)?,
-                    due_at: row.get(5)?,
-                    scheduled_date: row.get(6)?,
-                    status: row.get(7)?,
-                    is_focused: row.get::<_, i64>(8)? != 0,
-                    focus_started_at: row.get(9)?,
-                    actual_sec: row.get(10)?,
-                    manual_order: row.get(11)?,
-                    created_at: row.get(12)?,
-                    updated_at: row.get(13)?,
-                    completed_at: row.get(14)?,
-                    deleted_at: row.get(15)?,
-                    subtasks: Vec::new(),
-                })
-            })
+            .query_map([], task_from_row)
             .map_err(|e| format!("query export: {e}"))?;
 
         let mut tasks = Vec::new();
@@ -1452,16 +1608,17 @@ impl Database {
             tx.execute(
                 "
                 INSERT INTO tasks (
-                    id, title, priority, estimated_min, start_at, due_at, scheduled_date, status,
+                    id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date, status,
                     is_focused, focus_started_at, actual_sec, manual_order,
                     created_at, updated_at, completed_at, deleted_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, NULL, ?9, ?10, ?11, ?12, ?13, ?14)
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, NULL, ?10, ?11, ?12, ?13, ?14, ?15)
                 ON CONFLICT(id) DO UPDATE SET
                     title = excluded.title,
                     priority = excluded.priority,
                     estimated_min = excluded.estimated_min,
                     start_at = excluded.start_at,
                     due_at = excluded.due_at,
+                    notes = excluded.notes,
                     scheduled_date = excluded.scheduled_date,
                     status = excluded.status,
                     actual_sec = excluded.actual_sec,
@@ -1477,6 +1634,7 @@ impl Database {
                     task.estimated_min,
                     task.start_at,
                     task.due_at,
+                    task.notes,
                     task.scheduled_date,
                     task.status,
                     task.actual_sec,
@@ -1538,6 +1696,7 @@ mod tests {
                 estimated_min: Some(45),
                 start_at: None,
                 due_at: None,
+                notes: None,
                 scheduled_date: "2026-12-06".to_string(),
             })
             .expect("create task");
@@ -1570,6 +1729,7 @@ mod tests {
                 estimated_min: Some(30),
                 start_at: None,
                 due_at: None,
+                notes: None,
                 scheduled_date: "2026-12-06".to_string(),
             })
             .unwrap();
@@ -1580,6 +1740,7 @@ mod tests {
                 estimated_min: Some(20),
                 start_at: None,
                 due_at: None,
+                notes: None,
                 scheduled_date: "2026-12-06".to_string(),
             })
             .unwrap();
@@ -1614,6 +1775,7 @@ mod tests {
                 estimated_min: Some(60),
                 start_at: None,
                 due_at: None,
+                notes: None,
                 scheduled_date: "2026-12-05".to_string(),
             })
             .unwrap();
@@ -1708,6 +1870,7 @@ mod tests {
                     estimated_min: Some(30),
                     start_at: None,
                     due_at: None,
+                    notes: None,
                     scheduled_date: "2026-12-07".to_string(),
                 })
                 .unwrap();
@@ -1735,6 +1898,7 @@ mod tests {
                 estimated_min: Some(45),
                 start_at: Some("2026-12-07T09:00:00Z".to_string()),
                 due_at: Some("2026-12-07T18:00:00Z".to_string()),
+                notes: None,
                 scheduled_date: "2026-12-07".to_string(),
             })
             .unwrap();
@@ -1770,6 +1934,7 @@ mod tests {
                 estimated_min: Some(720),
                 start_at: Some("2026-12-06T09:00:00+08:00".to_string()),
                 due_at: Some("2026-12-09T18:00:00+08:00".to_string()),
+                notes: None,
                 scheduled_date: "2026-12-06".to_string(),
             })
             .unwrap();
@@ -1803,6 +1968,7 @@ mod tests {
                     estimated_min: Some(45),
                     start_at: None,
                     due_at: None,
+                    notes: None,
                     scheduled_date: "2026-12-08".to_string(),
                 },
                 &["整理演示".to_string(), "  ".to_string(), "发送议程".to_string()],
@@ -1842,5 +2008,64 @@ mod tests {
         assert_eq!(d2.scheduled_date, "2026-12-09");
         let d3 = db.defer_task(&created.id, "today", "2026-12-08").unwrap();
         assert_eq!(d3.scheduled_date, "2026-12-08");
+    }
+
+    #[test]
+    fn focus_state_machine_and_notify_resolution() {
+        let db = Database::open_in_memory(None).expect("open memory db");
+        let task = db
+            .create_task(CreateTaskInput {
+                title: "Claude Code 重构登录模块".to_string(),
+                priority: Some("P1".to_string()),
+                estimated_min: Some(45),
+                start_at: None,
+                due_at: None,
+                notes: None,
+                scheduled_date: "2026-12-09".to_string(),
+            })
+            .unwrap();
+
+        let source = SourceWindowMeta {
+            source_app: Some("Cursor".to_string()),
+            source_bundle_id: Some("com.todesktop.230313mzl4w4u92".to_string()),
+            source_window_title: Some("OPC".to_string()),
+            source_pid: Some(1234),
+            source_cwd: Some("/Users/dev/OPC".to_string()),
+        };
+
+        // Transition to waiting with auto_focus=true settles/pauses timer and binds source
+        let waiting = db
+            .set_focus_state(&task.id, "waiting", Some("Agent running tests"), Some(&source), true)
+            .unwrap();
+        assert!(waiting.is_focused);
+        assert_eq!(waiting.focus_state, "waiting");
+        assert!(waiting.focus_started_at.is_none());
+        assert_eq!(waiting.attention_message.as_deref(), Some("Agent running tests"));
+        assert_eq!(waiting.source_app.as_deref(), Some("Cursor"));
+
+        // Resolve by partial title or active focus slot
+        assert_eq!(db.resolve_notify_target(None, Some("重构登录")).unwrap(), task.id);
+        assert_eq!(db.resolve_notify_target(None, None).unwrap(), task.id);
+
+        // Transition to needs_attention preserves source metadata even if new notify passes None
+        let attention = db
+            .set_focus_state(&task.id, "needs_attention", Some("Tests failed, check output"), None, true)
+            .unwrap();
+        assert_eq!(attention.focus_state, "needs_attention");
+        assert!(attention.focus_started_at.is_none());
+        assert_eq!(attention.source_app.as_deref(), Some("Cursor"));
+        assert_eq!(
+            attention.attention_message.as_deref(),
+            Some("Tests failed, check output")
+        );
+
+        // Returning to focusing resumes timer and clears attention_message
+        let focusing = db
+            .set_focus_state(&task.id, "focusing", None, None, true)
+            .unwrap();
+        assert_eq!(focusing.focus_state, "focusing");
+        assert!(focusing.focus_started_at.is_some());
+        assert_eq!(focusing.attention_message, None);
+        assert_eq!(focusing.source_app.as_deref(), Some("Cursor"));
     }
 }

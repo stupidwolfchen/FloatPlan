@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PeriodicReminder, Settings, Task } from '../../types';
 import { resolveLocale } from '../i18n';
-import { getLogicalDateString, parseQuickCaptureInput } from '../nlp';
+import { detectClipboardSnippet, getLogicalDateString, parseQuickCaptureInput } from '../nlp';
 import {
   evaluatePeriodicReminders,
   isWithinActiveWindow,
@@ -18,6 +18,7 @@ import {
   getTaskSpanInfo,
   parseHoursToMinutes,
   sortTasks,
+  stepEstimatedMinutes,
 } from '../sorting';
 
 function makeTask(overrides: Partial<Task>): Task {
@@ -93,6 +94,35 @@ describe('NLP quick capture parser', () => {
     expect(enParsed.timeLabel).toBe('Tomorrow 10:00-12:00');
     expect(resolveLocale('en')).toBe('en');
     expect(resolveLocale('zh-CN')).toBe('zh-CN');
+  });
+
+  it('parses Chinese colloquial tokens, supports ignoredTokens, and detects clipboard snippets', () => {
+    const now = new Date(2026, 11, 6, 10, 0, 0);
+    const parsed = parseQuickCaptureInput('明早 9点半 排查线上报错 半小时 紧急', now, 4);
+    expect(parsed.title).toBe('排查线上报错');
+    expect(parsed.priority).toBe('P0');
+    expect(parsed.estimatedMin).toBe(30);
+    expect(parsed.scheduledDate).toBe('2026-12-07');
+    expect(parsed.timeLabel).toBe('明天 09:30');
+    expect(parsed.tokens.length).toBe(4);
+
+    // Canceling a single parsed token keeps its text in title
+    const ignored = new Set<string>(['priority:紧急', 'duration:半小时']);
+    const afterIgnore = parseQuickCaptureInput('明早 9点半 排查线上报错 半小时 紧急', now, 4, 'zh-CN', ignored);
+    expect(afterIgnore.priority).toBe('P2');
+    expect(afterIgnore.estimatedMin).toBeNull();
+    expect(afterIgnore.title).toContain('半小时');
+    expect(afterIgnore.title).toContain('紧急');
+
+    // Does not strip mid-sentence "紧急"
+    const midSentence = parseQuickCaptureInput('处理紧急问题 下班前', now, 4);
+    expect(midSentence.title).toBe('处理紧急问题');
+    expect(midSentence.priority).toBe('P2');
+    expect(midSentence.timeLabel).toBe('18:00');
+
+    expect(detectClipboardSnippet('https://github.com/stupidwolfchen/FloatPlan/issues/12')?.kind).toBe('url');
+    expect(detectClipboardSnippet('TypeError: Cannot read properties of undefined\n  at App.tsx:12')?.kind).toBe('error');
+    expect(detectClipboardSnippet('hi')).toBeNull();
   });
 
   it('respects 04:00 logical rollover boundary', () => {
@@ -409,5 +439,15 @@ describe('Periodic reminders and menu bar title', () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0].title).toBe('FloatPlan 开始提醒');
     expect(alerts[0].body).toContain('3 分钟后开始');
+  });
+
+  it('steps estimated minutes by 5m increments on wheel scroll', () => {
+    expect(stepEstimatedMinutes(null, -12)).toBe(15);
+    expect(stepEstimatedMinutes(null, 12)).toBe(15);
+    expect(stepEstimatedMinutes(30, -10)).toBe(35);
+    expect(stepEstimatedMinutes(30, 10)).toBe(25);
+    expect(stepEstimatedMinutes(5, 10)).toBe(5);
+    expect(stepEstimatedMinutes(1440, -10)).toBe(1440);
+    expect(stepEstimatedMinutes(22, -10)).toBe(25);
   });
 });

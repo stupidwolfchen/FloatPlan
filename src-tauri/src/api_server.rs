@@ -3,6 +3,7 @@ use crate::ai_service::{
     remove_discovery_file, write_discovery_file, ApiDiscoveryFile,
 };
 use crate::db::{CreateTaskInput, Database, Settings, TaskFilter, UpdateTaskInput};
+use crate::source_window::SourceWindowMeta;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -15,6 +16,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 pub type OnTasksMutated = Arc<dyn Fn() + Send + Sync>;
+pub type OnFocusAttention = Arc<dyn Fn(Value) + Send + Sync>;
 
 struct RunningServer {
     preferred_port: u16,
@@ -28,6 +30,7 @@ pub struct ApiServerState {
     app_data_dir: PathBuf,
     db: Arc<Mutex<Database>>,
     on_tasks_mutated: OnTasksMutated,
+    on_focus_attention: Arc<Mutex<Option<OnFocusAttention>>>,
     inner: Mutex<Option<RunningServer>>,
 }
 
@@ -41,7 +44,14 @@ impl ApiServerState {
             app_data_dir,
             db,
             on_tasks_mutated,
+            on_focus_attention: Arc::new(Mutex::new(None)),
             inner: Mutex::new(None),
+        }
+    }
+
+    pub fn set_attention_handler(&self, handler: OnFocusAttention) {
+        if let Ok(mut guard) = self.on_focus_attention.lock() {
+            *guard = Some(handler);
         }
     }
 
@@ -69,6 +79,7 @@ impl ApiServerState {
         let shutdown_flag = Arc::clone(&shutdown);
         let db = Arc::clone(&self.db);
         let on_mutated = Arc::clone(&self.on_tasks_mutated);
+        let on_attention = Arc::clone(&self.on_focus_attention);
         let expected_token = token.clone();
 
         let handle = thread::spawn(move || {
@@ -77,9 +88,17 @@ impl ApiServerState {
                     Ok((stream, _)) => {
                         let db = Arc::clone(&db);
                         let on_mutated = Arc::clone(&on_mutated);
+                        let on_attention = Arc::clone(&on_attention);
                         let expected_token = expected_token.clone();
                         thread::spawn(move || {
-                            handle_connection(stream, &db, &on_mutated, &expected_token, bound_port);
+                            handle_connection(
+                                stream,
+                                &db,
+                                &on_mutated,
+                                &on_attention,
+                                &expected_token,
+                                bound_port,
+                            );
                         });
                     }
                     Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -284,6 +303,7 @@ fn handle_connection(
     mut stream: TcpStream,
     db: &Arc<Mutex<Database>>,
     on_mutated: &OnTasksMutated,
+    on_attention: &Arc<Mutex<Option<OnFocusAttention>>>,
     expected_token: &str,
     bound_port: u16,
 ) {
@@ -320,6 +340,22 @@ fn handle_connection(
     write_json_response(&mut stream, status, &payload);
     if mutated {
         on_mutated();
+        if status < 300
+            && (raw_path.ends_with("/notify") || raw_path.ends_with("/notify/"))
+            && payload["data"]["focusState"].as_str() == Some("needs_attention")
+        {
+            if let Ok(guard) = on_attention.lock() {
+                if let Some(cb) = guard.as_ref() {
+                    cb(json!({
+                        "taskId": payload["data"]["id"],
+                        "title": payload["data"]["title"],
+                        "focusState": payload["data"]["focusState"],
+                        "message": payload["data"]["attentionMessage"],
+                        "sourceApp": payload["data"]["sourceApp"],
+                    }));
+                }
+            }
+        }
     }
 }
 
@@ -367,6 +403,7 @@ struct ApiCreateTaskRequest {
     estimated_min: Option<i64>,
     start_at: Option<String>,
     due_at: Option<String>,
+    notes: Option<String>,
     scheduled_date: Option<String>,
     #[serde(default)]
     subtasks: Vec<String>,
@@ -390,6 +427,8 @@ struct ApiUpdateTaskBody {
     start_at: Option<Option<String>>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
     due_at: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    notes: Option<Option<String>>,
     scheduled_date: Option<String>,
 }
 
@@ -409,6 +448,70 @@ struct DeferBody {
 #[serde(rename_all = "camelCase")]
 struct AddSubtaskBody {
     title: String,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct NotifyBody {
+    task_id: Option<String>,
+    title: Option<String>,
+    state: Option<String>,
+    message: Option<String>,
+    auto_focus: Option<bool>,
+    source_app: Option<String>,
+    source_bundle_id: Option<String>,
+    source_window_title: Option<String>,
+    source_pid: Option<i64>,
+    source_cwd: Option<String>,
+}
+
+fn handle_notify_request(
+    db: &Arc<Mutex<Database>>,
+    path_task_id: Option<String>,
+    body: &[u8],
+) -> (u16, Value, bool) {
+    let req: NotifyBody = if body.iter().all(|b| b.is_ascii_whitespace()) {
+        NotifyBody::default()
+    } else {
+        match parse_json_body(body) {
+            Ok(b) => b,
+            Err(resp) => return resp,
+        }
+    };
+
+    let db = match db.lock() {
+        Ok(g) => g,
+        Err(_) => return err_response(500, "INTERNAL_ERROR", "db lock poisoned"),
+    };
+
+    let target_id = match db.resolve_notify_target(
+        path_task_id.as_deref().or(req.task_id.as_deref()),
+        req.title.as_deref(),
+    ) {
+        Ok(id) => id,
+        Err(e) => return map_db_error(&e),
+    };
+
+    let source = SourceWindowMeta {
+        source_app: req.source_app,
+        source_bundle_id: req.source_bundle_id,
+        source_window_title: req.source_window_title,
+        source_pid: req.source_pid,
+        source_cwd: req.source_cwd,
+    };
+    let source_opt = if source.has_target() || source.source_cwd.is_some() {
+        Some(&source)
+    } else {
+        None
+    };
+
+    let state = req.state.as_deref().unwrap_or("needs_attention");
+    let auto_focus = req.auto_focus.unwrap_or(true);
+
+    match db.set_focus_state(&target_id, state, req.message.as_deref(), source_opt, auto_focus) {
+        Ok(task) => ok_response(200, json!(task), true),
+        Err(e) => map_db_error(&e),
+    }
 }
 
 fn dispatch_route(
@@ -499,6 +602,7 @@ fn dispatch_route(
             estimated_min: req.estimated_min,
             start_at: req.start_at,
             due_at: req.due_at,
+            notes: req.notes,
             scheduled_date,
         };
         return match db.create_task_with_subtasks(input, &req.subtasks) {
@@ -553,6 +657,7 @@ fn dispatch_route(
                 estimated_min: item.estimated_min,
                 start_at: item.start_at,
                 due_at: item.due_at,
+                notes: item.notes,
                 scheduled_date,
             };
             match db.create_task_with_subtasks(input, &item.subtasks) {
@@ -561,6 +666,10 @@ fn dispatch_route(
             }
         }
         return ok_response(201, json!(created), true);
+    }
+
+    if method == "POST" && path == "/api/v1/focus/notify" {
+        return handle_notify_request(db, None, body);
     }
 
     if let Some(rest) = path.strip_prefix("/api/v1/tasks/") {
@@ -583,6 +692,7 @@ fn dispatch_route(
                     estimated_min: patch.estimated_min,
                     start_at: patch.start_at,
                     due_at: patch.due_at,
+                    notes: patch.notes,
                     scheduled_date: patch.scheduled_date,
                 };
                 return match db.update_task(input) {
@@ -665,6 +775,10 @@ fn dispatch_route(
                     Ok(sub) => ok_response(201, json!(sub), true),
                     Err(e) => map_db_error(&e),
                 };
+            }
+            ("POST", [raw_id, "notify"]) if !raw_id.is_empty() => {
+                let id = percent_decode(raw_id, false);
+                return handle_notify_request(db, Some(id), body);
             }
             _ => {}
         }
@@ -973,5 +1087,74 @@ mod tests {
             .request("GET", &format!("/api/v1/tasks?date={today}"), None)
             .unwrap();
         assert_eq!(after_restore.as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn notify_endpoints_trigger_attention_and_persist_source_meta() {
+        let harness = TestHarness::new();
+        let pulses = Arc::new(Mutex::new(Vec::<Value>::new()));
+        let pulses_cb = Arc::clone(&pulses);
+        harness.server.set_attention_handler(Arc::new(move |ev| {
+            pulses_cb.lock().unwrap().push(ev);
+        }));
+
+        let c = &harness.client;
+        let created = c
+            .request(
+                "POST",
+                "/api/v1/tasks",
+                Some(&json!({
+                    "title": "Run Agent Test Suite",
+                    "notes": "https://github.com/stupidwolfchen/FloatPlan"
+                })),
+            )
+            .unwrap();
+        let task_id = created["id"].as_str().unwrap().to_string();
+        assert_eq!(
+            created["notes"].as_str(),
+            Some("https://github.com/stupidwolfchen/FloatPlan")
+        );
+
+        let waiting = c
+            .request(
+                "POST",
+                &format!("/api/v1/tasks/{task_id}/notify"),
+                Some(&json!({
+                    "state": "waiting",
+                    "message": "Build started",
+                    "sourceApp": "Cursor",
+                    "sourceBundleId": "com.todesktop.230313mzl4w4u92"
+                })),
+            )
+            .unwrap();
+        assert_eq!(waiting["focusState"], "waiting");
+        assert_eq!(waiting["isFocused"], true);
+        assert!(pulses.lock().unwrap().is_empty());
+
+        let attention = c
+            .request(
+                "POST",
+                "/api/v1/focus/notify",
+                Some(&json!({
+                    "state": "needs_attention",
+                    "message": "Approval required"
+                })),
+            )
+            .unwrap();
+        assert_eq!(attention["focusState"], "needs_attention");
+        assert_eq!(attention["attentionMessage"], "Approval required");
+        assert_eq!(attention["sourceApp"], "Cursor");
+
+        // Give the connection thread a brief moment to invoke attention callback after writing HTTP response
+        for _ in 0..20 {
+            if !pulses.lock().unwrap().is_empty() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        let recorded = pulses.lock().unwrap();
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded[0]["taskId"], task_id);
+        assert_eq!(recorded[0]["message"], "Approval required");
     }
 }

@@ -54,6 +54,7 @@ All 12 tools operate over the running FloatPlan instance for task, subtask, and 
 | `add_subtask` | Add a subtask to an existing task. |
 | `toggle_subtask` | Toggle a subtask between pending and completed. |
 | `delete_subtask` | Delete a subtask from its parent task. |
+| `notify_task` | Update a focus slot state (`focusing`, `waiting`, `needs_attention`), pulse the Focus Capsule, and attach source app/window metadata for one-click switching. |
 
 ## CLI Cheat Sheet (`floatplan cli`)
 
@@ -78,6 +79,9 @@ floatplan cli defer <task_id> [options] [--json]
 floatplan cli subtask add <task_id> "<title>" [--json]
 floatplan cli subtask toggle <subtask_id> [--json]
 floatplan cli subtask delete <subtask_id> [--json]
+
+# Parallel focus slot notification & source-window binding
+floatplan notify [<task_id>] [--state needs_attention|waiting|focusing] [--message "..."] [--json]
 ```
 
 ## HTTP REST API Quick Summary
