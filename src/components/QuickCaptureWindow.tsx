@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { getPriorityOptions, isPrioritySelected, loadAppearancePrefs, type PriorityDisplayStyle } from '../lib/appearance';
 import {
   AlertTriangle,
   CalendarClock,
@@ -23,7 +24,6 @@ import { DEFAULT_SHORTCUTS, formatShortcutDisplay } from '../lib/shortcuts';
 import { buildIsoFromLocalDateTime, TimeRangePicker } from './TimeRangePicker';
 import { SproutBadge } from './VisualFeedback';
 
-const PRIORITIES: Priority[] = ['P0', 'P1', 'P2', 'P3'];
 
 const PRIORITY_STYLE: Record<Priority, string> = {
   P0: 'bg-rose-500/18 border-rose-400/45 text-rose-300',
@@ -35,6 +35,8 @@ const PRIORITY_STYLE: Record<Priority, string> = {
 export const QuickCaptureWindow: React.FC = () => {
   const [raw, setRaw] = useState('');
   const [overridePriority, setOverridePriority] = useState<Priority | null>(null);
+  const [priorityStyle, setPriorityStyle] = useState<PriorityDisplayStyle>(() => loadAppearancePrefs().priorityDisplayStyle ?? 'calm');
+  useEffect(() => subscribeAppearance((prefs) => setPriorityStyle(prefs.priorityDisplayStyle ?? 'calm')), []);
   const [useTomorrowDue, setUseTomorrowDue] = useState(false);
   const [focusAfterCreate, setFocusAfterCreate] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
@@ -439,20 +441,22 @@ export const QuickCaptureWindow: React.FC = () => {
           style={{ borderTop: '1px solid var(--fp-border)' }}
         >
           <div className="flex items-center gap-1 flex-wrap">
-            {PRIORITIES.map((p) => {
-              const active = effectivePriority === p;
+            {getPriorityOptions(priorityStyle, locale).map((opt) => {
+              const active = isPrioritySelected(effectivePriority, opt.value, priorityStyle);
               return (
                 <button
-                  key={p}
+                  key={opt.value}
                   type="button"
-                  onClick={() => setOverridePriority(overridePriority === p ? null : p)}
-                  className={`rounded-md border px-1.5 py-0.5 text-[10.5px] font-mono transition-colors ${
+                  onClick={() => setOverridePriority(overridePriority === opt.value ? null : opt.value)}
+                  className={`rounded-md border px-1.5 py-0.5 text-[10.5px] transition-colors ${
+                    priorityStyle === 'code' ? 'font-mono' : 'font-medium'
+                  } ${
                     active
-                      ? PRIORITY_STYLE[p]
+                      ? PRIORITY_STYLE[opt.value]
                       : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-3)]'
                   }`}
                 >
-                  {p}
+                  {opt.label}
                 </button>
               );
             })}

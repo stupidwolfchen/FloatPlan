@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { getPriorityOptions, isPrioritySelected, loadAppearancePrefs, subscribeAppearance, type PriorityDisplayStyle } from '../../lib/appearance';
 import {
   ArrowUpToLine,
   CalendarArrowUp,
@@ -42,7 +43,6 @@ const PRIORITY_BAR_COLOR: Record<Priority, string> = {
   P3: 'var(--fp-border-strong)',
 };
 
-const ALL_PRIORITIES: Priority[] = ['P0', 'P1', 'P2', 'P3'];
 
 export interface TaskEditDraft {
   priority: Priority;
@@ -165,6 +165,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       setRenameDraft(task.title);
     }
   };
+
+  const [priorityStyle, setPriorityStyle] = useState<PriorityDisplayStyle>(() => loadAppearancePrefs().priorityDisplayStyle ?? 'calm');
+  useEffect(() => subscribeAppearance((prefs) => setPriorityStyle(prefs.priorityDisplayStyle ?? 'calm')), []);
 
   const overdue = isTaskOverdue(task);
   const startLabel = formatDateTimeShort(task.startAt, logicalToday);
@@ -649,20 +652,25 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               <span style={{ color: 'var(--fp-text-3)' }} className="text-[10.5px]">
                 {t.priorityLabel}
               </span>
-              {ALL_PRIORITIES.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => onChangeEditDraft((prev) => ({ ...prev, priority: p }))}
-                  className={`rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] transition-colors ${
-                    editDraft.priority === p
-                      ? PRIORITY_BADGE[p]
-                      : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)]'
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
+              {getPriorityOptions(priorityStyle, locale).map((opt) => {
+                const selected = isPrioritySelected(editDraft.priority, opt.value, priorityStyle);
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => onChangeEditDraft((prev) => ({ ...prev, priority: opt.value }))}
+                    className={`rounded-md border px-1.5 py-0.5 text-[10.5px] transition-colors ${
+                      priorityStyle === 'code' ? 'font-mono' : 'font-medium'
+                    } ${
+                      selected
+                        ? PRIORITY_BADGE[opt.value]
+                        : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex items-center gap-1">

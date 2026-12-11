@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { getPriorityOptions, isPrioritySelected, loadAppearancePrefs, subscribeAppearance, type PriorityDisplayStyle } from '../lib/appearance';
 import { CornerDownLeft, Flame, Sparkles, X } from 'lucide-react';
 import type { Priority } from '../types';
 import type { ResolvedLocale } from '../lib/i18n';
@@ -21,7 +22,6 @@ interface QuickCaptureModalProps {
   }) => Promise<void>;
 }
 
-const PRIORITIES: Priority[] = ['P0', 'P1', 'P2', 'P3'];
 
 const PRIORITY_STYLE: Record<Priority, string> = {
   P0: 'bg-rose-500/18 border-rose-400/45 text-rose-300',
@@ -50,6 +50,8 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   const isZh = locale === 'zh-CN';
   const [raw, setRaw] = useState('');
   const [priority, setPriority] = useState<Priority | null>(null);
+  const [priorityStyle, setPriorityStyle] = useState<PriorityDisplayStyle>(() => loadAppearancePrefs().priorityDisplayStyle ?? 'calm');
+  useEffect(() => subscribeAppearance((prefs) => setPriorityStyle(prefs.priorityDisplayStyle ?? 'calm')), []);
   const [dayChoice, setDayChoice] = useState<'today' | 'tomorrow'>('today');
   const [focusNow, setFocusNow] = useState(false);
   const [batchCount, setBatchCount] = useState(0);
@@ -182,18 +184,20 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
         {/* Always-Visible Controls Below Input */}
         <div className="flex items-center justify-between gap-1.5 flex-wrap pt-1.5" style={{ borderTop: '1px solid var(--fp-border)' }}>
           <div className="flex items-center gap-1 flex-wrap">
-            {PRIORITIES.map((p) => (
+            {getPriorityOptions(priorityStyle, locale).map((opt) => (
               <button
-                key={p}
+                key={opt.value}
                 type="button"
-                onClick={() => setPriority(priority === p ? null : p)}
-                className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
-                  effectivePriority === p
-                    ? PRIORITY_STYLE[p]
+                onClick={() => setPriority(priority === opt.value ? null : opt.value)}
+                className={`rounded-md border px-1.5 py-0.5 text-[10px] transition-colors ${
+                  priorityStyle === 'code' ? 'font-mono' : 'font-medium'
+                } ${
+                  isPrioritySelected(effectivePriority, opt.value, priorityStyle)
+                    ? PRIORITY_STYLE[opt.value]
                     : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-3)]'
                 }`}
               >
-                {p}
+                {opt.label}
               </button>
             ))}
 

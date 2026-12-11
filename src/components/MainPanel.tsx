@@ -32,6 +32,7 @@ import {
   saveAppearancePrefs,
   subscribeAppearance,
   type AppearanceMode,
+  type PriorityDisplayStyle,
 } from '../lib/appearance';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { parseQuickCaptureInput } from '../lib/nlp';
@@ -100,7 +101,6 @@ interface MainPanelProps {
   onJumpToSource: (taskId: string) => Promise<void>;
 }
 
-const ALL_PRIORITIES: Priority[] = ['P0', 'P1', 'P2', 'P3'];
 
 const EMPTY_EDIT_DRAFT: TaskEditDraft = {
   priority: 'P2',
@@ -163,6 +163,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
     () => loadAppearancePrefs().showFocusStateBadges,
   );
+  const [priorityStyle, setPriorityStyle] = useState<PriorityDisplayStyle>(
+    () => loadAppearancePrefs().priorityDisplayStyle ?? 'calm',
+  );
   const [showAiLog, setShowAiLog] = useState(false);
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   const [activeView, setActiveView] = useState<'today' | 'calendar' | 'trajectory'>('today');
@@ -203,6 +206,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setIsDarkTheme(resolved.isDark);
       setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
+      setPriorityStyle(prefs.priorityDisplayStyle ?? 'calm');
     });
   }, []);
 
@@ -1521,20 +1525,31 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   {/* Persistent Clickable Quick-Tag Bar (Always Visible While Typing) */}
                   <div className="flex items-center justify-between gap-1 px-0.5">
                     <div className="flex items-center gap-1 flex-wrap">
-                      {ALL_PRIORITIES.slice(0, 2).map((p) => {
+                      {(priorityStyle === 'code'
+                        ? ([
+                            { p: 'P0' as Priority, label: 'P0' },
+                            { p: 'P1' as Priority, label: 'P1' },
+                          ] as const)
+                        : ([
+                            { p: 'P0' as Priority, label: isZh ? '必做' : 'Must' },
+                            { p: 'P3' as Priority, label: isZh ? '稍后' : 'Later' },
+                          ] as const)
+                      ).map(({ p, label }) => {
                         const active = draftPriority === p;
                         return (
                           <button
                             key={p}
                             type="button"
                             onClick={() => setDraftPriority(active ? null : p)}
-                            className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                            className={`rounded-md border px-1.5 py-0.5 text-[10px] transition-colors ${
+                              priorityStyle === 'code' ? 'font-mono' : 'font-medium'
+                            } ${
                               active
                                 ? PRIORITY_BADGE[p]
                                 : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
                             }`}
                           >
-                            {p}
+                            {label}
                           </button>
                         );
                       })}

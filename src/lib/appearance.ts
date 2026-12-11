@@ -1,4 +1,5 @@
 export type AppearanceMode = 'system' | 'light' | 'dark';
+export type PriorityDisplayStyle = 'calm' | 'code';
 
 export type LightThemeId =
   | 'apple-light'
@@ -23,6 +24,7 @@ export interface AppearancePrefs {
   enableClickThroughLock: boolean;
   showFocusStateBadges: boolean;
   aiAmbientFeedback: boolean;
+  priorityDisplayStyle: PriorityDisplayStyle;
 }
 
 export interface ThemeOption<T extends ThemeId = ThemeId> {
@@ -212,6 +214,7 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   enableClickThroughLock: false,
   showFocusStateBadges: false,
   aiAmbientFeedback: true,
+  priorityDisplayStyle: 'calm',
 };
 
 export function getSystemPrefersDark(): boolean {
@@ -442,4 +445,56 @@ export function shouldShowFocusState(
       task.sourcePid ||
       task.sourceCwd,
   );
+}
+
+export interface PriorityOptionMeta {
+  value: 'P0' | 'P1' | 'P2' | 'P3';
+  label: string;
+  short: string;
+}
+
+export function getPriorityOptions(
+  style: PriorityDisplayStyle,
+  locale: 'zh-CN' | 'en',
+): PriorityOptionMeta[] {
+  const isZh = locale === 'zh-CN';
+  if (style === 'code') {
+    return [
+      { value: 'P0', label: isZh ? 'P0 必做' : 'P0 Must', short: 'P0' },
+      { value: 'P1', label: isZh ? 'P1 优先' : 'P1 High', short: 'P1' },
+      { value: 'P2', label: isZh ? 'P2 常规' : 'P2 Norm', short: 'P2' },
+      { value: 'P3', label: isZh ? 'P3 稍后' : 'P3 Later', short: 'P3' },
+    ];
+  }
+  return [
+    { value: 'P0', label: isZh ? '必做' : 'Must-do', short: isZh ? '必做' : 'Must' },
+    { value: 'P2', label: isZh ? '常规' : 'Normal', short: isZh ? '常规' : 'Norm' },
+    { value: 'P3', label: isZh ? '稍后' : 'Later', short: isZh ? '稍后' : 'Later' },
+  ];
+}
+
+export function formatPriorityBadge(
+  priority: 'P0' | 'P1' | 'P2' | 'P3',
+  style: PriorityDisplayStyle,
+  locale: 'zh-CN' | 'en',
+): string | null {
+  const isZh = locale === 'zh-CN';
+  if (style === 'code') {
+    if (priority === 'P2') return null;
+    return priority;
+  }
+  if (priority === 'P0' || priority === 'P1') return isZh ? '必做' : 'Must';
+  if (priority === 'P3') return isZh ? '稍后' : 'Later';
+  return null;
+}
+
+export function isPrioritySelected(
+  current: 'P0' | 'P1' | 'P2' | 'P3',
+  option: 'P0' | 'P1' | 'P2' | 'P3',
+  style: PriorityDisplayStyle,
+): boolean {
+  if (style === 'calm' && option === 'P0') {
+    return current === 'P0' || current === 'P1';
+  }
+  return current === option;
 }

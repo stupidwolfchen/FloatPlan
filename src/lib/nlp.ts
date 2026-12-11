@@ -76,7 +76,7 @@ function parsePriorityToken(
   let matchedToken: ParsedToken | null = null;
 
   const cleaned = raw.replace(
-    /(?:^|\s)([!！](?:p[0-3]|紧急|高|中|低|urgent|high|med|medium|low)|紧急)(?=\s|$)/gi,
+    /(?:^|\s)([!！](?:p[0-3]|紧急|必做|重要|优先|高|中|常规|低|稍后|有空|urgent|must|high|med|medium|low|later)|紧急|必做)(?=\s|$)/gi,
     (full, token: string) => {
       const tokenId = `priority:${token}`;
       if (ignoredTokens?.has(tokenId)) {
@@ -84,10 +84,10 @@ function parsePriorityToken(
       }
       const lower = token.replace(/^[!！]/, '').toLowerCase();
       let resolved: Priority = 'P2';
-      if (lower === 'p0' || lower === '紧急' || lower === 'urgent') resolved = 'P0';
-      else if (lower === 'p1' || lower === '高' || lower === 'high') resolved = 'P1';
-      else if (lower === 'p2' || lower === '中' || lower === 'med' || lower === 'medium') resolved = 'P2';
-      else if (lower === 'p3' || lower === '低' || lower === 'low') resolved = 'P3';
+      if (lower === 'p0' || lower === '紧急' || lower === '必做' || lower === 'urgent' || lower === 'must') resolved = 'P0';
+      else if (lower === 'p1' || lower === '高' || lower === '重要' || lower === '优先' || lower === 'high') resolved = 'P1';
+      else if (lower === 'p2' || lower === '中' || lower === '常规' || lower === 'med' || lower === 'medium') resolved = 'P2';
+      else if (lower === 'p3' || lower === '低' || lower === '稍后' || lower === '有空' || lower === 'low' || lower === 'later') resolved = 'P3';
 
       priority = resolved;
       matchedToken = {
