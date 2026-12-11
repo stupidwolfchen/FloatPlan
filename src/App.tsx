@@ -7,12 +7,11 @@ import type {
   FocusState,
   InlineTaskAlert,
   PeriodicReminder,
-  ReminderPopupActionEvent,
   Settings,
   Task,
 } from './types';
 import { api, isTauriEnv } from './lib/api';
-import { loadAppearancePrefs, subscribeAppearance, type ReminderDisplayMode } from './lib/appearance';
+import { loadAppearancePrefs, subscribeAppearance } from './lib/appearance';
 import { getMessages, resolveLocale } from './lib/i18n';
 import { getLogicalDateString } from './lib/nlp';
 import {
@@ -30,7 +29,6 @@ import { getTaskElapsedSec } from './lib/sorting';
 import { FocusCapsule } from './components/FocusCapsule';
 import { MainPanel } from './components/MainPanel';
 import { QuickCaptureWindow } from './components/QuickCaptureWindow';
-import { ReminderPopupWindow } from './components/ReminderPopupWindow';
 import { CompletionSparks, SproutBadge } from './components/VisualFeedback';
 
 
@@ -89,10 +87,6 @@ export const App: React.FC = () => {
     return <QuickCaptureWindow />;
   }
 
-  if (viewMode === 'reminder-popup') {
-    return <ReminderPopupWindow />;
-  }
-
   return <MainAppView />;
 };
 
@@ -105,9 +99,6 @@ const MainAppView: React.FC = () => {
   const [errorToast, setErrorToast] = useState<string | null>(null);
   const [activePeriodic, setActivePeriodic] = useState<PeriodicReminder | null>(null);
   const [activeTaskAlert, setActiveTaskAlert] = useState<InlineTaskAlert | null>(null);
-  const [reminderDisplayMode, setReminderDisplayMode] = useState<ReminderDisplayMode>(
-    () => loadAppearancePrefs().reminderDisplayMode,
-  );
   const [aiAmbientFeedback, setAiAmbientFeedback] = useState<boolean>(
     () => loadAppearancePrefs().aiAmbientFeedback,
   );
@@ -146,7 +137,6 @@ const MainAppView: React.FC = () => {
 
   useEffect(() => {
     return subscribeAppearance((prefs) => {
-      setReminderDisplayMode(prefs.reminderDisplayMode ?? 'capsule');
       setAiAmbientFeedback(prefs.aiAmbientFeedback !== false);
     });
   }, []);
@@ -353,27 +343,6 @@ const MainAppView: React.FC = () => {
         listen<boolean>('click-through-changed', (ev) => {
           setClickThrough(Boolean(ev.payload));
         }).then((u) => unlisteners.push(u));
-        listen<ReminderPopupActionEvent>('reminder-popup-action', (ev) => {
-          const { action, kind, id, isPreview } = ev.payload;
-          if (kind === 'periodic') {
-            if (!isPreview && action === 'dismiss') {
-              periodicStateRef.current.set(id, {
-                lastResetAt: Date.now(),
-                snoozedUntil: null,
-              });
-            } else if (!isPreview && action === 'snooze_10m') {
-              const nowMs = Date.now();
-              periodicStateRef.current.set(id, {
-                lastResetAt: nowMs,
-                snoozedUntil: nowMs + 10 * 60_000,
-              });
-            }
-            setActivePeriodic(null);
-          }
-          if (action === 'focus_task' || action === 'defer_1h') {
-            void refresh();
-          }
-        }).then((u) => unlisteners.push(u));
       });
     }
 
@@ -405,24 +374,13 @@ const MainAppView: React.FC = () => {
         }
         for (const alert of alerts) {
           void dispatchSystemNotification(alert.title, alert.body);
-          if (reminderDisplayMode === 'popup' && isTauriEnv()) {
-            void api.showReminderPopup({
-              kind: 'task',
-              id: alert.key,
-              title: alert.body,
-              subtitle: alert.title,
-              taskId: alert.taskIds[0] ?? null,
-              isPreview: false,
-            });
-          } else {
-            setActiveTaskAlert({
-              id: alert.key,
-              taskId: alert.taskIds[0] ?? null,
-              title: alert.body,
-              subtitle: alert.title,
-              isPreview: false,
-            });
-          }
+          setActiveTaskAlert({
+            id: alert.key,
+            taskId: alert.taskIds[0] ?? null,
+            title: alert.body,
+            subtitle: alert.title,
+            isPreview: false,
+          });
         }
       }
 
@@ -434,16 +392,6 @@ const MainAppView: React.FC = () => {
         );
         if (triggered) {
           setActivePeriodic(triggered);
-          if (reminderDisplayMode === 'popup' && isTauriEnv()) {
-            void api.showReminderPopup({
-              kind: 'periodic',
-              id: triggered.id,
-              title: triggered.title,
-              subtitle: msg.panel.periodicLabel(triggered.intervalMin),
-              taskId: null,
-              isPreview: false,
-            });
-          }
           if (snapshot.settings.soundEnabled) {
             playSoftChime();
           }
@@ -454,7 +402,7 @@ const MainAppView: React.FC = () => {
     runCheck();
     const id = window.setInterval(runCheck, 30_000);
     return () => window.clearInterval(id);
-  }, [snapshot, activePeriodic, reminderDisplayMode, refresh, locale, msg]);
+  }, [snapshot, activePeriodic, refresh, locale, msg]);
 
   const focusedTasks = useMemo(
     () =>
@@ -888,18 +836,7 @@ const MainAppView: React.FC = () => {
       weekdaysOnly: true,
       enabled: true,
     };
-    if (reminderDisplayMode === 'popup' && isTauriEnv()) {
-      void api.showReminderPopup({
-        kind: 'periodic',
-        id: sample.id,
-        title: sample.title,
-        subtitle: msg.app.previewPeriodicSubtitle(sample.intervalMin),
-        taskId: null,
-        isPreview: true,
-      });
-    } else {
-      setActivePeriodic(sample);
-    }
+    setActivePeriodic(sample);
     if (snapshot?.settings.soundEnabled) {
       playSoftChime();
     }
@@ -908,28 +845,13 @@ const MainAppView: React.FC = () => {
   const handlePreviewTaskAlert = () => {
     const firstPending = snapshot?.todayTasks.find((t) => t.status === 'pending');
     const sampleTask = firstPending?.title ?? msg.app.previewDefaultTask;
-    if (reminderDisplayMode === 'popup' && isTauriEnv()) {
-      void api.showReminderPopup({
-        kind: 'task',
-        id: 'preview-task',
-        title: sampleTask,
-        subtitle: msg.app.previewTaskSubtitle,
-        taskId: firstPending?.id ?? null,
-        isPreview: true,
-      });
-      void dispatchSystemNotification(
-        msg.app.previewOsTitle,
-        msg.app.previewOsBody(sampleTask),
-      );
-    } else {
-      setActiveTaskAlert({
-        id: 'preview-task',
-        taskId: firstPending?.id ?? null,
-        title: sampleTask,
-        subtitle: msg.app.previewTaskBannerSubtitle,
-        isPreview: true,
-      });
-    }
+    setActiveTaskAlert({
+      id: 'preview-task',
+      taskId: firstPending?.id ?? null,
+      title: sampleTask,
+      subtitle: msg.app.previewTaskBannerSubtitle,
+      isPreview: true,
+    });
     if (snapshot?.settings.soundEnabled) {
       playSoftChime();
     }
@@ -1124,8 +1046,8 @@ const MainAppView: React.FC = () => {
           todayFocusedSec={todayFocusedSec}
           settings={snapshot.settings}
           locale={locale}
-          activePeriodicReminder={(reminderDisplayMode === 'capsule' || !isTauriEnv()) ? activePeriodic : null}
-          activeTaskAlert={(reminderDisplayMode === 'capsule' || !isTauriEnv()) ? activeTaskAlert : null}
+          activePeriodicReminder={activePeriodic}
+          activeTaskAlert={activeTaskAlert}
           latestAiActivity={aiActivities[0] ?? null}
           onDismissPeriodic={handleDismissPeriodic}
           onSnoozePeriodic={handleSnoozePeriodic}
@@ -1157,8 +1079,8 @@ const MainAppView: React.FC = () => {
           todayFocusedSec={todayFocusedSec}
           locale={locale}
           clickThrough={clickThrough}
-          activePeriodicReminder={(reminderDisplayMode === 'capsule' || !isTauriEnv()) ? activePeriodic : null}
-          activeTaskAlert={(reminderDisplayMode === 'capsule' || !isTauriEnv()) ? activeTaskAlert : null}
+          activePeriodicReminder={activePeriodic}
+          activeTaskAlert={activeTaskAlert}
           aiActivities={aiActivities}
           activeAiRibbon={activeAiRibbon}
           aiHighlightedTaskIds={aiHighlightedTaskIds}

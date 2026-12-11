@@ -12,7 +12,6 @@ export type ThemeId = LightThemeId | DarkThemeId;
 
 export type FontPresetId = 'apple' | 'modern' | 'humanist' | 'serif' | 'mono' | 'custom';
 
-export type ReminderDisplayMode = 'capsule' | 'popup';
 
 export interface AppearancePrefs {
   mode: AppearanceMode;
@@ -22,7 +21,6 @@ export interface AppearancePrefs {
   customSystemFont: string;
   capsuleAutoCarousel: boolean;
   enableClickThroughLock: boolean;
-  reminderDisplayMode: ReminderDisplayMode;
   showFocusStateBadges: boolean;
   aiAmbientFeedback: boolean;
 }
@@ -212,7 +210,6 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   customSystemFont: '',
   capsuleAutoCarousel: true,
   enableClickThroughLock: false,
-  reminderDisplayMode: 'capsule',
   showFocusStateBadges: false,
   aiAmbientFeedback: true,
 };

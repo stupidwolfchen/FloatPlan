@@ -41,7 +41,6 @@ import {
   saveAppearancePrefs,
   subscribeAppearance,
 } from '../lib/appearance';
-import type { ReminderDisplayMode } from '../lib/appearance';
 import {
   DEFAULT_SHORTCUTS,
   eventToShortcutString,
@@ -198,9 +197,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
     () => loadAppearancePrefs().enableClickThroughLock,
   );
-  const [reminderDisplayMode, setReminderDisplayMode] = useState<ReminderDisplayMode>(
-    () => loadAppearancePrefs().reminderDisplayMode,
-  );
   const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
     () => loadAppearancePrefs().showFocusStateBadges,
   );
@@ -211,7 +207,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   useEffect(() => {
     return subscribeAppearance((prefs) => {
       setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
-      setReminderDisplayMode(prefs.reminderDisplayMode ?? 'capsule');
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
       setAiAmbientFeedback(prefs.aiAmbientFeedback !== false);
     });
@@ -781,94 +776,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-1.5 pt-1.5 border-t border-[var(--fp-border)]">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[var(--fp-text-2)]">
-                    {isZh ? '提醒展示方式' : 'Reminder Style'}
-                  </span>
-                  <span className="text-[10px] text-[var(--fp-text-3)]">
-                    {reminderDisplayMode === 'capsule'
-                      ? isZh
-                        ? '灵动胶囊 · 无多余弹窗'
-                        : 'Inline Capsule'
-                      : isZh
-                        ? '独立悬浮小窗'
-                        : 'Floating Popup'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(
-                    [
-                      {
-                        value: 'capsule' as const,
-                        label: isZh ? '时间胶囊内联（推荐）' : 'Focus Capsule (Recommended)',
-                      },
-                      {
-                        value: 'popup' as const,
-                        label: isZh ? '独立悬浮弹窗' : 'Separate Popup Window',
-                      },
-                    ] as const
-                  ).map((opt) => {
-                    const active = reminderDisplayMode === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => {
-                          setReminderDisplayMode(opt.value);
-                          saveAppearancePrefs({ reminderDisplayMode: opt.value });
-                        }}
-                        className={`rounded-lg border px-2 py-1.5 text-[10.5px] transition-colors ${
-                          active
-                            ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] font-medium'
-                            : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                {reminderDisplayMode === 'capsule' ? (
-                  <p className="text-[10px] text-[var(--fp-text-3)] leading-relaxed">
-                    {isZh
-                      ? '提醒到达时，时间胶囊会从贴边轻滑出并灵动展开提示；主面板模式下在顶部轻横幅展示。'
-                      : 'Alerts expand smoothly inside the Focus Capsule (or top banner in panel mode) without extra popups.'}
-                  </p>
-                ) : (
-                  <div className="space-y-1.5 pt-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-[var(--fp-text-2)]">{s.popupPositionLabel}</span>
-                      {settings.reminderPosition === 'custom' &&
-                        settings.reminderX !== null &&
-                        settings.reminderY !== null && (
-                          <span className="font-mono text-[10px] text-[var(--fp-accent)]">
-                            ({settings.reminderX}, {settings.reminderY})
-                          </span>
-                        )}
-                    </div>
-                    <div className="grid grid-cols-3 gap-1">
-                      {s.reminderPositions.map((opt) => {
-                        const active = settings.reminderPosition === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => updateField('reminderPosition', opt.value)}
-                            className={`rounded-lg border px-1.5 py-1 text-[10.5px] transition-colors ${
-                              active
-                                ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] font-medium'
-                                : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)]'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
+              <p className="text-[10.5px] text-[var(--fp-text-3)] leading-relaxed pt-1.5 border-t border-[var(--fp-border)]">
+                {isZh
+                  ? '提醒到达时，时间胶囊会从贴边轻滑出并灵动展开提示；主面板模式下在顶部轻横幅展示，不弹出多余窗口。'
+                  : 'Alerts expand smoothly inside the Focus Capsule (or top banner in panel mode) with zero extra popup windows.'}
+              </p>
 
               <div className="grid grid-cols-2 gap-1.5">
                 <button
