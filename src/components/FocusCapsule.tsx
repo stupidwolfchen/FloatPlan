@@ -623,13 +623,18 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             backgroundColor: 'var(--fp-accent-soft)',
             color: 'var(--fp-accent)',
           }}
-          title={isZh ? '今日已累计专注时长' : 'Focused duration today'}
+          title={
+            isZh
+              ? `今日已专注 ${formatFocusedDuration(todayFocusedSec, locale)}（持续自动累计，无上限压力）`
+              : `Focused ${formatFocusedDuration(todayFocusedSec, locale)} today`
+          }
         >
           <span
             className="w-1.5 h-1.5 rounded-full"
             style={{ backgroundColor: 'var(--fp-accent)' }}
           />
-          {formatFocusedDuration(todayFocusedSec, locale)}
+          <span>{isZh ? '今日' : 'Today'}</span>
+          <span>{formatFocusedDuration(todayFocusedSec, locale)}</span>
         </span>
 
         {visibleFocused.length > 1 && (
@@ -675,23 +680,23 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           <Check className="w-3.5 h-3.5" />
         </button>
 
-        <button
-          type="button"
-          onClick={() => setSubtasksOpen((o) => !o)}
-          className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] transition-colors"
-          style={{
-            backgroundColor: subtasksOpen ? 'var(--fp-accent-soft)' : 'transparent',
-            color: subtasksOpen ? 'var(--fp-accent)' : 'var(--fp-text-2)',
-          }}
-          title={c.subtasksTitle}
-        >
-          <ListChecks className="w-3 h-3" />
-          {totalSubs > 0 && (
+        {totalSubs > 0 && (
+          <button
+            type="button"
+            onClick={() => setSubtasksOpen((o) => !o)}
+            className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] transition-colors"
+            style={{
+              backgroundColor: subtasksOpen ? 'var(--fp-accent-soft)' : 'transparent',
+              color: subtasksOpen ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+            }}
+            title={c.subtasksTitle}
+          >
+            <ListChecks className="w-3 h-3" />
             <span className="font-mono tabular-nums">
               {doneSubs}/{totalSubs}
             </span>
-          )}
-        </button>
+          </button>
+        )}
 
         <button
           type="button"
@@ -783,6 +788,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const pillBar = (
     <div
       onPointerDown={handleDragStart}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setSubtasksOpen((o) => !o);
+      }}
       onWheel={(e) => {
         if (visibleFocused.length > 1) {
           e.preventDefault();

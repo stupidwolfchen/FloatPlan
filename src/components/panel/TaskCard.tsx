@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CalendarArrowUp,
   Check,
@@ -7,6 +7,7 @@ import {
   GripVertical,
   ListPlus,
   Paperclip,
+  Pause,
   Play,
   Plus,
   SlidersHorizontal,
@@ -110,9 +111,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onSoftDelete,
 }) => {
   const t = getMessages(locale).panel;
+  const isZh = locale === 'zh-CN';
   const [completing, setCompleting] = useState(false);
   const [cardBlooming, setCardBlooming] = useState(false);
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
+  const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const [shouldFocusSubInput, setShouldFocusSubInput] = useState(false);
+  const subtaskInputRef = useRef<HTMLInputElement>(null);
 
   const overdue = isTaskOverdue(task);
   const startLabel = formatDateTimeShort(task.startAt, logicalToday);
@@ -122,6 +127,40 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const subRatio = totalSubs > 0 ? doneSubs / totalSubs : 0;
   const isRunning = task.isFocused && task.focusStartedAt !== null;
   const fState = task.focusState ?? 'focusing';
+
+  useEffect(() => {
+    if (!contextMenuOpen) return;
+    const close = () => setContextMenuOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setContextMenuOpen(false);
+    };
+    window.addEventListener('click', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [contextMenuOpen]);
+
+  useEffect(() => {
+    if (isSubtasksExpanded && shouldFocusSubInput) {
+      const id = window.setTimeout(() => {
+        subtaskInputRef.current?.focus();
+        setShouldFocusSubInput(false);
+      }, 60);
+      return () => window.clearTimeout(id);
+    }
+  }, [isSubtasksExpanded, shouldFocusSubInput]);
+
+  const openSubtaskInput = () => {
+    setContextMenuOpen(false);
+    setShouldFocusSubInput(true);
+    if (!isSubtasksExpanded) {
+      onToggleSubtaskDrawer(task.id);
+    } else {
+      subtaskInputRef.current?.focus();
+    }
+  };
 
   const handleCompleteClick = () => {
     if (completing) return;
@@ -157,7 +196,16 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         if (sortMode === 'manual') e.preventDefault();
       }}
       onDrop={onDrop}
-      className={`group relative overflow-hidden rounded-2xl fp-bento-card pl-3 pr-2.5 py-2.5 ${
+      onDoubleClick={(e) => {
+        const target = e.target as HTMLElement;
+        if (target.closest('button') || target.closest('input')) return;
+        onOpenEditor(task);
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setContextMenuOpen((v) => !v);
+      }}
+      className={`group relative overflow-visible rounded-2xl fp-bento-card pl-3 pr-2.5 py-2.5 ${
         completing ? 'fp-complete-flash' : ''
       } ${cardBlooming ? 'fp-card-bloom' : ''}`}
       style={{
@@ -179,10 +227,10 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         style={{ backgroundColor: PRIORITY_BAR_COLOR[task.priority] }}
       />
 
-      {/* Soft Background Progress Wash (subtasks) */}
+      {/* Soft Background Progress Wash (only when subtasks exist) */}
       {totalSubs > 0 && subRatio > 0 && (
         <span
-          className="pointer-events-none absolute inset-y-0 left-0 transition-all duration-500"
+          className="pointer-events-none absolute inset-y-0 left-0 rounded-2xl transition-all duration-500"
           style={{
             width: `${Math.round(subRatio * 100)}%`,
             backgroundColor: 'var(--fp-emerald-soft)',
@@ -255,7 +303,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             </span>
           </div>
 
-          {/* Calm Metadata Row: Start / Due / Subtasks (Zero Duration/Timer Text) */}
+          {/* Calm Metadata Row: Start / Due / Subtasks (Zero Duration/Timer Text; Subtask badge only when totalSubs > 0) */}
           {(startLabel || dueLabel || totalSubs > 0) && (
             <div
               className="mt-1 flex items-center gap-2 flex-wrap text-[10.5px] font-mono tabular-nums"
@@ -290,8 +338,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleSubtaskDrawer(task.id)}
-                  className="inline-flex items-center gap-1.5 transition-opacity hover:opacity-85"
+                  className="inline-flex items-center gap-1 transition-opacity hover:opacity-85"
                   style={{ color: 'var(--fp-accent)' }}
+                  title={isZh ? '展开或收起子步骤' : 'Toggle steps'}
                 >
                   <span>
                     {doneSubs}/{totalSubs}
@@ -327,7 +376,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           )}
         </div>
 
-        {/* Pure-Visual Focus Pill on Right (always visible if focused, otherwise revealed on hover) */}
+        {/* Pure-Visual Focus Pill on Right */}
         <button
           type="button"
           onClick={() => onToggleFocus(task.id)}
@@ -351,7 +400,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         </button>
       </div>
 
-      {/* Compact Slide-in Hover Action Dock */}
+      {/* Compact Slide-in Hover Action Dock (Zero-Noise: hides Subtasks button when totalSubs === 0) */}
       <div
         className="opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-all duration-150 flex items-center gap-0.5 absolute right-10 top-2 z-10 rounded-xl px-1 py-0.5 shadow-md backdrop-blur-md"
         style={{
@@ -359,15 +408,17 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           border: '1px solid var(--fp-border-strong)',
         }}
       >
-        <button
-          type="button"
-          onClick={() => onToggleSubtaskDrawer(task.id)}
-          className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
-          style={{ color: isSubtasksExpanded ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
-          title={t.manageSubtasksTitle}
-        >
-          <ListPlus className="w-3.5 h-3.5" />
-        </button>
+        {totalSubs > 0 && (
+          <button
+            type="button"
+            onClick={() => onToggleSubtaskDrawer(task.id)}
+            className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+            style={{ color: isSubtasksExpanded ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
+            title={t.manageSubtasksTitle}
+          >
+            <ListPlus className="w-3.5 h-3.5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={() => onOpenEditor(task)}
@@ -397,7 +448,73 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         </button>
       </div>
 
-      {/* Inline Task Property Editor */}
+      {/* Right-Click Bento Context Menu (Progressive Disclosure for "拆解步骤") */}
+      {contextMenuOpen && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute right-2 top-9 z-30 w-36 rounded-xl glass-surface p-1 shadow-xl flex flex-col gap-0.5 text-[11px] fp-spring-enter"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setContextMenuOpen(false);
+              onToggleFocus(task.id);
+            }}
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text)' }}
+          >
+            {isRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            <span>{isRunning ? t.pause : isZh ? '开始专注' : 'Focus'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={openSubtaskInput}
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-accent-soft)]"
+            style={{ color: 'var(--fp-accent)' }}
+          >
+            <ListPlus className="w-3 h-3" />
+            <span>{isZh ? '拆解步骤' : 'Break into steps'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setContextMenuOpen(false);
+              onMoveTomorrow(task.id);
+            }}
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text-2)' }}
+          >
+            <CalendarArrowUp className="w-3 h-3" />
+            <span>{isZh ? '移至明天' : 'Tomorrow'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setContextMenuOpen(false);
+              onCopyTask(task);
+            }}
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text-2)' }}
+          >
+            <Copy className="w-3 h-3" />
+            <span>{isZh ? '复制任务' : 'Copy'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setContextMenuOpen(false);
+              onSoftDelete(task);
+            }}
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-rose-soft)]"
+            style={{ color: 'var(--fp-rose)' }}
+          >
+            <Trash2 className="w-3 h-3" />
+            <span>{isZh ? '删除' : 'Delete'}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Inline Task Property Editor (Includes built-in "+ 拆解步骤" input for zero-noise subtask creation) */}
       {isEditing && (
         <div
           className="relative mt-2 rounded-xl p-2 space-y-2 text-[11px] fp-surface-enter"
@@ -473,6 +590,50 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             }}
           />
 
+          {/* Built-in Lightweight "+ 拆解步骤" Input inside Editor */}
+          <div
+            className="flex items-center gap-1.5 rounded-lg px-2 py-1"
+            style={{
+              backgroundColor: 'var(--fp-card-subtle)',
+              border: '1px dashed var(--fp-border-strong)',
+            }}
+          >
+            <ListPlus className="w-3 h-3 shrink-0" style={{ color: 'var(--fp-accent)' }} />
+            <input
+              type="text"
+              value={subtaskDraft}
+              onChange={(e) => onChangeSubtaskDraft(task.id, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (subtaskDraft.trim()) {
+                    onAddSubtask(task.id);
+                    if (!isSubtasksExpanded) onToggleSubtaskDrawer(task.id);
+                  }
+                }
+              }}
+              placeholder={isZh ? '拆解步骤（输入后回车添加子任务）...' : 'Add a step (press Enter)...'}
+              className="flex-1 bg-transparent text-[11px] focus:outline-none"
+              style={{ color: 'var(--fp-text)' }}
+            />
+            {subtaskDraft.trim() && (
+              <button
+                type="button"
+                onClick={() => {
+                  onAddSubtask(task.id);
+                  if (!isSubtasksExpanded) onToggleSubtaskDrawer(task.id);
+                }}
+                className="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  color: 'var(--fp-accent)',
+                }}
+              >
+                +
+              </button>
+            )}
+          </div>
+
           <div
             className="flex items-center justify-end gap-1 pt-1"
             style={{ borderTop: '1px solid var(--fp-border)' }}
@@ -541,7 +702,12 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onDeleteSubtask(sub.id)}
+                  onClick={() => {
+                    onDeleteSubtask(sub.id);
+                    if (totalSubs <= 1 && isSubtasksExpanded) {
+                      onToggleSubtaskDrawer(task.id);
+                    }
+                  }}
                   className="p-0.5 rounded opacity-0 group-hover/sub:opacity-100 transition-opacity"
                   style={{ color: 'var(--fp-text-3)' }}
                   title={t.deleteSubtaskTitle}
@@ -553,13 +719,22 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             <div className="flex items-center gap-1.5 px-1.5 pt-0.5">
               <Plus className="w-3 h-3 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
               <input
+                ref={subtaskInputRef}
                 type="text"
                 value={subtaskDraft}
                 onChange={(e) => onChangeSubtaskDraft(task.id, e.target.value)}
+                onBlur={() => {
+                  if (totalSubs === 0 && !subtaskDraft.trim() && isSubtasksExpanded) {
+                    onToggleSubtaskDrawer(task.id);
+                  }
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
                     onAddSubtask(task.id);
+                  } else if (e.key === 'Escape' && totalSubs === 0 && !subtaskDraft.trim()) {
+                    e.preventDefault();
+                    onToggleSubtaskDrawer(task.id);
                   }
                 }}
                 placeholder={t.addSubtaskPlaceholder}

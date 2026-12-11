@@ -654,10 +654,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   backgroundColor: rhythmOpen ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
                   border: `1px solid ${rhythmOpen ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
                 }}
+                aria-expanded={rhythmOpen}
                 title={
                   isZh
-                    ? `今日已专注 ${formatFocusedDuration(todayFocusedSec, locale)} · 已完成 ${completedTasks.length} 项（点击展开图形详情）`
-                    : `Focused ${formatFocusedDuration(todayFocusedSec, locale)} · ${completedTasks.length} completed`
+                    ? `已专注时长 ${formatFocusedDuration(todayFocusedSec, locale)} · 已完成 ${completedTasks.length} 项｜点击${rhythmOpen ? '收起' : '展开'}专注看板`
+                    : `Focused ${formatFocusedDuration(todayFocusedSec, locale)} today · ${completedTasks.length} done · Click to ${rhythmOpen ? 'hide' : 'open'} Focus Board`
                 }
               >
                 {/* Mini Luminous Focus Ring + 4-Bar Energy Wave */}
@@ -736,10 +737,17 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               <div>
                 <div className="grid grid-cols-2 gap-2 pb-0.5">
                   {/* Left Tile: Daily Focused Duration Ring + Rhythm Bars */}
-                  <div className="fp-bento-card rounded-2xl p-2.5 flex flex-col justify-between gap-2">
+                  <div
+                    className="fp-bento-card rounded-2xl p-2.5 flex flex-col justify-between gap-1.5"
+                    title={
+                      isZh
+                        ? '今日已累计专注时长，不设上限，按自己的节奏稳步推进'
+                        : 'Total focused time today, no daily cap'
+                    }
+                  >
                     <div className="flex items-center justify-between">
                       <span className="text-[10.5px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
-                        {isZh ? '今日专注' : 'Focused'}
+                        {isZh ? '已专注时长' : 'Focused Time'}
                       </span>
                       <span
                         className="text-[11.5px] font-mono font-semibold tabular-nums"
@@ -785,28 +793,44 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         ))}
                       </div>
                     </div>
+                    <div className="text-[9.5px] truncate" style={{ color: 'var(--fp-text-3)' }}>
+                      {focusMinutes === 0
+                        ? isZh
+                          ? '开始专注即自动累计'
+                          : 'Auto-tracks while focusing'
+                        : isZh
+                          ? '按自己的节奏稳步累积'
+                          : 'Steady pace · no daily cap'}
+                    </div>
                   </div>
 
                   {/* Right Tile: Completed Sprout Constellation (Click to Inspect & Restore) */}
-                  <div className="fp-bento-card rounded-2xl p-2.5 flex flex-col justify-between gap-1.5">
+                  <div
+                    className="fp-bento-card rounded-2xl p-2.5 flex flex-col justify-between gap-1.5"
+                    title={
+                      isZh
+                        ? '已专注看板：点击任意嫩芽可查看已完成事项或一键恢复'
+                        : 'Completed board: click any sprout to inspect or restore'
+                    }
+                  >
                     <div className="flex items-center justify-between">
                       <span className="text-[10.5px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
-                        {isZh ? '今日收获' : 'Harvest'}
+                        {isZh ? '已专注看板' : 'Done Board'}
                       </span>
                       <span
                         className="text-[11px] font-mono font-semibold tabular-nums"
                         style={{ color: 'var(--fp-emerald)' }}
                       >
-                        {completedTasks.length}
+                        {isZh ? `${completedTasks.length} 项` : completedTasks.length}
                       </span>
                     </div>
 
                     {completedTasks.length === 0 ? (
                       <div
-                        className="flex-1 flex items-center justify-center text-[10.5px]"
+                        className="flex-1 flex items-center justify-center text-center text-[10px] leading-snug"
                         style={{ color: 'var(--fp-text-3)' }}
                       >
-                        {isZh ? '完成首项点亮嫩芽' : 'Complete a task to bloom'}
+                        {isZh ? '完成 1 项即点亮 1 颗嫩芽' : 'Finish a task to light a sprout'}
                       </div>
                     ) : (
                       <>
