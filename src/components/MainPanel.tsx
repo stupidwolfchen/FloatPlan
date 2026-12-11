@@ -1607,7 +1607,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         isSubtasksExpanded={expandedSubtaskIds.has(task.id)}
                         subtaskDraft={subtaskDrafts[task.id] ?? ''}
                         copied={copiedTaskId === task.id}
-                          aiHighlighted={combinedHighlightedIds.has(task.id)}
+                          aiHighlighted={aiHighlightedTaskIds.has(task.id)}
+                          landingHighlighted={recentlyMovedIds.has(task.id)}
                         onDragStart={() => setDraggedId(task.id)}
                         onDrop={() => void handleManualDrop(task.id)}
                         onToggleComplete={(tk) => void handleCompleteLinked(tk)}

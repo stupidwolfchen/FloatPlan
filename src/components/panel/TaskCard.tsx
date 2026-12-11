@@ -65,6 +65,7 @@ interface TaskCardProps {
   subtaskDraft: string;
   copied: boolean;
   aiHighlighted?: boolean;
+  landingHighlighted?: boolean;
   onDragStart: () => void;
   onDrop: () => void;
   onToggleComplete: (task: Task) => void;
@@ -98,6 +99,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   subtaskDraft,
   copied,
   aiHighlighted = false,
+  landingHighlighted = false,
   onDragStart,
   onDrop,
   onToggleComplete,
@@ -253,7 +255,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       id={`task-card-${task.id}`}
       className={`group relative overflow-visible rounded-2xl fp-bento-card pl-3 pr-2.5 py-2.5 ${
         completing ? 'fp-complete-flash' : ''
-      } ${cardBlooming ? 'fp-card-bloom' : ''} ${aiHighlighted ? 'fp-ai-ripple' : ''}`}
+      } ${cardBlooming ? 'fp-card-bloom' : ''} ${aiHighlighted || landingHighlighted ? 'fp-ai-ripple' : ''}`}
       style={{
         borderColor: overdue
           ? 'var(--fp-rose-border)'
@@ -338,7 +340,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         </button>
 
         <div className="flex-1 min-w-0">
-          <div className="flex items-start gap-1.5 pr-7">
+          <div className="flex items-start gap-1.5 pr-1">
             {isRenamingTitle ? (
               <input
                 ref={renameInputRef}
@@ -494,53 +496,59 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           )}
         </div>
 
-        {/* Pure-Visual Focus Pill on Right */}
-        <button
-          type="button"
-          onClick={() => onToggleFocus(task.id)}
-          className={`shrink-0 w-7 h-7 rounded-xl flex items-center justify-center transition-all ${
-            task.isFocused
-              ? 'opacity-100'
-              : 'opacity-55 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]'
-          }`}
-          style={{
-            backgroundColor: task.isFocused ? 'var(--fp-card)' : 'var(--fp-card-subtle)',
-            border: `1px solid ${task.isFocused ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
-            color: task.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-2)',
-          }}
-          title={isRunning ? t.pauseFocusTitle : t.startFocusTitle}
-        >
-          {task.isFocused ? (
-            <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
-          ) : (
-            <Play className="w-3 h-3" />
+        {/* High-Frequency Right Action Cluster: [Add to Focus Queue ↑] + [Start Focus Now ▶] */}
+        <div className="shrink-0 flex items-center gap-1">
+          {!task.isFocused && (
+            <button
+              type="button"
+              onClick={() => onAddToFocusQueue(task.id)}
+              className="w-6 h-7 rounded-xl flex items-center justify-center opacity-50 group-hover:opacity-100 group-focus-within:opacity-100 transition-all hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]"
+              style={{
+                backgroundColor: 'var(--fp-card-subtle)',
+                border: '1px solid var(--fp-border)',
+                color: 'var(--fp-text-2)',
+              }}
+              title={
+                isZh
+                  ? '加入上方专注列表（待命，不打断当前计时）'
+                  : 'Add to Focus list (standby, keeps current timer)'
+              }
+            >
+              <ArrowUpToLine className="w-3 h-3" />
+            </button>
           )}
-        </button>
+          <button
+            type="button"
+            onClick={() => onToggleFocus(task.id)}
+            className={`w-7 h-7 rounded-xl flex items-center justify-center transition-all ${
+              task.isFocused
+                ? 'opacity-100'
+                : 'opacity-55 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]'
+            }`}
+            style={{
+              backgroundColor: task.isFocused ? 'var(--fp-card)' : 'var(--fp-card-subtle)',
+              border: `1px solid ${task.isFocused ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
+              color: task.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+            }}
+            title={isRunning ? t.pauseFocusTitle : t.startFocusTitle}
+          >
+            {task.isFocused ? (
+              <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
+            ) : (
+              <Play className="w-3 h-3" />
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Slim 2-Icon Hover Action Dock (Schedule/Priority + Defer Tomorrow; Delete safely tucked in Drawer & Context Menu) */}
       <div
-        className="opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-all duration-150 flex items-center gap-0.5 absolute right-10 top-2 z-10 rounded-xl px-1 py-0.5 shadow-md backdrop-blur-md"
+        className="opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-all duration-150 flex items-center gap-0.5 absolute right-[68px] top-2 z-10 rounded-xl px-1 py-0.5 shadow-md backdrop-blur-md"
         style={{
           backgroundColor: 'var(--fp-card-hover)',
           border: '1px solid var(--fp-border-strong)',
         }}
       >
-        {!task.isFocused && (
-          <button
-            type="button"
-            onClick={() => onAddToFocusQueue(task.id)}
-            className="p-1 rounded-lg hover:bg-[var(--fp-accent-soft)] transition-colors"
-            style={{ color: 'var(--fp-accent)' }}
-            title={
-              isZh
-                ? '加入上方专注列表（待命，不打断当前计时）'
-                : 'Add to Focus list (standby, keeps current timer)'
-            }
-          >
-            <ArrowUpToLine className="w-3.5 h-3.5" />
-          </button>
-        )}
         <button
           type="button"
           onClick={() => onMoveTomorrow(task.id)}
