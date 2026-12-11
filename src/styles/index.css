@@ -4,9 +4,9 @@
 
 :root {
   color-scheme: dark;
-  --panel-opacity: 0.84;
-  --capsule-opacity: 0.78;
-  --capsule-hover-opacity: 0.92;
+  --panel-opacity: 0.92;
+  --capsule-opacity: 0.84;
+  --capsule-hover-opacity: 0.96;
   --fp-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
   --fp-font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
   --fp-font-mono: 'JetBrains Mono', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, monospace;

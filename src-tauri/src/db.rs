@@ -138,7 +138,7 @@ fn default_reminder_position() -> String {
 }
 
 fn default_capsule_opacity() -> f64 {
-    0.72
+    0.84
 }
 
 fn default_language() -> String {
@@ -229,7 +229,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            opacity: 0.78,
+            opacity: 0.92,
             daily_capacity_min: 480,
             rollover_hour: 4,
             sort_mode: "smart".to_string(),

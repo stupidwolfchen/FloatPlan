@@ -477,7 +477,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     { slot: 'toggleMode', label: s.shortcutLabels.toggleMode, value: settings.shortcutToggleMode },
   ];
 
-  const capsuleOpacity = settings.capsuleOpacity ?? 0.72;
+  const capsuleOpacity = settings.capsuleOpacity ?? 0.84;
   const activeSizeSpec =
     CAPSULE_SIZE_OPTIONS.find((o) => o.value === settings.capsuleSize) ?? CAPSULE_SIZE_OPTIONS[1];
   const activeSizeHint = activeSizeSpec.hint;
@@ -556,11 +556,22 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
             <section className="space-y-3 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
               <div>
-                <div className="flex justify-between mb-1">
+                <div className="flex items-center justify-between mb-1">
                   <span className="text-[var(--fp-text)]">{s.panelOpacity}</span>
-                  <span className="font-mono tabular-nums text-[var(--fp-accent)]">
-                    {Math.round(settings.opacity * 100)}%
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {(Math.abs(settings.opacity - 0.92) > 0.005 || Math.abs(capsuleOpacity - 0.84) > 0.005) && (
+                      <button
+                        type="button"
+                        onClick={() => void onSaveSettings({ ...settings, opacity: 0.92, capsuleOpacity: 0.84 })}
+                        className="text-[10px] text-[var(--fp-text-3)] hover:text-[var(--fp-accent)] transition-colors"
+                      >
+                        {isZh ? '恢复默认' : 'Reset'}
+                      </button>
+                    )}
+                    <span className="font-mono tabular-nums text-[var(--fp-accent)]">
+                      {Math.round(settings.opacity * 100)}%
+                    </span>
+                  </div>
                 </div>
                 <input
                   type="range"
@@ -642,7 +653,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       style={{
                         width: `${activeSizeSpec.width}px`,
                         backgroundColor: `rgba(var(--fp-capsule-rgb), ${
-                          previewHovered ? Math.min(1, capsuleOpacity + 0.14) : capsuleOpacity
+                          previewHovered ? Math.min(1, capsuleOpacity + 0.12) : capsuleOpacity
                         })`,
                         borderColor: previewDone
                           ? 'var(--fp-emerald-border)'

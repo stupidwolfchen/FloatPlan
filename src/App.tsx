@@ -269,11 +269,11 @@ const MainAppView: React.FC = () => {
       setLoadError(null);
       setSnapshot(data);
       document.documentElement.style.setProperty('--panel-opacity', String(data.settings.opacity));
-      const capOpacity = data.settings.capsuleOpacity ?? 0.72;
+      const capOpacity = data.settings.capsuleOpacity ?? 0.84;
       document.documentElement.style.setProperty('--capsule-opacity', String(capOpacity));
       document.documentElement.style.setProperty(
         '--capsule-hover-opacity',
-        String(Math.min(1, Number((capOpacity + 0.14).toFixed(2)))),
+        String(Math.min(1, Number((capOpacity + 0.12).toFixed(2)))),
       );
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
@@ -940,11 +940,11 @@ const MainAppView: React.FC = () => {
 
   const handleSaveSettings = async (next: Settings) => {
     document.documentElement.style.setProperty('--panel-opacity', String(next.opacity));
-    const capOpacity = next.capsuleOpacity ?? 0.72;
+    const capOpacity = next.capsuleOpacity ?? 0.84;
     document.documentElement.style.setProperty('--capsule-opacity', String(capOpacity));
     document.documentElement.style.setProperty(
       '--capsule-hover-opacity',
-      String(Math.min(1, Number((capOpacity + 0.14).toFixed(2)))),
+      String(Math.min(1, Number((capOpacity + 0.12).toFixed(2)))),
     );
     await api.saveSettings(next);
     await refresh();
