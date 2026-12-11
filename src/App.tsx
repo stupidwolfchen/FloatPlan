@@ -9,6 +9,7 @@ import type {
   Task,
 } from './types';
 import { api, isTauriEnv } from './lib/api';
+import { subscribeAppearance } from './lib/appearance';
 import { getMessages, resolveLocale } from './lib/i18n';
 import { getLogicalDateString } from './lib/nlp';
 import {
@@ -22,13 +23,17 @@ import {
   playCompletionSound,
   playSoftChime,
 } from './lib/reminders';
+import { getTaskElapsedSec } from './lib/sorting';
 import { FocusCapsule } from './components/FocusCapsule';
 import { MainPanel } from './components/MainPanel';
 import { QuickCaptureWindow } from './components/QuickCaptureWindow';
 import { ReminderPopupWindow } from './components/ReminderPopupWindow';
+import { CompletionSparks, SproutBadge } from './components/VisualFeedback';
 
 interface UndoToast {
   id: string;
+  kind: 'complete' | 'delete';
+  title: string;
   label: string;
   action: () => Promise<void>;
 }
@@ -37,6 +42,10 @@ export const App: React.FC = () => {
   const viewMode = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('view');
+  }, []);
+
+  useEffect(() => {
+    return subscribeAppearance(() => {});
   }, []);
 
   if (viewMode === 'quick-capture') {
@@ -55,12 +64,15 @@ const MainAppView: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [clickThrough, setClickThrough] = useState(false);
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null);
+  const [undoPaused, setUndoPaused] = useState(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
   const [activePeriodic, setActivePeriodic] = useState<PeriodicReminder | null>(null);
   const [previewTaskAlert, setPreviewTaskAlert] = useState<{
     title: string;
     subtitle: string;
   } | null>(null);
+  const [focusTickNow, setFocusTickNow] = useState<Date>(() => new Date());
+
   const notifiedKeysRef = useRef<Set<string>>(new Set());
   const periodicStateRef = useRef<Map<string, PeriodicReminderState>>(new Map());
   const hasSnapshotRef = useRef(false);
@@ -76,11 +88,11 @@ const MainAppView: React.FC = () => {
   const locale = resolveLocale(snapshot?.settings.language);
   const msg = useMemo(() => getMessages(locale), [locale]);
 
-  const showError = useCallback((msg: string) => {
+  const showError = useCallback((text: string) => {
     if (errorTimerRef.current) {
       window.clearTimeout(errorTimerRef.current);
     }
-    setErrorToast(msg);
+    setErrorToast(text);
     errorTimerRef.current = window.setTimeout(() => {
       setErrorToast(null);
     }, 3000);
@@ -106,7 +118,7 @@ const MainAppView: React.FC = () => {
         String(Math.min(1, Number((capOpacity + 0.14).toFixed(2)))),
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const errMsg = err instanceof Error ? err.message : String(err);
       if (!hasSnapshotRef.current) {
         const retryDelays = [250, 500, 1000, 1500, 2000];
         if (retryCountRef.current < retryDelays.length) {
@@ -116,10 +128,10 @@ const MainAppView: React.FC = () => {
             void refresh();
           }, delay);
         } else {
-          setLoadError(msg);
+          setLoadError(errMsg);
         }
       } else {
-        showError(msg);
+        showError(errMsg);
       }
     }
   }, [rolloverHour, showError]);
@@ -256,15 +268,56 @@ const MainAppView: React.FC = () => {
     [snapshot],
   );
 
-  const showUndo = useCallback((label: string, action: () => Promise<void>) => {
+  // Calm 60-second refresh for today's accumulated focused duration
+  const hasActiveFocusTimer = useMemo(
+    () => focusedTasks.some((t) => t.focusStartedAt !== null),
+    [focusedTasks],
+  );
+
+  useEffect(() => {
+    setFocusTickNow(new Date());
+    if (!hasActiveFocusTimer) return;
+    const id = window.setInterval(() => setFocusTickNow(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, [hasActiveFocusTimer, snapshot?.todayTasks]);
+
+  const todayFocusedSec = useMemo(() => {
+    if (!snapshot) return 0;
+    return snapshot.todayTasks.reduce(
+      (sum, task) => sum + getTaskElapsedSec(task, focusTickNow),
+      0,
+    );
+  }, [snapshot, focusTickNow]);
+
+  const startUndoTimer = useCallback(() => {
     if (undoTimerRef.current) {
       window.clearTimeout(undoTimerRef.current);
     }
-    setUndoToast({ id: String(Date.now()), label, action });
     undoTimerRef.current = window.setTimeout(() => {
       setUndoToast(null);
-    }, 3000);
+    }, 3600);
   }, []);
+
+  const showUndo = useCallback(
+    (kind: 'complete' | 'delete', title: string, label: string, action: () => Promise<void>) => {
+      setUndoPaused(false);
+      setUndoToast({ id: String(Date.now()), kind, title, label, action });
+      startUndoTimer();
+    },
+    [startUndoTimer],
+  );
+
+  useEffect(() => {
+    if (!undoToast) return;
+    if (undoPaused) {
+      if (undoTimerRef.current) {
+        window.clearTimeout(undoTimerRef.current);
+        undoTimerRef.current = null;
+      }
+    } else {
+      startUndoTimer();
+    }
+  }, [undoPaused, undoToast, startUndoTimer]);
 
   const patchTaskInSnapshot = useCallback(
     (taskId: string, updater: (task: Task) => Task) => {
@@ -279,44 +332,80 @@ const MainAppView: React.FC = () => {
     [],
   );
 
+  // Single-Active-Focus Enforcement: starting/resuming any task auto-pauses all other running focused tasks
   const handleToggleFocus = async (taskId: string) => {
     const prevSnapshot = snapshot;
     const target = prevSnapshot?.todayTasks.find((t) => t.id === taskId);
-    if (target) {
-      const nowIso = new Date().toISOString();
-      if (!target.isFocused) {
-        const focusedCount = prevSnapshot!.todayTasks.filter(
-          (t) => t.status === 'pending' && t.isFocused,
-        ).length;
-        if (focusedCount < 4) {
-          patchTaskInSnapshot(taskId, (t) => ({
-            ...t,
-            isFocused: true,
-            focusStartedAt: nowIso,
-            updatedAt: nowIso,
-          }));
-        }
-      } else if (target.focusStartedAt) {
-        const extraSec = Math.max(
-          0,
-          Math.floor((Date.now() - Date.parse(target.focusStartedAt)) / 1000),
-        );
-        patchTaskInSnapshot(taskId, (t) => ({
-          ...t,
-          focusStartedAt: null,
-          actualSec: t.actualSec + extraSec,
-          updatedAt: nowIso,
-        }));
-      } else {
-        patchTaskInSnapshot(taskId, (t) => ({
-          ...t,
-          focusStartedAt: nowIso,
-          updatedAt: nowIso,
-        }));
-      }
+    const willBecomeRunning = target
+      ? !target.isFocused || target.focusStartedAt === null
+      : false;
+    const runningOthers =
+      willBecomeRunning && prevSnapshot
+        ? prevSnapshot.todayTasks.filter(
+            (t) =>
+              t.id !== taskId &&
+              t.status === 'pending' &&
+              t.isFocused &&
+              t.focusStartedAt !== null,
+          )
+        : [];
+
+    if (target && prevSnapshot) {
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const focusedCount = prevSnapshot.todayTasks.filter(
+        (t) => t.status === 'pending' && t.isFocused,
+      ).length;
+
+      setSnapshot((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          todayTasks: prev.todayTasks.map((t) => {
+            if (willBecomeRunning && t.id !== taskId && t.isFocused && t.focusStartedAt) {
+              const extraSec = Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000));
+              return {
+                ...t,
+                focusStartedAt: null,
+                actualSec: t.actualSec + extraSec,
+                updatedAt: nowIso,
+              };
+            }
+            if (t.id !== taskId) return t;
+            if (!t.isFocused) {
+              if (focusedCount >= 4) return t;
+              return {
+                ...t,
+                isFocused: true,
+                focusState: 'focusing',
+                focusStartedAt: nowIso,
+                updatedAt: nowIso,
+              };
+            }
+            if (t.focusStartedAt) {
+              const extraSec = Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000));
+              return {
+                ...t,
+                focusStartedAt: null,
+                actualSec: t.actualSec + extraSec,
+                updatedAt: nowIso,
+              };
+            }
+            return {
+              ...t,
+              focusState: 'focusing',
+              focusStartedAt: nowIso,
+              updatedAt: nowIso,
+            };
+          }),
+        };
+      });
     }
 
     try {
+      for (const other of runningOthers) {
+        await api.toggleFocus(other.id);
+      }
       await api.toggleFocus(taskId);
       await refresh();
     } catch (err) {
@@ -410,29 +499,62 @@ const MainAppView: React.FC = () => {
     [patchTaskInSnapshot, refresh, showError],
   );
 
+  // Single-active-focus enforcement when setting state back to 'focusing'
   const handleSetFocusState = async (
     taskId: string,
     focusState: FocusState,
     attentionMessage?: string | null,
   ) => {
     const prevSnapshot = snapshot;
-    const nowIso = new Date().toISOString();
-    patchTaskInSnapshot(taskId, (t) => {
-      const extraSec =
-        t.focusStartedAt && focusState !== 'focusing'
-          ? Math.max(0, Math.floor((Date.now() - Date.parse(t.focusStartedAt)) / 1000))
-          : 0;
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const runningOthers =
+      focusState === 'focusing' && prevSnapshot
+        ? prevSnapshot.todayTasks.filter(
+            (t) =>
+              t.id !== taskId &&
+              t.status === 'pending' &&
+              t.isFocused &&
+              t.focusStartedAt !== null,
+          )
+        : [];
+
+    setSnapshot((prev) => {
+      if (!prev) return prev;
       return {
-        ...t,
-        focusState,
-        attentionMessage:
-          focusState === 'focusing' ? null : (attentionMessage ?? t.attentionMessage ?? null),
-        focusStartedAt: focusState === 'focusing' ? (t.focusStartedAt ?? nowIso) : null,
-        actualSec: t.actualSec + extraSec,
-        updatedAt: nowIso,
+        ...prev,
+        todayTasks: prev.todayTasks.map((t) => {
+          if (focusState === 'focusing' && t.id !== taskId && t.isFocused && t.focusStartedAt) {
+            const extraSec = Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000));
+            return {
+              ...t,
+              focusStartedAt: null,
+              actualSec: t.actualSec + extraSec,
+              updatedAt: nowIso,
+            };
+          }
+          if (t.id !== taskId) return t;
+          const extraSec =
+            t.focusStartedAt && focusState !== 'focusing'
+              ? Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000))
+              : 0;
+          return {
+            ...t,
+            focusState,
+            attentionMessage:
+              focusState === 'focusing' ? null : (attentionMessage ?? t.attentionMessage ?? null),
+            focusStartedAt: focusState === 'focusing' ? (t.focusStartedAt ?? nowIso) : null,
+            actualSec: t.actualSec + extraSec,
+            updatedAt: nowIso,
+          };
+        }),
       };
     });
+
     try {
+      for (const other of runningOthers) {
+        await api.toggleFocus(other.id);
+      }
       await api.setFocusState(taskId, focusState, attentionMessage);
       await refresh();
     } catch (err) {
@@ -564,7 +686,7 @@ const MainAppView: React.FC = () => {
       await api.toggleComplete(task.id);
       await refresh();
       if (completing) {
-        showUndo(msg.app.completedUndo(task.title), async () => {
+        showUndo('complete', task.title, msg.app.completedUndo(task.title), async () => {
           await api.toggleComplete(task.id);
           await refresh();
         });
@@ -578,7 +700,7 @@ const MainAppView: React.FC = () => {
   const handleSoftDeleteWithUndo = async (task: Task) => {
     await api.softDeleteTask(task.id);
     await refresh();
-    showUndo(msg.app.deletedUndo(task.title), async () => {
+    showUndo('delete', task.title, msg.app.deletedUndo(task.title), async () => {
       await api.restoreTask(task.id);
       await refresh();
     });
@@ -587,14 +709,24 @@ const MainAppView: React.FC = () => {
   if (!snapshot) {
     return (
       <div className="h-full w-full p-1">
-        <div className="h-full w-full rounded-[22px] glass-surface flex flex-col items-center justify-center gap-3 px-6 text-center text-xs text-slate-300">
+        <div
+          className="h-full w-full rounded-[22px] glass-surface flex flex-col items-center justify-center gap-3 px-6 text-center text-xs"
+          style={{ color: 'var(--fp-text-2)' }}
+        >
           {loadError ? (
             <>
-              <div className="flex items-center gap-1.5 text-rose-300 font-medium">
+              <div className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--fp-rose)' }}>
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{msg.app.loadFailed}</span>
               </div>
-              <p className="max-w-full break-words rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-100 select-text">
+              <p
+                className="max-w-full break-words rounded-lg px-3 py-2 text-[11px] select-text"
+                style={{
+                  backgroundColor: 'var(--fp-rose-soft)',
+                  border: '1px solid var(--fp-rose-border)',
+                  color: 'var(--fp-text)',
+                }}
+              >
                 {loadError}
               </p>
               <button
@@ -604,7 +736,12 @@ const MainAppView: React.FC = () => {
                   setLoadError(null);
                   void refresh();
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-400/20 px-3 py-1.5 text-xs font-medium text-sky-100 hover:bg-sky-400/30"
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  border: '1px solid var(--fp-accent-border)',
+                  color: 'var(--fp-accent)',
+                }}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 {msg.app.retry}
@@ -623,6 +760,7 @@ const MainAppView: React.FC = () => {
       {snapshot.settings.windowMode === 'capsule' ? (
         <FocusCapsule
           focusedTasks={focusedTasks}
+          todayFocusedSec={todayFocusedSec}
           settings={snapshot.settings}
           locale={locale}
           activePeriodicReminder={isTauriEnv() ? null : activePeriodic}
@@ -634,6 +772,9 @@ const MainAppView: React.FC = () => {
           onToggleComplete={(id) => {
             const found = snapshot.todayTasks.find((t) => t.id === id);
             if (found) void handleToggleCompleteWithUndo(found);
+          }}
+          onUndoComplete={(id) => {
+            void api.toggleComplete(id).then(refresh);
           }}
           onToggleSubtask={(subtaskId) => void handleToggleSubtask(subtaskId)}
           onAddSubtask={async (taskId, title) => {
@@ -647,6 +788,7 @@ const MainAppView: React.FC = () => {
       ) : (
         <MainPanel
           snapshot={snapshot}
+          todayFocusedSec={todayFocusedSec}
           locale={locale}
           clickThrough={clickThrough}
           activePeriodicReminder={isTauriEnv() ? null : activePeriodic}
@@ -671,15 +813,52 @@ const MainAppView: React.FC = () => {
       )}
 
       {errorToast && snapshot.settings.windowMode === 'panel' && (
-        <div className="absolute bottom-4 left-4 right-4 rounded-xl border border-rose-400/45 bg-[#282E3A]/95 px-3 py-2 flex items-center gap-2 text-xs text-rose-100 shadow-lg">
-          <AlertCircle className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+        <div
+          className="absolute bottom-4 left-4 right-4 rounded-2xl glass-surface px-3 py-2 flex items-center gap-2 text-xs shadow-lg fp-spring-enter"
+          style={{
+            borderColor: 'var(--fp-rose-border)',
+            color: 'var(--fp-rose)',
+          }}
+        >
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate">{errorToast}</span>
         </div>
       )}
 
+      {/* Illustration & Color-First Positive Feedback Toast (Minimal Text) */}
       {undoToast && !errorToast && snapshot.settings.windowMode === 'panel' && (
-        <div className="absolute bottom-4 left-4 right-4 rounded-xl border border-sky-400/40 bg-[#282E3A]/95 px-3 py-2 flex items-center justify-between gap-2 text-xs shadow-lg">
-          <span className="text-slate-100 truncate">{undoToast.label}</span>
+        <div
+          key={undoToast.id}
+          onMouseEnter={() => setUndoPaused(true)}
+          onMouseLeave={() => setUndoPaused(false)}
+          className="absolute bottom-4 left-4 right-4 overflow-hidden rounded-2xl glass-surface px-3 py-2 flex items-center justify-between gap-2 text-xs shadow-xl fp-celebrate-pill"
+          style={{
+            borderColor:
+              undoToast.kind === 'complete' ? 'var(--fp-emerald-border)' : 'var(--fp-border-strong)',
+          }}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {undoToast.kind === 'complete' && (
+              <span className="relative flex items-center justify-center shrink-0">
+                <SproutBadge size={20} />
+                <CompletionSparks active />
+              </span>
+            )}
+            {undoToast.kind === 'complete' && (
+              <span
+                className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-mono font-semibold"
+                style={{
+                  backgroundColor: 'var(--fp-emerald-soft)',
+                  color: 'var(--fp-emerald)',
+                }}
+              >
+                +1
+              </span>
+            )}
+            <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+              {undoToast.kind === 'complete' ? undoToast.title : undoToast.label}
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -687,11 +866,28 @@ const MainAppView: React.FC = () => {
               setUndoToast(null);
               void fn();
             }}
-            className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-sky-400/20 border border-sky-400/40 px-2 py-1 text-[11px] font-medium text-sky-100 hover:bg-sky-400/30"
+            className="shrink-0 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors"
+            style={{
+              backgroundColor: 'var(--fp-card-subtle)',
+              color: 'var(--fp-text-2)',
+            }}
           >
             <RotateCcw className="w-3 h-3" />
             {msg.app.undo}
           </button>
+
+          {!undoPaused && (
+            <div
+              className="absolute bottom-0 left-0 right-0 h-[2px] fp-toast-rail"
+              style={
+                {
+                  backgroundColor:
+                    undoToast.kind === 'complete' ? 'var(--fp-emerald)' : 'var(--fp-accent)',
+                  '--toast-duration': '3600ms',
+                } as React.CSSProperties
+              }
+            />
+          )}
         </div>
       )}
     </div>

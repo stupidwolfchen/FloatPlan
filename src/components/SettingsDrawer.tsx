@@ -31,6 +31,7 @@ import type {
 import { api } from '../lib/api';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { isRemindersMuted } from '../lib/reminders';
+import { ThemeTypographySection } from './settings/ThemeTypographySection';
 import {
   DEFAULT_SHORTCUTS,
   eventToShortcutString,
@@ -492,6 +493,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       <div className="flex-1 overflow-y-auto fp-scroll py-3 space-y-3 pr-1 text-xs">
         {activeTab === 'appearance' && (
           <>
+            <ThemeTypographySection locale={locale} />
+
             <section className="space-y-3 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
               <div>
                 <div className="flex justify-between mb-1">
@@ -599,13 +602,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         >
                           2/3
                         </span>
-                        {settings.showCapsuleTimer && (
-                          <span
-                            className={`font-mono tabular-nums text-sky-200 ${activeSizeSpec.metaClass}`}
-                          >
-                            18:45
-                          </span>
-                        )}
+
                       </div>
                     </div>
                     <span className="text-[10px] font-mono text-slate-400">
@@ -1009,27 +1006,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     );
                   })}
                 </div>
-              </div>
-
-              <div className="pt-2 border-t border-white/10">
-                <div className="flex justify-between mb-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-slate-200">{s.dailyCapacityLabel}</span>
-                    <span className="text-[10px] text-slate-400">{s.dailyCapacityHint}</span>
-                  </div>
-                  <span className="font-mono tabular-nums text-sky-200">
-                    {(settings.dailyCapacityMin / 60).toFixed(1)}h
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={60}
-                  max={720}
-                  step={30}
-                  value={settings.dailyCapacityMin}
-                  onChange={(e) => updateField('dailyCapacityMin', parseInt(e.target.value, 10))}
-                  className="w-full fp-range"
-                />
               </div>
 
               <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">

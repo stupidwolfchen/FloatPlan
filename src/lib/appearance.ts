@@ -1,0 +1,394 @@
+export type AppearanceMode = 'system' | 'light' | 'dark';
+
+export type LightThemeId =
+  | 'apple-light'
+  | 'silver-mist'
+  | 'warm-paper'
+  | 'celadon-light';
+
+export type DarkThemeId = 'graphite' | 'apple-dark' | 'obsidian' | 'forest';
+
+export type ThemeId = LightThemeId | DarkThemeId;
+
+export type FontPresetId = 'apple' | 'modern' | 'serif' | 'mono' | 'custom';
+
+export interface AppearancePrefs {
+  mode: AppearanceMode;
+  preferredLight: LightThemeId;
+  preferredDark: DarkThemeId;
+  fontPreset: FontPresetId;
+  customSystemFont: string;
+  capsuleAutoCarousel: boolean;
+}
+
+export interface ThemeOption<T extends ThemeId = ThemeId> {
+  id: T;
+  nameZh: string;
+  nameEn: string;
+  descZh: string;
+  descEn: string;
+  bg: string;
+  card: string;
+  accent: string;
+  mode: 'light' | 'dark';
+}
+
+export interface FontPresetOption {
+  id: Exclude<FontPresetId, 'custom'>;
+  nameZh: string;
+  nameEn: string;
+  descZh: string;
+  descEn: string;
+  stack: string;
+  displayStack: string;
+}
+
+export const LIGHT_THEMES: ThemeOption<LightThemeId>[] = [
+  {
+    id: 'apple-light',
+    nameZh: '暖瓷白',
+    nameEn: 'Warm Porcelain',
+    descZh: '柔和暖白纸感，极细发丝描边',
+    descEn: 'Warm porcelain with hairline borders',
+    bg: '#F3F2EE',
+    card: '#FFFFFF',
+    accent: '#2563EB',
+    mode: 'light',
+  },
+  {
+    id: 'silver-mist',
+    nameZh: '清露银霜',
+    nameEn: 'Silver Mist',
+    descZh: 'Apple 极简银灰，通透清冷',
+    descEn: 'Minimalist Apple silver frost',
+    bg: '#F1F4F8',
+    card: '#FFFFFF',
+    accent: '#0071E3',
+    mode: 'light',
+  },
+  {
+    id: 'warm-paper',
+    nameZh: '宣纸米白',
+    nameEn: 'Warm Paper',
+    descZh: '护眼羊皮米色，配墨青强调',
+    descEn: 'Eye-friendly warm paper & teal',
+    bg: '#F5F1E8',
+    card: '#FFFDF8',
+    accent: '#0F766E',
+    mode: 'light',
+  },
+  {
+    id: 'celadon-light',
+    nameZh: '晨雾青瓷',
+    nameEn: 'Celadon Mist',
+    descZh: '淡雅雨后青灰，沉静舒缓',
+    descEn: 'Serene morning celadon mist',
+    bg: '#EDF3F1',
+    card: '#FAFCFB',
+    accent: '#0D9488',
+    mode: 'light',
+  },
+];
+
+export const DARK_THEMES: ThemeOption<DarkThemeId>[] = [
+  {
+    id: 'graphite',
+    nameZh: '石墨暖灰',
+    nameEn: 'Warm Graphite',
+    descZh: '低对比度暖石墨，久看不累',
+    descEn: 'Soft warm graphite for long focus',
+    bg: '#18181B',
+    card: '#242429',
+    accent: '#60A5FA',
+    mode: 'dark',
+  },
+  {
+    id: 'apple-dark',
+    nameZh: '深空钛',
+    nameEn: 'Space Titanium',
+    descZh: '深邃钛黑玻璃，纯粹高质感',
+    descEn: 'Deep titanium glass contrast',
+    bg: '#0C0D10',
+    card: '#18191F',
+    accent: '#0A84FF',
+    mode: 'dark',
+  },
+  {
+    id: 'obsidian',
+    nameZh: '极夜冰川',
+    nameEn: 'Glacier Night',
+    descZh: '静谧深蓝夜幕，冰蓝微光',
+    descEn: 'Calm deep midnight & glacier blue',
+    bg: '#13161C',
+    card: '#1D222C',
+    accent: '#38BDF8',
+    mode: 'dark',
+  },
+  {
+    id: 'forest',
+    nameZh: '松烟墨绿',
+    nameEn: 'Pine Ink',
+    descZh: '暗调松林墨绿，自然疗愈',
+    descEn: 'Muted deep forest & soft jade',
+    bg: '#111918',
+    card: '#192422',
+    accent: '#2DD4BF',
+    mode: 'dark',
+  },
+];
+
+export const RECOMMENDED_FONTS: FontPresetOption[] = [
+  {
+    id: 'apple',
+    nameZh: '原生系统 · 苹方',
+    nameEn: 'System · SF Pro',
+    descZh: 'SF Pro / PingFang SC',
+    descEn: 'SF Pro / PingFang SC',
+    stack:
+      "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif",
+    displayStack:
+      "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif",
+  },
+  {
+    id: 'modern',
+    nameZh: '现代几何 · 思源',
+    nameEn: 'Modern · Inter',
+    descZh: 'Inter / Noto Sans SC',
+    descEn: 'Inter / Noto Sans SC',
+    stack:
+      "'Inter', 'Instrument Sans', 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif",
+    displayStack:
+      "'Inter', 'Instrument Sans', 'Noto Sans SC', 'PingFang SC', sans-serif",
+  },
+  {
+    id: 'serif',
+    nameZh: '优雅衬线 · 宋体',
+    nameEn: 'Editorial · Serif',
+    descZh: 'New York / Songti SC',
+    descEn: 'New York / Songti SC',
+    stack:
+      "'New York', 'Iowan Old Style', 'Songti SC', 'Noto Serif SC', 'STSong', Georgia, serif",
+    displayStack:
+      "'New York', 'Songti SC', 'Noto Serif SC', Georgia, serif",
+  },
+  {
+    id: 'mono',
+    nameZh: '极客等宽 · Mono',
+    nameEn: 'Coder · Mono',
+    descZh: 'JetBrains Mono / SF Mono',
+    descEn: 'JetBrains Mono / SF Mono',
+    stack:
+      "'JetBrains Mono', 'SF Mono', 'Fira Code', ui-monospace, 'PingFang SC', monospace",
+    displayStack:
+      "'JetBrains Mono', 'SF Mono', ui-monospace, 'PingFang SC', monospace",
+  },
+];
+
+const STORAGE_KEY = 'floatplan_appearance_prefs_v1';
+const EVENT_NAME = 'floatplan-appearance-updated';
+
+export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
+  mode: 'system',
+  preferredLight: 'apple-light',
+  preferredDark: 'graphite',
+  fontPreset: 'apple',
+  customSystemFont: '',
+  capsuleAutoCarousel: true,
+};
+
+export function getSystemPrefersDark(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return true;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+export function loadAppearancePrefs(): AppearancePrefs {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_APPEARANCE_PREFS };
+    const parsed = JSON.parse(raw) as Partial<AppearancePrefs>;
+    return {
+      ...DEFAULT_APPEARANCE_PREFS,
+      ...parsed,
+    };
+  } catch {
+    return { ...DEFAULT_APPEARANCE_PREFS };
+  }
+}
+
+export function saveAppearancePrefs(patch: Partial<AppearancePrefs>): AppearancePrefs {
+  const next: AppearancePrefs = {
+    ...loadAppearancePrefs(),
+    ...patch,
+  };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+  applyAppearanceToDom(next);
+  window.dispatchEvent(new CustomEvent<AppearancePrefs>(EVENT_NAME, { detail: next }));
+  return next;
+}
+
+export function resolveActiveTheme(
+  prefs: AppearancePrefs,
+  systemIsDark: boolean = getSystemPrefersDark(),
+): { themeId: ThemeId; isDark: boolean } {
+  const isDark = prefs.mode === 'dark' || (prefs.mode === 'system' && systemIsDark);
+  return {
+    themeId: isDark ? prefs.preferredDark : prefs.preferredLight,
+    isDark,
+  };
+}
+
+export function resolveFontStacks(prefs: AppearancePrefs): {
+  sans: string;
+  display: string;
+} {
+  if (prefs.fontPreset === 'custom' && prefs.customSystemFont.trim()) {
+    const quoted = `'${prefs.customSystemFont.trim().replace(/'/g, '')}'`;
+    const fallback = RECOMMENDED_FONTS[0].stack;
+    return {
+      sans: `${quoted}, ${fallback}`,
+      display: `${quoted}, ${RECOMMENDED_FONTS[0].displayStack}`,
+    };
+  }
+  const found =
+    RECOMMENDED_FONTS.find((f) => f.id === prefs.fontPreset) ?? RECOMMENDED_FONTS[0];
+  return {
+    sans: found.stack,
+    display: found.displayStack,
+  };
+}
+
+export function applyAppearanceToDom(prefs: AppearancePrefs): {
+  themeId: ThemeId;
+  isDark: boolean;
+} {
+  const resolved = resolveActiveTheme(prefs);
+  if (typeof document === 'undefined') return resolved;
+  const root = document.documentElement;
+  root.setAttribute('data-theme', resolved.themeId);
+  root.setAttribute('data-theme-mode', resolved.isDark ? 'dark' : 'light');
+  root.style.colorScheme = resolved.isDark ? 'dark' : 'light';
+
+  const stacks = resolveFontStacks(prefs);
+  root.style.setProperty('--fp-font-sans', stacks.sans);
+  root.style.setProperty('--fp-font-display', stacks.display);
+  return resolved;
+}
+
+export function subscribeAppearance(
+  onChange: (prefs: AppearancePrefs, resolved: { themeId: ThemeId; isDark: boolean }) => void,
+): () => void {
+  const emit = () => {
+    const prefs = loadAppearancePrefs();
+    const resolved = applyAppearanceToDom(prefs);
+    onChange(prefs, resolved);
+  };
+
+  emit();
+
+  const mq =
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)')
+      : null;
+
+  const handleStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY) emit();
+  };
+
+  window.addEventListener(EVENT_NAME, emit);
+  window.addEventListener('storage', handleStorage);
+  mq?.addEventListener('change', emit);
+
+  return () => {
+    window.removeEventListener(EVENT_NAME, emit);
+    window.removeEventListener('storage', handleStorage);
+    mq?.removeEventListener('change', emit);
+  };
+}
+
+const CANDIDATE_SYSTEM_FONTS = [
+  'PingFang SC',
+  'Hiragino Sans GB',
+  'SF Pro Text',
+  'SF Pro Display',
+  'SF Mono',
+  'New York',
+  'Songti SC',
+  'Kaiti SC',
+  'Heiti SC',
+  'Microsoft YaHei',
+  'Segoe UI',
+  'Segoe UI Variable',
+  'DengXian',
+  'SimSun',
+  'Noto Sans SC',
+  'Noto Serif SC',
+  'Source Han Sans SC',
+  'LXGW WenKai',
+  'Inter',
+  'JetBrains Mono',
+  'Fira Code',
+  'Menlo',
+  'Consolas',
+  'Helvetica Neue',
+  'Avenir Next',
+  'Georgia',
+  'HarmonyOS Sans SC',
+  'MiSans',
+];
+
+export function detectInstalledSystemFonts(): string[] {
+  if (typeof document === 'undefined') return [];
+  try {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return [];
+    const testStr = 'mmmmmmmmmmlli专注123';
+    const baseFonts = ['monospace', 'sans-serif', 'serif'] as const;
+    const baseWidths: Record<string, number> = {};
+    for (const base of baseFonts) {
+      ctx.font = `36px ${base}`;
+      baseWidths[base] = ctx.measureText(testStr).width;
+    }
+
+    const installed: string[] = [];
+    for (const font of CANDIDATE_SYSTEM_FONTS) {
+      let matched = false;
+      for (const base of baseFonts) {
+        ctx.font = `36px '${font}', ${base}`;
+        if (Math.abs(ctx.measureText(testStr).width - baseWidths[base]) > 0.4) {
+          matched = true;
+          break;
+        }
+      }
+      if (matched) installed.push(font);
+    }
+    return installed;
+  } catch {
+    return [];
+  }
+}
+
+export async function queryLocalSystemFonts(): Promise<string[]> {
+  try {
+    const win = window as unknown as {
+      queryLocalFonts?: () => Promise<Array<{ family?: string }>>;
+    };
+    if (typeof win.queryLocalFonts === 'function') {
+      const list = await win.queryLocalFonts();
+      const set = new Set<string>();
+      for (const item of list) {
+        if (item.family) set.add(item.family);
+      }
+      if (set.size > 0) {
+        return Array.from(set).sort((a, b) => a.localeCompare(b));
+      }
+    }
+  } catch {
+    // Permission denied or unsupported — fallback to canvas probe
+  }
+  return detectInstalledSystemFonts();
+}

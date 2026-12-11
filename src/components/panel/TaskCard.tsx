@@ -1,14 +1,12 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   CalendarArrowUp,
   Check,
-  Clock,
   Copy,
   ExternalLink,
   GripVertical,
   ListPlus,
   Paperclip,
-  Pause,
   Play,
   Plus,
   SlidersHorizontal,
@@ -21,29 +19,27 @@ import type { ResolvedLocale } from '../../lib/i18n';
 import { getMessages } from '../../lib/i18n';
 import {
   formatDateTimeShort,
-  formatMinutesCompact,
   formatMinutesToHoursInput,
-  getTaskSpanInfo,
   isTaskOverdue,
-  parseHoursToMinutes,
 } from '../../lib/sorting';
-import { useWheelEstimateStep } from '../../lib/useWheelStep';
-import { addMinutesToDateTime, TimeRangePicker } from '../TimeRangePicker';
+import { TimeRangePicker } from '../TimeRangePicker';
+import { CompletionSparks, FocusStatusGlyph } from '../VisualFeedback';
 
 export const PRIORITY_BADGE: Record<Priority, string> = {
-  P0: 'bg-red-500/25 border-red-400/50 text-red-200',
-  P1: 'bg-rose-500/20 border-rose-400/40 text-rose-200',
-  P2: 'bg-sky-400/20 border-sky-400/40 text-sky-100',
-  P3: 'bg-slate-400/15 border-slate-300/25 text-slate-300',
+  P0: 'bg-rose-500/18 border-rose-400/40 text-rose-300',
+  P1: 'bg-amber-500/16 border-amber-400/35 text-amber-300',
+  P2: 'bg-sky-400/16 border-sky-400/35 text-sky-200',
+  P3: 'bg-slate-400/12 border-slate-300/20 text-slate-300',
+};
+
+const PRIORITY_BAR_COLOR: Record<Priority, string> = {
+  P0: 'var(--fp-rose)',
+  P1: 'var(--fp-amber)',
+  P2: 'var(--fp-accent)',
+  P3: 'var(--fp-border-strong)',
 };
 
 const ALL_PRIORITIES: Priority[] = ['P0', 'P1', 'P2', 'P3'];
-const HOUR_PRESETS = [
-  { label: '0.5h', min: 30 },
-  { label: '1h', min: 60 },
-  { label: '1.5h', min: 90 },
-  { label: '2h', min: 120 },
-];
 
 export interface TaskEditDraft {
   priority: Priority;
@@ -82,7 +78,7 @@ interface TaskCardProps {
   onChangeSubtaskDraft: (taskId: string, value: string) => void;
   onAddSubtask: (taskId: string) => void;
   onSoftDelete: (task: Task) => void;
-  onWheelEstimate: (taskId: string, nextMin: number) => void;
+  onWheelEstimate?: (taskId: string, nextMin: number) => void;
 }
 
 export const TaskCard: React.FC<TaskCardProps> = ({
@@ -112,51 +108,46 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onChangeSubtaskDraft,
   onAddSubtask,
   onSoftDelete,
-  onWheelEstimate,
 }) => {
   const t = getMessages(locale).panel;
   const [completing, setCompleting] = useState(false);
+  const [cardBlooming, setCardBlooming] = useState(false);
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
-  const estimateBadgeRef = useRef<HTMLButtonElement>(null);
-
-  useWheelEstimateStep(
-    estimateBadgeRef,
-    task.estimatedMin,
-    (nextMin) => onWheelEstimate(task.id, nextMin),
-    task.estimatedMin !== null,
-  );
 
   const overdue = isTaskOverdue(task);
   const startLabel = formatDateTimeShort(task.startAt, logicalToday);
   const dueLabel = formatDateTimeShort(task.dueAt, logicalToday);
-  const spanInfo = getTaskSpanInfo(task);
+  const totalSubs = task.subtasks.length;
   const doneSubs = task.subtasks.filter((s) => s.completed).length;
+  const subRatio = totalSubs > 0 ? doneSubs / totalSubs : 0;
+  const isRunning = task.isFocused && task.focusStartedAt !== null;
+  const fState = task.focusState ?? 'focusing';
 
   const handleCompleteClick = () => {
+    if (completing) return;
     setCompleting(true);
     window.setTimeout(() => {
       onToggleComplete(task);
-    }, 140);
+    }, 220);
   };
 
-  const updateEditEstimate = (nextMin: number | null, nextHoursText?: string) => {
-    onChangeEditDraft((prev) => {
-      const next: TaskEditDraft = {
-        ...prev,
-        estMin: nextMin,
-        hoursText: nextHoursText ?? formatMinutesToHoursInput(nextMin),
-      };
-      if (nextMin && prev.startTime) {
-        const computed = addMinutesToDateTime(prev.startDate || logicalToday, prev.startTime, nextMin);
-        if (computed) {
-          if (!prev.startDate) next.startDate = logicalToday;
-          next.dueDate = computed.date;
-          next.dueTime = computed.time;
-        }
-      }
-      return next;
-    });
+  const handleSubtaskClick = (subId: string, currentlyCompleted: boolean) => {
+    if (!currentlyCompleted) {
+      setPoppedSubId(subId);
+      setCardBlooming(true);
+      window.setTimeout(() => {
+        setPoppedSubId((cur) => (cur === subId ? null : cur));
+      }, 320);
+      window.setTimeout(() => {
+        setCardBlooming(false);
+      }, 650);
+    }
+    onToggleSubtask(subId);
   };
+
+  // Radial SVG ring geometry (r=8, circumference ≈ 50.265)
+  const ringCircumference = 50.265;
+  const ringOffset = ringCircumference * (1 - (completing ? 1 : subRatio));
 
   return (
     <div
@@ -166,121 +157,162 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         if (sortMode === 'manual') e.preventDefault();
       }}
       onDrop={onDrop}
-      className={`group relative rounded-xl border px-2.5 py-2 transition-colors ${
+      className={`group relative overflow-hidden rounded-2xl fp-bento-card pl-3 pr-2.5 py-2.5 ${
         completing ? 'fp-complete-flash' : ''
-      } ${
-        overdue
-          ? 'border-red-400/40 bg-red-500/12'
+      } ${cardBlooming ? 'fp-card-bloom' : ''}`}
+      style={{
+        borderColor: overdue
+          ? 'var(--fp-rose-border)'
           : task.isFocused
-            ? 'border-sky-400/40 bg-sky-400/10'
-            : 'border-white/10 bg-[#303745]/70 hover:bg-[#373F4E]/80'
-      }`}
+            ? 'var(--fp-accent-border)'
+            : undefined,
+        backgroundColor: overdue
+          ? 'var(--fp-rose-soft)'
+          : task.isFocused
+            ? 'var(--fp-accent-soft)'
+            : undefined,
+      }}
     >
-      <div className="flex items-start gap-2">
+      {/* Left 3px Semantic Priority Bar */}
+      <span
+        className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full transition-opacity"
+        style={{ backgroundColor: PRIORITY_BAR_COLOR[task.priority] }}
+      />
+
+      {/* Soft Background Progress Wash (subtasks) */}
+      {totalSubs > 0 && subRatio > 0 && (
+        <span
+          className="pointer-events-none absolute inset-y-0 left-0 transition-all duration-500"
+          style={{
+            width: `${Math.round(subRatio * 100)}%`,
+            backgroundColor: 'var(--fp-emerald-soft)',
+            opacity: 0.45,
+          }}
+        />
+      )}
+
+      <div className="relative flex items-start gap-2.5">
         {sortMode === 'manual' && (
-          <GripVertical className="w-3.5 h-3.5 text-slate-500 mt-0.5 cursor-grab shrink-0" />
+          <GripVertical
+            className="w-3.5 h-3.5 mt-0.5 cursor-grab shrink-0"
+            style={{ color: 'var(--fp-text-3)' }}
+          />
         )}
+
+        {/* Radial SVG Progress-Ring Checkbox */}
         <button
           type="button"
           onClick={handleCompleteClick}
-          className={`mt-0.5 w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
-            completing
-              ? 'bg-sky-400/35 border-sky-300 fp-check-pop'
-              : 'border-slate-300/45 hover:border-sky-300'
+          className={`relative mt-[1px] w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-90 ${
+            completing ? 'fp-check-pop' : ''
           }`}
           title={t.completeTaskTitle}
         >
-          {completing && <Check className="w-2.5 h-2.5 text-sky-100" />}
+          <svg width="20" height="20" viewBox="0 0 20 20" className="absolute inset-0 -rotate-90">
+            <circle
+              cx="10"
+              cy="10"
+              r="8"
+              fill={completing ? 'var(--fp-emerald-soft)' : 'transparent'}
+              stroke="var(--fp-border-strong)"
+              strokeWidth="1.5"
+            />
+            {(subRatio > 0 || completing) && (
+              <circle
+                cx="10"
+                cy="10"
+                r="8"
+                fill="none"
+                stroke={completing ? 'var(--fp-emerald)' : 'var(--fp-accent)'}
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                className="transition-all duration-300"
+              />
+            )}
+          </svg>
+          {completing ? (
+            <Check className="w-2.5 h-2.5 relative z-10" style={{ color: 'var(--fp-emerald)' }} />
+          ) : (
+            <Check
+              className="w-2.5 h-2.5 relative z-10 opacity-0 group-hover:opacity-45 transition-opacity"
+              style={{ color: 'var(--fp-text-2)' }}
+            />
+          )}
+          <CompletionSparks active={completing} />
         </button>
 
         <div className="flex-1 min-w-0">
-          <div className="flex items-start gap-1.5">
-            <button
-              type="button"
-              onClick={() => onOpenEditor(task)}
-              className={`mt-[2px] shrink-0 rounded border px-1 py-0.2 text-[10px] font-mono hover:brightness-110 ${PRIORITY_BADGE[task.priority]}`}
-              title={t.editPropsTitle}
+          <div className="flex items-start gap-1.5 pr-7">
+            <span
+              className={`text-[13px] font-medium line-clamp-2 break-words leading-snug select-text cursor-text transition-all ${
+                completing ? 'line-through opacity-55' : ''
+              }`}
+              style={{ color: 'var(--fp-text)' }}
             >
-              {task.priority}
-            </button>
-            <span className="text-[13px] font-medium text-slate-100 line-clamp-2 break-words leading-snug select-text cursor-text">
               {task.title}
             </span>
           </div>
 
-          <div className="mt-1 flex items-center gap-2 flex-wrap text-[11px] text-slate-400 font-mono tabular-nums">
-            {task.estimatedMin !== null && (
-              <button
-                ref={estimateBadgeRef}
-                type="button"
-                onClick={() => onOpenEditor(task)}
-                className="inline-flex items-center gap-0.5 whitespace-nowrap hover:text-sky-200 cursor-ns-resize"
-                title={t.wheelEstimateTitle}
-              >
-                <Clock className="w-3 h-3" />
-                {formatMinutesCompact(task.estimatedMin)}
-              </button>
-            )}
-            {startLabel && (
-              <button
-                type="button"
-                onClick={() => onOpenEditor(task)}
-                className="whitespace-nowrap hover:text-sky-200"
-                title={t.editStartTitle}
-              >
-                {t.startPrefix}
-                {startLabel}
-              </button>
-            )}
-            {dueLabel && (
-              <button
-                type="button"
-                onClick={() => onOpenEditor(task)}
-                className={`whitespace-nowrap hover:underline ${overdue ? 'text-red-300' : ''}`}
-                title={t.editDueTitle}
-              >
-                {t.duePrefix}
-                {dueLabel}
-                {overdue ? t.overdueSuffix : ''}
-              </button>
-            )}
-            {spanInfo.isCrossDay && (
-              <span className="whitespace-nowrap rounded bg-sky-400/15 border border-sky-400/30 px-1 py-0.2 text-[10px] text-sky-200">
-                {t.spanDays(
-                  spanInfo.spanDays,
-                  spanInfo.todayShareMin > 0 ? formatMinutesCompact(spanInfo.todayShareMin) : '',
-                )}
-              </span>
-            )}
-            {task.subtasks.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onToggleSubtaskDrawer(task.id)}
-                className="inline-flex items-center gap-1.5 text-sky-200 hover:text-sky-100"
-              >
-                <span>{t.subtasksLabel(doneSubs, task.subtasks.length)}</span>
-                <span className="w-10 h-1 rounded-full bg-white/10 overflow-hidden">
-                  <span
-                    className={`block h-full rounded-full transition-all duration-150 ${
-                      doneSubs === task.subtasks.length ? 'bg-sky-300' : 'bg-sky-300/75'
-                    }`}
-                    style={{
-                      width: `${Math.round((doneSubs / task.subtasks.length) * 100)}%`,
-                    }}
-                  />
-                </span>
-              </button>
-            )}
-          </div>
+          {/* Calm Metadata Row: Start / Due / Subtasks (Zero Duration/Timer Text) */}
+          {(startLabel || dueLabel || totalSubs > 0) && (
+            <div
+              className="mt-1 flex items-center gap-2 flex-wrap text-[10.5px] font-mono tabular-nums"
+              style={{ color: 'var(--fp-text-3)' }}
+            >
+              {startLabel && (
+                <button
+                  type="button"
+                  onClick={() => onOpenEditor(task)}
+                  className="whitespace-nowrap hover:underline"
+                  style={{ color: 'var(--fp-text-2)' }}
+                  title={t.editStartTitle}
+                >
+                  {t.startPrefix}
+                  {startLabel}
+                </button>
+              )}
+              {dueLabel && (
+                <button
+                  type="button"
+                  onClick={() => onOpenEditor(task)}
+                  className="whitespace-nowrap hover:underline"
+                  style={{ color: overdue ? 'var(--fp-rose)' : 'var(--fp-text-2)' }}
+                  title={t.editDueTitle}
+                >
+                  {t.duePrefix}
+                  {dueLabel}
+                  {overdue ? t.overdueSuffix : ''}
+                </button>
+              )}
+              {totalSubs > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onToggleSubtaskDrawer(task.id)}
+                  className="inline-flex items-center gap-1.5 transition-opacity hover:opacity-85"
+                  style={{ color: 'var(--fp-accent)' }}
+                >
+                  <span>
+                    {doneSubs}/{totalSubs}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
 
           {task.notes && (
-            <div className="mt-1 flex items-center gap-1.5 text-[10.5px] text-slate-400 min-w-0">
-              <Paperclip className="w-3 h-3 shrink-0 text-violet-300/80" />
+            <div
+              className="mt-1 flex items-center gap-1.5 text-[10.5px] min-w-0"
+              style={{ color: 'var(--fp-text-3)' }}
+            >
+              <Paperclip className="w-3 h-3 shrink-0 opacity-75" />
               {/^https?:\/\/\S+$/i.test(task.notes.trim()) ? (
                 <button
                   type="button"
                   onClick={() => void api.openExternalUrl(task.notes!.trim())}
-                  className="inline-flex items-center gap-1 text-sky-300/90 hover:text-sky-200 hover:underline truncate min-w-0"
+                  className="inline-flex items-center gap-1 hover:underline truncate min-w-0"
+                  style={{ color: 'var(--fp-accent)' }}
                   title={task.notes}
                 >
                   <span className="truncate">{task.notes.trim()}</span>
@@ -294,71 +326,71 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             </div>
           )}
         </div>
-      </div>
 
-      <div className="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 absolute right-1.5 top-1.5 z-10 rounded-lg border border-white/15 bg-[#282E3A]/95 backdrop-blur-md px-1 py-0.5 shadow-lg">
+        {/* Pure-Visual Focus Pill on Right (always visible if focused, otherwise revealed on hover) */}
         <button
           type="button"
           onClick={() => onToggleFocus(task.id)}
-          className="p-1 rounded hover:bg-sky-400/20 text-sky-200"
-          title={task.isFocused && task.focusStartedAt ? t.pauseFocusTitle : t.startFocusTitle}
-        >
-          {task.isFocused && task.focusStartedAt ? (
-            <Pause className="w-3.5 h-3.5" />
-          ) : (
-            <Play className="w-3.5 h-3.5" />
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={() => onDefer1h(task.id)}
-          className="px-1 py-0.5 rounded text-[10px] font-mono hover:bg-white/10 text-slate-300"
-          title={t.defer1hTitle}
-        >
-          +1h
-        </button>
-        <button
-          type="button"
-          onClick={() => onMoveTomorrow(task.id)}
-          className="p-1 rounded hover:bg-white/10 text-slate-300"
-          title={t.moveTomorrowTitle}
-        >
-          <CalendarArrowUp className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => onCopyTask(task)}
-          className="p-1 rounded hover:bg-white/10 text-slate-300"
-          title={t.copyTaskTitle}
-        >
-          {copied ? (
-            <Check className="w-3.5 h-3.5 text-sky-300" />
-          ) : (
-            <Copy className="w-3.5 h-3.5" />
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={() => onOpenEditor(task)}
-          className={`p-1 rounded transition-colors ${
-            isEditing ? 'bg-sky-400/20 text-sky-200' : 'hover:bg-white/10 text-slate-300'
+          className={`shrink-0 w-7 h-7 rounded-xl flex items-center justify-center transition-all ${
+            task.isFocused
+              ? 'opacity-100'
+              : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
           }`}
-          title={t.editPropsTitle}
+          style={{
+            backgroundColor: task.isFocused ? 'var(--fp-card)' : 'var(--fp-card-subtle)',
+            border: `1px solid ${task.isFocused ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
+            color: task.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+          }}
+          title={isRunning ? t.pauseFocusTitle : t.startFocusTitle}
         >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
+          {task.isFocused ? (
+            <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
+          ) : (
+            <Play className="w-3 h-3" />
+          )}
         </button>
+      </div>
+
+      {/* Compact Slide-in Hover Action Dock */}
+      <div
+        className="opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-all duration-150 flex items-center gap-0.5 absolute right-10 top-2 z-10 rounded-xl px-1 py-0.5 shadow-md backdrop-blur-md"
+        style={{
+          backgroundColor: 'var(--fp-card-hover)',
+          border: '1px solid var(--fp-border-strong)',
+        }}
+      >
         <button
           type="button"
           onClick={() => onToggleSubtaskDrawer(task.id)}
-          className="p-1 rounded hover:bg-white/10 text-slate-300"
+          className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+          style={{ color: isSubtasksExpanded ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
           title={t.manageSubtasksTitle}
         >
           <ListPlus className="w-3.5 h-3.5" />
         </button>
         <button
           type="button"
+          onClick={() => onOpenEditor(task)}
+          className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+          style={{ color: isEditing ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
+          title={t.editPropsTitle}
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onMoveTomorrow(task.id)}
+          className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+          style={{ color: 'var(--fp-text-2)' }}
+          title={t.moveTomorrowTitle}
+        >
+          <CalendarArrowUp className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
           onClick={() => onSoftDelete(task)}
-          className="p-1 rounded hover:bg-rose-500/20 text-rose-300"
+          className="p-1 rounded-lg hover:bg-[var(--fp-rose-soft)] transition-colors"
+          style={{ color: 'var(--fp-rose)' }}
           title={t.deleteTaskTitle}
         >
           <Trash2 className="w-3.5 h-3.5" />
@@ -367,19 +399,27 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
       {/* Inline Task Property Editor */}
       {isEditing && (
-        <div className="mt-2 rounded-xl border border-sky-400/30 bg-[#282E3A]/85 p-2 space-y-2 text-[11px] fp-surface-enter">
+        <div
+          className="relative mt-2 rounded-xl p-2 space-y-2 text-[11px] fp-surface-enter"
+          style={{
+            backgroundColor: 'var(--fp-input-bg)',
+            border: '1px solid var(--fp-border-strong)',
+          }}
+        >
           <div className="flex items-center justify-between gap-1.5 flex-wrap">
             <div className="flex items-center gap-1">
-              <span className="text-slate-400 text-[10.5px]">{t.priorityLabel}</span>
+              <span style={{ color: 'var(--fp-text-3)' }} className="text-[10.5px]">
+                {t.priorityLabel}
+              </span>
               {ALL_PRIORITIES.map((p) => (
                 <button
                   key={p}
                   type="button"
                   onClick={() => onChangeEditDraft((prev) => ({ ...prev, priority: p }))}
-                  className={`rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] ${
+                  className={`rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] transition-colors ${
                     editDraft.priority === p
                       ? PRIORITY_BADGE[p]
-                      : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                      : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)]'
                   }`}
                 >
                   {p}
@@ -388,38 +428,24 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             </div>
 
             <div className="flex items-center gap-1">
-              <span className="text-slate-400 text-[10.5px]">{t.durationLabel}</span>
-              {HOUR_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => {
-                    const next = editDraft.estMin === preset.min ? null : preset.min;
-                    updateEditEstimate(next);
-                  }}
-                  className={`rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] ${
-                    editDraft.estMin === preset.min
-                      ? 'border-sky-400/45 bg-sky-400/20 text-sky-100'
-                      : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-              <div className="inline-flex items-center rounded-md border border-white/10 bg-[#303745] px-1.5 py-0.5">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder={t.durationPlaceholder}
-                  value={editDraft.hoursText}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    updateEditEstimate(parseHoursToMinutes(raw), raw);
-                  }}
-                  className="w-10 bg-transparent text-center font-mono text-[10.5px] text-sky-200 placeholder:text-slate-500 focus:outline-none"
-                />
-                <span className="text-[10px] font-mono text-slate-400">h</span>
-              </div>
+              <button
+                type="button"
+                onClick={() => onDefer1h(task.id)}
+                className="rounded-md px-1.5 py-0.5 text-[10px] font-mono bg-[var(--fp-card-subtle)]"
+                style={{ color: 'var(--fp-text-2)' }}
+                title={t.defer1hTitle}
+              >
+                +1h
+              </button>
+              <button
+                type="button"
+                onClick={() => onCopyTask(task)}
+                className="p-1 rounded-md bg-[var(--fp-card-subtle)]"
+                style={{ color: copied ? 'var(--fp-emerald)' : 'var(--fp-text-2)' }}
+                title={t.copyTaskTitle}
+              >
+                {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              </button>
             </div>
           </div>
 
@@ -447,18 +473,27 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             }}
           />
 
-          <div className="flex items-center justify-end gap-1 pt-1 border-t border-white/10">
+          <div
+            className="flex items-center justify-end gap-1 pt-1"
+            style={{ borderTop: '1px solid var(--fp-border)' }}
+          >
             <button
               type="button"
               onClick={onCancelEdit}
-              className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10"
+              className="rounded-md px-2 py-0.5 text-[10.5px] bg-[var(--fp-card-subtle)]"
+              style={{ color: 'var(--fp-text-2)' }}
             >
               {t.cancel}
             </button>
             <button
               type="button"
               onClick={() => onSaveEdit(task)}
-              className="rounded-md border border-sky-400/45 bg-sky-400/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/30"
+              className="rounded-md px-2 py-0.5 text-[10.5px] font-medium"
+              style={{
+                backgroundColor: 'var(--fp-accent-soft)',
+                border: '1px solid var(--fp-accent-border)',
+                color: 'var(--fp-accent)',
+              }}
             >
               {t.save}
             </button>
@@ -466,80 +501,89 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         </div>
       )}
 
-      {/* 1-Level Subtasks */}
-      {isSubtasksExpanded && (
-        <div className="mt-2 ml-2 pl-2.5 border-l border-white/15 space-y-1">
-          {task.subtasks.map((sub) => (
-            <div
-              key={sub.id}
-              className="group/sub flex items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-xs hover:bg-white/5 transition-colors"
-            >
-              <div className="flex items-center gap-2 min-w-0 flex-1">
+      {/* Smooth CSS Grid Accordion for 1-Level Subtasks */}
+      <div className="fp-accordion" data-open={isSubtasksExpanded ? 'true' : 'false'}>
+        <div>
+          <div
+            className="mt-2 ml-2 pl-2.5 space-y-1"
+            style={{ borderLeft: '1.5px solid var(--fp-border-strong)' }}
+          >
+            {task.subtasks.map((sub) => (
+              <div
+                key={sub.id}
+                className="group/sub flex items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-xs hover:bg-[var(--fp-card-subtle)] transition-colors"
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSubtaskClick(sub.id, sub.completed)}
+                    className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                      poppedSubId === sub.id ? 'fp-check-pop' : ''
+                    }`}
+                    style={{
+                      backgroundColor: sub.completed ? 'var(--fp-emerald-soft)' : 'transparent',
+                      borderColor: sub.completed ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
+                    }}
+                    title={t.toggleSubtaskTitle}
+                  >
+                    {sub.completed && (
+                      <Check className="w-2.5 h-2.5" style={{ color: 'var(--fp-emerald)' }} />
+                    )}
+                  </button>
+                  <span
+                    className={`truncate select-text cursor-text ${
+                      sub.completed ? 'line-through opacity-50' : ''
+                    }`}
+                    style={{ color: 'var(--fp-text)' }}
+                  >
+                    {sub.title}
+                  </span>
+                </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!sub.completed) {
-                      setPoppedSubId(sub.id);
-                      window.setTimeout(() => {
-                        setPoppedSubId((cur) => (cur === sub.id ? null : cur));
-                      }, 320);
-                    }
-                    onToggleSubtask(sub.id);
-                  }}
-                  className={`w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-colors ${
-                    sub.completed
-                      ? 'bg-sky-400/30 border-sky-300/70'
-                      : 'border-slate-300/40 bg-white/5 hover:border-sky-300/70'
-                  } ${poppedSubId === sub.id ? 'fp-check-pop' : ''}`}
-                  title={t.toggleSubtaskTitle}
+                  onClick={() => onDeleteSubtask(sub.id)}
+                  className="p-0.5 rounded opacity-0 group-hover/sub:opacity-100 transition-opacity"
+                  style={{ color: 'var(--fp-text-3)' }}
+                  title={t.deleteSubtaskTitle}
                 >
-                  {sub.completed && <Check className="w-2.5 h-2.5 text-sky-100" />}
+                  <X className="w-3 h-3" />
                 </button>
-                <span
-                  className={`truncate select-text cursor-text ${
-                    sub.completed ? 'line-through text-slate-500' : 'text-slate-200'
-                  }`}
-                >
-                  {sub.title}
-                </span>
               </div>
-              <button
-                type="button"
-                onClick={() => onDeleteSubtask(sub.id)}
-                className="p-0.5 rounded opacity-0 group-hover/sub:opacity-100 text-slate-400 hover:text-rose-300 transition-opacity"
-                title={t.deleteSubtaskTitle}
-              >
-                <X className="w-3 h-3" />
-              </button>
+            ))}
+            <div className="flex items-center gap-1.5 px-1.5 pt-0.5">
+              <Plus className="w-3 h-3 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
+              <input
+                type="text"
+                value={subtaskDraft}
+                onChange={(e) => onChangeSubtaskDraft(task.id, e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    onAddSubtask(task.id);
+                  }
+                }}
+                placeholder={t.addSubtaskPlaceholder}
+                className="flex-1 bg-transparent py-1 text-[11px] focus:outline-none"
+                style={{ color: 'var(--fp-text)' }}
+              />
+              {subtaskDraft.trim() && (
+                <button
+                  type="button"
+                  onClick={() => onAddSubtask(task.id)}
+                  className="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                  style={{
+                    backgroundColor: 'var(--fp-accent-soft)',
+                    border: '1px solid var(--fp-accent-border)',
+                    color: 'var(--fp-accent)',
+                  }}
+                >
+                  {t.addSubtaskBtn}
+                </button>
+              )}
             </div>
-          ))}
-          <div className="flex items-center gap-1.5 px-1.5 pt-0.5">
-            <Plus className="w-3 h-3 text-slate-400 shrink-0" />
-            <input
-              type="text"
-              value={subtaskDraft}
-              onChange={(e) => onChangeSubtaskDraft(task.id, e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  onAddSubtask(task.id);
-                }
-              }}
-              placeholder={t.addSubtaskPlaceholder}
-              className="flex-1 bg-transparent py-1 text-[11px] text-slate-100 placeholder:text-slate-400 focus:outline-none"
-            />
-            {subtaskDraft.trim() && (
-              <button
-                type="button"
-                onClick={() => onAddSubtask(task.id)}
-                className="rounded-md bg-sky-400/20 border border-sky-400/40 px-1.5 py-0.5 text-[10px] text-sky-100 hover:bg-sky-400/30"
-              >
-                {t.addSubtaskBtn}
-              </button>
-            )}
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 };

@@ -12,7 +12,7 @@ import {
 import type { FocusState, Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
 import { getMessages } from '../../lib/i18n';
-import { LiveTimerText } from '../LiveTimerText';
+import { FocusStatusGlyph } from '../VisualFeedback';
 
 interface FocusedStripProps {
   focusedTasks: Task[];
@@ -49,12 +49,18 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   const t = getMessages(locale).panel;
 
   return (
-    <div className="rounded-xl border border-sky-400/30 bg-sky-400/10 px-2.5 py-1.5 space-y-1 shrink-0">
-      <div className="flex items-center justify-between text-[11px] text-sky-200">
+    <div
+      className="rounded-2xl px-2.5 py-2 space-y-1.5 shrink-0 transition-colors"
+      style={{
+        backgroundColor: 'var(--fp-accent-soft)',
+        border: '1px solid var(--fp-accent-border)',
+      }}
+    >
+      <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--fp-accent)' }}>
         <button
           type="button"
           onClick={onToggleCollapse}
-          className="inline-flex items-center gap-1 font-medium hover:text-sky-100"
+          className="inline-flex items-center gap-1 font-medium hover:opacity-90"
           title={collapsed ? t.focusStripExpand : t.focusStripCollapse}
         >
           {collapsed ? (
@@ -67,68 +73,87 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
         <button
           type="button"
           onClick={onCollapseCapsule}
-          className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-400/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/30 transition-colors whitespace-nowrap"
+          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-90 whitespace-nowrap"
+          style={{
+            backgroundColor: 'var(--fp-card)',
+            border: '1px solid var(--fp-accent-border)',
+            color: 'var(--fp-accent)',
+          }}
         >
           <Minimize2 className="w-3 h-3" />
           {t.collapseToCapsuleBtn}
         </button>
       </div>
+
       {!collapsed && (
-        <div className="space-y-1 max-h-[96px] overflow-y-auto fp-scroll">
+        <div className="space-y-1 max-h-[104px] overflow-y-auto fp-scroll">
           {focusedTasks.map((ft) => {
             const running = ft.focusStartedAt !== null;
             const fState: FocusState = ft.focusState ?? 'focusing';
             const hasSource = Boolean(
               ft.sourceApp || ft.sourceBundleId || ft.sourceWindowTitle || ft.sourcePid,
             );
-            const dotClass =
-              fState === 'needs_attention'
-                ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] motion-safe:animate-ping'
-                : fState === 'waiting'
-                  ? 'bg-indigo-300/70'
-                  : running
-                    ? 'bg-amber-300 shadow-[0_0_6px_rgba(252,211,77,0.75)]'
-                    : 'bg-slate-400';
 
             const stateLabel =
               fState === 'needs_attention'
                 ? t.stateAttention
                 : fState === 'waiting'
                   ? t.stateWaiting
-                  : t.stateFocusing;
-
-            const statePillClass =
-              fState === 'needs_attention'
-                ? 'border-emerald-400/50 bg-emerald-400/20 text-emerald-100'
-                : fState === 'waiting'
-                  ? 'border-indigo-400/35 bg-indigo-400/15 text-indigo-200'
-                  : 'border-amber-400/35 bg-amber-400/15 text-amber-100';
+                  : running
+                    ? t.stateFocusing
+                    : locale === 'en'
+                      ? 'Paused'
+                      : '已暂停';
 
             return (
               <div
                 key={ft.id}
-                className={`flex items-center justify-between gap-1.5 rounded-lg px-2 py-0.5 text-[11.5px] transition-opacity ${
-                  fState === 'needs_attention'
-                    ? 'bg-emerald-500/15 border border-emerald-400/40'
-                    : fState === 'waiting'
-                      ? 'bg-[#282E3A]/45 opacity-75'
-                      : 'bg-[#282E3A]/65'
+                className={`flex items-center justify-between gap-1.5 rounded-xl px-2 py-1 text-[11.5px] transition-all ${
+                  fState === 'waiting' ? 'opacity-75' : ''
                 }`}
+                style={{
+                  backgroundColor:
+                    fState === 'needs_attention' ? 'var(--fp-emerald-soft)' : 'var(--fp-card)',
+                  border:
+                    fState === 'needs_attention'
+                      ? '1px solid var(--fp-emerald-border)'
+                      : '1px solid var(--fp-border)',
+                }}
               >
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
-                  <span className="truncate text-slate-100">{ft.title}</span>
+                  <FocusStatusGlyph focusState={fState} isRunning={running} size="sm" />
+                  <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+                    {ft.title}
+                  </span>
                   {ft.attentionMessage && (
-                    <span className="truncate text-[10px] text-emerald-200/90 max-w-[110px]">
+                    <span
+                      className="truncate text-[10px] max-w-[110px]"
+                      style={{ color: 'var(--fp-emerald)' }}
+                    >
                       · {ft.attentionMessage}
                     </span>
                   )}
                 </div>
+
                 <div className="flex items-center gap-0.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => onSetFocusState(ft.id, NEXT_STATE[fState])}
-                    className={`rounded border px-1.5 py-0.2 text-[9.5px] font-medium hover:brightness-110 ${statePillClass}`}
+                    className="rounded-md px-1.5 py-0.5 text-[9.5px] font-medium transition-opacity hover:opacity-85"
+                    style={{
+                      backgroundColor:
+                        fState === 'needs_attention'
+                          ? 'var(--fp-emerald-soft)'
+                          : fState === 'waiting'
+                            ? 'var(--fp-card-subtle)'
+                            : 'var(--fp-accent-soft)',
+                      color:
+                        fState === 'needs_attention'
+                          ? 'var(--fp-emerald)'
+                          : fState === 'waiting'
+                            ? 'var(--fp-indigo)'
+                            : 'var(--fp-accent)',
+                    }}
                     title={t.cycleFocusStateTitle}
                   >
                     {stateLabel}
@@ -137,21 +162,18 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                     <button
                       type="button"
                       onClick={() => onJumpToSource(ft.id)}
-                      className="p-0.5 rounded hover:bg-emerald-400/20 text-emerald-200"
+                      className="p-1 rounded-lg hover:bg-[var(--fp-emerald-soft)]"
+                      style={{ color: 'var(--fp-emerald)' }}
                       title={t.jumpSourceTitle(ft.sourceApp)}
                     >
                       <ArrowUpRight className="w-3 h-3" />
                     </button>
                   )}
-                  <LiveTimerText
-                    task={ft}
-                    mode="clock"
-                    className="text-[10px] text-sky-200/85 mx-0.5"
-                  />
                   <button
                     type="button"
                     onClick={() => onToggleFocus(ft.id)}
-                    className="p-1 rounded hover:bg-white/10 text-slate-200"
+                    className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)]"
+                    style={{ color: 'var(--fp-text-2)' }}
                     title={running ? t.pause : t.resume}
                   >
                     {running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
@@ -159,7 +181,8 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                   <button
                     type="button"
                     onClick={() => onToggleComplete(ft)}
-                    className="p-1 rounded hover:bg-sky-400/20 text-sky-200"
+                    className="p-1 rounded-lg hover:bg-[var(--fp-emerald-soft)]"
+                    style={{ color: 'var(--fp-emerald)' }}
                     title={t.complete}
                   >
                     <Check className="w-3 h-3" />
@@ -167,7 +190,8 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                   <button
                     type="button"
                     onClick={() => onStopFocus(ft.id)}
-                    className="p-1 rounded hover:bg-white/10 text-slate-400"
+                    className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)]"
+                    style={{ color: 'var(--fp-text-3)' }}
                     title={t.removeFocus}
                   >
                     <X className="w-3 h-3" />

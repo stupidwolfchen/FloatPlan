@@ -23,7 +23,8 @@ export const LiveTimerText: React.FC<LiveTimerTextProps> = ({
   useEffect(() => {
     setNow(new Date());
     if (!isRunning) return;
-    const intervalMs = mode === 'progress-pct' ? 5000 : 1000;
+    // Calm 1-minute refresh for progress percentage; 1s only if explicit clock is requested
+    const intervalMs = mode === 'progress-pct' ? 60_000 : 1000;
     const id = window.setInterval(() => setNow(new Date()), intervalMs);
     return () => window.clearInterval(id);
   }, [isRunning, mode, task.focusStartedAt, task.actualSec, task.estimatedMin]);
@@ -63,7 +64,8 @@ export const LiveProgressBar: React.FC<LiveProgressBarProps> = ({ task, isUrgent
   useEffect(() => {
     setNow(new Date());
     if (!isRunning || task.subtasks.length > 0 || !task.estimatedMin) return;
-    const id = window.setInterval(() => setNow(new Date()), 5000);
+    // Calm 1-minute progress bar update (no anxiety-inducing per-second ticks)
+    const id = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(id);
   }, [isRunning, task.subtasks.length, task.estimatedMin, task.focusStartedAt, task.actualSec]);
 
@@ -74,17 +76,24 @@ export const LiveProgressBar: React.FC<LiveProgressBarProps> = ({ task, isUrgent
   } else if (task.estimatedMin !== null && task.estimatedMin > 0) {
     const elapsedSec = getTaskElapsedSec(task, now);
     ratio = Math.min(1, elapsedSec / (task.estimatedMin * 60));
+  } else if (isRunning) {
+    // Subtle ambient progress rail when focusing without explicit estimate
+    ratio = 0.25;
   } else {
     return null;
   }
 
   return (
-    <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-white/10">
+    <div
+      className="absolute bottom-0 left-0 right-0 h-[2.5px]"
+      style={{ backgroundColor: 'var(--fp-border)' }}
+    >
       <div
-        className={`h-full transition-all duration-300 ${
-          isUrgent ? 'bg-red-400' : 'bg-sky-300'
-        }`}
-        style={{ width: `${Math.round(ratio * 100)}%` }}
+        className="h-full transition-all duration-700"
+        style={{
+          width: `${Math.round(ratio * 100)}%`,
+          backgroundColor: isUrgent ? 'var(--fp-rose)' : 'var(--fp-accent)',
+        }}
       />
     </div>
   );
