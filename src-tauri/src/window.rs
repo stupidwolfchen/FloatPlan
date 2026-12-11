@@ -195,6 +195,8 @@ pub fn apply_macos_fullscreen_overlay(win: &WebviewWindow, enabled: bool) {
                         );
                         ns_win.setLevel(NSPopUpMenuWindowLevel);
                         ns_win.setHidesOnDeactivate(false);
+                        ns_win.invalidateShadow();
+                        ns_win.displayIfNeeded();
                         if win_clone.is_visible().unwrap_or(false) {
                             ns_win.orderFrontRegardless();
                         }
@@ -203,6 +205,8 @@ pub fn apply_macos_fullscreen_overlay(win: &WebviewWindow, enabled: bool) {
                         ns_win.setStyleMask(mask);
                         ns_win.setCollectionBehavior(NSWindowCollectionBehavior::MoveToActiveSpace);
                         ns_win.setLevel(NSFloatingWindowLevel);
+                        ns_win.invalidateShadow();
+                        ns_win.displayIfNeeded();
                     }
                 }
             }
@@ -399,10 +403,15 @@ pub fn apply_window_mode(
     let (cx, cy) = clamp_to_bounds(raw_x, raw_y, w, h, bounds);
     let _ = win.set_position(LogicalPosition::new(cx, cy));
     let _ = win.show();
-    apply_macos_fullscreen_overlay(
-        &win,
-        target_mode == "capsule" && settings.capsule_show_over_fullscreen,
-    );
+    // Keep FullScreenAuxiliary + CanJoinAllSpaces in BOTH capsule and expanded panel modes
+    // when fullscreen overlay is enabled, and re-assert size/position on the main thread
+    // after collectionBehavior/styleMask updates so macOS Space switches never clip the panel.
+    apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
+    let win_sync = win.clone();
+    let _ = win.run_on_main_thread(move || {
+        let _ = win_sync.set_size(LogicalSize::new(w, h));
+        let _ = win_sync.set_position(LogicalPosition::new(cx, cy));
+    });
     let _ = app.emit("window-mode-changed", &target_mode);
 
     Ok(target_mode)

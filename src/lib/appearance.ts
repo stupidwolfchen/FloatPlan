@@ -205,7 +205,7 @@ const STORAGE_KEY = 'floatplan_appearance_prefs_v1';
 const EVENT_NAME = 'floatplan-appearance-updated';
 
 export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
-  mode: 'system',
+  mode: 'light',
   preferredLight: 'apple-light',
   preferredDark: 'forest',
   fontPreset: 'apple',

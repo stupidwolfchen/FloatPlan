@@ -55,9 +55,10 @@ export const LiveTimerText: React.FC<LiveTimerTextProps> = ({
 interface LiveProgressBarProps {
   task: Task;
   isUrgent: boolean;
+  accentColor?: string;
 }
 
-export const LiveProgressBar: React.FC<LiveProgressBarProps> = ({ task, isUrgent }) => {
+export const LiveProgressBar: React.FC<LiveProgressBarProps> = ({ task, isUrgent, accentColor }) => {
   const isRunning = task.isFocused && task.focusStartedAt !== null;
   const [now, setNow] = useState<Date>(() => new Date());
 
@@ -92,7 +93,7 @@ export const LiveProgressBar: React.FC<LiveProgressBarProps> = ({ task, isUrgent
         className="h-full transition-all duration-700"
         style={{
           width: `${Math.round(ratio * 100)}%`,
-          backgroundColor: isUrgent ? 'var(--fp-rose)' : 'var(--fp-accent)',
+          backgroundColor: isUrgent ? 'var(--fp-rose)' : (accentColor ?? 'var(--fp-accent)'),
         }}
       />
     </div>

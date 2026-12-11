@@ -305,10 +305,7 @@ fn save_settings(
         let _ = autolaunch.disable();
     }
     if let Some(main_win) = app.get_webview_window("main") {
-        apply_macos_fullscreen_overlay(
-            &main_win,
-            saved.window_mode == "capsule" && saved.capsule_show_over_fullscreen,
-        );
+        apply_macos_fullscreen_overlay(&main_win, saved.capsule_show_over_fullscreen);
     }
     reposition_reminder_popup_if_visible(&app, &saved);
     let _ = app.emit("settings-updated", &saved);
@@ -630,7 +627,7 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| format!("tray item: {e}"))?;
     let unlock_item = MenuItem::with_id(app, "unlock_click", "解除穿透锁定 (Alt+L)", true, None::<&str>)
         .map_err(|e| format!("tray item: {e}"))?;
-    let quit_item = MenuItem::with_id(app, "quit", "退出 FloatPlan", true, None::<&str>)
+    let quit_item = MenuItem::with_id(app, "quit", "退出微澜 RippleDesk", true, None::<&str>)
         .map_err(|e| format!("tray item: {e}"))?;
 
     let menu = Menu::with_items(
@@ -641,7 +638,7 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
-        .tooltip("FloatPlan")
+        .tooltip("微澜 RippleDesk")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show_panel" => {
                 if let Some(win) = app.get_webview_window("main") {

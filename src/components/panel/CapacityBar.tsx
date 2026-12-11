@@ -28,60 +28,69 @@ export const CapacityBar: React.FC<CapacityBarProps> = ({ capacity, locale }) =>
 
   return (
     <div
-      className="rounded-xl bg-[#282E3A]/60 border border-white/10 px-2.5 py-1.5 space-y-1.5 shrink-0"
+      className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] px-2.5 py-1.5 space-y-1.5 shrink-0"
       title={capacityTooltip}
     >
       <div className="flex items-center justify-between text-[11px] gap-2">
-        <span className="text-slate-300 shrink-0">{t.capacityLabel}</span>
+        <span className="text-[var(--fp-text-2)] shrink-0">{t.capacityLabel}</span>
         <div className="flex items-center gap-1.5 font-mono tabular-nums min-w-0">
-          <span className={capacity.overloadMin > 0 ? 'text-rose-300' : 'text-slate-200'}>
+          <span className={capacity.overloadMin > 0 ? 'text-[var(--fp-rose)]' : 'text-[var(--fp-text)]'}>
             {(capacity.totalPlannedMin / 60).toFixed(1)}h /{' '}
             {(capacity.capacityMin / 60).toFixed(1)}h
           </span>
           {capacity.overloadMin > 0 ? (
-            <span className="rounded bg-rose-500/25 border border-rose-400/40 px-1.5 py-0.5 text-[10px] text-rose-200 shrink-0">
+            <span className="rounded bg-[var(--fp-rose-soft)] border border-[var(--fp-rose-border)] px-1.5 py-0.5 text-[10px] text-[var(--fp-rose)] shrink-0">
               {t.overloadTag(formatMinutesCompact(capacity.overloadMin))}
             </span>
           ) : capacity.availableMin > 0 ? (
-            <span className="text-[10px] text-slate-400 shrink-0">
+            <span className="text-[10px] text-[var(--fp-text-3)] shrink-0">
               {t.availableTag(formatMinutesCompact(capacity.availableMin))}
             </span>
           ) : (
-            <span className="text-[10px] text-sky-300/90 shrink-0">{t.fullTag}</span>
+            <span className="text-[10px] text-[var(--fp-accent)] shrink-0">{t.fullTag}</span>
           )}
         </div>
       </div>
 
-      <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden flex">
+      <div className="h-1.5 w-full rounded-full bg-[var(--fp-card-subtle)] overflow-hidden flex">
         {capSpentPct > 0 && (
           <div
-            className={`h-full transition-all duration-150 ${
-              capacity.spentMin > capacity.capacityMin ? 'bg-rose-400' : 'bg-sky-400'
-            }`}
-            style={{ width: `${capSpentPct}%` }}
+            className="h-full transition-all duration-150"
+            style={{
+              width: `${capSpentPct}%`,
+              backgroundColor:
+                capacity.spentMin > capacity.capacityMin ? 'var(--fp-rose)' : 'var(--fp-accent)',
+            }}
           />
         )}
         {capRemainingPct > 0 && (
           <div
-            className={`h-full transition-all duration-150 ${
-              capacity.overloadMin > 0 ? 'bg-rose-400/90' : 'bg-slate-200/80'
-            }`}
-            style={{ width: `${capRemainingPct}%` }}
+            className="h-full transition-all duration-150"
+            style={{
+              width: `${capRemainingPct}%`,
+              backgroundColor:
+                capacity.overloadMin > 0 ? 'var(--fp-rose)' : 'var(--fp-border-strong)',
+            }}
           />
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+      <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--fp-text-3)]">
         <div className="flex items-center gap-2 font-mono tabular-nums shrink-0">
-          <span className="inline-flex items-center gap-1 text-sky-200/90">
-            <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
+          <span className="inline-flex items-center gap-1 text-[var(--fp-accent)]">
+            <span
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ backgroundColor: 'var(--fp-accent)' }}
+            />
             {t.spentLegend(formatMinutesCompact(capacity.spentMin))}
           </span>
-          <span className="inline-flex items-center gap-1 text-slate-300">
+          <span className="inline-flex items-center gap-1 text-[var(--fp-text-2)]">
             <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                capacity.overloadMin > 0 ? 'bg-rose-400' : 'bg-slate-200/80'
-              }`}
+              className="w-1.5 h-1.5 rounded-full"
+              style={{
+                backgroundColor:
+                  capacity.overloadMin > 0 ? 'var(--fp-rose)' : 'var(--fp-text-3)',
+              }}
             />
             {t.remainingLegend(formatMinutesCompact(capacity.remainingMin))}
           </span>
@@ -89,7 +98,7 @@ export const CapacityBar: React.FC<CapacityBarProps> = ({ capacity, locale }) =>
         {(capacity.unestimatedCount > 0 ||
           capacity.crossDayCount > 0 ||
           capacity.inferredCount > 0) && (
-          <div className="truncate text-right text-slate-400">
+          <div className="truncate text-right text-[var(--fp-text-3)]">
             {[
               capacity.unestimatedCount > 0 ? t.unestimatedShort(capacity.unestimatedCount) : null,
               capacity.inferredCount > 0 ? t.inferredShort(capacity.inferredCount) : null,
