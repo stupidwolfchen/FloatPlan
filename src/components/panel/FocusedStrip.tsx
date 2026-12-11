@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Check,
@@ -7,6 +7,7 @@ import {
   Minimize2,
   Pause,
   Play,
+  Plus,
   X,
 } from 'lucide-react';
 import type { FocusState, Task } from '../../types';
@@ -27,7 +28,8 @@ interface FocusedStripProps {
   onStopFocus: (taskId: string) => void;
   onSetFocusState: (taskId: string, state: FocusState) => void;
   onJumpToSource: (taskId: string) => void;
-  onInspectTask?: (taskId: string) => void;
+  onToggleSubtask?: (subtaskId: string) => void;
+  onAddSubtask?: (taskId: string, title: string) => Promise<void>;
 }
 
 const NEXT_STATE: Record<FocusState, FocusState> = {
@@ -48,9 +50,12 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   onStopFocus,
   onSetFocusState,
   onJumpToSource,
-  onInspectTask,
+  onToggleSubtask,
+  onAddSubtask,
 }) => {
   const clickTimerRef = useRef<number | null>(null);
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [subDraft, setSubDraft] = useState('');
   if (focusedTasks.length === 0) return null;
   const t = getMessages(locale).panel;
 
@@ -92,7 +97,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
       </div>
 
       {!collapsed && (
-        <div className="space-y-1 max-h-[104px] overflow-y-auto fp-scroll">
+        <div className={`space-y-1 overflow-y-auto fp-scroll ${expandedTaskId ? "max-h-[220px]" : "max-h-[124px]"}`}>
           {focusedTasks.map((ft) => {
             const running = ft.focusStartedAt !== null;
             const fState: FocusState = ft.focusState ?? 'focusing';
@@ -120,10 +125,14 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                       ? 'Paused'
                       : '已暂停';
 
+            const isExpanded = expandedTaskId === ft.id;
+            const doneSubs = ft.subtasks.filter((s) => s.completed).length;
+            const totalSubs = ft.subtasks.length;
+
             return (
               <div
                 key={ft.id}
-                className={`flex items-center justify-between gap-1.5 rounded-xl px-2 py-1 text-[11.5px] transition-all ${
+                className={`rounded-xl px-2 py-1 text-[11.5px] transition-all ${
                   fState === 'waiting' ? 'opacity-75' : ''
                 }`}
                 style={{
@@ -135,6 +144,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                       : '1px solid var(--fp-border)',
                 }}
               >
+                <div className="flex items-center justify-between gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -154,7 +164,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                       window.clearTimeout(clickTimerRef.current);
                       clickTimerRef.current = null;
                     }
-                    onInspectTask?.(ft.id);
+                    setExpandedTaskId((cur) => (cur === ft.id ? null : ft.id));
                   }}
                   className="flex items-center gap-1.5 min-w-0 flex-1 text-left group/ftitle cursor-pointer"
                   title={
@@ -163,8 +173,8 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                         ? 'Currently focusing · Double-click to open details'
                         : 'Click to make primary focus · Double-click to open details'
                       : running
-                        ? '当前主专注项｜双击展开详情'
-                        : '单击切为主专注项｜双击展开详情'
+                        ? '当前主专注项｜双击展开子步骤'
+                        : '单击切为主专注项｜双击展开子步骤'
                   }
                 >
                   <FocusStatusGlyph focusState={fState} isRunning={running} size="sm" />
@@ -185,6 +195,20 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                 </button>
 
                 <div className="flex items-center gap-0.5 shrink-0">
+                  {totalSubs > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setExpandedTaskId((cur) => (cur === ft.id ? null : ft.id))}
+                      className="rounded-md px-1.5 py-0.5 text-[9.5px] font-mono tabular-nums transition-colors"
+                      style={{
+                        backgroundColor: isExpanded ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+                        color: isExpanded ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                      }}
+                      title={locale === 'en' ? 'Toggle subtasks' : '展开/收起子步骤'}
+                    >
+                      {doneSubs}/{totalSubs}
+                    </button>
+                  )}
                   {showStateBadge && (
                     <button
                       type="button"
@@ -252,6 +276,63 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                     <X className="w-3 h-3" />
                   </button>
                 </div>
+                </div>
+
+                {isExpanded && (
+                  <div
+                    className="mt-1.5 pt-1.5 space-y-1"
+                    style={{ borderTop: '1px solid var(--fp-border)' }}
+                  >
+                    {ft.subtasks.map((sub) => (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => onToggleSubtask?.(sub.id)}
+                        className="w-full flex items-center gap-1.5 rounded-lg px-1 py-0.5 text-[11px] text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
+                      >
+                        <span
+                          className="w-3 h-3 rounded-full border flex items-center justify-center shrink-0"
+                          style={{
+                            backgroundColor: sub.completed ? 'var(--fp-emerald-soft)' : 'transparent',
+                            borderColor: sub.completed ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
+                          }}
+                        >
+                          {sub.completed && (
+                            <Check className="w-2 h-2" style={{ color: 'var(--fp-emerald)' }} />
+                          )}
+                        </span>
+                        <span
+                          className={`truncate ${sub.completed ? 'line-through opacity-50' : ''}`}
+                          style={{ color: 'var(--fp-text)' }}
+                        >
+                          {sub.title}
+                        </span>
+                      </button>
+                    ))}
+                    {onAddSubtask && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const val = subDraft.trim();
+                          if (!val) return;
+                          setSubDraft('');
+                          void onAddSubtask(ft.id, val);
+                        }}
+                        className="flex items-center gap-1 px-1 pt-0.5"
+                      >
+                        <Plus className="w-3 h-3 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
+                        <input
+                          type="text"
+                          value={subDraft}
+                          onChange={(e) => setSubDraft(e.target.value)}
+                          placeholder={locale === 'en' ? 'Add step...' : '添加子步骤（回车）...'}
+                          className="flex-1 bg-transparent text-[11px] focus:outline-none"
+                          style={{ color: 'var(--fp-text)' }}
+                        />
+                      </form>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}

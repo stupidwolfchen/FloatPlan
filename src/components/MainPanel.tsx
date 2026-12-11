@@ -6,6 +6,8 @@ import {
   BellOff,
   Calendar,
   CalendarClock,
+  ChevronDown,
+  ChevronRight,
   Coffee,
   ListTodo,
   Lock,
@@ -172,6 +174,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [expandedSubtaskIds, setExpandedSubtaskIds] = useState<Set<string>>(new Set());
   const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
   const [focusStripCollapsed, setFocusStripCollapsed] = useState(false);
+  const [completedListOpen, setCompletedListOpen] = useState(false);
   const [draggedId, setDraggedId] = useState<string | null>(null);
 
   const inlineInputRef = useRef<HTMLInputElement>(null);
@@ -219,6 +222,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   const focusedTasks = useMemo(
     () => pendingTasks.filter((tk) => tk.isFocused),
+    [pendingTasks],
+  );
+
+  const queuedTasks = useMemo(
+    () => pendingTasks.filter((tk) => !tk.isFocused),
     [pendingTasks],
   );
 
@@ -431,21 +439,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const handleRenameTaskTitle = async (taskId: string, nextTitle: string) => {
     await api.updateTask({ id: taskId, title: nextTitle });
     await onRefresh();
-  };
-
-  const handleInspectFocusedTask = (taskId: string) => {
-    setActiveView('today');
-    setExpandedSubtaskIds((prev) => {
-      const next = new Set(prev);
-      next.add(taskId);
-      return next;
-    });
-    requestAnimationFrame(() => {
-      document.getElementById(`task-card-${taskId}`)?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'nearest',
-      });
-    });
   };
 
   const toggleSubtaskDrawer = (taskId: string) => {
@@ -1302,7 +1295,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   onStopFocus={(id) => void onStopFocus(id)}
                   onSetFocusState={(id, st) => void onSetFocusState(id, st)}
                   onJumpToSource={(id) => void onJumpToSource(id)}
-                  onInspectTask={handleInspectFocusedTask}
+                  onToggleSubtask={(subId) => void onToggleSubtask(subId)}
+                  onAddSubtask={async (taskId, title) => {
+                    await api.addSubtask(taskId, title);
+                    await onRefresh();
+                  }}
                 />
 
                 {/* Inline Capture with Persistent Hints Below Input */}
@@ -1415,25 +1412,49 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   )}
                 </form>
 
-                {/* Scrollable Task List */}
+                {/* Scrollable Queued Task List (Next — zero duplication with FocusedStrip) + Collapsible Completed */}
                 <div className="flex-1 min-h-0 overflow-y-auto fp-scroll space-y-1.5 pr-0.5">
-                  {pendingTasks.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-8 gap-2.5 fp-surface-enter">
-                      <SunriseEmptyIllustration />
-                      <span
-                        className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium"
+                  {focusedTasks.length > 0 && queuedTasks.length > 0 && (
+                    <div
+                      className="flex items-center justify-between px-1 pt-0.5 text-[10.5px] font-medium"
+                      style={{ color: 'var(--fp-text-3)' }}
+                    >
+                      <span>{isZh ? `接下来 · ${queuedTasks.length}` : `Next · ${queuedTasks.length}`}</span>
+                    </div>
+                  )}
+
+                  {queuedTasks.length === 0 ? (
+                    focusedTasks.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-8 gap-2.5 fp-surface-enter">
+                        <SunriseEmptyIllustration />
+                        <span
+                          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium"
+                          style={{
+                            backgroundColor: 'var(--fp-emerald-soft)',
+                            border: '1px solid var(--fp-emerald-border)',
+                            color: 'var(--fp-emerald)',
+                          }}
+                        >
+                          <SproutBadge size={15} />
+                          {isZh ? '今日清空' : 'All Clear'}
+                        </span>
+                      </div>
+                    ) : (
+                      <div
+                        className="rounded-2xl px-3 py-4 text-center text-[11px]"
                         style={{
-                          backgroundColor: 'var(--fp-emerald-soft)',
-                          border: '1px solid var(--fp-emerald-border)',
-                          color: 'var(--fp-emerald)',
+                          backgroundColor: 'var(--fp-card-subtle)',
+                          border: '1px dashed var(--fp-border)',
+                          color: 'var(--fp-text-3)',
                         }}
                       >
-                        <SproutBadge size={15} />
-                        {isZh ? '今日清空' : 'All Clear'}
-                      </span>
-                    </div>
+                        {isZh
+                          ? '今日待办均已进入上方专注区，安心推进即可'
+                          : 'All pending tasks are in Focus above'}
+                      </div>
+                    )
                   ) : (
-                    pendingTasks.map((task) => (
+                    queuedTasks.map((task) => (
                       <TaskCard
                         key={task.id}
                         task={task}
@@ -1471,6 +1492,67 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         onWheelEstimate={onUpdateEstimate}
                       />
                     ))
+                  )}
+
+                  {completedTasks.length > 0 && (
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setCompletedListOpen((o) => !o)}
+                        className="w-full flex items-center justify-between rounded-xl px-2 py-1.5 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+                        style={{ color: 'var(--fp-text-3)' }}
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          {completedListOpen ? (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          )}
+                          <SproutBadge size={14} />
+                          <span>
+                            {isZh
+                              ? `今日已完成 (${completedTasks.length})`
+                              : `Completed Today (${completedTasks.length})`}
+                          </span>
+                        </span>
+                      </button>
+
+                      {completedListOpen && (
+                        <div className="mt-1 space-y-1 pl-1">
+                          {completedTasks.map((ct) => (
+                            <div
+                              key={ct.id}
+                              className="group/done flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs transition-colors"
+                              style={{
+                                backgroundColor: 'var(--fp-card-subtle)',
+                                border: '1px solid var(--fp-border)',
+                              }}
+                            >
+                              <span
+                                className="truncate line-through opacity-60"
+                                style={{ color: 'var(--fp-text-2)' }}
+                                title={ct.title}
+                              >
+                                {ct.title}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void onToggleCompleteWithUndo(ct)}
+                                className="shrink-0 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] opacity-70 hover:opacity-100 transition-opacity"
+                                style={{
+                                  backgroundColor: 'var(--fp-card)',
+                                  color: 'var(--fp-text-2)',
+                                }}
+                                title={t.restorePendingTitle}
+                              >
+                                <RotateCcw className="w-2.5 h-2.5" />
+                                <span>{isZh ? '恢复' : 'Restore'}</span>
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               </>
