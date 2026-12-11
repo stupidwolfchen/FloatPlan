@@ -32,6 +32,8 @@ import {
   saveAppearancePrefs,
   subscribeAppearance,
   type AppearanceMode,
+  formatPriorityBadge,
+  isPrioritySelected,
   type PriorityDisplayStyle,
 } from '../lib/appearance';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
@@ -43,6 +45,7 @@ import {
   isTaskOverdue,
   isTaskUrgentSoon,
   sortTasks,
+  formatMinutesCompact,
 } from '../lib/sorting';
 import { QuickCaptureModal } from './QuickCaptureModal';
 import { SettingsDrawer } from './SettingsDrawer';
@@ -311,6 +314,50 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     void api.startWindowDrag();
   };
 
+  const inlineParsed = useMemo(
+    () => parseQuickCaptureInput(inlineInput, new Date(), settings.rolloverHour, locale),
+    [inlineInput, settings.rolloverHour, locale],
+  );
+  const effectiveDraftPriority: Priority = draftPriority ?? inlineParsed.priority;
+  const effectiveDraftBadge = formatPriorityBadge(effectiveDraftPriority, priorityStyle, locale);
+
+  const inlineScheduleSummary = useMemo(() => {
+    if (draftStartTime && draftDueTime) return `${draftStartTime}→${draftDueTime}`;
+    if (draftStartTime) return `${draftStartDate && draftStartDate !== logicalToday ? `${draftStartDate.slice(5)} ` : ''}${draftStartTime}`;
+    if (draftDueTime) return `${draftDueDate && draftDueDate !== logicalToday ? `${draftDueDate.slice(5)} ` : ''}${draftDueTime}`;
+    const timeTok = inlineParsed.tokens.find((tok) => tok.kind === 'timeRange');
+    const dateTok = inlineParsed.tokens.find((tok) => tok.kind === 'date');
+    if (dateTok && timeTok) return `${dateTok.label} ${timeTok.label}`;
+    if (timeTok) return timeTok.label;
+    if (dateTok) return dateTok.label;
+    return null;
+  }, [draftStartDate, draftStartTime, draftDueDate, draftDueTime, logicalToday, inlineParsed.tokens]);
+
+  const is1800Active =
+    draftDueTime === '18:00' ||
+    (!draftDueTime && inlineParsed.tokens.some((tok) => tok.kind === 'timeRange' && tok.label.includes('18:00')));
+
+  const handleToggleDraftPriority = (target: Priority) => {
+    const currentlyActive = isPrioritySelected(effectiveDraftPriority, target, priorityStyle);
+    if (currentlyActive) {
+      // Explicit reset to Normal (overrides even if user typed a priority keyword)
+      setDraftPriority(inlineParsed.priority !== 'P2' ? 'P2' : null);
+    } else {
+      setDraftPriority(target);
+    }
+    inlineInputRef.current?.focus();
+  };
+
+  const handleToggle1800 = () => {
+    if (draftDueTime === '18:00') {
+      setDraftDueTime('');
+    } else {
+      setDraftDueTime('18:00');
+      if (!draftDueDate) setDraftDueDate(draftStartDate || logicalToday);
+    }
+    inlineInputRef.current?.focus();
+  };
+
   const handleInlineSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = parseQuickCaptureInput(inlineInput, new Date(), settings.rolloverHour, locale);
@@ -352,11 +399,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     setDraftDueTime('');
     setShowRangeOptions(false);
     await onRefresh();
-  };
-
-  const appendQuickTag = (token: string) => {
-    setInlineInput((prev) => (prev.trim() ? `${prev.trim()} ${token} ` : `${token} `));
-    inlineInputRef.current?.focus();
   };
 
   const applyQuickMute = (mode: '1h' | '2h' | 'today' | 'forever' | 'off') => {
@@ -1494,19 +1536,57 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 {/* Inline Capture with Persistent Hints Below Input */}
                 <form onSubmit={handleInlineSubmit} className="space-y-1.5 shrink-0">
                   <div className="flex items-center gap-1.5">
-                    <input
-                      ref={inlineInputRef}
-                      type="text"
-                      value={inlineInput}
-                      onChange={(e) => setInlineInput(e.target.value)}
-                      placeholder={isZh ? '记下一件要做的事...' : 'Add a task...'}
-                      className="flex-1 rounded-xl px-3 py-2 text-xs focus:outline-none transition-colors"
+                    <div
+                      className="flex-1 min-w-0 flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 transition-all"
                       style={{
                         backgroundColor: 'var(--fp-input-bg)',
-                        border: '1px solid var(--fp-border-strong)',
-                        color: 'var(--fp-text)',
+                        border: `1px solid ${
+                          effectiveDraftPriority === 'P0'
+                            ? 'var(--fp-rose-border)'
+                            : effectiveDraftPriority === 'P1'
+                              ? 'var(--fp-accent-border)'
+                              : 'var(--fp-border-strong)'
+                        }`,
                       }}
-                    />
+                    >
+                      {effectiveDraftBadge && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleDraftPriority(effectiveDraftPriority)}
+                          className={`shrink-0 inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] fp-surface-enter ${
+                            priorityStyle === 'code' ? 'font-mono' : 'font-medium'
+                          } ${PRIORITY_BADGE[effectiveDraftPriority]}`}
+                          title={isZh ? '点击取消优先级标记' : 'Click to clear priority'}
+                        >
+                          <span>{effectiveDraftBadge}</span>
+                          <X className="w-2.5 h-2.5 opacity-70" />
+                        </button>
+                      )}
+                      <input
+                        ref={inlineInputRef}
+                        type="text"
+                        value={inlineInput}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          setInlineInput(nextVal);
+                          if (!nextVal.trim()) setDraftPriority(null);
+                        }}
+                        placeholder={isZh ? '记下一件要做的事…（支持 必做 / 18:00 / 30m）' : 'Add a task… (try Must / 18:00 / 30m)'}
+                        className="flex-1 min-w-0 bg-transparent py-0.5 text-xs focus:outline-none"
+                        style={{ color: 'var(--fp-text)' }}
+                      />
+                      {inlineParsed.estimatedMin && (
+                        <span
+                          className="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[9.5px] fp-surface-enter"
+                          style={{
+                            backgroundColor: 'var(--fp-accent-soft)',
+                            color: 'var(--fp-accent)',
+                          }}
+                        >
+                          {formatMinutesCompact(inlineParsed.estimatedMin)}
+                        </span>
+                      )}
+                    </div>
                     <button
                       type="submit"
                       disabled={!inlineInput.trim()}
@@ -1522,7 +1602,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     </button>
                   </div>
 
-                  {/* Persistent Clickable Quick-Tag Bar (Always Visible While Typing) */}
+                  {/* Live Bidirectional Quick-Tag Bar (Input ↔ Tags stay in sync) */}
                   <div className="flex items-center justify-between gap-1 px-0.5">
                     <div className="flex items-center gap-1 flex-wrap">
                       {(priorityStyle === 'code'
@@ -1535,13 +1615,13 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                             { p: 'P3' as Priority, label: isZh ? '稍后' : 'Later' },
                           ] as const)
                       ).map(({ p, label }) => {
-                        const active = draftPriority === p;
+                        const active = isPrioritySelected(effectiveDraftPriority, p, priorityStyle);
                         return (
                           <button
                             key={p}
                             type="button"
-                            onClick={() => setDraftPriority(active ? null : p)}
-                            className={`rounded-md border px-1.5 py-0.5 text-[10px] transition-colors ${
+                            onClick={() => handleToggleDraftPriority(p)}
+                            className={`rounded-md border px-1.5 py-0.5 text-[10px] transition-all ${
                               priorityStyle === 'code' ? 'font-mono' : 'font-medium'
                             } ${
                               active
@@ -1555,32 +1635,49 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       })}
                       <button
                         type="button"
-                        onClick={() => appendQuickTag('18:00')}
-                        className="rounded-md px-1.5 py-0.5 font-mono text-[10px] bg-[var(--fp-card-subtle)] transition-colors"
-                        style={{ color: 'var(--fp-text-3)' }}
+                        onClick={handleToggle1800}
+                        className="rounded-md border px-1.5 py-0.5 font-mono text-[10px] transition-colors"
+                        style={
+                          is1800Active
+                            ? {
+                                backgroundColor: 'var(--fp-accent-soft)',
+                                borderColor: 'var(--fp-accent-border)',
+                                color: 'var(--fp-accent)',
+                                fontWeight: 500,
+                              }
+                            : {
+                                backgroundColor: 'var(--fp-card-subtle)',
+                                borderColor: 'transparent',
+                                color: 'var(--fp-text-3)',
+                              }
+                        }
                       >
                         18:00
                       </button>
                       <button
                         type="button"
                         onClick={() => setShowRangeOptions((v) => !v)}
-                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] transition-colors"
-                        style={{
-                          backgroundColor:
-                            showRangeOptions || draftStartTime || draftDueTime
-                              ? 'var(--fp-accent-soft)'
-                              : 'var(--fp-card-subtle)',
-                          color:
-                            showRangeOptions || draftStartTime || draftDueTime
-                              ? 'var(--fp-accent)'
-                              : 'var(--fp-text-3)',
-                        }}
+                        className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] transition-colors"
+                        style={
+                          showRangeOptions || inlineScheduleSummary
+                            ? {
+                                backgroundColor: 'var(--fp-accent-soft)',
+                                borderColor: 'var(--fp-accent-border)',
+                                color: 'var(--fp-accent)',
+                                fontWeight: 500,
+                              }
+                            : {
+                                backgroundColor: 'var(--fp-card-subtle)',
+                                borderColor: 'transparent',
+                                color: 'var(--fp-text-3)',
+                              }
+                        }
                       >
                         <CalendarClock className="w-2.5 h-2.5" />
-                        <span>{isZh ? '起止' : 'Schedule'}</span>
+                        <span>{inlineScheduleSummary ?? (isZh ? '起止' : 'Schedule')}</span>
                       </button>
                     </div>
-                    <span className="text-[10px] font-mono" style={{ color: 'var(--fp-text-3)' }}>
+                    <span className="text-[10px] font-mono shrink-0" style={{ color: 'var(--fp-text-3)' }}>
                       ↵ {isZh ? '回车添加' : 'Enter'}
                     </span>
                   </div>

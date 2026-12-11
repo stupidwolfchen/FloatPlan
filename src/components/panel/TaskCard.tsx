@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { getPriorityOptions, isPrioritySelected, loadAppearancePrefs, subscribeAppearance, type PriorityDisplayStyle } from '../../lib/appearance';
+import { formatPriorityBadge, getPriorityOptions, isPrioritySelected, loadAppearancePrefs, subscribeAppearance, type PriorityDisplayStyle } from '../../lib/appearance';
 import {
   ArrowUpToLine,
   CalendarArrowUp,
@@ -402,6 +402,22 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 {task.title}
               </span>
             )}
+            {(() => {
+              const priBadge = formatPriorityBadge(task.priority, priorityStyle, locale);
+              const showBadge =
+                priBadge &&
+                (task.priority === 'P0' || (priorityStyle === 'code' && task.priority === 'P1'));
+              if (!showBadge) return null;
+              return (
+                <span
+                  className={`shrink-0 mt-[2px] rounded-md border px-1 py-[0.5px] text-[9.5px] leading-tight ${
+                    priorityStyle === 'code' ? 'font-mono' : 'font-medium'
+                  } ${PRIORITY_BADGE[task.priority]}`}
+                >
+                  {priBadge}
+                </span>
+              );
+            })()}
             {(aiHighlighted || Boolean(task.sourceApp)) && (
               <span
                 className="shrink-0 mt-[2px] inline-flex items-center gap-0.5 rounded-full px-1.5 py-[1px] text-[9px] font-medium"
