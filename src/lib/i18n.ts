@@ -326,8 +326,8 @@ export function getMessages(locale: ResolvedLocale) {
     settings: {
       title: isEn ? 'Preferences' : '偏好设置',
       backTitle: isEn ? 'Back to tasks' : '返回任务列表',
-      dbOk: isEn ? 'SQLite OK' : 'SQLite 正常',
-      dbErr: isEn ? 'SQLite Error' : 'SQLite 异常',
+      dbOk: isEn ? 'Local data OK' : '本地数据正常',
+      dbErr: isEn ? 'Data error' : '数据异常',
       tabs: {
         appearance: isEn ? 'Look' : '外观',
         reminders: isEn ? 'Alerts' : '提醒',
@@ -431,13 +431,13 @@ export function getMessages(locale: ResolvedLocale) {
       rolloverHourHint: isEn ? 'Late-night tasks count toward previous day' : '凌晨该时刻前任务仍归属前一天',
       autostartLabel: isEn ? 'Launch at Login' : '开机自动启动',
       autostartHint: isEn ? 'Start quietly in background' : '登录系统后后台静默启动',
-      sqliteTitle: isEn ? 'Local SQLite Storage' : '本地 SQLite 存储',
+      sqliteTitle: isEn ? 'Backup & Data' : '数据备份与迁移',
       sqliteStatus: (ok: boolean, count: number) =>
         isEn
-          ? `${ok ? 'Healthy' : 'Error'} · ${count} snapshots`
-          : `${ok ? '正常' : '异常'} · ${count} 份快照`,
+          ? `${ok ? 'Healthy' : 'Error'} · ${count} backups`
+          : `${ok ? '正常' : '异常'} · ${count} 份备份`,
       lastBackup: (at: string) =>
-        isEn ? `Last snapshot: ${at} (7-day retention)` : `最近快照：${at}（保留最近 7 天）`,
+        isEn ? `Auto-backup: ${at} (7-day history)` : `最近自动备份：${at}（保留 7 天）`,
       exportMdBtn: 'Markdown',
       exportJsonBtn: isEn ? 'Export JSON' : '导出 JSON',
       importJsonBtn: isEn ? 'Import JSON' : '导入 JSON',

@@ -28,8 +28,8 @@ const PRIORITIES: Priority[] = ['P0', 'P1', 'P2', 'P3'];
 const PRIORITY_STYLE: Record<Priority, string> = {
   P0: 'bg-rose-500/18 border-rose-400/45 text-rose-300',
   P1: 'bg-amber-500/16 border-amber-400/40 text-amber-300',
-  P2: 'bg-sky-400/16 border-sky-400/40 text-sky-200',
-  P3: 'bg-slate-400/12 border-slate-300/25 text-slate-300',
+  P2: 'bg-[var(--fp-accent-soft)] border-[var(--fp-accent-border)] text-[var(--fp-accent)]',
+  P3: 'bg-[var(--fp-card-subtle)] border-[var(--fp-border-strong)] text-[var(--fp-text-2)]',
 };
 
 export const QuickCaptureWindow: React.FC = () => {
@@ -355,7 +355,7 @@ export const QuickCaptureWindow: React.FC = () => {
                     ? PRIORITY_STYLE[effectivePriority]
                     : tok.kind === 'date'
                       ? 'border-emerald-400/40 bg-emerald-400/15 text-emerald-200'
-                      : 'border-sky-400/40 bg-sky-400/15 text-sky-200';
+                      : 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]';
                 return (
                   <span
                     key={tok.id}

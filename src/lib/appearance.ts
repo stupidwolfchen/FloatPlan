@@ -19,6 +19,7 @@ export interface AppearancePrefs {
   fontPreset: FontPresetId;
   customSystemFont: string;
   capsuleAutoCarousel: boolean;
+  enableClickThroughLock: boolean;
 }
 
 export interface ThemeOption<T extends ThemeId = ThemeId> {
@@ -205,6 +206,7 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   fontPreset: 'apple',
   customSystemFont: '',
   capsuleAutoCarousel: true,
+  enableClickThroughLock: false,
 };
 
 export function getSystemPrefersDark(): boolean {

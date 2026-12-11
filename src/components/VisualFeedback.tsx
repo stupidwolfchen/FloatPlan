@@ -12,6 +12,52 @@ export function formatFocusedDuration(totalSec: number, locale: ResolvedLocale =
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
 
+/**
+ * Refined minimalist brand icon:
+ * Soft Apple-style squircle housing two floating glass capsules + a luminous focus orb,
+ * automatically adapting to the active theme's accent & emerald palette.
+ */
+export const FloatPlanLogo: React.FC<{ size?: number; className?: string }> = ({
+  size = 20,
+  className = '',
+}) => {
+  const gradId = React.useId();
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 28 28"
+      fill="none"
+      aria-hidden="true"
+      className={`shrink-0 ${className}`}
+    >
+      <defs>
+        <linearGradient id={`${gradId}-bg`} x1="3" y1="2" x2="25" y2="26" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="var(--fp-accent)" />
+          <stop offset="100%" stopColor="var(--fp-emerald)" />
+        </linearGradient>
+        <linearGradient id={`${gradId}-sheen`} x1="14" y1="1.5" x2="14" y2="15" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.34" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {/* Squircle base */}
+      <rect x="1.5" y="1.5" width="25" height="25" rx="7.5" fill={`url(#${gradId}-bg)`} />
+      {/* Subtle top glass sheen */}
+      <rect x="2" y="2" width="24" height="12" rx="6.8" fill={`url(#${gradId}-sheen)`} />
+      {/* Upper floating focus capsule */}
+      <rect x="6" y="8" width="16" height="5.6" rx="2.8" fill="#FFFFFF" fillOpacity="0.96" />
+      {/* Luminous focus orb inside upper capsule */}
+      <circle cx="9.2" cy="10.8" r="1.55" fill={`url(#${gradId}-bg)`} />
+      <rect x="12.2" y="10" width="7.2" height="1.6" rx="0.8" fill={`url(#${gradId}-bg)`} fillOpacity="0.45" />
+      {/* Lower gentle plan horizon pill */}
+      <rect x="6" y="15.8" width="11.2" height="4.2" rx="2.1" fill="#FFFFFF" fillOpacity="0.62" />
+      {/* Completion spark dot */}
+      <circle cx="20.2" cy="17.9" r="2.1" fill="#FFFFFF" fillOpacity="0.88" />
+    </svg>
+  );
+};
+
 export const SproutBadge: React.FC<{ size?: number; className?: string }> = ({
   size = 20,
   className = '',

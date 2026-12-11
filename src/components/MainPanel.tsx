@@ -45,6 +45,7 @@ import {
   toLocalTimeStr,
 } from './TimeRangePicker';
 import {
+  FloatPlanLogo,
   formatFocusedDuration,
   SproutBadge,
   SunriseEmptyIllustration,
@@ -124,6 +125,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [isDarkTheme, setIsDarkTheme] = useState<boolean>(
     () => resolveActiveTheme(loadAppearancePrefs()).isDark,
   );
+  const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
+    () => loadAppearancePrefs().enableClickThroughLock,
+  );
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   const [activeView, setActiveView] = useState<'today' | 'calendar'>('today');
   const [rhythmOpen, setRhythmOpen] = useState(false);
@@ -154,6 +158,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     return subscribeAppearance((prefs, resolved) => {
       setAppearanceMode(prefs.mode);
       setIsDarkTheme(resolved.isDark);
+      setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
     });
   }, []);
 
@@ -463,13 +468,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           title={t.headerTitleTooltip}
         >
           <div className="flex items-center gap-1.5 shrink-0">
-            <span
-              className="w-2.5 h-2.5 rounded-full shrink-0"
-              style={{
-                backgroundColor: 'var(--fp-accent)',
-                boxShadow: '0 0 8px var(--fp-accent-border)',
-              }}
-            />
+            <FloatPlanLogo size={20} />
             <h1
               className="font-display text-[15px] font-semibold tracking-tight whitespace-nowrap"
               style={{ color: 'var(--fp-text)' }}
@@ -500,18 +499,20 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             >
               <ArrowDownUp className="w-3.5 h-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={() => void api.setClickThrough(!clickThrough)}
-              className="p-1.5 rounded-lg transition-colors"
-              style={{
-                backgroundColor: clickThrough ? 'var(--fp-rose-soft)' : 'transparent',
-                color: clickThrough ? 'var(--fp-rose)' : 'var(--fp-text-2)',
-              }}
-              title={t.clickThroughTitle(formatShortcutDisplay(settings.shortcutClickThrough))}
-            >
-              <Lock className="w-3.5 h-3.5" />
-            </button>
+            {(enableClickThroughLock || clickThrough) && (
+              <button
+                type="button"
+                onClick={() => void api.setClickThrough(!clickThrough)}
+                className="p-1.5 rounded-lg transition-colors"
+                style={{
+                  backgroundColor: clickThrough ? 'var(--fp-rose-soft)' : 'transparent',
+                  color: clickThrough ? 'var(--fp-rose)' : 'var(--fp-text-2)',
+                }}
+                title={t.clickThroughTitle(formatShortcutDisplay(settings.shortcutClickThrough))}
+              >
+                <Lock className="w-3.5 h-3.5" />
+              </button>
+            )}
             <div className="relative">
               <button
                 type="button"

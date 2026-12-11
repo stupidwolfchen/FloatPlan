@@ -92,8 +92,8 @@ export const ReminderPopupWindow: React.FC = () => {
         onPointerDown={handleDragStart}
         className={`h-full w-full rounded-[18px] glass-surface p-3 flex flex-col justify-between gap-2 cursor-grab active:cursor-grabbing fp-surface-enter ${
           isTaskAlert
-            ? 'border-red-400/55 bg-[#3A2830]/92'
-            : 'border-sky-400/50 bg-[#2C3442]/92'
+            ? 'border-[var(--fp-rose-border)] bg-[var(--glass-bg)]'
+            : 'border-[var(--fp-accent-border)] bg-[var(--glass-bg)]'
         }`}
       >
         <div className="flex items-start justify-between gap-2 min-w-0">
@@ -101,13 +101,13 @@ export const ReminderPopupWindow: React.FC = () => {
             {isTaskAlert ? (
               <AlertTriangle className="w-4 h-4 text-red-300 shrink-0 mt-0.5" />
             ) : (
-              <Coffee className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" />
+              <Coffee className="w-4 h-4 text-[var(--fp-accent)] shrink-0 mt-0.5" />
             )}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span
                   className={`text-[11px] font-medium truncate ${
-                    isTaskAlert ? 'text-red-200' : 'text-sky-200'
+                    isTaskAlert ? 'text-[var(--fp-rose)]' : 'text-[var(--fp-accent)]'
                   }`}
                 >
                   {payload?.subtitle ?? rp.defaultSubtitle}
@@ -117,14 +117,14 @@ export const ReminderPopupWindow: React.FC = () => {
                     className={`shrink-0 rounded-full px-1.5 py-0.2 text-[9.5px] font-mono ${
                       isTaskAlert
                         ? 'bg-red-500/25 border border-red-400/40 text-red-100'
-                        : 'bg-sky-400/20 border border-sky-400/35 text-sky-100'
+                        : 'bg-[var(--fp-accent-soft)] border border-[var(--fp-accent-border)] text-[var(--fp-accent)]'
                     }`}
                   >
                     {rp.previewBadge}
                   </span>
                 )}
               </div>
-              <div className="mt-0.5 text-[12.5px] font-medium text-slate-50 line-clamp-2 break-words select-text cursor-text">
+              <div className="mt-0.5 text-[12.5px] font-medium text-[var(--fp-text)] line-clamp-2 break-words select-text cursor-text">
                 {payload?.title ?? rp.loadingBody}
               </div>
             </div>
@@ -133,7 +133,7 @@ export const ReminderPopupWindow: React.FC = () => {
           <button
             type="button"
             onClick={dismiss}
-            className="p-1 rounded-lg text-slate-400 hover:bg-white/10 hover:text-slate-100 shrink-0"
+            className="p-1 rounded-lg text-[var(--fp-text-3)] hover:bg-[var(--fp-card-subtle)] hover:text-[var(--fp-text)] shrink-0"
             title={rp.closeTitle}
           >
             <X className="w-3.5 h-3.5" />
@@ -156,7 +156,7 @@ export const ReminderPopupWindow: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => triggerAction('defer_1h')}
-                    className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-white/15"
+                    className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-1 text-[11px] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-hover)]"
                   >
                     {rp.defer1h}
                   </button>
@@ -165,7 +165,7 @@ export const ReminderPopupWindow: React.FC = () => {
               <button
                 type="button"
                 onClick={() => triggerAction('dismiss')}
-                className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-white/15"
+                className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-1 text-[11px] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-hover)]"
               >
                 {payload?.isPreview ? rp.closePreview : rp.gotIt}
               </button>
@@ -175,14 +175,14 @@ export const ReminderPopupWindow: React.FC = () => {
               <button
                 type="button"
                 onClick={() => triggerAction('snooze_10m')}
-                className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-white/15"
+                className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-1 text-[11px] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-hover)]"
               >
                 {rp.snooze10m}
               </button>
               <button
                 type="button"
                 onClick={() => triggerAction('dismiss')}
-                className="rounded-lg border border-sky-400/45 bg-sky-400/20 px-2.5 py-1 text-[11px] font-medium text-sky-100 hover:bg-sky-400/30"
+                className="rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90"
               >
                 {rp.gotIt}
               </button>

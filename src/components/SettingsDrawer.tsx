@@ -12,6 +12,8 @@ import {
   EyeOff,
   Keyboard,
   Minus,
+  Pause,
+  Play,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -32,6 +34,12 @@ import { api } from '../lib/api';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { isRemindersMuted } from '../lib/reminders';
 import { ThemeTypographySection } from './settings/ThemeTypographySection';
+import { FocusStatusGlyph, SproutBadge } from './VisualFeedback';
+import {
+  loadAppearancePrefs,
+  saveAppearancePrefs,
+  subscribeAppearance,
+} from '../lib/appearance';
 import {
   DEFAULT_SHORTCUTS,
   eventToShortcutString,
@@ -116,18 +124,20 @@ const GlassToggle: React.FC<{ checked: boolean; onChange: (next: boolean) => voi
     role="switch"
     aria-checked={checked}
     onClick={() => onChange(!checked)}
-    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
-      checked
-        ? 'border-sky-400/50 bg-sky-400/30'
-        : 'border-white/15 bg-[#1e2430]/75'
-    }`}
+    className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors"
+    style={{
+      borderColor: checked ? 'var(--fp-accent-border)' : 'var(--fp-border-strong)',
+      backgroundColor: checked ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+    }}
   >
     <span
       className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
-        checked
-          ? 'translate-x-[18px] bg-sky-200 shadow-[0_0_6px_rgba(125,211,252,0.7)]'
-          : 'translate-x-[3px] bg-slate-400'
+        checked ? 'translate-x-[18px]' : 'translate-x-[3px]'
       }`}
+      style={{
+        backgroundColor: checked ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+        boxShadow: checked ? '0 0 6px var(--fp-accent-border)' : 'none',
+      }}
     />
   </button>
 );
@@ -141,13 +151,13 @@ const GlassCheckbox: React.FC<{ checked: boolean; onChange: (next: boolean) => v
     role="checkbox"
     aria-checked={checked}
     onClick={() => onChange(!checked)}
-    className={`w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-colors ${
-      checked
-        ? 'bg-sky-400/30 border-sky-300/70'
-        : 'border-slate-300/40 bg-white/5 hover:border-sky-300/70'
-    }`}
+    className="w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-colors"
+    style={{
+      backgroundColor: checked ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+      borderColor: checked ? 'var(--fp-accent-border)' : 'var(--fp-border-strong)',
+    }}
   >
-    {checked && <Check className="w-2.5 h-2.5 text-sky-100" />}
+    {checked && <Check className="w-2.5 h-2.5" style={{ color: 'var(--fp-accent)' }} />}
   </button>
 );
 
@@ -177,6 +187,27 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [copiedKey, setCopiedKey] = useState<'token' | 'mcp' | 'cli' | 'curl' | null>(null);
   const [aiFeedback, setAiFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const isZh = locale === 'zh-CN';
+  const [previewRunning, setPreviewRunning] = useState(true);
+  const [previewHovered, setPreviewHovered] = useState(false);
+  const [previewDone, setPreviewDone] = useState(false);
+  const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
+    () => loadAppearancePrefs().enableClickThroughLock,
+  );
+
+  useEffect(() => {
+    return subscribeAppearance((prefs) => {
+      setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
+    });
+  }, []);
+
+  const triggerPreviewComplete = () => {
+    if (previewDone) return;
+    setPreviewDone(true);
+    window.setTimeout(() => {
+      setPreviewDone(false);
+    }, 1500);
+  };
 
   const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
     { id: 'appearance', label: s.tabs.appearance, icon: <Sparkles className="w-3 h-3" /> },
@@ -443,20 +474,20 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   return (
     <div className="flex-1 flex flex-col min-h-0 fp-surface-enter">
       {/* Header + 4-Tab Bar */}
-      <div className="space-y-2 pb-2.5 border-b border-white/10 shrink-0">
+      <div className="space-y-2 pb-2.5 border-b border-[var(--fp-border)] shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-200 transition-colors"
+              className="p-1.5 rounded-lg hover:bg-[var(--fp-card-subtle)] text-[var(--fp-text)] transition-colors"
               title={s.backTitle}
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
-            <h2 className="font-display text-sm font-semibold text-slate-50">{s.title}</h2>
+            <h2 className="font-display text-sm font-semibold text-[var(--fp-text)]">{s.title}</h2>
           </div>
-          <span className="text-[10.5px] font-mono text-slate-400">
+          <span className="text-[10.5px] font-mono text-[var(--fp-text-3)]">
             {backupStatus.dbOk ? s.dbOk : s.dbErr}
           </span>
         </div>
@@ -464,7 +495,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         <div
           role="tablist"
           aria-label={s.title}
-          className="grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-[#1e2430]/70 p-1"
+          className="grid grid-cols-4 gap-1 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-1"
         >
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
@@ -477,8 +508,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 onClick={() => setActiveTab(tab.id)}
                 className={`inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-medium transition-colors ${
                   active
-                    ? 'bg-sky-400/20 text-sky-100 border border-sky-400/40 shadow-sm'
-                    : 'text-slate-300 hover:text-slate-100 hover:bg-white/5 border border-transparent'
+                    ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] border border-[var(--fp-accent-border)] shadow-sm'
+                    : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)] border border-transparent'
                 }`}
               >
                 {tab.icon}
@@ -495,11 +526,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           <>
             <ThemeTypographySection locale={locale} />
 
-            <section className="space-y-3 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
+            <section className="space-y-3 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
               <div>
                 <div className="flex justify-between mb-1">
-                  <span className="text-slate-200">{s.panelOpacity}</span>
-                  <span className="font-mono tabular-nums text-sky-200">
+                  <span className="text-[var(--fp-text)]">{s.panelOpacity}</span>
+                  <span className="font-mono tabular-nums text-[var(--fp-accent)]">
                     {Math.round(settings.opacity * 100)}%
                   </span>
                 </div>
@@ -514,13 +545,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 />
               </div>
 
-              <div className="pt-2 border-t border-white/10">
+              <div className="pt-2 border-t border-[var(--fp-border)]">
                 <div className="flex justify-between mb-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-slate-200">{s.capsuleOpacity}</span>
-                    <span className="text-[10px] text-slate-400">{s.capsuleHoverHint}</span>
+                    <span className="text-[var(--fp-text)]">{s.capsuleOpacity}</span>
+                    <span className="text-[10px] text-[var(--fp-text-3)]">{s.capsuleHoverHint}</span>
                   </div>
-                  <span className="font-mono tabular-nums text-sky-200">
+                  <span className="font-mono tabular-nums text-[var(--fp-accent)]">
                     {Math.round(capsuleOpacity * 100)}%
                   </span>
                 </div>
@@ -535,15 +566,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 />
               </div>
 
-              <div className="pt-2 border-t border-white/10 space-y-2.5">
+              <div className="pt-2 border-t border-[var(--fp-border)] space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <span className="text-slate-200">{s.capsuleSizeLabel}</span>
-                    <span className="ml-1.5 font-mono text-[10px] text-sky-200/80">
+                    <span className="text-[var(--fp-text)]">{s.capsuleSizeLabel}</span>
+                    <span className="ml-1.5 font-mono text-[10px] text-[var(--fp-accent)]">
                       {activeSizeHint}
                     </span>
                   </div>
-                  <div className="inline-flex items-center rounded-lg border border-white/15 bg-[#1e2430]/75 p-0.5">
+                  <div className="inline-flex items-center rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] p-0.5">
                     {CAPSULE_SIZE_OPTIONS.map((opt) => {
                       const active = settings.capsuleSize === opt.value;
                       return (
@@ -553,8 +584,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           onClick={() => updateField('capsuleSize', opt.value)}
                           className={`rounded-md px-2 py-0.5 text-[11px] transition-colors ${
                             active
-                              ? 'bg-sky-400/25 text-sky-100 border border-sky-400/40'
-                              : 'text-slate-300 hover:text-slate-100 border border-transparent'
+                              ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] border border-[var(--fp-accent-border)] font-medium'
+                              : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] border border-transparent'
                           }`}
                           title={opt.hint}
                         >
@@ -565,59 +596,115 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   </div>
                 </div>
 
-                {/* 1:1 Real-Size Capsule Live Preview */}
+                {/* Interactive 1:1 Theme-Aware Capsule Live Preview */}
                 <div
-                  className="rounded-xl border border-white/10 px-2.5 py-3 overflow-x-auto fp-scroll"
+                  className="rounded-xl px-2.5 py-3 overflow-x-auto fp-scroll transition-colors"
                   style={{
+                    border: '1px solid var(--fp-border)',
+                    backgroundColor: 'var(--fp-card-subtle)',
                     backgroundImage:
-                      'radial-gradient(circle at 20% 25%, rgba(56, 189, 248, 0.22), transparent 55%), radial-gradient(circle at 80% 75%, rgba(148, 163, 184, 0.18), transparent 55%), linear-gradient(135deg, rgba(20, 25, 35, 0.9), rgba(32, 39, 52, 0.85))',
+                      'radial-gradient(circle at 18% 25%, var(--fp-accent-soft), transparent 58%), radial-gradient(circle at 82% 78%, var(--fp-emerald-soft), transparent 58%)',
                   }}
                 >
                   <div className="flex flex-col items-center gap-2 min-w-max">
                     <div
-                      className={`glass-capsule rounded-full flex items-center justify-between gap-2 select-none ${activeSizeSpec.pillHeightClass} ${activeSizeSpec.pxClass}`}
+                      onMouseEnter={() => setPreviewHovered(true)}
+                      onMouseLeave={() => setPreviewHovered(false)}
+                      className={`glass-capsule rounded-full flex items-center justify-between gap-2 select-none transition-all duration-200 ${activeSizeSpec.pillHeightClass} ${activeSizeSpec.pxClass}`}
                       style={{
                         width: `${activeSizeSpec.width}px`,
-                        backgroundColor: `rgba(52, 58, 70, ${capsuleOpacity})`,
+                        backgroundColor: `rgba(var(--fp-capsule-rgb), ${
+                          previewHovered ? Math.min(1, capsuleOpacity + 0.14) : capsuleOpacity
+                        })`,
+                        borderColor: previewDone
+                          ? 'var(--fp-emerald-border)'
+                          : previewRunning
+                            ? 'var(--fp-accent-border)'
+                            : 'var(--fp-border-strong)',
                       }}
                     >
-                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                        <span
-                          className={`rounded-full bg-sky-300 shadow-[0_0_8px_rgba(125,211,252,0.85)] shrink-0 ${activeSizeSpec.dotClass}`}
-                        />
-                        <span
-                          className={`shrink-0 font-medium text-sky-200/90 ${activeSizeSpec.statusClass}`}
-                        >
-                          {s.capsulePreviewStatus}
-                        </span>
-                        <span
-                          className={`truncate font-medium text-slate-50 ${activeSizeSpec.titleClass}`}
-                        >
-                          {s.capsulePreviewTitle}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span
-                          className={`rounded-full bg-white/10 px-1.5 py-0.2 font-mono tabular-nums text-slate-200 ${activeSizeSpec.metaClass}`}
-                        >
-                          2/3
-                        </span>
-
-                      </div>
+                      {previewDone ? (
+                        <div className="flex items-center justify-center gap-1.5 w-full fp-surface-enter">
+                          <SproutBadge size={16} />
+                          <span
+                            className={`font-medium ${activeSizeSpec.titleClass}`}
+                            style={{ color: 'var(--fp-emerald)' }}
+                          >
+                            {isZh ? '专注完成！继续保持节奏' : 'Done! Great momentum'}
+                          </span>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                            <FocusStatusGlyph focusState="focusing" isRunning={previewRunning} size="sm" />
+                            <span
+                              className={`truncate font-medium ${activeSizeSpec.titleClass}`}
+                              style={{ color: 'var(--fp-text)' }}
+                            >
+                              {s.capsulePreviewTitle}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {settings.showCapsuleTimer && (
+                              <span
+                                className={`rounded-full px-1.5 py-0.5 font-mono tabular-nums ${activeSizeSpec.metaClass}`}
+                                style={{
+                                  backgroundColor: 'var(--fp-accent-soft)',
+                                  color: 'var(--fp-accent)',
+                                }}
+                              >
+                                {isZh ? '45m' : '45m'}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setPreviewRunning((r) => !r)}
+                              className="p-1 rounded-full transition-colors hover:bg-[var(--fp-card-subtle)]"
+                              style={{ color: 'var(--fp-accent)' }}
+                              title={
+                                previewRunning
+                                  ? isZh
+                                    ? '暂停专注预览'
+                                    : 'Pause preview'
+                                  : isZh
+                                    ? '继续专注预览'
+                                    : 'Resume preview'
+                              }
+                            >
+                              {previewRunning ? (
+                                <Pause className="w-2.5 h-2.5" />
+                              ) : (
+                                <Play className="w-2.5 h-2.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={triggerPreviewComplete}
+                              className="p-1 rounded-full transition-colors hover:bg-[var(--fp-emerald-soft)]"
+                              style={{ color: 'var(--fp-emerald)' }}
+                              title={isZh ? '体验完成动效' : 'Preview completion'}
+                            >
+                              <Check className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
-                    <span className="text-[10px] font-mono text-slate-400">
-                      {s.capsulePreviewCaption(activeSizeSpec.hint, Math.round(capsuleOpacity * 100))}
+                    <span className="text-[10px] font-mono" style={{ color: 'var(--fp-text-3)' }}>
+                      {isZh
+                        ? `悬停/点击胶囊按钮可实时交互 · ${activeSizeSpec.hint}px · 透明度 ${Math.round(capsuleOpacity * 100)}%`
+                        : `Hover or click controls to preview · ${activeSizeSpec.hint}px · ${Math.round(capsuleOpacity * 100)}%`}
                     </span>
                   </div>
                 </div>
               </div>
             </section>
 
-            <section className="space-y-2.5 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
+            <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-slate-200">{s.capsuleTimerLabel}</div>
-                  <div className="text-[10.5px] text-slate-400">{s.capsuleTimerHint}</div>
+                  <div className="text-[var(--fp-text)]">{s.capsuleTimerLabel}</div>
+                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.capsuleTimerHint}</div>
                 </div>
                 <GlassToggle
                   checked={settings.showCapsuleTimer}
@@ -625,10 +712,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 />
               </div>
 
-              <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-slate-200">{s.capsuleAutoHideLabel}</div>
-                  <div className="text-[10.5px] text-slate-400">{s.capsuleAutoHideHint}</div>
+                  <div className="text-[var(--fp-text)]">{s.capsuleAutoHideLabel}</div>
+                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.capsuleAutoHideHint}</div>
                 </div>
                 <GlassToggle
                   checked={settings.capsuleAutoHide !== false}
@@ -637,10 +724,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
 
               {IS_MAC_PLATFORM && (
-                <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+                <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-slate-200">{s.fullscreenOverlayLabel}</div>
-                    <div className="text-[10.5px] text-slate-400">
+                    <div className="text-[var(--fp-text)]">{s.fullscreenOverlayLabel}</div>
+                    <div className="text-[10.5px] text-[var(--fp-text-3)]">
                       {s.fullscreenOverlayHint}
                     </div>
                   </div>
@@ -651,15 +738,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </div>
               )}
 
-              <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-slate-200">{s.panelSizeLabel}</div>
-                  <div className="text-[10.5px] text-slate-400">{s.panelSizeHint}</div>
+                  <div className="text-[var(--fp-text)]">{s.panelSizeLabel}</div>
+                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.panelSizeHint}</div>
                 </div>
                 <button
                   type="button"
                   onClick={handleResetSize}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[11px] text-slate-200 hover:bg-white/10 shrink-0"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[11px] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)] shrink-0"
                 >
                   <RotateCcw className="w-3 h-3" />
                   {s.resetSizeBtn}
@@ -667,21 +754,21 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
             </section>
 
-            {notice && <div className="text-[11px] text-sky-200 px-1 break-all">{notice}</div>}
+            {notice && <div className="text-[11px] text-[var(--fp-accent)] px-1 break-all">{notice}</div>}
           </>
         )}
 
         {activeTab === 'reminders' && (
           <>
-            <section className="space-y-2.5 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
+            <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="text-slate-200 font-medium">{s.remindersStatusTitle}</span>
+                  <span className="text-[var(--fp-text)] font-medium">{s.remindersStatusTitle}</span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-mono ${
                       muted
-                        ? 'bg-rose-500/20 border border-rose-400/40 text-rose-200'
-                        : 'bg-sky-400/15 border border-sky-400/35 text-sky-200'
+                        ? 'bg-[var(--fp-rose-soft)] border border-[var(--fp-rose-border)] text-[var(--fp-rose)]'
+                        : 'bg-[var(--fp-accent-soft)] border border-[var(--fp-accent-border)] text-[var(--fp-accent)]'
                     }`}
                   >
                     {settings.remindersMuted
@@ -692,7 +779,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] text-slate-400">{s.soundLabel}</span>
+                  <span className="text-[11px] text-[var(--fp-text-3)]">{s.soundLabel}</span>
                   <GlassToggle
                     checked={settings.soundEnabled}
                     onChange={(v) => updateField('soundEnabled', v)}
@@ -700,13 +787,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-1.5 pt-1.5 border-t border-white/10">
+              <div className="space-y-1.5 pt-1.5 border-t border-[var(--fp-border)]">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-300">{s.popupPositionLabel}</span>
+                  <span className="text-[var(--fp-text-2)]">{s.popupPositionLabel}</span>
                   {settings.reminderPosition === 'custom' &&
                     settings.reminderX !== null &&
                     settings.reminderY !== null && (
-                      <span className="font-mono text-[10px] text-sky-200/85">
+                      <span className="font-mono text-[10px] text-[var(--fp-accent)]">
                         ({settings.reminderX}, {settings.reminderY})
                       </span>
                     )}
@@ -721,8 +808,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         onClick={() => updateField('reminderPosition', opt.value)}
                         className={`rounded-lg border px-1.5 py-1 text-[10.5px] transition-colors ${
                           active
-                            ? 'border-sky-400/50 bg-sky-400/20 text-sky-100'
-                            : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                            ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] font-medium'
+                            : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)]'
                         }`}
                       >
                         {opt.label}
@@ -736,7 +823,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 <button
                   type="button"
                   onClick={onPreviewPeriodic}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-400/15 py-1.5 text-[11px] text-sky-100 hover:bg-sky-400/25"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] py-1.5 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90"
                 >
                   <Eye className="w-3 h-3" />
                   {s.previewPeriodicBtn}
@@ -744,39 +831,39 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 <button
                   type="button"
                   onClick={onPreviewTaskAlert}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/15 py-1.5 text-[11px] text-red-100 hover:bg-red-500/25"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--fp-rose-border)] bg-[var(--fp-rose-soft)] py-1.5 text-[11px] font-medium text-[var(--fp-rose)] hover:opacity-90"
                 >
                   <Eye className="w-3 h-3" />
                   {s.previewTaskBtn}
                 </button>
               </div>
 
-              <div className="flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-white/10">
+              <div className="flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-[var(--fp-border)]">
                 <button
                   type="button"
                   onClick={() => applyMute('1h')}
-                  className="rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[10.5px] text-slate-200 hover:bg-white/10"
+                  className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[10.5px] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)]"
                 >
                   {s.mute1h}
                 </button>
                 <button
                   type="button"
                   onClick={() => applyMute('2h')}
-                  className="rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[10.5px] text-slate-200 hover:bg-white/10"
+                  className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[10.5px] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)]"
                 >
                   {s.mute2h}
                 </button>
                 <button
                   type="button"
                   onClick={() => applyMute('today')}
-                  className="rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[10.5px] text-slate-200 hover:bg-white/10"
+                  className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[10.5px] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)]"
                 >
                   {s.muteToday}
                 </button>
                 <button
                   type="button"
                   onClick={() => applyMute('forever')}
-                  className="rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[10.5px] text-slate-200 hover:bg-white/10"
+                  className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[10.5px] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)]"
                 >
                   {s.muteForever}
                 </button>
@@ -784,7 +871,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => applyMute('off')}
-                    className="inline-flex items-center gap-1 rounded-md border border-sky-400/45 bg-sky-400/20 px-2 py-1 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/30"
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-1 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90"
                   >
                     <BellOff className="w-3 h-3" />
                     {s.unmuteBtn}
@@ -793,18 +880,18 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
             </section>
 
-            <section className="space-y-2 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
+            <section className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="text-slate-200 font-medium">{s.periodicSectionTitle}</span>
-                  <span className="ml-1.5 text-[10.5px] text-slate-400">
+                  <span className="text-[var(--fp-text)] font-medium">{s.periodicSectionTitle}</span>
+                  <span className="ml-1.5 text-[10.5px] text-[var(--fp-text-3)]">
                     {s.periodicSectionHint}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={handleAddReminder}
-                  className="inline-flex items-center gap-1 rounded-lg border border-sky-400/40 bg-sky-400/15 px-2 py-0.5 text-[11px] text-sky-100 hover:bg-sky-400/25"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90"
                 >
                   <Plus className="w-3 h-3" />
                   {s.addRuleBtn}
@@ -812,13 +899,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
 
               {settings.periodicReminders.length === 0 ? (
-                <div className="text-[11px] text-slate-400 py-1">{s.noRulesHint}</div>
+                <div className="text-[11px] text-[var(--fp-text-3)] py-1">{s.noRulesHint}</div>
               ) : (
                 <div className="space-y-2">
                   {settings.periodicReminders.map((rule) => (
                     <div
                       key={rule.id}
-                      className="rounded-xl border border-white/10 bg-[#303745]/60 p-2 space-y-1.5"
+                      className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-2 space-y-1.5"
                     >
                       <div className="flex items-center gap-2">
                         <GlassCheckbox
@@ -829,22 +916,22 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           type="text"
                           value={rule.title}
                           onChange={(e) => updateReminder(rule.id, { title: e.target.value })}
-                          className="flex-1 min-w-0 bg-transparent text-xs text-slate-100 border-b border-white/10 pb-0.5 focus:border-sky-400/50 focus:outline-none"
+                          className="flex-1 min-w-0 bg-transparent text-xs text-[var(--fp-text)] border-b border-[var(--fp-border)] pb-0.5 focus:border-[var(--fp-accent-border)] focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => handleDeleteReminder(rule.id)}
-                          className="p-1 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 shrink-0 transition-colors"
+                          className="p-1 rounded hover:bg-[var(--fp-rose-soft)] text-[var(--fp-text-3)] hover:text-[var(--fp-rose)] shrink-0 transition-colors"
                           title={s.deleteRuleTitle}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
-                      <div className="flex items-center justify-between gap-1.5 flex-wrap text-[11px] text-slate-300 font-mono">
+                      <div className="flex items-center justify-between gap-1.5 flex-wrap text-[11px] text-[var(--fp-text-2)] font-mono">
                         <div className="inline-flex items-center gap-1">
                           <span>{s.everyPrefix}</span>
-                          <div className="inline-flex items-center rounded-lg border border-white/15 bg-[#282E3A]/85 overflow-hidden">
+                          <div className="inline-flex items-center rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-input-bg)] overflow-hidden">
                             <button
                               type="button"
                               onClick={() =>
@@ -852,7 +939,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                   intervalMin: Math.max(5, rule.intervalMin - 5),
                                 })
                               }
-                              className="p-1 text-slate-300 hover:bg-white/10"
+                              className="p-1 text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)]"
                             >
                               <Minus className="w-2.5 h-2.5" />
                             </button>
@@ -870,7 +957,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                   ),
                                 })
                               }
-                              className="fp-no-spinner w-8 bg-transparent py-0.5 text-center text-sky-200 focus:outline-none"
+                              className="fp-no-spinner w-8 bg-transparent py-0.5 text-center text-[var(--fp-accent)] focus:outline-none"
                             />
                             <button
                               type="button"
@@ -879,7 +966,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                   intervalMin: Math.min(480, rule.intervalMin + 5),
                                 })
                               }
-                              className="p-1 text-slate-300 hover:bg-white/10"
+                              className="p-1 text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)]"
                             >
                               <Plus className="w-2.5 h-2.5" />
                             </button>
@@ -892,14 +979,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                             type="time"
                             value={rule.startTime}
                             onChange={(e) => updateReminder(rule.id, { startTime: e.target.value })}
-                            className="rounded-lg bg-[#282E3A]/85 border border-white/15 px-1.5 py-0.5 text-slate-200 focus:border-sky-400/50 focus:outline-none"
+                            className="rounded-lg bg-[var(--fp-input-bg)] border border-[var(--fp-border-strong)] px-1.5 py-0.5 text-[var(--fp-text)] focus:border-[var(--fp-accent-border)] focus:outline-none"
                           />
                           <span>-</span>
                           <input
                             type="time"
                             value={rule.endTime}
                             onChange={(e) => updateReminder(rule.id, { endTime: e.target.value })}
-                            className="rounded-lg bg-[#282E3A]/85 border border-white/15 px-1.5 py-0.5 text-slate-200 focus:border-sky-400/50 focus:outline-none"
+                            className="rounded-lg bg-[var(--fp-input-bg)] border border-[var(--fp-border-strong)] px-1.5 py-0.5 text-[var(--fp-text)] focus:border-[var(--fp-accent-border)] focus:outline-none"
                           />
                         </div>
 
@@ -908,7 +995,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           onClick={() =>
                             updateReminder(rule.id, { weekdaysOnly: !rule.weekdaysOnly })
                           }
-                          className="inline-flex items-center gap-1.5 font-sans text-slate-200"
+                          className="inline-flex items-center gap-1.5 font-sans text-[var(--fp-text)]"
                         >
                           <GlassCheckbox
                             checked={rule.weekdaysOnly}
@@ -926,28 +1013,28 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         )}
 
         {activeTab === 'shortcuts' && (
-          <section className="space-y-2.5 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
+          <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="text-slate-200 font-medium">{s.shortcutsTitle}</div>
-                <div className="text-[10.5px] text-slate-400">{s.shortcutsHint}</div>
+                <div className="text-[var(--fp-text)] font-medium">{s.shortcutsTitle}</div>
+                <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.shortcutsHint}</div>
               </div>
               <button
                 type="button"
                 onClick={handleResetShortcuts}
-                className="shrink-0 inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10"
+                className="shrink-0 inline-flex items-center gap-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-1.5 py-0.5 text-[10.5px] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)]"
               >
                 <RotateCcw className="w-2.5 h-2.5" />
                 {s.resetShortcutsBtn}
               </button>
             </div>
 
-            <div className="space-y-2 pt-1 border-t border-white/10">
+            <div className="space-y-2 pt-1 border-t border-[var(--fp-border)]">
               {shortcutItems.map((item) => {
                 const isRecording = recordingSlot === item.slot;
                 return (
                   <div key={item.slot} className="flex items-center justify-between gap-2">
-                    <span className="text-slate-200">{item.label}</span>
+                    <span className="text-[var(--fp-text)]">{item.label}</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -956,8 +1043,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       }}
                       className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors ${
                         isRecording
-                          ? 'border-sky-300 bg-sky-400/25 text-sky-100 motion-safe:animate-pulse'
-                          : 'border-white/15 bg-white/10 text-slate-200 hover:border-sky-400/45 hover:bg-sky-400/15'
+                          ? 'border-[var(--fp-accent)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] motion-safe:animate-pulse'
+                          : 'border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] hover:bg-[var(--fp-accent-soft)]'
                       }`}
                     >
                       {isRecording ? s.pressShortcutPrompt : formatShortcutDisplay(item.value)}
@@ -970,7 +1057,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             {shortcutFeedback && (
               <div
                 className={`text-[11px] pt-0.5 ${
-                  shortcutFeedback.ok ? 'text-sky-200' : 'text-rose-300'
+                  shortcutFeedback.ok ? 'text-[var(--fp-accent)]' : 'text-[var(--fp-rose)]'
                 }`}
               >
                 {shortcutFeedback.msg}
@@ -981,13 +1068,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
         {activeTab === 'general' && (
           <>
-            <section className="space-y-3 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
+            <section className="space-y-3 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-slate-200">{s.languageLabel}</div>
-                  <div className="text-[10.5px] text-slate-400">{s.languageHint}</div>
+                  <div className="text-[var(--fp-text)]">{s.languageLabel}</div>
+                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.languageHint}</div>
                 </div>
-                <div className="inline-flex items-center rounded-lg border border-white/15 bg-[#1e2430]/75 p-0.5">
+                <div className="inline-flex items-center rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] p-0.5">
                   {s.languageOptions.map((opt) => {
                     const active = (settings.language ?? 'auto') === opt.value;
                     return (
@@ -997,8 +1084,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         onClick={() => updateField('language', opt.value)}
                         className={`rounded-md px-2 py-0.5 text-[11px] transition-colors ${
                           active
-                            ? 'bg-sky-400/25 text-sky-100 border border-sky-400/40'
-                            : 'text-slate-300 hover:text-slate-100 border border-transparent'
+                            ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] border border-[var(--fp-accent-border)] font-medium'
+                            : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] border border-transparent'
                         }`}
                       >
                         {opt.label}
@@ -1008,15 +1095,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-slate-200">{s.rolloverHourLabel}</div>
-                  <div className="text-[10.5px] text-slate-400">{s.rolloverHourHint}</div>
+                  <div className="text-[var(--fp-text)]">{s.rolloverHourLabel}</div>
+                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.rolloverHourHint}</div>
                 </div>
                 <select
                   value={settings.rolloverHour}
                   onChange={(e) => updateField('rolloverHour', parseInt(e.target.value, 10))}
-                  className="rounded-lg bg-[#373F4E]/80 border border-white/15 px-2.5 py-1 text-slate-100 font-mono focus:border-sky-400/50 focus:outline-none"
+                  className="rounded-lg bg-[var(--fp-input-bg)] border border-[var(--fp-border-strong)] px-2.5 py-1 text-[var(--fp-text)] font-mono focus:border-[var(--fp-accent-border)] focus:outline-none"
                 >
                   {[0, 1, 2, 3, 4, 5, 6].map((h) => (
                     <option key={h} value={h}>
@@ -1026,32 +1113,52 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </select>
               </div>
 
-              <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-slate-200">{s.autostartLabel}</div>
-                  <div className="text-[10.5px] text-slate-400">{s.autostartHint}</div>
+                  <div className="text-[var(--fp-text)]">{s.autostartLabel}</div>
+                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.autostartHint}</div>
                 </div>
                 <GlassToggle
                   checked={settings.autostartEnabled}
                   onChange={(v) => updateField('autostartEnabled', v)}
                 />
               </div>
+
+              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[var(--fp-text)]">
+                    {isZh ? '显示鼠标穿透锁定入口' : 'Show Click-Through Lock'}
+                  </div>
+                  <div className="text-[10.5px] text-[var(--fp-text-3)]">
+                    {isZh
+                      ? '默认隐藏；开启后在主面板顶部显示穿透锁定按钮'
+                      : 'Hidden by default; shows click-through lock icon in header'}
+                  </div>
+                </div>
+                <GlassToggle
+                  checked={enableClickThroughLock}
+                  onChange={(v) => {
+                    setEnableClickThroughLock(v);
+                    saveAppearancePrefs({ enableClickThroughLock: v });
+                  }}
+                />
+              </div>
             </section>
 
-            <section className="space-y-2.5 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
+            <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="inline-flex items-center gap-1.5 text-slate-200 font-medium">
-                    <Cpu className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                  <div className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
+                    <Cpu className="w-3.5 h-3.5 text-[var(--fp-accent)] shrink-0" />
                     <span>{s.aiTitle}</span>
                   </div>
-                  <div className="text-[10.5px] text-slate-400">{s.aiSubtitle}</div>
+                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.aiSubtitle}</div>
                 </div>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-mono shrink-0 ${
                     aiRunning
-                      ? 'bg-sky-400/15 border border-sky-400/40 text-sky-200'
-                      : 'bg-white/5 border border-white/15 text-slate-400'
+                      ? 'bg-[var(--fp-accent-soft)] border border-[var(--fp-accent-border)] text-[var(--fp-accent)]'
+                      : 'bg-[var(--fp-card-subtle)] border border-[var(--fp-border-strong)] text-[var(--fp-text-3)]'
                   }`}
                 >
                   {aiRunning
@@ -1062,10 +1169,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </span>
               </div>
 
-              <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-slate-200">{s.aiEnableLabel}</div>
-                  <div className="text-[10.5px] text-slate-400">{s.aiEnableHint}</div>
+                  <div className="text-[var(--fp-text)]">{s.aiEnableLabel}</div>
+                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.aiEnableHint}</div>
                 </div>
                 <GlassToggle
                   checked={settings.aiApiEnabled}
@@ -1073,16 +1180,16 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 />
               </div>
 
-              <div className="pt-2 border-t border-white/10 space-y-1.5">
+              <div className="pt-2 border-t border-[var(--fp-border)] space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-300">{s.aiTokenLabel}</span>
+                  <span className="text-[11px] text-[var(--fp-text-2)]">{s.aiTokenLabel}</span>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => setShowToken((v) => !v)}
                       title={showToken ? s.aiTokenHideTitle : s.aiTokenShowTitle}
                       aria-label={showToken ? s.aiTokenHideTitle : s.aiTokenShowTitle}
-                      className="p-1 rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-slate-100 transition-colors"
+                      className="p-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)] hover:text-[var(--fp-text)] transition-colors"
                     >
                       {showToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                     </button>
@@ -1093,10 +1200,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       }
                       title={s.aiTokenCopyTitle}
                       aria-label={s.aiTokenCopyTitle}
-                      className="p-1 rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-sky-200 transition-colors"
+                      className="p-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)] hover:text-[var(--fp-accent)] transition-colors"
                     >
                       {copiedKey === 'token' ? (
-                        <Check className="w-3 h-3 text-sky-300" />
+                        <Check className="w-3 h-3 text-[var(--fp-accent)]" />
                       ) : (
                         <Copy className="w-3 h-3" />
                       )}
@@ -1108,8 +1215,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       aria-label={s.aiTokenRegenerateTitle}
                       className={`p-1 rounded-md border transition-colors ${
                         confirmRegen
-                          ? 'border-sky-400/40 bg-sky-400/15 text-sky-200'
-                          : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-slate-100'
+                          ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
+                          : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)] hover:text-[var(--fp-text)]'
                       }`}
                     >
                       <RefreshCw className={`w-3 h-3 ${regenerating ? 'animate-spin' : ''}`} />
@@ -1117,13 +1224,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-white/10 bg-[#1e2430]/75 px-2.5 py-1.5 font-mono text-[11px] text-slate-200 truncate select-all">
+                <div className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--fp-text)] truncate select-all">
                   {showToken ? effectiveToken : '••••••••••••••••'}
                 </div>
 
                 {confirmRegen && (
-                  <div className="flex items-center justify-between gap-2 rounded-lg border border-sky-400/30 bg-sky-400/10 px-2.5 py-1.5">
-                    <span className="text-[10.5px] text-slate-200">
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2.5 py-1.5">
+                    <span className="text-[10.5px] text-[var(--fp-text)]">
                       {s.aiTokenRegenConfirmText}
                     </span>
                     <div className="flex items-center gap-1 shrink-0">
@@ -1131,7 +1238,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         type="button"
                         disabled={regenerating}
                         onClick={() => void handleRegenerateToken()}
-                        className="rounded-md border border-sky-400/40 bg-sky-400/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/30 disabled:opacity-50"
+                        className="rounded-md border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90 disabled:opacity-50"
                       >
                         {s.aiTokenConfirmBtn}
                       </button>
@@ -1139,7 +1246,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         type="button"
                         disabled={regenerating}
                         onClick={() => setConfirmRegen(false)}
-                        className="rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10 disabled:opacity-50"
+                        className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-0.5 text-[10.5px] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)] disabled:opacity-50"
                       >
                         {s.aiTokenCancelBtn}
                       </button>
@@ -1183,14 +1290,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       onClick={() => void handleCopyAiSnippet(key, text, label)}
                       className={`inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 px-1 text-[10.5px] transition-colors disabled:opacity-50 ${
                         isCopied
-                          ? 'border-sky-400/40 bg-sky-400/15 text-sky-100'
+                          ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
                           : accent
-                            ? 'border-sky-400/40 bg-sky-400/15 text-sky-100 hover:bg-sky-400/25'
-                            : 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
+                            ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] hover:opacity-90'
+                            : 'border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)]'
                       }`}
                     >
                       {isCopied ? (
-                        <Check className="w-3 h-3 text-sky-300 shrink-0" />
+                        <Check className="w-3 h-3 text-[var(--fp-accent)] shrink-0" />
                       ) : (
                         <Icon className="w-3 h-3 shrink-0" />
                       )}
@@ -1203,7 +1310,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               {aiFeedback && (
                 <div
                   className={`text-[11px] break-all ${
-                    aiFeedback.ok ? 'text-sky-200' : 'text-rose-300'
+                    aiFeedback.ok ? 'text-[var(--fp-accent)]' : 'text-[var(--fp-rose)]'
                   }`}
                 >
                   {aiFeedback.msg}
@@ -1211,18 +1318,18 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               )}
             </section>
 
-            <section className="space-y-2.5 rounded-xl bg-[#282E3A]/60 border border-white/10 p-3">
+            <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-slate-200 font-medium">
-                  <Database className="w-3.5 h-3.5 text-sky-300" />
+                <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
+                  <Database className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
                   {s.sqliteTitle}
                 </span>
-                <span className="text-[11px] text-sky-200">
+                <span className="text-[11px] text-[var(--fp-accent)]">
                   {s.sqliteStatus(backupStatus.dbOk, backupStatus.backupCount)}
                 </span>
               </div>
               {backupStatus.lastBackupAt && (
-                <div className="text-[11px] text-slate-400 font-mono">
+                <div className="text-[11px] text-[var(--fp-text-3)] font-mono">
                   {s.lastBackup(backupStatus.lastBackupAt)}
                 </div>
               )}
@@ -1230,7 +1337,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => handleExport('md')}
-                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-white/15 bg-white/5 py-1.5 text-[11px] text-slate-200 hover:bg-white/10"
+                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] py-1.5 text-[11px] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)]"
                 >
                   <Download className="w-3 h-3" />
                   {s.exportMdBtn}
@@ -1238,7 +1345,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => handleExport('json')}
-                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-white/15 bg-white/5 py-1.5 text-[11px] text-slate-200 hover:bg-white/10"
+                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] py-1.5 text-[11px] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)]"
                 >
                   <Download className="w-3 h-3" />
                   {s.exportJsonBtn}
@@ -1246,13 +1353,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 <button
                   type="button"
                   onClick={handleImport}
-                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-sky-400/40 bg-sky-400/15 py-1.5 text-[11px] text-sky-100 hover:bg-sky-400/25"
+                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] py-1.5 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90"
                 >
                   <Upload className="w-3 h-3" />
                   {s.importJsonBtn}
                 </button>
               </div>
-              {notice && <div className="text-[11px] text-sky-200 break-all">{notice}</div>}
+              {notice && <div className="text-[11px] text-[var(--fp-accent)] break-all">{notice}</div>}
             </section>
           </>
         )}

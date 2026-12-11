@@ -343,22 +343,28 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
   const pyPreset = compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-1.5 py-0.5 text-[10.5px]';
 
   return (
-    <div ref={rootRef} className="relative space-y-1.5 pt-1 border-t border-white/10">
+    <div
+      ref={rootRef}
+      className="relative space-y-1.5 pt-1.5"
+      style={{ borderTop: '1px solid var(--fp-border)' }}
+    >
       {/* Row 1: Quick Time Range Presets */}
       <div className="flex items-center justify-between gap-1 flex-wrap">
         <div className="flex items-center gap-1 flex-wrap">
-          <span className="text-slate-400 text-[10.5px]">{t.rangeLabel}</span>
+          <span className="text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+            {t.rangeLabel}
+          </span>
           <button
             type="button"
             onClick={() => applyPreset('now1h')}
-            className={`rounded-md border border-white/10 bg-white/5 text-slate-200 hover:bg-sky-400/15 hover:border-sky-400/35 transition-colors ${pyPreset}`}
+            className={`rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text)] hover:bg-[var(--fp-accent-soft)] hover:border-[var(--fp-accent-border)] hover:text-[var(--fp-accent)] transition-colors ${pyPreset}`}
           >
             {t.now1h}
           </button>
           <button
             type="button"
             onClick={() => applyPreset('morning')}
-            className={`rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 transition-colors ${pyPreset}`}
+            className={`rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-accent-soft)] hover:border-[var(--fp-accent-border)] hover:text-[var(--fp-accent)] transition-colors ${pyPreset}`}
             title="09:30 - 12:00"
           >
             {t.morning}
@@ -366,7 +372,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
           <button
             type="button"
             onClick={() => applyPreset('afternoon')}
-            className={`rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 transition-colors ${pyPreset}`}
+            className={`rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-accent-soft)] hover:border-[var(--fp-accent-border)] hover:text-[var(--fp-accent)] transition-colors ${pyPreset}`}
             title="14:00 - 18:00"
           >
             {t.afternoon}
@@ -374,7 +380,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
           <button
             type="button"
             onClick={() => applyPreset('evening')}
-            className={`rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 transition-colors ${pyPreset}`}
+            className={`rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-accent-soft)] hover:border-[var(--fp-accent-border)] hover:text-[var(--fp-accent)] transition-colors ${pyPreset}`}
             title="19:30 - 21:30"
           >
             {t.evening}
@@ -382,7 +388,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
           <button
             type="button"
             onClick={() => applyPreset('tomorrow')}
-            className={`rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 transition-colors ${pyPreset}`}
+            className={`rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-accent-soft)] hover:border-[var(--fp-accent-border)] hover:text-[var(--fp-accent)] transition-colors ${pyPreset}`}
           >
             {t.tomorrow}
           </button>
@@ -392,7 +398,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
           <button
             type="button"
             onClick={clearRange}
-            className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-white/10 hover:text-rose-300 transition-colors"
+            className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] text-[var(--fp-text-3)] hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)] transition-colors"
             title={t.clearTitle}
           >
             <X className="w-3 h-3" />
@@ -403,14 +409,20 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
 
       {/* Row 2: Unified Single-line Start → End Capsule */}
       <div className="flex items-center gap-1.5 flex-wrap">
-        <div className="inline-flex items-center gap-1 rounded-lg border border-white/12 bg-[#303745]/85 px-1.5 py-0.5">
+        <div
+          className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 transition-colors"
+          style={{
+            backgroundColor: 'var(--fp-input-bg)',
+            border: '1px solid var(--fp-border-strong)',
+          }}
+        >
           <button
             type="button"
             onClick={() => setPopover((p) => (p === 'startDate' ? null : 'startDate'))}
-            className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10 hover:text-sky-200 transition-colors"
+            className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10.5px] text-[var(--fp-text-2)] hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)] transition-colors"
             title={t.pickStartDateTitle}
           >
-            <Calendar className="w-3 h-3 text-slate-400" />
+            <Calendar className="w-3 h-3 text-[var(--fp-accent)] opacity-80" />
             <span>{formatDateChipLabel(effectiveStartDate, logicalToday, t)}</span>
           </button>
 
@@ -421,20 +433,24 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
             value={startTime}
             onFocus={() => setPopover('startTime')}
             onChange={(e) => handleTimeInputChange('start', e.target.value)}
-            className="w-11 bg-transparent text-center font-mono text-[11px] text-sky-200 placeholder:text-slate-500 focus:outline-none"
+            className="w-11 bg-transparent text-center font-mono text-[11px] text-[var(--fp-accent)] placeholder:text-[var(--fp-text-3)] focus:outline-none"
           />
 
-          <span className="text-slate-500 text-[11px] select-none">→</span>
+          <span className="text-[var(--fp-text-3)] text-[11px] select-none">→</span>
 
           {(isCrossDay || dueTime === '') && (
             <button
               type="button"
               onClick={() => setPopover((p) => (p === 'dueDate' ? null : 'dueDate'))}
-              className={`rounded px-1 py-0.5 text-[10.5px] transition-colors ${
+              className="rounded px-1 py-0.5 text-[10.5px] transition-colors"
+              style={
                 effectiveDueDate !== effectiveStartDate
-                  ? 'bg-sky-400/15 text-sky-200'
-                  : 'text-slate-400 hover:bg-white/10 hover:text-slate-200'
-              }`}
+                  ? {
+                      backgroundColor: 'var(--fp-accent-soft)',
+                      color: 'var(--fp-accent)',
+                    }
+                  : { color: 'var(--fp-text-3)' }
+              }
               title={t.pickEndDateTitle}
             >
               {formatDateChipLabel(effectiveDueDate, logicalToday, t)}
@@ -448,14 +464,14 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
             value={dueTime}
             onFocus={() => setPopover('dueTime')}
             onChange={(e) => handleTimeInputChange('due', e.target.value)}
-            className="w-11 bg-transparent text-center font-mono text-[11px] text-sky-200 placeholder:text-slate-500 focus:outline-none"
+            className="w-11 bg-transparent text-center font-mono text-[11px] text-[var(--fp-accent)] placeholder:text-[var(--fp-text-3)] focus:outline-none"
           />
 
           {!isCrossDay && dueTime !== '' && (
             <button
               type="button"
               onClick={() => setPopover((p) => (p === 'dueDate' ? null : 'dueDate'))}
-              className="rounded px-1 py-0.5 text-[10px] text-slate-400 hover:bg-white/10 hover:text-sky-200"
+              className="rounded px-1 py-0.5 text-[10px] text-[var(--fp-text-3)] hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)] transition-colors"
               title={t.crossDayTitle}
             >
               {t.crossDayBtn}
@@ -464,7 +480,14 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
         </div>
 
         {(rangeMin !== null || spanDays > 1) && (
-          <span className="rounded-md border border-sky-400/35 bg-sky-400/15 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-sky-100">
+          <span
+            className="rounded-md px-1.5 py-0.5 font-mono text-[10px] tabular-nums"
+            style={{
+              backgroundColor: 'var(--fp-accent-soft)',
+              border: '1px solid var(--fp-accent-border)',
+              color: 'var(--fp-accent)',
+            }}
+          >
             {t.spanBadge(spanDays, rangeMin !== null ? formatMinutesCompact(rangeMin) : null)}
           </span>
         )}
@@ -472,8 +495,14 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
 
       {/* Inline Date Popover (stays inside DOM so QuickCapture never loses focus) */}
       {(popover === 'startDate' || popover === 'dueDate') && (
-        <div className="absolute left-0 top-full mt-1 z-30 w-56 rounded-xl border border-white/15 bg-[#282E3A]/95 backdrop-blur-xl p-2 shadow-xl space-y-1.5 fp-surface-enter">
-          <div className="text-[10.5px] text-slate-400 px-0.5">
+        <div
+          className="absolute left-0 top-full mt-1 z-30 w-56 rounded-xl glass-surface p-2 shadow-xl space-y-1.5 fp-surface-enter"
+          style={{
+            backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
+            borderColor: 'var(--fp-border-strong)',
+          }}
+        >
+          <div className="text-[10.5px] px-0.5" style={{ color: 'var(--fp-text-3)' }}>
             {popover === 'startDate' ? t.startDateHeader : t.endDateHeader}
           </div>
           <div className="grid grid-cols-3 gap-1">
@@ -492,18 +521,31 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
                   onClick={() =>
                     handleSetDate(popover === 'startDate' ? 'start' : 'due', opt.val)
                   }
-                  className={`rounded-lg border py-1 text-[10.5px] transition-colors ${
+                  className="rounded-lg border py-1 text-[10.5px] transition-colors"
+                  style={
                     active
-                      ? 'border-sky-400/50 bg-sky-400/20 text-sky-100'
-                      : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
-                  }`}
+                      ? {
+                          borderColor: 'var(--fp-accent-border)',
+                          backgroundColor: 'var(--fp-accent-soft)',
+                          color: 'var(--fp-accent)',
+                          fontWeight: 500,
+                        }
+                      : {
+                          borderColor: 'var(--fp-border)',
+                          backgroundColor: 'var(--fp-card-subtle)',
+                          color: 'var(--fp-text-2)',
+                        }
+                  }
                 >
                   {opt.label}
                 </button>
               );
             })}
           </div>
-          <div className="flex items-center justify-between gap-1 pt-1 border-t border-white/10">
+          <div
+            className="flex items-center justify-between gap-1 pt-1"
+            style={{ borderTop: '1px solid var(--fp-border)' }}
+          >
             <button
               type="button"
               onClick={() => {
@@ -514,12 +556,12 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
                   offsetDaysDate(base, -1),
                 );
               }}
-              className="p-1 rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+              className="p-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-hover)] transition-colors"
               title={t.prevDayTitle}
             >
               <ChevronLeft className="w-3 h-3" />
             </button>
-            <span className="font-mono text-[11px] text-sky-200">
+            <span className="font-mono text-[11px] font-medium" style={{ color: 'var(--fp-accent)' }}>
               {popover === 'startDate' ? effectiveStartDate : effectiveDueDate}
             </span>
             <button
@@ -532,7 +574,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
                   offsetDaysDate(base, 1),
                 );
               }}
-              className="p-1 rounded-md border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+              className="p-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-hover)] transition-colors"
               title={t.nextDayTitle}
             >
               <ChevronRight className="w-3 h-3" />
@@ -543,9 +585,15 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
 
       {/* Inline 30-min Time Slot Grid Popover */}
       {(popover === 'startTime' || popover === 'dueTime') && (
-        <div className="absolute left-0 top-full mt-1 z-30 w-64 rounded-xl border border-white/15 bg-[#282E3A]/95 backdrop-blur-xl p-2 shadow-xl space-y-1.5 fp-surface-enter">
+        <div
+          className="absolute left-0 top-full mt-1 z-30 w-64 rounded-xl glass-surface p-2 shadow-xl space-y-1.5 fp-surface-enter"
+          style={{
+            backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
+            borderColor: 'var(--fp-border-strong)',
+          }}
+        >
           <div className="flex items-center justify-between px-0.5">
-            <span className="text-[10.5px] text-slate-400">
+            <span className="text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
               {popover === 'startTime' ? t.pickStartTimeHeader : t.pickEndTimeHeader}
             </span>
             <button
@@ -555,7 +603,12 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
                 if (popover === 'startTime') handleSelectStartTime(nowTime);
                 else handleSelectDueTime(nowTime);
               }}
-              className="rounded px-1.5 py-0.5 text-[10px] bg-sky-400/15 border border-sky-400/35 text-sky-200 hover:bg-sky-400/25"
+              className="rounded px-1.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--fp-accent-soft)',
+                border: '1px solid var(--fp-accent-border)',
+                color: 'var(--fp-accent)',
+              }}
             >
               {t.nowBtn}
             </button>
@@ -572,11 +625,21 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
                     if (popover === 'startTime') handleSelectStartTime(slot);
                     else handleSelectDueTime(slot);
                   }}
-                  className={`rounded-md border py-1 font-mono text-[10.5px] transition-colors ${
+                  className="rounded-md border py-1 font-mono text-[10.5px] transition-colors"
+                  style={
                     active
-                      ? 'border-sky-400/50 bg-sky-400/20 text-sky-100'
-                      : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
-                  }`}
+                      ? {
+                          borderColor: 'var(--fp-accent-border)',
+                          backgroundColor: 'var(--fp-accent-soft)',
+                          color: 'var(--fp-accent)',
+                          fontWeight: 600,
+                        }
+                      : {
+                          borderColor: 'var(--fp-border)',
+                          backgroundColor: 'var(--fp-card-subtle)',
+                          color: 'var(--fp-text-2)',
+                        }
+                  }
                 >
                   {slot}
                 </button>
