@@ -148,6 +148,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [aiPulseActive, setAiPulseActive] = useState(false);
   const [celebrating, setCelebrating] = useState<{ taskId: string; title: string } | null>(null);
 
+  const enterTimerRef = useRef<number | null>(null);
   const leaveTimerRef = useRef<number | null>(null);
   const autoHideTimerRef = useRef<number | null>(null);
   const celebrateTimerRef = useRef<number | null>(null);
@@ -395,24 +396,38 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     primaryTask?.subtasks.filter((s) => s.completed).length,
   ]);
 
+  const clearEnterTimer = () => {
+    if (enterTimerRef.current) {
+      window.clearTimeout(enterTimerRef.current);
+      enterTimerRef.current = null;
+    }
+  };
+
   const handleMouseEnter = () => {
     if (leaveTimerRef.current) {
       window.clearTimeout(leaveTimerRef.current);
       leaveTimerRef.current = null;
     }
-    if (collapsed) {
-      triggerUndockExpand();
-    }
-    setHovered(true);
+    if (hovered && !collapsed) return;
+    clearEnterTimer();
+    const delayMs = collapsed ? 260 : 240;
+    enterTimerRef.current = window.setTimeout(() => {
+      enterTimerRef.current = null;
+      if (collapsed) {
+        triggerUndockExpand();
+      }
+      setHovered(true);
+    }, delayMs);
   };
 
   const handleMouseLeave = () => {
+    clearEnterTimer();
     if (leaveTimerRef.current) {
       window.clearTimeout(leaveTimerRef.current);
     }
     leaveTimerRef.current = window.setTimeout(() => {
       setHovered(false);
-    }, 200);
+    }, 340);
   };
 
   const handlePillPointerDown = (e: React.PointerEvent) => {
@@ -431,6 +446,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }
     if (Math.hypot(e.clientX - st.x, e.clientY - st.y) >= 4) {
       st.dragged = true;
+      clearEnterTimer();
       void api.startWindowDrag().then(() => api.finishCapsuleDrag());
     }
   };
@@ -450,11 +466,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       titleClickTimerRef.current = null;
       setSubtasksOpen(false);
       setQuickSwitchOpen((o) => !o);
-    }, 210);
+    }, 240);
   };
 
   const handlePillTitleDoubleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
+    clearEnterTimer();
     if (titleClickTimerRef.current) {
       window.clearTimeout(titleClickTimerRef.current);
       titleClickTimerRef.current = null;
@@ -485,6 +502,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   useEffect(() => {
     return () => {
       if (celebrateTimerRef.current) window.clearTimeout(celebrateTimerRef.current);
+      if (enterTimerRef.current) window.clearTimeout(enterTimerRef.current);
       if (leaveTimerRef.current) window.clearTimeout(leaveTimerRef.current);
       if (autoHideTimerRef.current) window.clearTimeout(autoHideTimerRef.current);
       if (titleClickTimerRef.current) window.clearTimeout(titleClickTimerRef.current);

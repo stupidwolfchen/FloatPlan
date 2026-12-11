@@ -305,10 +305,7 @@ fn save_settings(
         let _ = autolaunch.disable();
     }
     if let Some(main_win) = app.get_webview_window("main") {
-        apply_macos_fullscreen_overlay(
-            &main_win,
-            saved.window_mode == "capsule" && saved.capsule_show_over_fullscreen,
-        );
+        apply_macos_fullscreen_overlay(&main_win, saved.capsule_show_over_fullscreen);
     }
     reposition_reminder_popup_if_visible(&app, &saved);
     let _ = app.emit("settings-updated", &saved);
