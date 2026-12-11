@@ -257,7 +257,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   );
 
   useEffect(() => {
-    if (activeView !== 'trajectory') return;
+    if (activeView !== 'trajectory' && activeView !== 'calendar') return;
     let cancelled = false;
     void api.getHistoryTasks(30).then((items) => {
       if (!cancelled) setHistoryTasks(items);
@@ -265,7 +265,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeView, todayTasks]);
+  }, [activeView, todayTasks, rolloverTasks]);
 
   const trajectoryTasks = useMemo(() => {
     const byId = new Map<string, Task>();
@@ -277,11 +277,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   const calendarTasks = useMemo(() => {
     const byId = new Map<string, Task>();
+    for (const tk of historyTasks) byId.set(tk.id, tk);
     for (const tk of extraCalendarTasks) byId.set(tk.id, tk);
     for (const tk of rolloverTasks) byId.set(tk.id, tk);
     for (const tk of todayTasks) byId.set(tk.id, tk);
     return Array.from(byId.values());
-  }, [todayTasks, rolloverTasks, extraCalendarTasks]);
+  }, [historyTasks, todayTasks, rolloverTasks, extraCalendarTasks]);
 
   const muted = isRemindersMuted(settings);
 
@@ -1795,7 +1796,13 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         onAddToFocusQueue={(id) => void handleAddToFocusQueueLinked(id)}
                         onDefer1h={(id) => void api.deferTask(id, '+1h', logicalToday).then(onRefresh)}
                         onMoveTomorrow={(id) =>
-                          void api.deferTask(id, 'tomorrow', logicalToday).then(onRefresh)
+                          void api.deferTask(id, 'tomorrow', logicalToday).then((moved) => {
+                            setExtraCalendarTasks((prev) => [
+                              ...prev.filter((tk) => tk.id !== moved.id),
+                              moved,
+                            ]);
+                            onRefresh();
+                          })
                         }
                         onCopyTask={(tk) => void handleCopyTask(tk)}
                         onOpenEditor={openTaskEditor}

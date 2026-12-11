@@ -1297,6 +1297,11 @@ impl Database {
                 let tomorrow = chrono::NaiveDate::parse_from_str(logical_today, "%Y-%m-%d")
                     .map(|d| (d + Duration::days(1)).format("%Y-%m-%d").to_string())
                     .map_err(|e| format!("invalid logical_today: {e}"))?;
+                let new_start = existing.start_at.as_deref().and_then(|s| {
+                    DateTime::parse_from_rfc3339(s)
+                        .ok()
+                        .map(|dt| (dt + Duration::days(1)).to_rfc3339())
+                });
                 let new_due = existing.due_at.as_deref().and_then(|s| {
                     DateTime::parse_from_rfc3339(s)
                         .ok()
@@ -1307,11 +1312,11 @@ impl Database {
                     .execute(
                         "
                         UPDATE tasks
-                        SET scheduled_date = ?1, due_at = ?2, is_focused = 0,
-                            focus_started_at = NULL, actual_sec = ?3, updated_at = ?4
-                        WHERE id = ?5
+                        SET scheduled_date = ?1, start_at = ?2, due_at = ?3, is_focused = 0,
+                            focus_started_at = NULL, actual_sec = ?4, updated_at = ?5
+                        WHERE id = ?6
                         ",
-                        params![tomorrow, new_due, total_sec, now, id],
+                        params![tomorrow, new_start, new_due, total_sec, now, id],
                     )
                     .map_err(|e| format!("defer tomorrow: {e}"))?;
             }

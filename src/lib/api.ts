@@ -417,9 +417,17 @@ export const api = {
       const y = d.getFullYear();
       const m = String(d.getMonth() + 1).padStart(2, '0');
       const day = String(d.getDate()).padStart(2, '0');
+      const shiftOneDay = (iso: string | null): string | null => {
+        if (!iso) return null;
+        const ms = Date.parse(iso);
+        if (Number.isNaN(ms)) return null;
+        return new Date(ms + 86_400_000).toISOString();
+      };
       updated = {
         ...t,
         scheduledDate: `${y}-${m}-${day}`,
+        startAt: shiftOneDay(t.startAt),
+        dueAt: shiftOneDay(t.dueAt),
         isFocused: false,
         focusStartedAt: null,
         updatedAt: now.toISOString(),
