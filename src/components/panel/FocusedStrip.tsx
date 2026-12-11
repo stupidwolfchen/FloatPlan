@@ -21,6 +21,7 @@ interface FocusedStripProps {
   locale: ResolvedLocale;
   collapsed: boolean;
   showFocusStateBadges?: boolean;
+  highlightedTaskIds?: Set<string>;
   onToggleCollapse: () => void;
   onCollapseCapsule: () => void;
   onToggleFocus: (taskId: string) => void;
@@ -43,6 +44,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   locale,
   collapsed,
   showFocusStateBadges = false,
+  highlightedTaskIds,
   onToggleCollapse,
   onCollapseCapsule,
   onToggleFocus,
@@ -71,15 +73,23 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
         <button
           type="button"
           onClick={onToggleCollapse}
-          className="inline-flex items-center gap-1 font-medium hover:opacity-90"
+          className="inline-flex items-center gap-1 font-medium hover:opacity-90 min-w-0 flex-1 text-left"
           title={collapsed ? t.focusStripExpand : t.focusStripCollapse}
         >
           {collapsed ? (
-            <ChevronRight className="w-3.5 h-3.5" />
+            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
           ) : (
-            <ChevronDown className="w-3.5 h-3.5" />
+            <ChevronDown className="w-3.5 h-3.5 shrink-0" />
           )}
-          <span className="tabular-nums">{t.focusStripTitle(focusedTasks.length)}</span>
+          <span className="tabular-nums shrink-0">{t.focusStripTitle(focusedTasks.length)}</span>
+          {collapsed && (
+            <span
+              className="truncate text-[10.5px] font-normal opacity-80"
+              style={{ color: 'var(--fp-text-2)' }}
+            >
+              · {(focusedTasks.find((tk) => tk.focusStartedAt !== null) ?? focusedTasks[0])?.title}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -128,71 +138,91 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
             const isExpanded = expandedTaskId === ft.id;
             const doneSubs = ft.subtasks.filter((s) => s.completed).length;
             const totalSubs = ft.subtasks.length;
+            const nextStep = running ? ft.subtasks.find((s) => !s.completed) ?? null : null;
+            const isHighlighted = highlightedTaskIds?.has(ft.id) ?? false;
 
             return (
               <div
                 key={ft.id}
-                className={`rounded-xl px-2 py-1 text-[11.5px] transition-all ${
+                className={`group/frow rounded-xl px-2 py-1.5 text-[11.5px] transition-all ${
                   fState === 'waiting' ? 'opacity-75' : ''
-                }`}
+                } ${isHighlighted ? 'fp-ai-ripple' : ''}`}
                 style={{
                   backgroundColor:
                     fState === 'needs_attention' ? 'var(--fp-emerald-soft)' : 'var(--fp-card)',
                   border:
                     fState === 'needs_attention'
                       ? '1px solid var(--fp-emerald-border)'
-                      : '1px solid var(--fp-border)',
+                      : running
+                        ? '1px solid var(--fp-accent-border)'
+                        : '1px solid var(--fp-border)',
                 }}
               >
                 <div className="flex items-center justify-between gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (clickTimerRef.current) {
-                      window.clearTimeout(clickTimerRef.current);
-                      clickTimerRef.current = null;
-                    }
-                    clickTimerRef.current = window.setTimeout(() => {
-                      clickTimerRef.current = null;
-                      if (!running) {
-                        onToggleFocus(ft.id);
-                      }
-                    }, 190);
-                  }}
-                  onDoubleClick={() => {
-                    if (clickTimerRef.current) {
-                      window.clearTimeout(clickTimerRef.current);
-                      clickTimerRef.current = null;
-                    }
-                    setExpandedTaskId((cur) => (cur === ft.id ? null : ft.id));
-                  }}
-                  className="flex items-center gap-1.5 min-w-0 flex-1 text-left group/ftitle cursor-pointer"
-                  title={
-                    locale === 'en'
-                      ? running
-                        ? 'Currently focusing · Double-click to open details'
-                        : 'Click to make primary focus · Double-click to open details'
-                      : running
-                        ? '当前主专注项｜双击展开子步骤'
-                        : '单击切为主专注项｜双击展开子步骤'
-                  }
-                >
-                  <FocusStatusGlyph focusState={fState} isRunning={running} size="sm" />
-                  <span
-                    className="truncate font-medium transition-colors group-hover/ftitle:text-[var(--fp-accent)]"
-                    style={{ color: 'var(--fp-text)' }}
-                  >
-                    {ft.title}
-                  </span>
-                  {ft.attentionMessage && (
-                    <span
-                      className="truncate text-[10px] max-w-[110px]"
-                      style={{ color: 'var(--fp-emerald)' }}
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                    {/* Unified Left Completion Circle (zero mis-click with remove) */}
+                    <button
+                      type="button"
+                      onClick={() => onToggleComplete(ft)}
+                      className="group/fcheck w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-all hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)] active:scale-90"
+                      style={{ borderColor: 'var(--fp-border-strong)' }}
+                      title={t.complete}
                     >
-                      · {ft.attentionMessage}
-                    </span>
-                  )}
-                </button>
+                      <Check
+                        className="w-2.5 h-2.5 opacity-0 group-hover/fcheck:opacity-100 transition-opacity"
+                        style={{ color: 'var(--fp-emerald)' }}
+                      />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (clickTimerRef.current) {
+                          window.clearTimeout(clickTimerRef.current);
+                          clickTimerRef.current = null;
+                        }
+                        clickTimerRef.current = window.setTimeout(() => {
+                          clickTimerRef.current = null;
+                          if (!running) {
+                            onToggleFocus(ft.id);
+                          }
+                        }, 190);
+                      }}
+                      onDoubleClick={() => {
+                        if (clickTimerRef.current) {
+                          window.clearTimeout(clickTimerRef.current);
+                          clickTimerRef.current = null;
+                        }
+                        setExpandedTaskId((cur) => (cur === ft.id ? null : ft.id));
+                      }}
+                      className="flex items-center gap-1.5 min-w-0 flex-1 text-left group/ftitle cursor-pointer"
+                      title={
+                        locale === 'en'
+                          ? running
+                            ? 'Currently focusing · Double-click to toggle steps'
+                            : 'Click to make primary focus · Double-click to toggle steps'
+                          : running
+                            ? '当前主专注项｜双击展开子步骤'
+                            : '单击切为主专注项｜双击展开子步骤'
+                      }
+                    >
+                      <FocusStatusGlyph focusState={fState} isRunning={running} size="sm" />
+                      <span
+                        className="truncate font-medium transition-colors group-hover/ftitle:text-[var(--fp-accent)]"
+                        style={{ color: 'var(--fp-text)' }}
+                      >
+                        {ft.title}
+                      </span>
+                      {ft.attentionMessage && (
+                        <span
+                          className="truncate text-[10px] max-w-[110px]"
+                          style={{ color: 'var(--fp-emerald)' }}
+                        >
+                          · {ft.attentionMessage}
+                        </span>
+                      )}
+                    </button>
+                  </div>
 
                 <div className="flex items-center gap-0.5 shrink-0">
                   {totalSubs > 0 && (
@@ -259,24 +289,43 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onToggleComplete(ft)}
-                    className="p-1 rounded-lg hover:bg-[var(--fp-emerald-soft)]"
-                    style={{ color: 'var(--fp-emerald)' }}
-                    title={t.complete}
-                  >
-                    <Check className="w-3 h-3" />
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => onStopFocus(ft.id)}
-                    className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)]"
+                    className="p-1 rounded-lg opacity-0 group-hover/frow:opacity-100 focus:opacity-100 hover:bg-[var(--fp-card-subtle)] transition-opacity"
                     style={{ color: 'var(--fp-text-3)' }}
-                    title={t.removeFocus}
+                    title={locale === 'en' ? 'Return to Next queue' : '退回下方待排队'}
                   >
                     <X className="w-3 h-3" />
                   </button>
                 </div>
                 </div>
+
+                {/* 1-Click Next Subtask Preview for Active Running Primary Task */}
+                {nextStep && !isExpanded && (
+                  <div className="mt-1 pl-5 pr-1 flex items-center gap-1.5 text-[10.5px]">
+                    <button
+                      type="button"
+                      onClick={() => onToggleSubtask?.(nextStep.id)}
+                      className="group/ns w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)]"
+                      style={{ borderColor: 'var(--fp-border-strong)' }}
+                      title={locale === 'en' ? 'Complete next step' : '一键勾选当前下一步'}
+                    >
+                      <Check
+                        className="w-2 h-2 opacity-0 group-hover/ns:opacity-100 transition-opacity"
+                        style={{ color: 'var(--fp-emerald)' }}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedTaskId(ft.id)}
+                      className="truncate text-left hover:underline"
+                      style={{ color: 'var(--fp-text-2)' }}
+                      title={locale === 'en' ? 'Click to view all steps' : '点击展开全部子步骤'}
+                    >
+                      <span className="opacity-65 mr-1">{locale === 'en' ? 'Next:' : '下一步:'}</span>
+                      {nextStep.title}
+                    </button>
+                  </div>
+                )}
 
                 {isExpanded && (
                   <div

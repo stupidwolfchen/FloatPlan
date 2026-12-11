@@ -498,7 +498,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           className={`shrink-0 w-7 h-7 rounded-xl flex items-center justify-center transition-all ${
             task.isFocused
               ? 'opacity-100'
-              : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+              : 'opacity-55 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]'
           }`}
           style={{
             backgroundColor: task.isFocused ? 'var(--fp-card)' : 'var(--fp-card-subtle)',
@@ -515,7 +515,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         </button>
       </div>
 
-      {/* Compact Slide-in Hover Action Dock (Zero-Noise: hides Subtasks button when totalSubs === 0) */}
+      {/* Slim 2-Icon Hover Action Dock (Schedule/Priority + Defer Tomorrow; Delete safely tucked in Drawer & Context Menu) */}
       <div
         className="opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-all duration-150 flex items-center gap-0.5 absolute right-10 top-2 z-10 rounded-xl px-1 py-0.5 shadow-md backdrop-blur-md"
         style={{
@@ -523,26 +523,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           border: '1px solid var(--fp-border-strong)',
         }}
       >
-        {totalSubs > 0 && (
-          <button
-            type="button"
-            onClick={() => onToggleSubtaskDrawer(task.id)}
-            className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
-            style={{ color: isSubtasksExpanded ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
-            title={t.manageSubtasksTitle}
-          >
-            <ListPlus className="w-3.5 h-3.5" />
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => onOpenEditor(task)}
-          className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
-          style={{ color: isEditing ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
-          title={t.editPropsTitle}
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-        </button>
         <button
           type="button"
           onClick={() => onMoveTomorrow(task.id)}
@@ -554,12 +534,12 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => onSoftDelete(task)}
-          className="p-1 rounded-lg hover:bg-[var(--fp-rose-soft)] transition-colors"
-          style={{ color: 'var(--fp-rose)' }}
-          title={t.deleteTaskTitle}
+          onClick={() => onOpenEditor(task)}
+          className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+          style={{ color: isEditing ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
+          title={t.editPropsTitle}
         >
-          <Trash2 className="w-3.5 h-3.5" />
+          <SlidersHorizontal className="w-3.5 h-3.5" />
         </button>
       </div>
 
@@ -815,16 +795,27 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                   <span>{isZh ? '移至明天' : 'Tomorrow'}</span>
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => onCopyTask(task)}
-                className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] bg-[var(--fp-card-subtle)]"
-                style={{ color: copied ? 'var(--fp-emerald)' : 'var(--fp-text-3)' }}
-                title={t.copyTaskTitle}
-              >
-                {copied ? <Check className="w-2.5 h-2.5" /> : <Copy className="w-2.5 h-2.5" />}
-                <span>{copied ? (isZh ? '已复制' : 'Copied') : isZh ? '复制' : 'Copy'}</span>
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onCopyTask(task)}
+                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] bg-[var(--fp-card-subtle)]"
+                  style={{ color: copied ? 'var(--fp-emerald)' : 'var(--fp-text-3)' }}
+                  title={t.copyTaskTitle}
+                >
+                  {copied ? <Check className="w-2.5 h-2.5" /> : <Copy className="w-2.5 h-2.5" />}
+                  <span>{copied ? (isZh ? '已复制' : 'Copied') : isZh ? '复制' : 'Copy'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSoftDelete(task)}
+                  className="p-1 rounded-md bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-rose-soft)] transition-colors"
+                  style={{ color: 'var(--fp-rose)' }}
+                  title={t.deleteTaskTitle}
+                >
+                  <Trash2 className="w-2.5 h-2.5" />
+                </button>
+              </div>
             </div>
             {task.notes && task.notes.trim() && (
               <div

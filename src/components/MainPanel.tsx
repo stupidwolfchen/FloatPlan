@@ -13,6 +13,7 @@ import {
   Lock,
   Minimize2,
   Moon,
+  Play,
   Plus,
   RotateCcw,
   Settings as SettingsIcon,
@@ -175,6 +176,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
   const [focusStripCollapsed, setFocusStripCollapsed] = useState(false);
   const [completedListOpen, setCompletedListOpen] = useState(false);
+  const [recentlyMovedIds, setRecentlyMovedIds] = useState<Set<string>>(new Set());
+  const [relayCandidate, setRelayCandidate] = useState<Task | null>(null);
+  const [relayPaused, setRelayPaused] = useState(false);
+  const relayTimerRef = useRef<number | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
 
   const inlineInputRef = useRef<HTMLInputElement>(null);
@@ -434,6 +439,75 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     });
     setEditingTaskId(null);
     await onRefresh();
+  };
+
+  const flashMovedTask = (taskId: string) => {
+    setRecentlyMovedIds((prev) => {
+      const next = new Set(prev);
+      next.add(taskId);
+      return next;
+    });
+    window.setTimeout(() => {
+      setRecentlyMovedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(taskId);
+        return next;
+      });
+    }, 1750);
+  };
+
+  useEffect(() => {
+    if (!relayCandidate) return;
+    if (relayPaused) {
+      if (relayTimerRef.current) {
+        window.clearTimeout(relayTimerRef.current);
+        relayTimerRef.current = null;
+      }
+      return;
+    }
+    if (relayTimerRef.current) {
+      window.clearTimeout(relayTimerRef.current);
+    }
+    relayTimerRef.current = window.setTimeout(() => {
+      setRelayCandidate(null);
+    }, 6200);
+    return () => {
+      if (relayTimerRef.current) {
+        window.clearTimeout(relayTimerRef.current);
+        relayTimerRef.current = null;
+      }
+    };
+  }, [relayCandidate, relayPaused]);
+
+  const combinedHighlightedIds = useMemo(() => {
+    const merged = new Set<string>(aiHighlightedTaskIds);
+    for (const id of recentlyMovedIds) merged.add(id);
+    return merged;
+  }, [aiHighlightedTaskIds, recentlyMovedIds]);
+
+  const handleToggleFocusLinked = async (taskId: string) => {
+    setRelayCandidate(null);
+    flashMovedTask(taskId);
+    await onToggleFocus(taskId);
+  };
+
+  const handleStopFocusLinked = async (taskId: string) => {
+    flashMovedTask(taskId);
+    await onStopFocus(taskId);
+  };
+
+  const handleCompleteLinked = async (task: Task) => {
+    const wasLastFocused =
+      task.status === 'pending' && task.isFocused && focusedTasks.length === 1;
+    const nextCandidate = wasLastFocused ? (queuedTasks[0] ?? null) : null;
+    if (task.status === 'completed') {
+      flashMovedTask(task.id);
+    }
+    await onToggleCompleteWithUndo(task);
+    if (nextCandidate) {
+      setRelayPaused(false);
+      setRelayCandidate(nextCandidate);
+    }
   };
 
   const handleRenameTaskTitle = async (taskId: string, nextTitle: string) => {
@@ -1288,11 +1362,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   locale={locale}
                   collapsed={focusStripCollapsed}
                   showFocusStateBadges={showFocusStateBadges}
+                  highlightedTaskIds={combinedHighlightedIds}
                   onToggleCollapse={() => setFocusStripCollapsed((c) => !c)}
                   onCollapseCapsule={onCollapseCapsule}
-                  onToggleFocus={(id) => void onToggleFocus(id)}
-                  onToggleComplete={(task) => void onToggleCompleteWithUndo(task)}
-                  onStopFocus={(id) => void onStopFocus(id)}
+                  onToggleFocus={(id) => void handleToggleFocusLinked(id)}
+                  onToggleComplete={(task) => void handleCompleteLinked(task)}
+                  onStopFocus={(id) => void handleStopFocusLinked(id)}
                   onSetFocusState={(id, st) => void onSetFocusState(id, st)}
                   onJumpToSource={(id) => void onJumpToSource(id)}
                   onToggleSubtask={(subId) => void onToggleSubtask(subId)}
@@ -1301,6 +1376,54 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     await onRefresh();
                   }}
                 />
+
+                {focusedTasks.length === 0 && relayCandidate && queuedTasks.some((q) => q.id === relayCandidate.id) && (
+                  <div
+                    onMouseEnter={() => setRelayPaused(true)}
+                    onMouseLeave={() => setRelayPaused(false)}
+                    className="rounded-2xl px-3 py-2 flex items-center justify-between gap-2 shrink-0 fp-surface-enter"
+                    style={{
+                      backgroundColor: 'var(--fp-emerald-soft)',
+                      border: '1px solid var(--fp-emerald-border)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <SproutBadge size={16} />
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-medium" style={{ color: 'var(--fp-emerald)' }}>
+                          {isZh ? '刚完成 1 项 · 顺手开始下一件？' : 'Done! Start the next one?'}
+                        </div>
+                        <div className="text-xs font-medium truncate" style={{ color: 'var(--fp-text)' }}>
+                          {relayCandidate.title}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleFocusLinked(relayCandidate.id)}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-opacity hover:opacity-90"
+                        style={{
+                          backgroundColor: 'var(--fp-card)',
+                          color: 'var(--fp-accent)',
+                          border: '1px solid var(--fp-accent-border)',
+                        }}
+                      >
+                        <Play className="w-2.5 h-2.5" />
+                        <span>{isZh ? '立即开始' : 'Start'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRelayCandidate(null)}
+                        className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)]"
+                        style={{ color: 'var(--fp-text-3)' }}
+                        aria-label="Dismiss relay"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Inline Capture with Persistent Hints Below Input */}
                 <form onSubmit={handleInlineSubmit} className="space-y-1.5 shrink-0">
@@ -1466,11 +1589,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         isSubtasksExpanded={expandedSubtaskIds.has(task.id)}
                         subtaskDraft={subtaskDrafts[task.id] ?? ''}
                         copied={copiedTaskId === task.id}
-                          aiHighlighted={aiHighlightedTaskIds.has(task.id)}
+                          aiHighlighted={combinedHighlightedIds.has(task.id)}
                         onDragStart={() => setDraggedId(task.id)}
                         onDrop={() => void handleManualDrop(task.id)}
-                        onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
-                        onToggleFocus={(id) => void onToggleFocus(id)}
+                        onToggleComplete={(tk) => void handleCompleteLinked(tk)}
+                        onToggleFocus={(id) => void handleToggleFocusLinked(id)}
                         onDefer1h={(id) => void api.deferTask(id, '+1h', logicalToday).then(onRefresh)}
                         onMoveTomorrow={(id) =>
                           void api.deferTask(id, 'tomorrow', logicalToday).then(onRefresh)
@@ -1537,7 +1660,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               </span>
                               <button
                                 type="button"
-                                onClick={() => void onToggleCompleteWithUndo(ct)}
+                                onClick={() => void handleCompleteLinked(ct)}
                                 className="shrink-0 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] opacity-70 hover:opacity-100 transition-opacity"
                                 style={{
                                   backgroundColor: 'var(--fp-card)',

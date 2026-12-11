@@ -479,18 +479,33 @@ const MainAppView: React.FC = () => {
     [],
   );
 
-  // Single-Active-Focus Enforcement: starting/resuming any task auto-pauses all other running focused tasks
+  // Single-Active-Focus + Seamless 4-Slot Auto-Rotation when promoting from Next queue
   const handleToggleFocus = async (taskId: string) => {
     const prevSnapshot = snapshot;
     const target = prevSnapshot?.todayTasks.find((t) => t.id === taskId);
     const willBecomeRunning = target
       ? !target.isFocused || target.focusStartedAt === null
       : false;
+    const existingFocused = prevSnapshot
+      ? prevSnapshot.todayTasks.filter((t) => t.status === 'pending' && t.isFocused)
+      : [];
+    const evictTarget =
+      target && !target.isFocused && existingFocused.length >= 4
+        ? ([...existingFocused]
+            .sort((a, b) => {
+              const aRun = a.focusStartedAt ? 1 : 0;
+              const bRun = b.focusStartedAt ? 1 : 0;
+              if (aRun !== bRun) return aRun - bRun;
+              return Date.parse(a.updatedAt) - Date.parse(b.updatedAt);
+            })[0] ?? null)
+        : null;
+
     const runningOthers =
       willBecomeRunning && prevSnapshot
         ? prevSnapshot.todayTasks.filter(
             (t) =>
               t.id !== taskId &&
+              t.id !== evictTarget?.id &&
               t.status === 'pending' &&
               t.isFocused &&
               t.focusStartedAt !== null,
@@ -500,15 +515,24 @@ const MainAppView: React.FC = () => {
     if (target && prevSnapshot) {
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
-      const focusedCount = prevSnapshot.todayTasks.filter(
-        (t) => t.status === 'pending' && t.isFocused,
-      ).length;
 
       setSnapshot((prev) => {
         if (!prev) return prev;
         return {
           ...prev,
           todayTasks: prev.todayTasks.map((t) => {
+            if (evictTarget && t.id === evictTarget.id) {
+              const extraSec = t.focusStartedAt
+                ? Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000))
+                : 0;
+              return {
+                ...t,
+                isFocused: false,
+                focusStartedAt: null,
+                actualSec: t.actualSec + extraSec,
+                updatedAt: nowIso,
+              };
+            }
             if (willBecomeRunning && t.id !== taskId && t.isFocused && t.focusStartedAt) {
               const extraSec = Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000));
               return {
@@ -520,7 +544,6 @@ const MainAppView: React.FC = () => {
             }
             if (t.id !== taskId) return t;
             if (!t.isFocused) {
-              if (focusedCount >= 4) return t;
               return {
                 ...t,
                 isFocused: true,
@@ -550,6 +573,9 @@ const MainAppView: React.FC = () => {
     }
 
     try {
+      if (evictTarget) {
+        await api.stopFocus(evictTarget.id);
+      }
       for (const other of runningOthers) {
         await api.toggleFocus(other.id);
       }
