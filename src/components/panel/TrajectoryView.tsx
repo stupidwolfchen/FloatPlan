@@ -4,7 +4,7 @@ import type { AiActivityEvent, Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
 import { formatPriorityBadge, loadAppearancePrefs, subscribeAppearance, type PriorityDisplayStyle } from '../../lib/appearance';
 import { getTaskElapsedSec } from '../../lib/sorting';
-import { formatFocusedDuration, SproutBadge } from '../VisualFeedback';
+import { formatFocusedDuration, QuietPondIllustration, RippleEchoIllustration, SproutBadge } from '../VisualFeedback';
 
 interface TrajectoryViewProps {
   tasks: Task[];
@@ -381,12 +381,23 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
 
       {/* 1. Ripple Echo Hero Card (Zero-Anxiety Metrics + Data-Grounded Insight) */}
       <section
-        className="fp-bento-card rounded-2xl p-3 space-y-2.5"
+        className="fp-bento-card rounded-2xl p-3 space-y-2.5 overflow-hidden"
         style={{
           backgroundImage:
             'radial-gradient(circle at 12% 14%, var(--fp-accent-soft), transparent 55%), radial-gradient(circle at 88% 86%, var(--fp-emerald-soft), transparent 55%)',
         }}
       >
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[12px] font-semibold tracking-tight" style={{ color: 'var(--fp-text)' }}>
+              {isZh ? '微澜回声' : 'Ripple Echo'}
+            </div>
+            <div className="text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
+              {isZh ? '不数断签，只记录每一次向前泛起的涟漪' : 'Every calm ripple forward counts'}
+            </div>
+          </div>
+          <RippleEchoIllustration />
+        </div>
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-xl px-2 py-1.5" style={{ backgroundColor: 'var(--fp-card-subtle)' }}>
             <div className="text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
@@ -593,8 +604,12 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
         </div>
 
         {highlights.length === 0 ? (
-          <div className="py-4 text-center text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
-            {isZh ? '完成任务后，这里会沉淀你的每一步成果' : 'Your completed milestones will gather here'}
+          <div
+            className="py-3 flex flex-col items-center justify-center gap-1.5 text-center text-[11px]"
+            style={{ color: 'var(--fp-text-3)' }}
+          >
+            <QuietPondIllustration />
+            <span>{isZh ? '完成任务后，这里会沉淀你的每一步成果' : 'Your completed milestones will gather here'}</span>
           </div>
         ) : (
           <div className="space-y-1.5">

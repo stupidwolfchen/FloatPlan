@@ -646,3 +646,10 @@ body,
 .fp-capsule-ai-pulse {
   animation: fp-capsule-ai-glow 2s ease-out;
 }
+
+/* Fresh, airy line-art weight for all Lucide icons */
+svg.lucide {
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
