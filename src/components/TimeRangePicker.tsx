@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Clock, X } from 'lucide-react';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { formatMinutesCompact } from '../lib/sorting';
 
@@ -51,6 +51,14 @@ export function addMinutesToDateTime(
   return { date: toLocalDateStr(next), time: toLocalTimeStr(next) };
 }
 
+function getWeekdayShort(dateStr: string, locale: ResolvedLocale): string {
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return '';
+  const zh = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const en = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  return locale === 'zh-CN' ? zh[d.getDay()] : en[d.getDay()];
+}
+
 function formatDateChipLabel(
   dateStr: string,
   logicalToday: string,
@@ -62,40 +70,36 @@ function formatDateChipLabel(
   return dateStr.slice(5);
 }
 
+// Complete 24-hour 30-min slots (ordered from 07:00 daytime first, with early morning at end)
 const TIME_SLOTS: string[] = [
-  '08:00',
-  '08:30',
-  '09:00',
-  '09:30',
-  '10:00',
-  '10:30',
-  '11:00',
-  '11:30',
-  '12:00',
-  '13:00',
-  '13:30',
-  '14:00',
-  '14:30',
-  '15:00',
-  '15:30',
-  '16:00',
-  '16:30',
-  '17:00',
-  '17:30',
-  '18:00',
-  '18:30',
-  '19:00',
-  '19:30',
-  '20:00',
-  '20:30',
-  '21:00',
-  '21:30',
-  '22:00',
-  '22:30',
-  '23:00',
-  '23:30',
-  '00:00',
+  '07:00', '07:30', '08:00', '08:30',
+  '09:00', '09:30', '10:00', '10:30',
+  '11:00', '11:30', '12:00', '12:30',
+  '13:00', '13:30', '14:00', '14:30',
+  '15:00', '15:30', '16:00', '16:30',
+  '17:00', '17:30', '18:00', '18:30',
+  '19:00', '19:30', '20:00', '20:30',
+  '21:00', '21:30', '22:00', '22:30',
+  '23:00', '23:30', '00:00', '00:30',
+  '01:00', '01:30', '02:00', '02:30',
+  '03:00', '03:30', '04:00', '04:30',
+  '05:00', '05:30', '06:00', '06:30',
 ];
+
+const QUICK_DURATION_OPTIONS: Array<{ min: number; label: string }> = [
+  { min: 15, label: '+15m' },
+  { min: 30, label: '+30m' },
+  { min: 45, label: '+45m' },
+  { min: 60, label: '+1h' },
+  { min: 120, label: '+2h' },
+];
+
+function getNearestHalfHourSlot(): string {
+  const now = new Date();
+  const h = now.getHours();
+  const m = now.getMinutes() >= 30 ? 30 : 0;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
 
 export interface TimeRangeValue {
   startDate: string;
@@ -131,8 +135,10 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
   onChangeRange,
 }) => {
   const t = getMessages(locale).timeRange;
+  const isZh = locale === 'zh-CN';
   const [popover, setPopover] = useState<ActivePopover>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const activeSlotRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!popover) return;
@@ -141,8 +147,24 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
         setPopover(null);
       }
     };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPopover(null);
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [popover]);
+
+  // Smoothly scroll the selected or nearest-current time slot into view when opening time grid
+  useEffect(() => {
+    if (popover === 'startTime' || popover === 'dueTime') {
+      requestAnimationFrame(() => {
+        activeSlotRef.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
+      });
+    }
   }, [popover]);
 
   const effectiveStartDate = startDate || logicalToday;
@@ -250,6 +272,15 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
     }
   };
 
+  const handleApplyQuickDuration = (addMin: number) => {
+    const baseDate = startTime ? effectiveStartDate : logicalToday;
+    const baseTime = startTime || toLocalTimeStr(new Date());
+    const computed = addMinutesToDateTime(baseDate, baseTime, addMin);
+    if (!computed) return;
+    setPopover(null);
+    emitWithLinkedEstimate(baseDate, baseTime, computed.date, computed.time, addMin);
+  };
+
   const handleSelectStartTime = (timeStr: string) => {
     const sDate = startDate || logicalToday;
     let nextDueDate = dueDate;
@@ -266,12 +297,17 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
       const sIso = buildIsoFromLocalDateTime(sDate, timeStr);
       const eIso = buildIsoFromLocalDateTime(dDate, nextDueTime);
       if (sIso && eIso && Date.parse(eIso) <= Date.parse(sIso)) {
-        nextDueDate = offsetDaysDate(sDate, 1);
+        const computed = addMinutesToDateTime(sDate, timeStr, estimatedMin && estimatedMin > 0 ? estimatedMin : 60);
+        if (computed) {
+          nextDueDate = computed.date;
+          nextDueTime = computed.time;
+        }
       }
     }
 
-    setPopover(null);
     emitWithLinkedEstimate(sDate, timeStr, nextDueDate, nextDueTime);
+    // Seamless 2-step flow: advance to end time picker so user can confirm or pick duration in 1 click
+    setPopover('dueTime');
   };
 
   const handleSelectDueTime = (timeStr: string) => {
@@ -341,6 +377,16 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
   };
 
   const pyPreset = compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-1.5 py-0.5 text-[10.5px]';
+  const nearestNowSlot = getNearestHalfHourSlot();
+
+  // Check which preset is currently matched for subtle active highlight
+  const isPresetActive = (preset: 'morning' | 'afternoon' | 'evening' | 'tomorrow') => {
+    if (preset === 'morning') return startDate === logicalToday && startTime === '09:30' && dueTime === '12:00';
+    if (preset === 'afternoon') return startDate === logicalToday && startTime === '14:00' && dueTime === '18:00';
+    if (preset === 'evening') return startDate === logicalToday && startTime === '19:30' && dueTime === '21:30';
+    if (preset === 'tomorrow') return startDate === offsetDaysDate(logicalToday, 1);
+    return false;
+  };
 
   return (
     <div
@@ -361,37 +407,41 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
           >
             {t.now1h}
           </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('morning')}
-            className={`rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-accent-soft)] hover:border-[var(--fp-accent-border)] hover:text-[var(--fp-accent)] transition-colors ${pyPreset}`}
-            title="09:30 - 12:00"
-          >
-            {t.morning}
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('afternoon')}
-            className={`rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-accent-soft)] hover:border-[var(--fp-accent-border)] hover:text-[var(--fp-accent)] transition-colors ${pyPreset}`}
-            title="14:00 - 18:00"
-          >
-            {t.afternoon}
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('evening')}
-            className={`rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-accent-soft)] hover:border-[var(--fp-accent-border)] hover:text-[var(--fp-accent)] transition-colors ${pyPreset}`}
-            title="19:30 - 21:30"
-          >
-            {t.evening}
-          </button>
-          <button
-            type="button"
-            onClick={() => applyPreset('tomorrow')}
-            className={`rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-accent-soft)] hover:border-[var(--fp-accent-border)] hover:text-[var(--fp-accent)] transition-colors ${pyPreset}`}
-          >
-            {t.tomorrow}
-          </button>
+          {(
+            [
+              { id: 'morning' as const, label: t.morning, title: '09:30 - 12:00' },
+              { id: 'afternoon' as const, label: t.afternoon, title: '14:00 - 18:00' },
+              { id: 'evening' as const, label: t.evening, title: '19:30 - 21:30' },
+              { id: 'tomorrow' as const, label: t.tomorrow, title: offsetDaysDate(logicalToday, 1) },
+            ] as const
+          ).map((p) => {
+            const active = isPresetActive(p.id);
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => applyPreset(p.id)}
+                title={p.title}
+                className={`rounded-md border transition-colors ${pyPreset}`}
+                style={
+                  active
+                    ? {
+                        borderColor: 'var(--fp-accent-border)',
+                        backgroundColor: 'var(--fp-accent-soft)',
+                        color: 'var(--fp-accent)',
+                        fontWeight: 500,
+                      }
+                    : {
+                        borderColor: 'var(--fp-border)',
+                        backgroundColor: 'var(--fp-card-subtle)',
+                        color: 'var(--fp-text-2)',
+                      }
+                }
+              >
+                {p.label}
+              </button>
+            );
+          })}
         </div>
 
         {hasAnyTime && (
@@ -413,13 +463,18 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
           className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 transition-colors"
           style={{
             backgroundColor: 'var(--fp-input-bg)',
-            border: '1px solid var(--fp-border-strong)',
+            border: `1px solid ${popover ? 'var(--fp-accent-border)' : 'var(--fp-border-strong)'}`,
           }}
         >
           <button
             type="button"
             onClick={() => setPopover((p) => (p === 'startDate' ? null : 'startDate'))}
-            className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10.5px] text-[var(--fp-text-2)] hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)] transition-colors"
+            className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[10.5px] transition-colors"
+            style={
+              popover === 'startDate'
+                ? { backgroundColor: 'var(--fp-accent-soft)', color: 'var(--fp-accent)' }
+                : { color: 'var(--fp-text-2)' }
+            }
             title={t.pickStartDateTitle}
           >
             <Calendar className="w-3 h-3 text-[var(--fp-accent)] opacity-80" />
@@ -432,8 +487,12 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
             placeholder={t.startPlaceholder}
             value={startTime}
             onFocus={() => setPopover('startTime')}
+            onClick={() => setPopover('startTime')}
             onChange={(e) => handleTimeInputChange('start', e.target.value)}
-            className="w-11 bg-transparent text-center font-mono text-[11px] text-[var(--fp-accent)] placeholder:text-[var(--fp-text-3)] focus:outline-none"
+            className="w-11 rounded px-0.5 text-center font-mono text-[11px] text-[var(--fp-accent)] placeholder:text-[var(--fp-text-3)] focus:outline-none transition-colors"
+            style={{
+              backgroundColor: popover === 'startTime' ? 'var(--fp-accent-soft)' : 'transparent',
+            }}
           />
 
           <span className="text-[var(--fp-text-3)] text-[11px] select-none">→</span>
@@ -444,7 +503,7 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
               onClick={() => setPopover((p) => (p === 'dueDate' ? null : 'dueDate'))}
               className="rounded px-1 py-0.5 text-[10.5px] transition-colors"
               style={
-                effectiveDueDate !== effectiveStartDate
+                popover === 'dueDate' || effectiveDueDate !== effectiveStartDate
                   ? {
                       backgroundColor: 'var(--fp-accent-soft)',
                       color: 'var(--fp-accent)',
@@ -463,8 +522,12 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
             placeholder={t.endPlaceholder}
             value={dueTime}
             onFocus={() => setPopover('dueTime')}
+            onClick={() => setPopover('dueTime')}
             onChange={(e) => handleTimeInputChange('due', e.target.value)}
-            className="w-11 bg-transparent text-center font-mono text-[11px] text-[var(--fp-accent)] placeholder:text-[var(--fp-text-3)] focus:outline-none"
+            className="w-11 rounded px-0.5 text-center font-mono text-[11px] text-[var(--fp-accent)] placeholder:text-[var(--fp-text-3)] focus:outline-none transition-colors"
+            style={{
+              backgroundColor: popover === 'dueTime' ? 'var(--fp-accent-soft)' : 'transparent',
+            }}
           />
 
           {!isCrossDay && dueTime !== '' && (
@@ -496,20 +559,24 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
       {/* Inline Date Popover (stays inside DOM so QuickCapture never loses focus) */}
       {(popover === 'startDate' || popover === 'dueDate') && (
         <div
-          className="absolute left-0 top-full mt-1 z-30 w-56 rounded-xl glass-surface p-2 shadow-xl space-y-1.5 fp-surface-enter"
+          className="absolute left-0 top-full mt-1 z-30 w-60 rounded-xl glass-surface p-2 shadow-xl space-y-1.5 fp-surface-enter"
           style={{
             backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
             borderColor: 'var(--fp-border-strong)',
           }}
         >
-          <div className="text-[10.5px] px-0.5" style={{ color: 'var(--fp-text-3)' }}>
-            {popover === 'startDate' ? t.startDateHeader : t.endDateHeader}
+          <div className="flex items-center justify-between text-[10.5px] px-0.5" style={{ color: 'var(--fp-text-3)' }}>
+            <span>{popover === 'startDate' ? t.startDateHeader : t.endDateHeader}</span>
+            <span className="font-mono text-[10px]" style={{ color: 'var(--fp-accent)' }}>
+              {getWeekdayShort(popover === 'startDate' ? effectiveStartDate : effectiveDueDate, locale)}
+            </span>
           </div>
-          <div className="grid grid-cols-3 gap-1">
+          <div className="grid grid-cols-4 gap-1">
             {[
               { label: t.today, val: logicalToday },
               { label: t.tomorrow, val: offsetDaysDate(logicalToday, 1) },
               { label: t.dayAfter, val: offsetDaysDate(logicalToday, 2) },
+              { label: isZh ? '+1周' : '+1w', val: offsetDaysDate(logicalToday, 7) },
             ].map((opt) => {
               const current =
                 popover === 'startDate' ? effectiveStartDate : effectiveDueDate;
@@ -583,19 +650,46 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
         </div>
       )}
 
-      {/* Inline 30-min Time Slot Grid Popover */}
+      {/* Inline 2-Step Time Slot Grid + Quick Duration Popover */}
       {(popover === 'startTime' || popover === 'dueTime') && (
         <div
-          className="absolute left-0 top-full mt-1 z-30 w-64 rounded-xl glass-surface p-2 shadow-xl space-y-1.5 fp-surface-enter"
+          className="absolute left-0 top-full mt-1 z-30 w-64 max-w-full rounded-xl glass-surface p-2 shadow-xl space-y-1.5 fp-surface-enter"
           style={{
             backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
             borderColor: 'var(--fp-border-strong)',
           }}
         >
-          <div className="flex items-center justify-between px-0.5">
-            <span className="text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
-              {popover === 'startTime' ? t.pickStartTimeHeader : t.pickEndTimeHeader}
-            </span>
+          {/* Step Tabs: Start ↔ End + Now Button */}
+          <div className="flex items-center justify-between gap-1">
+            <div
+              className="inline-flex items-center rounded-lg p-0.5 text-[10px]"
+              style={{ backgroundColor: 'var(--fp-card-subtle)', border: '1px solid var(--fp-border)' }}
+            >
+              <button
+                type="button"
+                onClick={() => setPopover('startTime')}
+                className="rounded-md px-2 py-0.5 transition-colors"
+                style={
+                  popover === 'startTime'
+                    ? { backgroundColor: 'var(--fp-accent-soft)', color: 'var(--fp-accent)', fontWeight: 600 }
+                    : { color: 'var(--fp-text-2)' }
+                }
+              >
+                {isZh ? '开始' : 'Start'} {startTime || '--:--'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPopover('dueTime')}
+                className="rounded-md px-2 py-0.5 transition-colors"
+                style={
+                  popover === 'dueTime'
+                    ? { backgroundColor: 'var(--fp-accent-soft)', color: 'var(--fp-accent)', fontWeight: 600 }
+                    : { color: 'var(--fp-text-2)' }
+                }
+              >
+                {isZh ? '结束' : 'End'} {dueTime || '--:--'}
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -613,19 +707,168 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
               {t.nowBtn}
             </button>
           </div>
+
+          {/* Quick Duration Chips (1-click end time calculation) */}
+          {popover === 'dueTime' && (
+            <div className="flex items-center gap-1 flex-wrap pt-0.5">
+              {QUICK_DURATION_OPTIONS.map((opt) => {
+                const active = rangeMin === opt.min;
+                return (
+                  <button
+                    key={opt.min}
+                    type="button"
+                    onClick={() => handleApplyQuickDuration(opt.min)}
+                    className="flex-1 rounded-md border py-0.5 font-mono text-[10px] transition-colors"
+                    style={
+                      active
+                        ? {
+                            borderColor: 'var(--fp-accent-border)',
+                            backgroundColor: 'var(--fp-accent-soft)',
+                            color: 'var(--fp-accent)',
+                            fontWeight: 600,
+                          }
+                        : {
+                            borderColor: 'var(--fp-border)',
+                            backgroundColor: 'var(--fp-card-subtle)',
+                            color: 'var(--fp-text-2)',
+                          }
+                    }
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* 30-min Slot Grid (full 24h, auto-scrolled to active or current time) */}
           <div className="grid grid-cols-4 gap-1 max-h-36 overflow-y-auto fp-scroll pr-0.5">
             {TIME_SLOTS.map((slot) => {
-              const active =
-                (popover === 'startTime' ? startTime : dueTime) === slot;
+              const selectedVal = popover === 'startTime' ? startTime : dueTime;
+              const active = selectedVal === slot;
+              const isScrollTarget = selectedVal ? active : slot === nearestNowSlot;
               return (
                 <button
                   key={slot}
+                  ref={isScrollTarget ? activeSlotRef : undefined}
                   type="button"
                   onClick={() => {
                     if (popover === 'startTime') handleSelectStartTime(slot);
                     else handleSelectDueTime(slot);
                   }}
-                  className="rounded-md border py-1 font-mono text-[10.5px] transition-colors"
+                  className="rounded-md border py-1 font-mono text-[10.5px] transition-colors hover:border-[var(--fp-accent-border)]"
+                  style={
+                    active
+                      ? {
+                          borderColor: 'var(--fp-accent-border)',
+                          backgroundColor: 'var(--fp-accent-soft)',
+                          color: 'var(--fp-accent)',
+                          fontWeight: 600,
+                        }
+                      : slot === nearestNowSlot
+                        ? {
+                            borderColor: 'var(--fp-accent-border)',
+                            backgroundColor: 'var(--fp-card-subtle)',
+                            color: 'var(--fp-text)',
+                          }
+                        : {
+                            borderColor: 'var(--fp-border)',
+                            backgroundColor: 'var(--fp-card-subtle)',
+                            color: 'var(--fp-text-2)',
+                          }
+                  }
+                >
+                  {slot}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ==================== COMPACT GLASS TIME SELECT (Replaces native <input type="time">) ====================
+interface CompactTimeSelectProps {
+  value: string;
+  onChange: (next: string) => void;
+  ariaLabel?: string;
+}
+
+export const CompactTimeSelect: React.FC<CompactTimeSelectProps> = ({
+  value,
+  onChange,
+  ariaLabel,
+}) => {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const activeRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open) {
+      requestAnimationFrame(() => {
+        activeRef.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
+      });
+    }
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative inline-block">
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        onClick={() => setOpen((o) => !o)}
+        className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-mono text-[11px] tabular-nums transition-colors"
+        style={{
+          backgroundColor: 'var(--fp-input-bg)',
+          border: `1px solid ${open ? 'var(--fp-accent-border)' : 'var(--fp-border-strong)'}`,
+          color: open ? 'var(--fp-accent)' : 'var(--fp-text)',
+        }}
+      >
+        <Clock className="w-2.5 h-2.5 opacity-65" />
+        <span>{value || '09:00'}</span>
+      </button>
+
+      {open && (
+        <div
+          className="absolute left-0 top-full mt-1 z-40 w-48 rounded-xl glass-surface p-1.5 shadow-xl fp-surface-enter"
+          style={{
+            backgroundColor: 'rgba(var(--fp-surface-rgb), 0.97)',
+            borderColor: 'var(--fp-border-strong)',
+          }}
+        >
+          <div className="grid grid-cols-3 gap-1 max-h-36 overflow-y-auto fp-scroll pr-0.5">
+            {TIME_SLOTS.map((slot) => {
+              const active = slot === value;
+              return (
+                <button
+                  key={slot}
+                  ref={active ? activeRef : undefined}
+                  type="button"
+                  onClick={() => {
+                    onChange(slot);
+                    setOpen(false);
+                  }}
+                  className="rounded-md border py-1 font-mono text-[10.5px] transition-colors hover:border-[var(--fp-accent-border)]"
                   style={
                     active
                       ? {

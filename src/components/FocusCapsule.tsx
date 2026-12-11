@@ -153,6 +153,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const celebrateTimerRef = useRef<number | null>(null);
   const titleClickTimerRef = useRef<number | null>(null);
   const pointerDragRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
+  const mountedAtRef = useRef<number>(Date.now());
+  const lastSeenAiIdRef = useRef<string | null>(latestAiActivity?.id ?? null);
 
   useEffect(() => {
     return subscribeAppearance((prefs) => {
@@ -161,13 +163,19 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     });
   }, []);
 
-  // Gentle non-intrusive shimmer when AI updates a task in the background
+  // Gentle non-intrusive shimmer ONLY when a genuinely new AI event arrives while in capsule mode
   useEffect(() => {
     if (!latestAiActivity) return;
+    if (latestAiActivity.id === lastSeenAiIdRef.current) return;
+    lastSeenAiIdRef.current = latestAiActivity.id;
+    const isFresh =
+      latestAiActivity.timestamp >= mountedAtRef.current - 500 ||
+      Date.now() - latestAiActivity.timestamp < 3000;
+    if (!isFresh) return;
     setAiPulseActive(true);
     const tid = window.setTimeout(() => setAiPulseActive(false), 2200);
     return () => window.clearTimeout(tid);
-  }, [latestAiActivity?.id]);
+  }, [latestAiActivity?.id, latestAiActivity?.timestamp]);
 
   useEffect(() => {
     setDockEdge(settings.capsuleDockEdge ?? 'none');
@@ -218,11 +226,18 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       )
     : 0;
 
+  const selectAndFocusTask = (task: Task) => {
+    setSelectedId(task.id);
+    if (task.focusStartedAt === null) {
+      onToggleFocus(task.id);
+    }
+  };
+
   const cycleCarousel = (step: 1 | -1) => {
     if (visibleFocused.length <= 1) return;
     const nextIdx = (activeIndex + step + visibleFocused.length) % visibleFocused.length;
     setCarouselDir(step > 0 ? 'up' : 'down');
-    setSelectedId(visibleFocused[nextIdx].id);
+    selectAndFocusTask(visibleFocused[nextIdx]);
   };
 
   // Multi-task 6-second auto-carousel (pauses on hover, subtasksOpen, collapsed, celebrating)
@@ -1071,7 +1086,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setSelectedId(t.id)}
+                  onClick={() => selectAndFocusTask(t)}
                   className="h-1.5 rounded-full transition-all duration-250"
                   style={{
                     width: active ? '12px' : '5px',
@@ -1182,16 +1197,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           {quickSwitchCandidates.length > 0 ? (
             <div className="space-y-0.5 max-h-[160px] overflow-y-auto fp-scroll">
               {quickSwitchCandidates.map((cand) => {
-                const candRunning = cand.focusStartedAt !== null;
                 return (
                   <button
                     key={cand.id}
                     type="button"
                     onClick={() => {
-                      setSelectedId(cand.id);
-                      if (!candRunning) {
-                        onToggleFocus(cand.id);
-                      }
+                      selectAndFocusTask(cand);
                       setQuickSwitchOpen(false);
                     }}
                     className="w-full flex items-center justify-between gap-2 rounded-xl px-2 py-1 text-[11px] text-left hover:bg-[var(--fp-accent-soft)] transition-colors"
@@ -1268,7 +1279,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               >
                 <button
                   type="button"
-                  onClick={() => setSelectedId(t.id)}
+                  onClick={() => selectAndFocusTask(t)}
                   className="flex items-center gap-1.5 min-w-0 flex-1 text-left"
                 >
                   <FocusStatusGlyph focusState={slotState} isRunning={running} size="sm" />

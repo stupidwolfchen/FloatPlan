@@ -14,8 +14,10 @@
   /* Default Dark Theme: Warm Graphite */
   --fp-surface-rgb: 24, 24, 27;
   --fp-capsule-rgb: 30, 31, 37;
-  --fp-card: rgba(39, 39, 46, 0.72);
-  --fp-card-hover: rgba(48, 48, 57, 0.86);
+  --fp-card-rgb: 39, 39, 46;
+  --fp-card-hover-rgb: 48, 48, 57;
+  --fp-card: rgba(var(--fp-card-rgb), calc(var(--panel-opacity) * 0.84));
+  --fp-card-hover: rgba(var(--fp-card-hover-rgb), calc(min(1, var(--panel-opacity) * 0.94)));
   --fp-card-subtle: rgba(255, 255, 255, 0.045);
   --fp-input-bg: rgba(18, 18, 22, 0.52);
   --fp-border: rgba(255, 255, 255, 0.095);
@@ -48,8 +50,8 @@
 :root[data-theme='graphite'] {
   --fp-surface-rgb: 24, 24, 27;
   --fp-capsule-rgb: 31, 31, 37;
-  --fp-card: rgba(39, 39, 46, 0.74);
-  --fp-card-hover: rgba(48, 48, 58, 0.88);
+  --fp-card-rgb: 39, 39, 46;
+  --fp-card-hover-rgb: 48, 48, 58;
   --fp-accent: #60a5fa;
   --fp-accent-soft: rgba(96, 165, 250, 0.16);
   --fp-accent-border: rgba(96, 165, 250, 0.36);
@@ -58,8 +60,8 @@
 :root[data-theme='apple-dark'] {
   --fp-surface-rgb: 12, 13, 16;
   --fp-capsule-rgb: 20, 21, 26;
-  --fp-card: rgba(28, 30, 36, 0.82);
-  --fp-card-hover: rgba(38, 41, 50, 0.92);
+  --fp-card-rgb: 28, 30, 36;
+  --fp-card-hover-rgb: 38, 41, 50;
   --fp-border: rgba(255, 255, 255, 0.1);
   --fp-border-strong: rgba(255, 255, 255, 0.18);
   --fp-accent: #0a84ff;
@@ -70,8 +72,8 @@
 :root[data-theme='obsidian'] {
   --fp-surface-rgb: 19, 22, 28;
   --fp-capsule-rgb: 24, 29, 38;
-  --fp-card: rgba(31, 37, 48, 0.78);
-  --fp-card-hover: rgba(40, 48, 62, 0.9);
+  --fp-card-rgb: 31, 37, 48;
+  --fp-card-hover-rgb: 40, 48, 62;
   --fp-accent: #38bdf8;
   --fp-accent-soft: rgba(56, 189, 248, 0.16);
   --fp-accent-border: rgba(56, 189, 248, 0.38);
@@ -80,8 +82,8 @@
 :root[data-theme='forest'] {
   --fp-surface-rgb: 17, 25, 24;
   --fp-capsule-rgb: 22, 33, 31;
-  --fp-card: rgba(27, 40, 38, 0.78);
-  --fp-card-hover: rgba(35, 52, 49, 0.9);
+  --fp-card-rgb: 27, 40, 38;
+  --fp-card-hover-rgb: 35, 52, 49;
   --fp-accent: #2dd4bf;
   --fp-accent-soft: rgba(45, 212, 191, 0.16);
   --fp-accent-border: rgba(45, 212, 191, 0.38);
@@ -91,6 +93,8 @@
 /* ==================== 4 REFINED LIGHT THEMES ==================== */
 :root[data-theme-mode='light'] {
   color-scheme: light;
+  --fp-card: rgba(var(--fp-card-rgb), calc(var(--panel-opacity) * 0.9));
+  --fp-card-hover: rgba(var(--fp-card-hover-rgb), calc(min(1, var(--panel-opacity) * 0.98)));
   --fp-text: #18181b;
   --fp-text-2: #52525b;
   --fp-text-3: #8a8a96;
@@ -113,8 +117,8 @@
 :root[data-theme='apple-light'] {
   --fp-surface-rgb: 243, 242, 238;
   --fp-capsule-rgb: 249, 248, 245;
-  --fp-card: rgba(255, 255, 255, 0.88);
-  --fp-card-hover: rgba(255, 255, 255, 0.98);
+  --fp-card-rgb: 255, 255, 255;
+  --fp-card-hover-rgb: 255, 255, 255;
   --fp-accent: #2563eb;
   --fp-accent-soft: rgba(37, 99, 235, 0.1);
   --fp-accent-border: rgba(37, 99, 235, 0.22);
@@ -123,8 +127,8 @@
 :root[data-theme='silver-mist'] {
   --fp-surface-rgb: 241, 244, 248;
   --fp-capsule-rgb: 248, 250, 252;
-  --fp-card: rgba(255, 255, 255, 0.88);
-  --fp-card-hover: rgba(255, 255, 255, 0.98);
+  --fp-card-rgb: 255, 255, 255;
+  --fp-card-hover-rgb: 255, 255, 255;
   --fp-accent: #0071e3;
   --fp-accent-soft: rgba(0, 113, 227, 0.1);
   --fp-accent-border: rgba(0, 113, 227, 0.22);
@@ -133,8 +137,8 @@
 :root[data-theme='warm-paper'] {
   --fp-surface-rgb: 245, 241, 232;
   --fp-capsule-rgb: 251, 248, 241;
-  --fp-card: rgba(255, 253, 248, 0.88);
-  --fp-card-hover: rgba(255, 254, 250, 0.98);
+  --fp-card-rgb: 255, 253, 248;
+  --fp-card-hover-rgb: 255, 254, 250;
   --fp-accent: #0f766e;
   --fp-accent-soft: rgba(15, 118, 110, 0.1);
   --fp-accent-border: rgba(15, 118, 110, 0.22);
@@ -143,8 +147,8 @@
 :root[data-theme='celadon-light'] {
   --fp-surface-rgb: 237, 243, 241;
   --fp-capsule-rgb: 245, 250, 248;
-  --fp-card: rgba(250, 252, 251, 0.9);
-  --fp-card-hover: rgba(255, 255, 255, 0.98);
+  --fp-card-rgb: 250, 252, 251;
+  --fp-card-hover-rgb: 255, 255, 255;
   --fp-accent: #0d9488;
   --fp-accent-soft: rgba(13, 148, 136, 0.1);
   --fp-accent-border: rgba(13, 148, 136, 0.22);
@@ -174,7 +178,7 @@ body,
 }
 
 .glass-surface {
-  background-color: var(--glass-bg);
+  background-color: rgba(var(--fp-surface-rgb), var(--panel-opacity));
   backdrop-filter: blur(26px) saturate(175%);
   -webkit-backdrop-filter: blur(26px) saturate(175%);
   border: 1px solid var(--glass-border);
@@ -183,7 +187,7 @@ body,
 }
 
 .glass-capsule {
-  background-color: var(--capsule-glass-bg);
+  background-color: rgba(var(--fp-capsule-rgb), var(--capsule-opacity));
   backdrop-filter: blur(26px) saturate(175%);
   -webkit-backdrop-filter: blur(26px) saturate(175%);
   border: 1px solid var(--glass-border);

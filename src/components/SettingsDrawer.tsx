@@ -35,6 +35,7 @@ import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { isRemindersMuted } from '../lib/reminders';
 import { ThemeTypographySection } from './settings/ThemeTypographySection';
 import { FocusStatusGlyph, SproutBadge } from './VisualFeedback';
+import { CompactTimeSelect } from './TimeRangePicker';
 import {
   loadAppearancePrefs,
   saveAppearancePrefs,
@@ -660,17 +661,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                             </span>
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
-                            {settings.showCapsuleTimer && (
-                              <span
-                                className={`rounded-full px-1.5 py-0.5 font-mono tabular-nums ${activeSizeSpec.metaClass}`}
-                                style={{
-                                  backgroundColor: 'var(--fp-accent-soft)',
-                                  color: 'var(--fp-accent)',
-                                }}
-                              >
-                                {isZh ? '45m' : '45m'}
-                              </span>
-                            )}
                             <button
                               type="button"
                               onClick={() => setPreviewRunning((r) => !r)}
@@ -717,17 +707,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
             <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
               <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[var(--fp-text)]">{s.capsuleTimerLabel}</div>
-                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.capsuleTimerHint}</div>
-                </div>
-                <GlassToggle
-                  checked={settings.showCapsuleTimer}
-                  onChange={(v) => updateField('showCapsuleTimer', v)}
-                />
-              </div>
-
-              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
                 <div>
                   <div className="text-[var(--fp-text)]">{s.capsuleAutoHideLabel}</div>
                   <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.capsuleAutoHideHint}</div>
@@ -1047,18 +1026,16 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         </div>
 
                         <div className="inline-flex items-center gap-1">
-                          <input
-                            type="time"
+                          <CompactTimeSelect
                             value={rule.startTime}
-                            onChange={(e) => updateReminder(rule.id, { startTime: e.target.value })}
-                            className="rounded-lg bg-[var(--fp-input-bg)] border border-[var(--fp-border-strong)] px-1.5 py-0.5 text-[var(--fp-text)] focus:border-[var(--fp-accent-border)] focus:outline-none"
+                            onChange={(val) => updateReminder(rule.id, { startTime: val })}
+                            ariaLabel="Start time"
                           />
-                          <span>-</span>
-                          <input
-                            type="time"
+                          <span className="text-[var(--fp-text-3)]">→</span>
+                          <CompactTimeSelect
                             value={rule.endTime}
-                            onChange={(e) => updateReminder(rule.id, { endTime: e.target.value })}
-                            className="rounded-lg bg-[var(--fp-input-bg)] border border-[var(--fp-border-strong)] px-1.5 py-0.5 text-[var(--fp-text)] focus:border-[var(--fp-accent-border)] focus:outline-none"
+                            onChange={(val) => updateReminder(rule.id, { endTime: val })}
+                            ariaLabel="End time"
                           />
                         </div>
 
