@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import type { FocusState, Task } from '../../types';
+import { shouldShowFocusState } from '../../lib/appearance';
 import type { ResolvedLocale } from '../../lib/i18n';
 import { getMessages } from '../../lib/i18n';
 import { FocusStatusGlyph } from '../VisualFeedback';
@@ -18,6 +19,7 @@ interface FocusedStripProps {
   focusedTasks: Task[];
   locale: ResolvedLocale;
   collapsed: boolean;
+  showFocusStateBadges?: boolean;
   onToggleCollapse: () => void;
   onCollapseCapsule: () => void;
   onToggleFocus: (taskId: string) => void;
@@ -37,6 +39,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   focusedTasks,
   locale,
   collapsed,
+  showFocusStateBadges = false,
   onToggleCollapse,
   onCollapseCapsule,
   onToggleFocus,
@@ -94,11 +97,20 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
               ft.sourceApp || ft.sourceBundleId || ft.sourceWindowTitle || ft.sourcePid,
             );
 
+            const showStateBadge = shouldShowFocusState(ft, showFocusStateBadges);
             const stateLabel =
               fState === 'needs_attention'
-                ? t.stateAttention
+                ? locale === 'en'
+                  ? 'Review'
+                  : '待确认'
                 : fState === 'waiting'
-                  ? t.stateWaiting
+                  ? ft.sourceApp
+                    ? locale === 'en'
+                      ? `Waiting · ${ft.sourceApp}`
+                      : `AI 处理中`
+                    : locale === 'en'
+                      ? 'Waiting'
+                      : '等待回复'
                   : running
                     ? t.stateFocusing
                     : locale === 'en'
@@ -136,28 +148,34 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                 </div>
 
                 <div className="flex items-center gap-0.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onSetFocusState(ft.id, NEXT_STATE[fState])}
-                    className="rounded-md px-1.5 py-0.5 text-[9.5px] font-medium transition-opacity hover:opacity-85"
-                    style={{
-                      backgroundColor:
-                        fState === 'needs_attention'
-                          ? 'var(--fp-emerald-soft)'
-                          : fState === 'waiting'
-                            ? 'var(--fp-card-subtle)'
-                            : 'var(--fp-accent-soft)',
-                      color:
-                        fState === 'needs_attention'
-                          ? 'var(--fp-emerald)'
-                          : fState === 'waiting'
-                            ? 'var(--fp-indigo)'
-                            : 'var(--fp-accent)',
-                    }}
-                    title={t.cycleFocusStateTitle}
-                  >
-                    {stateLabel}
-                  </button>
+                  {showStateBadge && (
+                    <button
+                      type="button"
+                      onClick={() => onSetFocusState(ft.id, NEXT_STATE[fState])}
+                      className="rounded-md px-1.5 py-0.5 text-[9.5px] font-medium transition-opacity hover:opacity-85"
+                      style={{
+                        backgroundColor:
+                          fState === 'needs_attention'
+                            ? 'var(--fp-emerald-soft)'
+                            : fState === 'waiting'
+                              ? 'var(--fp-card-subtle)'
+                              : 'var(--fp-accent-soft)',
+                        color:
+                          fState === 'needs_attention'
+                            ? 'var(--fp-emerald)'
+                            : fState === 'waiting'
+                              ? 'var(--fp-indigo)'
+                              : 'var(--fp-accent)',
+                      }}
+                      title={
+                        locale === 'en'
+                          ? 'Click to switch state: Focusing → Waiting → Needs Review'
+                          : '点击切换协同状态：专注中 → 等待回复/AI → 待确认'
+                      }
+                    >
+                      {stateLabel}
+                    </button>
+                  )}
                   {hasSource && (
                     <button
                       type="button"

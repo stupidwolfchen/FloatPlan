@@ -14,10 +14,12 @@ import {
   Plus,
   RotateCcw,
   Settings as SettingsIcon,
+  Sparkles,
   Sun,
+  X,
   Zap,
 } from 'lucide-react';
-import type { AppSnapshot, FocusState, PeriodicReminder, Priority, Settings, Task } from '../types';
+import type { AiActivityEvent, AppSnapshot, FocusState, InlineTaskAlert, PeriodicReminder, Priority, Settings, Task } from '../types';
 import { api } from '../lib/api';
 import {
   loadAppearancePrefs,
@@ -61,8 +63,17 @@ interface MainPanelProps {
   locale: ResolvedLocale;
   clickThrough: boolean;
   activePeriodicReminder: PeriodicReminder | null;
-  previewTaskAlert: { title: string; subtitle: string } | null;
-  onClearPreviewTaskAlert: () => void;
+  activeTaskAlert: InlineTaskAlert | null;
+  aiActivities: AiActivityEvent[];
+  activeAiRibbon: AiActivityEvent | null;
+  aiHighlightedTaskIds: Set<string>;
+  onDismissTaskAlert: () => void;
+  onFocusAlertTask: (taskId: string) => void;
+  onDeferAlertTask: (taskId: string) => void;
+  onDismissAiRibbon: () => void;
+  onPauseAiRibbon?: (paused: boolean) => void;
+  onUndoAiActivity?: (ev: AiActivityEvent) => void;
+  onSimulateAiActivity: () => void;
   onPreviewPeriodic: () => void;
   onPreviewTaskAlert: () => void;
   onDismissPeriodic: () => void;
@@ -98,8 +109,17 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   locale,
   clickThrough,
   activePeriodicReminder,
-  previewTaskAlert,
-  onClearPreviewTaskAlert,
+  activeTaskAlert,
+  aiActivities,
+  activeAiRibbon,
+  aiHighlightedTaskIds,
+  onDismissTaskAlert,
+  onFocusAlertTask,
+  onDeferAlertTask,
+  onDismissAiRibbon,
+  onPauseAiRibbon,
+  onUndoAiActivity,
+  onSimulateAiActivity,
   onPreviewPeriodic,
   onPreviewTaskAlert,
   onDismissPeriodic,
@@ -128,6 +148,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
     () => loadAppearancePrefs().enableClickThroughLock,
   );
+  const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
+    () => loadAppearancePrefs().showFocusStateBadges,
+  );
+  const [showAiLog, setShowAiLog] = useState(false);
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   const [activeView, setActiveView] = useState<'today' | 'calendar'>('today');
   const [rhythmOpen, setRhythmOpen] = useState(false);
@@ -159,6 +183,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setAppearanceMode(prefs.mode);
       setIsDarkTheme(resolved.isDark);
       setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
+      setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
     });
   }, []);
 
@@ -475,6 +500,91 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             >
               {isZh ? '微澜' : 'RippleDesk'}
             </h1>
+            {(settings.aiApiEnabled || aiActivities.length > 0) && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowAiLog((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium transition-colors"
+                  style={{
+                    backgroundColor: activeAiRibbon ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+                    border: `1px solid ${activeAiRibbon ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
+                    color: activeAiRibbon ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                  }}
+                  title={isZh ? 'AI 协作动态（点击查看最近操作）' : 'AI sync activity (click to inspect)'}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${activeAiRibbon ? 'motion-safe:animate-pulse' : ''}`}
+                    style={{ backgroundColor: activeAiRibbon ? 'var(--fp-accent)' : 'var(--fp-emerald)' }}
+                  />
+                  <span>AI</span>
+                </button>
+                {showAiLog && (
+                  <div className="absolute left-0 top-7 z-30 w-64 rounded-xl glass-surface p-2 shadow-xl space-y-1.5 text-[11px] fp-surface-enter">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="font-medium" style={{ color: 'var(--fp-text)' }}>
+                        {isZh ? '最近 AI 协作动态' : 'Recent AI Activity'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowAiLog(false)}
+                        className="p-0.5 rounded hover:bg-[var(--fp-card-subtle)]"
+                        style={{ color: 'var(--fp-text-3)' }}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                    {aiActivities.length === 0 ? (
+                      <div className="px-1 py-2 text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+                        {isZh ? 'AI 接口已就绪，暂无后台操作记录' : 'AI API ready · no recent changes'}
+                      </div>
+                    ) : (
+                      <div className="space-y-1 max-h-44 overflow-y-auto fp-scroll">
+                        {aiActivities.slice(0, 5).map((ev) => (
+                          <div
+                            key={ev.id}
+                            className="rounded-lg px-2 py-1.5 flex items-center justify-between gap-2"
+                            style={{
+                              backgroundColor: 'var(--fp-card-subtle)',
+                              border: '1px solid var(--fp-border)',
+                            }}
+                          >
+                            <div className="min-w-0">
+                              <div className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+                                {ev.detail || ev.title}
+                              </div>
+                              <div className="text-[9.5px] font-mono" style={{ color: 'var(--fp-text-3)' }}>
+                                {new Date(ev.timestamp).toLocaleTimeString([], {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                                {ev.sourceApp ? ` · ${ev.sourceApp}` : ''}
+                              </div>
+                            </div>
+                            {onUndoAiActivity && (ev.kind === 'created' || ev.kind === 'completed') && ev.taskId && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onUndoAiActivity(ev);
+                                  setShowAiLog(false);
+                                }}
+                                className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] hover:opacity-85"
+                                style={{
+                                  backgroundColor: 'var(--fp-card)',
+                                  color: 'var(--fp-accent)',
+                                }}
+                              >
+                                {isZh ? '撤销' : 'Undo'}
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -661,6 +771,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             onImported={onRefresh}
             onPreviewPeriodic={onPreviewPeriodic}
             onPreviewTaskAlert={onPreviewTaskAlert}
+            onSimulateAiActivity={onSimulateAiActivity}
           />
         ) : (
           <>
@@ -980,7 +1091,52 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </div>
             )}
 
-            {previewTaskAlert && (
+            {activeAiRibbon && (
+              <div
+                onMouseEnter={() => onPauseAiRibbon?.(true)}
+                onMouseLeave={() => onPauseAiRibbon?.(false)}
+                className="rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0 fp-surface-enter"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  border: '1px solid var(--fp-accent-border)',
+                }}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-accent)' }} />
+                  <span className="text-[11px] truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+                    {activeAiRibbon.detail || activeAiRibbon.title}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {onUndoAiActivity &&
+                    (activeAiRibbon.kind === 'created' || activeAiRibbon.kind === 'completed') &&
+                    activeAiRibbon.taskId && (
+                      <button
+                        type="button"
+                        onClick={() => onUndoAiActivity(activeAiRibbon)}
+                        className="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                        style={{
+                          backgroundColor: 'var(--fp-card)',
+                          color: 'var(--fp-accent)',
+                        }}
+                      >
+                        {isZh ? '撤销' : 'Undo'}
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={onDismissAiRibbon}
+                    className="p-0.5 rounded-md hover:bg-[var(--fp-card-subtle)]"
+                    style={{ color: 'var(--fp-text-3)' }}
+                    aria-label="Dismiss AI notice"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeTaskAlert && (
               <div
                 className="rounded-2xl px-3 py-2 flex items-center justify-between gap-2 shrink-0 fp-surface-enter"
                 style={{
@@ -992,21 +1148,46 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   <AlertTriangle className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-rose)' }} />
                   <div className="min-w-0">
                     <div className="text-[11px] font-medium" style={{ color: 'var(--fp-rose)' }}>
-                      {previewTaskAlert.subtitle}
+                      {activeTaskAlert.subtitle}
                     </div>
                     <div className="text-xs truncate" style={{ color: 'var(--fp-text)' }}>
-                      {previewTaskAlert.title}
+                      {activeTaskAlert.title}
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={onClearPreviewTaskAlert}
-                  className="shrink-0 rounded-lg px-2 py-1 text-[11px] bg-[var(--fp-card)]"
-                  style={{ color: 'var(--fp-text)' }}
-                >
-                  {t.closePreview}
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  {activeTaskAlert.taskId && (
+                    <button
+                      type="button"
+                      onClick={() => onFocusAlertTask(activeTaskAlert.taskId!)}
+                      className="rounded-lg px-2 py-1 text-[11px] font-medium"
+                      style={{
+                        backgroundColor: 'var(--fp-card)',
+                        color: 'var(--fp-rose)',
+                      }}
+                    >
+                      {t.focusNow}
+                    </button>
+                  )}
+                  {activeTaskAlert.taskId && (
+                    <button
+                      type="button"
+                      onClick={() => onDeferAlertTask(activeTaskAlert.taskId!)}
+                      className="rounded-lg px-1.5 py-1 text-[11px] bg-[var(--fp-card-subtle)]"
+                      style={{ color: 'var(--fp-text-2)' }}
+                    >
+                      {t.defer1h}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onDismissTaskAlert}
+                    className="shrink-0 rounded-lg px-2 py-1 text-[11px] bg-[var(--fp-card)]"
+                    style={{ color: 'var(--fp-text)' }}
+                  >
+                    {activeTaskAlert.isPreview ? t.closePreview : t.gotIt}
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1021,7 +1202,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               />
             ) : (
               <>
-                {urgentAlertTask && !previewTaskAlert && (
+                {urgentAlertTask && !activeTaskAlert && (
                   <div
                     className="rounded-2xl px-3 py-2 flex items-center justify-between gap-2 shrink-0"
                     style={{
@@ -1093,6 +1274,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   focusedTasks={focusedTasks}
                   locale={locale}
                   collapsed={focusStripCollapsed}
+                  showFocusStateBadges={showFocusStateBadges}
                   onToggleCollapse={() => setFocusStripCollapsed((c) => !c)}
                   onCollapseCapsule={onCollapseCapsule}
                   onToggleFocus={(id) => void onToggleFocus(id)}
@@ -1242,6 +1424,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         isSubtasksExpanded={expandedSubtaskIds.has(task.id)}
                         subtaskDraft={subtaskDrafts[task.id] ?? ''}
                         copied={copiedTaskId === task.id}
+                          aiHighlighted={aiHighlightedTaskIds.has(task.id)}
                         onDragStart={() => setDraggedId(task.id)}
                         onDrop={() => void handleManualDrop(task.id)}
                         onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}

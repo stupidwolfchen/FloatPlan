@@ -40,6 +40,7 @@ import {
   saveAppearancePrefs,
   subscribeAppearance,
 } from '../lib/appearance';
+import type { ReminderDisplayMode } from '../lib/appearance';
 import {
   DEFAULT_SHORTCUTS,
   eventToShortcutString,
@@ -56,6 +57,7 @@ interface SettingsDrawerProps {
   onImported: () => Promise<void>;
   onPreviewPeriodic: () => void;
   onPreviewTaskAlert: () => void;
+  onSimulateAiActivity?: () => void;
 }
 
 type SettingsTab = 'appearance' | 'reminders' | 'shortcuts' | 'general';
@@ -171,6 +173,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onImported,
   onPreviewPeriodic,
   onPreviewTaskAlert,
+  onSimulateAiActivity,
 }) => {
   const s = getMessages(locale).settings;
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
@@ -194,10 +197,22 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
     () => loadAppearancePrefs().enableClickThroughLock,
   );
+  const [reminderDisplayMode, setReminderDisplayMode] = useState<ReminderDisplayMode>(
+    () => loadAppearancePrefs().reminderDisplayMode,
+  );
+  const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
+    () => loadAppearancePrefs().showFocusStateBadges,
+  );
+  const [aiAmbientFeedback, setAiAmbientFeedback] = useState<boolean>(
+    () => loadAppearancePrefs().aiAmbientFeedback,
+  );
 
   useEffect(() => {
     return subscribeAppearance((prefs) => {
       setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
+      setReminderDisplayMode(prefs.reminderDisplayMode ?? 'capsule');
+      setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
+      setAiAmbientFeedback(prefs.aiAmbientFeedback !== false);
     });
   }, []);
 
@@ -789,27 +804,45 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
               <div className="space-y-1.5 pt-1.5 border-t border-[var(--fp-border)]">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[var(--fp-text-2)]">{s.popupPositionLabel}</span>
-                  {settings.reminderPosition === 'custom' &&
-                    settings.reminderX !== null &&
-                    settings.reminderY !== null && (
-                      <span className="font-mono text-[10px] text-[var(--fp-accent)]">
-                        ({settings.reminderX}, {settings.reminderY})
-                      </span>
-                    )}
+                  <span className="text-[var(--fp-text-2)]">
+                    {isZh ? '提醒展示方式' : 'Reminder Style'}
+                  </span>
+                  <span className="text-[10px] text-[var(--fp-text-3)]">
+                    {reminderDisplayMode === 'capsule'
+                      ? isZh
+                        ? '灵动胶囊 · 无多余弹窗'
+                        : 'Inline Capsule'
+                      : isZh
+                        ? '独立悬浮小窗'
+                        : 'Floating Popup'}
+                  </span>
                 </div>
-                <div className="grid grid-cols-3 gap-1">
-                  {s.reminderPositions.map((opt) => {
-                    const active = settings.reminderPosition === opt.value;
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      {
+                        value: 'capsule' as const,
+                        label: isZh ? '时间胶囊内联（推荐）' : 'Focus Capsule (Recommended)',
+                      },
+                      {
+                        value: 'popup' as const,
+                        label: isZh ? '独立悬浮弹窗' : 'Separate Popup Window',
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const active = reminderDisplayMode === opt.value;
                     return (
                       <button
                         key={opt.value}
                         type="button"
-                        onClick={() => updateField('reminderPosition', opt.value)}
-                        className={`rounded-lg border px-1.5 py-1 text-[10.5px] transition-colors ${
+                        onClick={() => {
+                          setReminderDisplayMode(opt.value);
+                          saveAppearancePrefs({ reminderDisplayMode: opt.value });
+                        }}
+                        className={`rounded-lg border px-2 py-1.5 text-[10.5px] transition-colors ${
                           active
                             ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] font-medium'
-                            : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)]'
+                            : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
                         }`}
                       >
                         {opt.label}
@@ -817,6 +850,45 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     );
                   })}
                 </div>
+                {reminderDisplayMode === 'capsule' ? (
+                  <p className="text-[10px] text-[var(--fp-text-3)] leading-relaxed">
+                    {isZh
+                      ? '提醒到达时，时间胶囊会从贴边轻滑出并灵动展开提示；主面板模式下在顶部轻横幅展示。'
+                      : 'Alerts expand smoothly inside the Focus Capsule (or top banner in panel mode) without extra popups.'}
+                  </p>
+                ) : (
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-[var(--fp-text-2)]">{s.popupPositionLabel}</span>
+                      {settings.reminderPosition === 'custom' &&
+                        settings.reminderX !== null &&
+                        settings.reminderY !== null && (
+                          <span className="font-mono text-[10px] text-[var(--fp-accent)]">
+                            ({settings.reminderX}, {settings.reminderY})
+                          </span>
+                        )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {s.reminderPositions.map((opt) => {
+                        const active = settings.reminderPosition === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => updateField('reminderPosition', opt.value)}
+                            className={`rounded-lg border px-1.5 py-1 text-[10.5px] transition-colors ${
+                              active
+                                ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] font-medium'
+                                : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-1.5">
@@ -1143,6 +1215,26 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   }}
                 />
               </div>
+
+              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[var(--fp-text)]">
+                    {isZh ? '显示并行等待状态标签' : 'Show Parallel Waiting States'}
+                  </div>
+                  <div className="text-[10.5px] text-[var(--fp-text-3)]">
+                    {isZh
+                      ? '默认隐藏普通任务的状态切换；AI 协作或外部来源任务会自动显示'
+                      : 'Hidden for manual tasks by default; auto-shown for AI-managed tasks'}
+                  </div>
+                </div>
+                <GlassToggle
+                  checked={showFocusStateBadges}
+                  onChange={(v) => {
+                    setShowFocusStateBadges(v);
+                    saveAppearancePrefs({ showFocusStateBadges: v });
+                  }}
+                />
+              </div>
             </section>
 
             <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
@@ -1179,6 +1271,45 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   onChange={(v) => updateField('aiApiEnabled', v)}
                 />
               </div>
+
+              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[var(--fp-text)]">
+                    {isZh ? 'AI 操作轻感知提示' : 'Ambient AI Awareness'}
+                  </div>
+                  <div className="text-[10.5px] text-[var(--fp-text-3)]">
+                    {isZh
+                      ? 'AI 新增或修改任务时以微光条和卡片涟漪轻提示，不弹窗、不抢焦点'
+                      : 'Subtle top ribbon & card ripple when AI updates tasks; zero interruption'}
+                  </div>
+                </div>
+                <GlassToggle
+                  checked={aiAmbientFeedback}
+                  onChange={(v) => {
+                    setAiAmbientFeedback(v);
+                    saveAppearancePrefs({ aiAmbientFeedback: v });
+                  }}
+                />
+              </div>
+
+              {onSimulateAiActivity && (
+                <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] text-[var(--fp-text-3)]">
+                    {isZh ? '测试 AI 后台新增任务时的静默感知效果' : 'Preview non-intrusive AI sync feedback'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSimulateAiActivity();
+                      onClose();
+                    }}
+                    className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    {isZh ? '模拟 AI 协作' : 'Simulate AI Sync'}
+                  </button>
+                </div>
+              )}
 
               <div className="pt-2 border-t border-[var(--fp-border)] space-y-1.5">
                 <div className="flex items-center justify-between gap-2">

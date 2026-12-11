@@ -853,6 +853,10 @@ pub fn run() {
             api_server.set_attention_handler(Arc::new(move |payload| {
                 let _ = app_handle_for_pulse.emit("focus-attention-pulse", payload);
             }));
+            let app_handle_for_activity = app.handle().clone();
+            api_server.set_activity_handler(Arc::new(move |payload| {
+                let _ = app_handle_for_activity.emit("ai-activity", payload);
+            }));
             if let Err(e) = api_server.sync(&initial_settings) {
                 eprintln!("AI API server startup warning: {e}");
             }

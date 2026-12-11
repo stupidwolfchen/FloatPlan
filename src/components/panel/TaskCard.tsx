@@ -11,6 +11,7 @@ import {
   Play,
   Plus,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -62,6 +63,7 @@ interface TaskCardProps {
   isSubtasksExpanded: boolean;
   subtaskDraft: string;
   copied: boolean;
+  aiHighlighted?: boolean;
   onDragStart: () => void;
   onDrop: () => void;
   onToggleComplete: (task: Task) => void;
@@ -92,6 +94,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   isSubtasksExpanded,
   subtaskDraft,
   copied,
+  aiHighlighted = false,
   onDragStart,
   onDrop,
   onToggleComplete,
@@ -207,7 +210,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       }}
       className={`group relative overflow-visible rounded-2xl fp-bento-card pl-3 pr-2.5 py-2.5 ${
         completing ? 'fp-complete-flash' : ''
-      } ${cardBlooming ? 'fp-card-bloom' : ''}`}
+      } ${cardBlooming ? 'fp-card-bloom' : ''} ${aiHighlighted ? 'fp-ai-ripple' : ''}`}
       style={{
         borderColor: overdue
           ? 'var(--fp-rose-border)'
@@ -301,6 +304,28 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             >
               {task.title}
             </span>
+            {(aiHighlighted || Boolean(task.sourceApp)) && (
+              <span
+                className="shrink-0 mt-[2px] inline-flex items-center gap-0.5 rounded-full px-1.5 py-[1px] text-[9px] font-medium"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  border: '1px solid var(--fp-accent-border)',
+                  color: 'var(--fp-accent)',
+                }}
+                title={
+                  task.sourceApp
+                    ? isZh
+                      ? `由 ${task.sourceApp} 同步`
+                      : `Synced from ${task.sourceApp}`
+                    : isZh
+                      ? '刚刚由 AI 助手更新'
+                      : 'Recently updated by AI'
+                }
+              >
+                <Sparkles className="w-2.5 h-2.5" />
+                <span>AI</span>
+              </span>
+            )}
           </div>
 
           {/* Calm Metadata Row: Start / Due / Subtasks (Zero Duration/Timer Text; Subtask badge only when totalSubs > 0) */}

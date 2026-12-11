@@ -12,6 +12,8 @@ export type ThemeId = LightThemeId | DarkThemeId;
 
 export type FontPresetId = 'apple' | 'modern' | 'humanist' | 'serif' | 'mono' | 'custom';
 
+export type ReminderDisplayMode = 'capsule' | 'popup';
+
 export interface AppearancePrefs {
   mode: AppearanceMode;
   preferredLight: LightThemeId;
@@ -20,6 +22,9 @@ export interface AppearancePrefs {
   customSystemFont: string;
   capsuleAutoCarousel: boolean;
   enableClickThroughLock: boolean;
+  reminderDisplayMode: ReminderDisplayMode;
+  showFocusStateBadges: boolean;
+  aiAmbientFeedback: boolean;
 }
 
 export interface ThemeOption<T extends ThemeId = ThemeId> {
@@ -207,6 +212,9 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   customSystemFont: '',
   capsuleAutoCarousel: true,
   enableClickThroughLock: false,
+  reminderDisplayMode: 'capsule',
+  showFocusStateBadges: false,
+  aiAmbientFeedback: true,
 };
 
 export function getSystemPrefersDark(): boolean {
@@ -413,4 +421,28 @@ export async function queryLocalSystemFonts(): Promise<string[]> {
     // Permission denied or unsupported — fallback to canvas probe
   }
   return detectInstalledSystemFonts();
+}
+
+export function shouldShowFocusState(
+  task: {
+    focusState?: string;
+    attentionMessage?: string | null;
+    sourceApp?: string | null;
+    sourceBundleId?: string | null;
+    sourceWindowTitle?: string | null;
+    sourcePid?: number | null;
+    sourceCwd?: string | null;
+  },
+  showAll: boolean,
+): boolean {
+  if (showAll) return true;
+  if (task.focusState && task.focusState !== 'focusing') return true;
+  if (task.attentionMessage) return true;
+  return Boolean(
+    task.sourceApp ||
+      task.sourceBundleId ||
+      task.sourceWindowTitle ||
+      task.sourcePid ||
+      task.sourceCwd,
+  );
 }

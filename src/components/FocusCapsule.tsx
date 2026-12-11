@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowUpRight,
   Check,
   ChevronLeft,
@@ -15,18 +16,21 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Sparkles,
   X,
 } from 'lucide-react';
 import type {
+  AiActivityEvent,
   CapsuleDockEdge,
   CapsuleSize,
   FocusState,
+  InlineTaskAlert,
   PeriodicReminder,
   Settings,
   Task,
 } from '../types';
 import { api, isTauriEnv } from '../lib/api';
-import { loadAppearancePrefs, subscribeAppearance } from '../lib/appearance';
+import { loadAppearancePrefs, shouldShowFocusState, subscribeAppearance } from '../lib/appearance';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { isTaskOverdue } from '../lib/sorting';
 import { LiveProgressBar } from './LiveTimerText';
@@ -43,8 +47,13 @@ interface FocusCapsuleProps {
   settings: Settings;
   locale: ResolvedLocale;
   activePeriodicReminder: PeriodicReminder | null;
+  activeTaskAlert: InlineTaskAlert | null;
+  latestAiActivity?: AiActivityEvent | null;
   onDismissPeriodic: () => void;
   onSnoozePeriodic: () => void;
+  onDismissTaskAlert: () => void;
+  onFocusAlertTask: (taskId: string) => void;
+  onDeferAlertTask: (taskId: string) => void;
   onExpandPanel: () => void;
   onToggleFocus: (id: string) => void;
   onStopFocus: (id: string) => void;
@@ -96,8 +105,13 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   settings,
   locale,
   activePeriodicReminder,
+  activeTaskAlert,
+  latestAiActivity = null,
   onDismissPeriodic,
   onSnoozePeriodic,
+  onDismissTaskAlert,
+  onFocusAlertTask,
+  onDeferAlertTask,
   onExpandPanel,
   onToggleFocus,
   onStopFocus,
@@ -125,6 +139,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [autoCarousel, setAutoCarousel] = useState<boolean>(
     () => loadAppearancePrefs().capsuleAutoCarousel,
   );
+  const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
+    () => loadAppearancePrefs().showFocusStateBadges,
+  );
+  const [aiPulseActive, setAiPulseActive] = useState(false);
   const [celebrating, setCelebrating] = useState<{ taskId: string; title: string } | null>(null);
 
   const leaveTimerRef = useRef<number | null>(null);
@@ -134,8 +152,17 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   useEffect(() => {
     return subscribeAppearance((prefs) => {
       setAutoCarousel(prefs.capsuleAutoCarousel);
+      setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
     });
   }, []);
+
+  // Gentle non-intrusive shimmer when AI updates a task in the background
+  useEffect(() => {
+    if (!latestAiActivity) return;
+    setAiPulseActive(true);
+    const tid = window.setTimeout(() => setAiPulseActive(false), 2200);
+    return () => window.clearTimeout(tid);
+  }, [latestAiActivity?.id]);
 
   useEffect(() => {
     setDockEdge(settings.capsuleDockEdge ?? 'none');
@@ -202,7 +229,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       collapsed ||
       subtasksOpen ||
       Boolean(celebrating) ||
-      Boolean(activePeriodicReminder)
+      Boolean(activePeriodicReminder) ||
+      Boolean(activeTaskAlert)
     ) {
       return;
     }
@@ -223,6 +251,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     subtasksOpen,
     celebrating,
     activePeriodicReminder,
+    activeTaskAlert,
   ]);
 
   const showSwitcherList = visibleFocused.length > 1 && !subtasksOpen && hovered && !celebrating;
@@ -266,7 +295,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       !hovered &&
       !subtasksOpen &&
       !celebrating &&
-      !activePeriodicReminder
+      !activePeriodicReminder &&
+      !activeTaskAlert
     ) {
       autoHideTimerRef.current = window.setTimeout(() => {
         triggerDockCollapse();
@@ -287,6 +317,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     subtasksOpen,
     celebrating,
     activePeriodicReminder,
+    activeTaskAlert,
   ]);
 
   useEffect(() => {
@@ -314,6 +345,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   }, [
     collapsed,
     activePeriodicReminder,
+    activeTaskAlert,
     primaryTask,
     hovered,
     celebrating,
@@ -373,7 +405,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   }, []);
 
   // ==================== MAGNETIC EDGE-DOCKED HANDLE ====================
-  if (collapsed && !activePeriodicReminder) {
+  if (collapsed && !activePeriodicReminder && !activeTaskAlert) {
     const isTop = dockEdge === 'top';
     const isRight = dockEdge === 'right';
     const alignClass = isRight
@@ -390,7 +422,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         title={c.hoverToExpandTitle}
       >
         <div
-          className={`fp-edge-handle-in glass-capsule flex items-center justify-center gap-1 transition-all duration-200 ${
+          className={`fp-edge-handle-in glass-capsule flex items-center justify-center gap-1 transition-all duration-200 ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''} ${
             isTop
               ? 'h-[12px] w-[88px] rounded-b-xl px-2 flex-row'
               : `w-[12px] h-[78px] ${isRight ? 'rounded-l-xl' : 'rounded-r-xl'} py-2 flex-col`
@@ -424,6 +456,70 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               {isRight ? '‹' : '›'}
             </span>
           )}
+        </div>
+      </div>
+    );
+  }
+
+  // ==================== DYNAMIC ISLAND TASK ALERT PILL ====================
+  if (activeTaskAlert) {
+    return (
+      <div className="h-full w-full p-[1px] bg-transparent select-none">
+        <div
+          onPointerDown={handleDragStart}
+          className="h-[38px] w-full rounded-full glass-capsule px-3 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing fp-surface-enter"
+          style={{
+            borderColor: 'var(--fp-rose-border)',
+            boxShadow: '0 0 18px rgba(244, 63, 94, 0.22), var(--glass-shadow)',
+          }}
+          title={`${activeTaskAlert.subtitle} · ${activeTaskAlert.title}`}
+        >
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <AlertTriangle
+              className="w-3.5 h-3.5 shrink-0 motion-safe:animate-pulse"
+              style={{ color: 'var(--fp-rose)' }}
+            />
+            <span
+              className="text-[11.5px] font-medium truncate select-text"
+              style={{ color: 'var(--fp-text)' }}
+            >
+              {activeTaskAlert.title}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            {activeTaskAlert.taskId && (
+              <button
+                type="button"
+                onClick={() => onFocusAlertTask(activeTaskAlert.taskId!)}
+                className="rounded-full px-2 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--fp-rose-soft)',
+                  color: 'var(--fp-rose)',
+                }}
+              >
+                {isZh ? '专注' : 'Focus'}
+              </button>
+            )}
+            {activeTaskAlert.taskId && (
+              <button
+                type="button"
+                onClick={() => onDeferAlertTask(activeTaskAlert.taskId!)}
+                className="rounded-full px-1.5 py-0.5 text-[10px] font-mono bg-[var(--fp-card-subtle)]"
+                style={{ color: 'var(--fp-text-2)' }}
+                title={isZh ? '顺延 1 小时' : 'Defer 1 hour'}
+              >
+                +1h
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onDismissTaskAlert}
+              className="rounded-full px-1.5 py-0.5 text-[10.5px] bg-[var(--fp-card-subtle)]"
+              style={{ color: 'var(--fp-text-2)' }}
+            >
+              {c.gotIt}
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -553,7 +649,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         <div
           onPointerDown={handleDragStart}
           className={`${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${sizeSpec.pxClass} flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing ${
-            dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : 'fp-surface-enter'
+            dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : 'fp-surface-enter'} ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -616,6 +712,19 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       }`}
     >
       <div className="h-[30px] rounded-full glass-capsule glass-capsule-hovered px-2 flex items-center gap-1 shadow-lg fp-spring-enter">
+        {latestAiActivity && aiPulseActive && (
+          <span
+            className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium shrink-0"
+            style={{
+              backgroundColor: 'var(--fp-accent-soft)',
+              color: 'var(--fp-accent)',
+            }}
+            title={`${latestAiActivity.detail || latestAiActivity.title}`}
+          >
+            <Sparkles className="w-2.5 h-2.5" />
+            <span>AI</span>
+          </span>
+        )}
         {/* Today's Accumulated Focused Duration Pill (Only Revealed on Hover) */}
         <span
           className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-mono tabular-nums font-medium shrink-0"
@@ -698,32 +807,42 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={() => onSetFocusState(primaryTask.id, nextState)}
-          className="rounded-full px-1.5 py-0.5 text-[9.5px] font-medium transition-colors"
-          style={{
-            backgroundColor:
-              fState === 'needs_attention'
-                ? 'var(--fp-emerald-soft)'
-                : fState === 'waiting'
-                  ? 'var(--fp-card-subtle)'
-                  : 'transparent',
-            color:
-              fState === 'needs_attention'
-                ? 'var(--fp-emerald)'
-                : fState === 'waiting'
-                  ? 'var(--fp-indigo)'
-                  : 'var(--fp-amber)',
-          }}
-          title={c.cycleStateTitle}
-        >
-          {fState === 'needs_attention'
-            ? c.stateAttentionShort
-            : fState === 'waiting'
-              ? c.stateWaitingShort
-              : c.stateFocusingShort}
-        </button>
+        {shouldShowFocusState(primaryTask, showFocusStateBadges) && (
+          <button
+            type="button"
+            onClick={() => onSetFocusState(primaryTask.id, nextState)}
+            className="rounded-full px-1.5 py-0.5 text-[9.5px] font-medium transition-colors"
+            style={{
+              backgroundColor:
+                fState === 'needs_attention'
+                  ? 'var(--fp-emerald-soft)'
+                  : fState === 'waiting'
+                    ? 'var(--fp-card-subtle)'
+                    : 'transparent',
+              color:
+                fState === 'needs_attention'
+                  ? 'var(--fp-emerald)'
+                  : fState === 'waiting'
+                    ? 'var(--fp-indigo)'
+                    : 'var(--fp-amber)',
+            }}
+            title={
+              isZh
+                ? '切换协同状态：专注 → 等待回复/AI → 待确认'
+                : 'Switch state: Focusing → Waiting → Needs Review'
+            }
+          >
+            {fState === 'needs_attention'
+              ? isZh
+                ? '待确认'
+                : 'Review'
+              : fState === 'waiting'
+                ? isZh
+                  ? '等待中'
+                  : 'Wait'
+                : c.stateFocusingShort}
+          </button>
+        )}
 
         {hasSource && (
           <button
@@ -809,7 +928,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         hovered ? 'glass-capsule-hovered' : ''
       } ${sizeSpec.pxClass} flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing ${
         dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : ''
-      } ${fState === 'needs_attention' ? 'fp-attention-pulse' : ''}`}
+      } ${fState === 'needs_attention' ? 'fp-attention-pulse' : ''} ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''}`}
       style={{
         borderColor:
           fState === 'needs_attention'

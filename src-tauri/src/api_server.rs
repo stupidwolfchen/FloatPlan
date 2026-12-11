@@ -31,6 +31,7 @@ pub struct ApiServerState {
     db: Arc<Mutex<Database>>,
     on_tasks_mutated: OnTasksMutated,
     on_focus_attention: Arc<Mutex<Option<OnFocusAttention>>>,
+    on_ai_activity: Arc<Mutex<Option<OnFocusAttention>>>,
     inner: Mutex<Option<RunningServer>>,
 }
 
@@ -45,12 +46,19 @@ impl ApiServerState {
             db,
             on_tasks_mutated,
             on_focus_attention: Arc::new(Mutex::new(None)),
+            on_ai_activity: Arc::new(Mutex::new(None)),
             inner: Mutex::new(None),
         }
     }
 
     pub fn set_attention_handler(&self, handler: OnFocusAttention) {
         if let Ok(mut guard) = self.on_focus_attention.lock() {
+            *guard = Some(handler);
+        }
+    }
+
+    pub fn set_activity_handler(&self, handler: OnFocusAttention) {
+        if let Ok(mut guard) = self.on_ai_activity.lock() {
             *guard = Some(handler);
         }
     }
@@ -80,6 +88,7 @@ impl ApiServerState {
         let db = Arc::clone(&self.db);
         let on_mutated = Arc::clone(&self.on_tasks_mutated);
         let on_attention = Arc::clone(&self.on_focus_attention);
+        let on_activity = Arc::clone(&self.on_ai_activity);
         let expected_token = token.clone();
 
         let handle = thread::spawn(move || {
@@ -89,6 +98,7 @@ impl ApiServerState {
                         let db = Arc::clone(&db);
                         let on_mutated = Arc::clone(&on_mutated);
                         let on_attention = Arc::clone(&on_attention);
+                        let on_activity = Arc::clone(&on_activity);
                         let expected_token = expected_token.clone();
                         thread::spawn(move || {
                             handle_connection(
@@ -96,6 +106,7 @@ impl ApiServerState {
                                 &db,
                                 &on_mutated,
                                 &on_attention,
+                                &on_activity,
                                 &expected_token,
                                 bound_port,
                             );
@@ -304,6 +315,7 @@ fn handle_connection(
     db: &Arc<Mutex<Database>>,
     on_mutated: &OnTasksMutated,
     on_attention: &Arc<Mutex<Option<OnFocusAttention>>>,
+    on_activity: &Arc<Mutex<Option<OnFocusAttention>>>,
     expected_token: &str,
     bound_port: u16,
 ) {
@@ -340,6 +352,41 @@ fn handle_connection(
     write_json_response(&mut stream, status, &payload);
     if mutated {
         on_mutated();
+        if status < 300 {
+            if let Ok(guard) = on_activity.lock() {
+                if let Some(cb) = guard.as_ref() {
+                    let focus_state = payload["data"]["focusState"].as_str();
+                    let task_status = payload["data"]["status"].as_str();
+                    let kind = if focus_state == Some("needs_attention") {
+                        "needs_attention"
+                    } else if focus_state == Some("waiting") {
+                        "waiting"
+                    } else if raw_path.contains("/subtasks") {
+                        "subtask_added"
+                    } else if raw_path.ends_with("/complete")
+                        || raw_path.ends_with("/complete/")
+                        || task_status == Some("completed")
+                    {
+                        "completed"
+                    } else if req.method == "POST"
+                        && (raw_path == "/v1/tasks" || raw_path == "/v1/tasks/")
+                    {
+                        "created"
+                    } else {
+                        "updated"
+                    };
+                    if let Some(title) = payload["data"]["title"].as_str() {
+                        cb(json!({
+                            "kind": kind,
+                            "taskId": payload["data"]["id"],
+                            "title": title,
+                            "sourceApp": payload["data"]["sourceApp"],
+                            "detail": Value::Null,
+                        }));
+                    }
+                }
+            }
+        }
         if status < 300
             && (raw_path.ends_with("/notify") || raw_path.ends_with("/notify/"))
             && payload["data"]["focusState"].as_str() == Some("needs_attention")

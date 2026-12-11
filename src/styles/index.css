@@ -607,3 +607,38 @@ body,
     }
   }
 }
+
+/* ==================== AI AMBIENT RIPPLE (PERCEIVABLE, NON-INTRUSIVE) ==================== */
+@keyframes fp-ai-card-ripple {
+  0% {
+    box-shadow: 0 0 0 0 var(--fp-accent-border);
+    border-color: var(--fp-accent);
+  }
+  45% {
+    box-shadow: 0 0 0 5px var(--fp-accent-soft);
+    border-color: var(--fp-accent-border);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.fp-ai-ripple {
+  animation: fp-ai-card-ripple 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes fp-capsule-ai-glow {
+  0% {
+    box-shadow: 0 0 0 0 var(--fp-accent-border), var(--glass-shadow);
+  }
+  50% {
+    box-shadow: 0 0 18px 2px var(--fp-accent-soft), var(--glass-shadow);
+  }
+  100% {
+    box-shadow: var(--glass-shadow);
+  }
+}
+
+.fp-capsule-ai-pulse {
+  animation: fp-capsule-ai-glow 2s ease-out;
+}

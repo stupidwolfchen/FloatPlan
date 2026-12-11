@@ -1,15 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, RotateCcw } from 'lucide-react';
 import type {
+  AiActivityEvent,
+  AiActivityKind,
   AppSnapshot,
   FocusState,
+  InlineTaskAlert,
   PeriodicReminder,
   ReminderPopupActionEvent,
   Settings,
   Task,
 } from './types';
 import { api, isTauriEnv } from './lib/api';
-import { subscribeAppearance } from './lib/appearance';
+import { loadAppearancePrefs, subscribeAppearance, type ReminderDisplayMode } from './lib/appearance';
 import { getMessages, resolveLocale } from './lib/i18n';
 import { getLogicalDateString } from './lib/nlp';
 import {
@@ -67,10 +70,17 @@ const MainAppView: React.FC = () => {
   const [undoPaused, setUndoPaused] = useState(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
   const [activePeriodic, setActivePeriodic] = useState<PeriodicReminder | null>(null);
-  const [previewTaskAlert, setPreviewTaskAlert] = useState<{
-    title: string;
-    subtitle: string;
-  } | null>(null);
+  const [activeTaskAlert, setActiveTaskAlert] = useState<InlineTaskAlert | null>(null);
+  const [reminderDisplayMode, setReminderDisplayMode] = useState<ReminderDisplayMode>(
+    () => loadAppearancePrefs().reminderDisplayMode,
+  );
+  const [aiAmbientFeedback, setAiAmbientFeedback] = useState<boolean>(
+    () => loadAppearancePrefs().aiAmbientFeedback,
+  );
+  const [aiActivities, setAiActivities] = useState<AiActivityEvent[]>([]);
+  const [activeAiRibbon, setActiveAiRibbon] = useState<AiActivityEvent | null>(null);
+  const [aiRibbonPaused, setAiRibbonPaused] = useState(false);
+  const [aiHighlightedTaskIds, setAiHighlightedTaskIds] = useState<Set<string>>(new Set());
   const [focusTickNow, setFocusTickNow] = useState<Date>(() => new Date());
 
   const notifiedKeysRef = useRef<Set<string>>(new Set());
@@ -81,12 +91,123 @@ const MainAppView: React.FC = () => {
   const undoTimerRef = useRef<number | null>(null);
   const errorTimerRef = useRef<number | null>(null);
   const estimateTimersRef = useRef<Map<string, number>>(new Map());
+  const aiRibbonTimerRef = useRef<number | null>(null);
   const latestSettingsRef = useRef<Settings | null>(null);
   latestSettingsRef.current = snapshot?.settings ?? null;
+  const aiAmbientRef = useRef<boolean>(aiAmbientFeedback);
+  aiAmbientRef.current = aiAmbientFeedback;
+
+  useEffect(() => {
+    return subscribeAppearance((prefs) => {
+      setReminderDisplayMode(prefs.reminderDisplayMode ?? 'capsule');
+      setAiAmbientFeedback(prefs.aiAmbientFeedback !== false);
+    });
+  }, []);
 
   const rolloverHour = snapshot?.settings.rolloverHour ?? 4;
   const locale = resolveLocale(snapshot?.settings.language);
   const msg = useMemo(() => getMessages(locale), [locale]);
+
+  const formatAiActivityDetail = useCallback(
+    (kind: AiActivityKind, title: string, sourceApp?: string | null) => {
+      const actor = sourceApp ? `AI (${sourceApp})` : 'AI';
+      if (locale === 'en') {
+        switch (kind) {
+          case 'created':
+            return `${actor} added "${title}"`;
+          case 'completed':
+            return `${actor} completed "${title}"`;
+          case 'subtask_added':
+            return `${actor} added steps to "${title}"`;
+          case 'waiting':
+            return `${actor} is working on "${title}"`;
+          case 'needs_attention':
+            return `${actor} needs your review on "${title}"`;
+          default:
+            return `${actor} updated "${title}"`;
+        }
+      }
+      switch (kind) {
+        case 'created':
+          return `${actor} 新增了「${title}」`;
+        case 'completed':
+          return `${actor} 已完成「${title}」`;
+        case 'subtask_added':
+          return `${actor} 为「${title}」拆解了步骤`;
+        case 'waiting':
+          return `${actor} 正在后台处理「${title}」`;
+        case 'needs_attention':
+          return `${actor} 请确认「${title}」`;
+        default:
+          return `${actor} 更新了「${title}」`;
+      }
+    },
+    [locale],
+  );
+
+  const startAiRibbonTimer = useCallback(() => {
+    if (aiRibbonTimerRef.current) {
+      window.clearTimeout(aiRibbonTimerRef.current);
+    }
+    aiRibbonTimerRef.current = window.setTimeout(() => {
+      setActiveAiRibbon(null);
+    }, 4200);
+  }, []);
+
+  useEffect(() => {
+    if (!activeAiRibbon) return;
+    if (aiRibbonPaused) {
+      if (aiRibbonTimerRef.current) {
+        window.clearTimeout(aiRibbonTimerRef.current);
+        aiRibbonTimerRef.current = null;
+      }
+    } else {
+      startAiRibbonTimer();
+    }
+  }, [aiRibbonPaused, activeAiRibbon, startAiRibbonTimer]);
+
+  const recordAiActivity = useCallback(
+    (payload: {
+      kind: AiActivityKind;
+      taskId: string | null;
+      title: string;
+      sourceApp?: string | null;
+      detail?: string | null;
+    }) => {
+      const ev: AiActivityEvent = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        kind: payload.kind,
+        taskId: payload.taskId,
+        title: payload.title,
+        sourceApp: payload.sourceApp ?? null,
+        detail:
+          payload.detail ??
+          formatAiActivityDetail(payload.kind, payload.title, payload.sourceApp),
+        timestamp: Date.now(),
+      };
+      setAiActivities((prev) => [ev, ...prev].slice(0, 12));
+      if (!aiAmbientRef.current) return;
+      setAiRibbonPaused(false);
+      setActiveAiRibbon(ev);
+      startAiRibbonTimer();
+      if (ev.taskId) {
+        const tid = ev.taskId;
+        setAiHighlightedTaskIds((prev) => {
+          const next = new Set(prev);
+          next.add(tid);
+          return next;
+        });
+        window.setTimeout(() => {
+          setAiHighlightedTaskIds((prev) => {
+            const next = new Set(prev);
+            next.delete(tid);
+            return next;
+          });
+        }, 2500);
+      }
+    },
+    [formatAiActivityDetail, startAiRibbonTimer],
+  );
 
   const showError = useCallback((text: string) => {
     if (errorTimerRef.current) {
@@ -155,6 +276,24 @@ const MainAppView: React.FC = () => {
     if (isTauriEnv()) {
       import('@tauri-apps/api/event').then(({ listen }) => {
         listen('tasks-updated', () => void refresh()).then((u) => unlisteners.push(u));
+        listen<{
+          kind?: AiActivityKind;
+          taskId?: string | null;
+          title?: string;
+          sourceApp?: string | null;
+          detail?: string | null;
+        }>('ai-activity', (ev) => {
+          void refresh();
+          if (ev.payload?.title) {
+            recordAiActivity({
+              kind: ev.payload.kind ?? 'updated',
+              taskId: ev.payload.taskId ?? null,
+              title: ev.payload.title,
+              sourceApp: ev.payload.sourceApp ?? null,
+              detail: ev.payload.detail ?? null,
+            });
+          }
+        }).then((u) => unlisteners.push(u));
         listen('settings-updated', () => void refresh()).then((u) => unlisteners.push(u));
         listen('window-mode-changed', () => void refresh()).then((u) => unlisteners.push(u));
         listen('focus-attention-pulse', () => {
@@ -195,7 +334,7 @@ const MainAppView: React.FC = () => {
       window.removeEventListener('floatplan-dev-updated', handleDevUpdate);
       unlisteners.forEach((u) => u());
     };
-  }, [refresh]);
+  }, [refresh, recordAiActivity]);
 
   // Lightweight 30s reminder, periodic rest check, & day-rollover check
   useEffect(() => {
@@ -219,13 +358,21 @@ const MainAppView: React.FC = () => {
         }
         for (const alert of alerts) {
           void dispatchSystemNotification(alert.title, alert.body);
-          if (isTauriEnv()) {
+          if (reminderDisplayMode === 'popup' && isTauriEnv()) {
             void api.showReminderPopup({
               kind: 'task',
               id: alert.key,
               title: alert.body,
               subtitle: alert.title,
               taskId: alert.taskIds[0] ?? null,
+              isPreview: false,
+            });
+          } else {
+            setActiveTaskAlert({
+              id: alert.key,
+              taskId: alert.taskIds[0] ?? null,
+              title: alert.body,
+              subtitle: alert.title,
               isPreview: false,
             });
           }
@@ -240,7 +387,7 @@ const MainAppView: React.FC = () => {
         );
         if (triggered) {
           setActivePeriodic(triggered);
-          if (isTauriEnv()) {
+          if (reminderDisplayMode === 'popup' && isTauriEnv()) {
             void api.showReminderPopup({
               kind: 'periodic',
               id: triggered.id,
@@ -260,7 +407,7 @@ const MainAppView: React.FC = () => {
     runCheck();
     const id = window.setInterval(runCheck, 30_000);
     return () => window.clearInterval(id);
-  }, [snapshot, activePeriodic, refresh, locale, msg]);
+  }, [snapshot, activePeriodic, reminderDisplayMode, refresh, locale, msg]);
 
   const focusedTasks = useMemo(
     () =>
@@ -603,7 +750,7 @@ const MainAppView: React.FC = () => {
       weekdaysOnly: true,
       enabled: true,
     };
-    if (isTauriEnv()) {
+    if (reminderDisplayMode === 'popup' && isTauriEnv()) {
       void api.showReminderPopup({
         kind: 'periodic',
         id: sample.id,
@@ -623,7 +770,7 @@ const MainAppView: React.FC = () => {
   const handlePreviewTaskAlert = () => {
     const firstPending = snapshot?.todayTasks.find((t) => t.status === 'pending');
     const sampleTask = firstPending?.title ?? msg.app.previewDefaultTask;
-    if (isTauriEnv()) {
+    if (reminderDisplayMode === 'popup' && isTauriEnv()) {
       void api.showReminderPopup({
         kind: 'task',
         id: 'preview-task',
@@ -637,14 +784,69 @@ const MainAppView: React.FC = () => {
         msg.app.previewOsBody(sampleTask),
       );
     } else {
-      setPreviewTaskAlert({
+      setActiveTaskAlert({
+        id: 'preview-task',
+        taskId: firstPending?.id ?? null,
         title: sampleTask,
         subtitle: msg.app.previewTaskBannerSubtitle,
+        isPreview: true,
       });
     }
     if (snapshot?.settings.soundEnabled) {
       playSoftChime();
     }
+  };
+
+  const handleFocusAlertTask = async (taskId: string) => {
+    setActiveTaskAlert(null);
+    await handleToggleFocus(taskId);
+  };
+
+  const handleDeferAlertTask = async (taskId: string) => {
+    setActiveTaskAlert(null);
+    if (!snapshot) return;
+    await api.deferTask(taskId, '+1h', snapshot.logicalToday);
+    await refresh();
+  };
+
+  const handleUndoAiActivity = async (ev: AiActivityEvent) => {
+    if (!ev.taskId) return;
+    setActiveAiRibbon(null);
+    if (ev.kind === 'created') {
+      await api.softDeleteTask(ev.taskId);
+      await refresh();
+    } else if (ev.kind === 'completed') {
+      await api.toggleComplete(ev.taskId);
+      await refresh();
+    }
+  };
+
+  const handleSimulateAiActivity = async () => {
+    if (!snapshot) return;
+    const samplesZh = [
+      '整理本周接口变更说明',
+      '复核设计稿暗色对比度',
+      '同步下周版本发布清单',
+    ];
+    const samplesEn = [
+      'Draft API changelog notes',
+      'Audit dark mode contrast tokens',
+      'Prepare next release checklist',
+    ];
+    const pool = locale === 'en' ? samplesEn : samplesZh;
+    const title = pool[aiActivities.length % pool.length];
+    const created = await api.createTask({
+      title,
+      priority: 'P1',
+      scheduledDate: snapshot.logicalToday,
+    });
+    await refresh();
+    recordAiActivity({
+      kind: 'created',
+      taskId: created.id,
+      title: created.title,
+      sourceApp: 'MCP',
+    });
   };
 
   const handleSaveSettings = async (next: Settings) => {
@@ -763,9 +965,14 @@ const MainAppView: React.FC = () => {
           todayFocusedSec={todayFocusedSec}
           settings={snapshot.settings}
           locale={locale}
-          activePeriodicReminder={isTauriEnv() ? null : activePeriodic}
+          activePeriodicReminder={(reminderDisplayMode === 'capsule' || !isTauriEnv()) ? activePeriodic : null}
+          activeTaskAlert={(reminderDisplayMode === 'capsule' || !isTauriEnv()) ? activeTaskAlert : null}
+          latestAiActivity={aiActivities[0] ?? null}
           onDismissPeriodic={handleDismissPeriodic}
           onSnoozePeriodic={handleSnoozePeriodic}
+          onDismissTaskAlert={() => setActiveTaskAlert(null)}
+          onFocusAlertTask={(id) => void handleFocusAlertTask(id)}
+          onDeferAlertTask={(id) => void handleDeferAlertTask(id)}
           onExpandPanel={() => void api.setWindowMode('panel').then(refresh)}
           onToggleFocus={(id) => void handleToggleFocus(id)}
           onStopFocus={(id) => void handleStopFocus(id)}
@@ -791,9 +998,18 @@ const MainAppView: React.FC = () => {
           todayFocusedSec={todayFocusedSec}
           locale={locale}
           clickThrough={clickThrough}
-          activePeriodicReminder={isTauriEnv() ? null : activePeriodic}
-          previewTaskAlert={previewTaskAlert}
-          onClearPreviewTaskAlert={() => setPreviewTaskAlert(null)}
+          activePeriodicReminder={(reminderDisplayMode === 'capsule' || !isTauriEnv()) ? activePeriodic : null}
+          activeTaskAlert={(reminderDisplayMode === 'capsule' || !isTauriEnv()) ? activeTaskAlert : null}
+          aiActivities={aiActivities}
+          activeAiRibbon={activeAiRibbon}
+          aiHighlightedTaskIds={aiHighlightedTaskIds}
+          onDismissTaskAlert={() => setActiveTaskAlert(null)}
+          onFocusAlertTask={(id) => void handleFocusAlertTask(id)}
+          onDeferAlertTask={(id) => void handleDeferAlertTask(id)}
+          onDismissAiRibbon={() => setActiveAiRibbon(null)}
+          onPauseAiRibbon={setAiRibbonPaused}
+          onUndoAiActivity={(ev) => void handleUndoAiActivity(ev)}
+          onSimulateAiActivity={() => void handleSimulateAiActivity()}
           onPreviewPeriodic={handlePreviewPeriodic}
           onPreviewTaskAlert={handlePreviewTaskAlert}
           onDismissPeriodic={handleDismissPeriodic}
