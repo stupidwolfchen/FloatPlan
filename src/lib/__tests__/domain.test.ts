@@ -8,7 +8,7 @@ import {
   type PeriodicReminderState,
 } from '../periodicReminders';
 import { collectDueReminders, isRemindersMuted } from '../reminders';
-import { eventToShortcutString, formatShortcutDisplay } from '../shortcuts';
+import { eventToShortcutString, formatShortcutDisplay, isMacPlatform } from '../shortcuts';
 import {
   computeCapacity,
   computeTaskProgress,
@@ -373,8 +373,11 @@ describe('Periodic reminders and menu bar title', () => {
       }),
     ).toBe('Super+Shift+Space');
 
-    expect(formatShortcutDisplay('Alt+KeyM')).toBe('Alt + M');
-    expect(formatShortcutDisplay('Control+Alt+Digit1')).toBe('Ctrl + Alt + 1');
+    const expectMac = isMacPlatform();
+    expect(formatShortcutDisplay('Alt+KeyM')).toBe(expectMac ? '⌥M' : 'Alt + M');
+    expect(formatShortcutDisplay('Control+Alt+Digit1')).toBe(
+      expectMac ? '⌃⌥1' : 'Ctrl + Alt + 1',
+    );
   });
 
   it('parses and formats decimal hours cleanly', () => {
