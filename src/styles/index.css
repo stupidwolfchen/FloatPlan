@@ -163,6 +163,12 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
+
+:root[data-font='serif'] body {
+  font-synthesis-weight: none;
+  text-rendering: optimizeLegibility;
+}
+
 .font-display {
   font-family: var(--fp-font-display);
 }

@@ -211,26 +211,28 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
           </button>
         </div>
 
-        {/* 4 Recommended Font Cards with Live Preview */}
+        {/* 5 Cross-Platform Recommended Font Cards with Live Preview */}
         <div className="grid grid-cols-2 gap-1.5">
-          {RECOMMENDED_FONTS.map((font) => {
+          {RECOMMENDED_FONTS.map((font, idx) => {
             const active = prefs.fontPreset === font.id;
             return (
               <button
                 key={font.id}
                 type="button"
                 onClick={() => update({ fontPreset: font.id })}
-                className="rounded-xl p-2 text-left transition-all space-y-0.5"
+                className={`rounded-xl p-2 text-left transition-all space-y-0.5 ${
+                  idx === 0 ? 'col-span-2' : ''
+                }`}
                 style={{
                   backgroundColor: active ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
                   border: `1px solid ${active ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
                 }}
               >
                 <div
-                  className="text-[13px] font-semibold truncate"
+                  className="text-[13px] font-semibold tabular-nums truncate"
                   style={{ fontFamily: font.stack, color: 'var(--fp-text)' }}
                 >
-                  Aa 专注当下
+                  Aa 专注当下 18:30
                 </div>
                 <div
                   className="text-[10.5px] font-medium truncate"

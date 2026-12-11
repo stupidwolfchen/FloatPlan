@@ -10,7 +10,7 @@ export type DarkThemeId = 'graphite' | 'apple-dark' | 'obsidian' | 'forest';
 
 export type ThemeId = LightThemeId | DarkThemeId;
 
-export type FontPresetId = 'apple' | 'modern' | 'serif' | 'mono' | 'custom';
+export type FontPresetId = 'apple' | 'modern' | 'humanist' | 'serif' | 'mono' | 'custom';
 
 export interface AppearancePrefs {
   mode: AppearanceMode;
@@ -140,47 +140,58 @@ export const DARK_THEMES: ThemeOption<DarkThemeId>[] = [
 export const RECOMMENDED_FONTS: FontPresetOption[] = [
   {
     id: 'apple',
-    nameZh: '原生系统 · 苹方',
-    nameEn: 'System · SF Pro',
-    descZh: 'SF Pro / PingFang SC',
-    descEn: 'SF Pro / PingFang SC',
+    nameZh: '系统原生 · 双端适配',
+    nameEn: 'System Native',
+    descZh: 'macOS SF Pro 苹方 / Win Segoe UI 雅黑 UI',
+    descEn: 'SF Pro & PingFang / Segoe UI Variable & YaHei UI',
     stack:
-      "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif",
+      "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', 'Hiragino Sans GB', system-ui, sans-serif",
     displayStack:
-      "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif",
+      "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable Display', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif",
   },
   {
     id: 'modern',
-    nameZh: '现代几何 · 思源',
-    nameEn: 'Modern · Inter',
-    descZh: 'Inter / Noto Sans SC',
-    descEn: 'Inter / Noto Sans SC',
+    nameZh: '现代几何 · 极简',
+    nameEn: 'Modern Geometric',
+    descZh: 'Inter / 鸿蒙黑体 / 思源黑体',
+    descEn: 'Inter / HarmonyOS Sans / Noto Sans SC',
     stack:
-      "'Inter', 'Instrument Sans', 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif",
+      "'Inter', 'Instrument Sans', 'SF Pro Text', 'HarmonyOS Sans SC', 'MiSans', 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif",
     displayStack:
-      "'Inter', 'Instrument Sans', 'Noto Sans SC', 'PingFang SC', sans-serif",
+      "'Inter', 'Instrument Sans', 'HarmonyOS Sans SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif",
+  },
+  {
+    id: 'humanist',
+    nameZh: '温润人文 · 舒缓',
+    nameEn: 'Warm Humanist',
+    descZh: 'Avenir / 霞鹜文楷 / 冬青黑体',
+    descEn: 'Avenir Next / LXGW WenKai / Hiragino',
+    stack:
+      "'Avenir Next', 'Segoe UI Variable', 'LXGW WenKai', 'Hiragino Sans GB', 'HarmonyOS Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif",
+    displayStack:
+      "'Avenir Next', 'LXGW WenKai', 'Hiragino Sans GB', 'PingFang SC', 'Microsoft YaHei UI', sans-serif",
   },
   {
     id: 'serif',
-    nameZh: '优雅衬线 · 宋体',
-    nameEn: 'Editorial · Serif',
-    descZh: 'New York / Songti SC',
-    descEn: 'New York / Songti SC',
+    nameZh: '沉静衬线 · 书卷',
+    nameEn: 'Editorial Serif',
+    descZh: 'New York 宋体 / Georgia 思源宋体',
+    descEn: 'New York & Songti / Georgia & Source Han Serif',
     stack:
-      "'New York', 'Iowan Old Style', 'Songti SC', 'Noto Serif SC', 'STSong', Georgia, serif",
+      "'New York', 'Iowan Old Style', Georgia, 'Songti SC', 'Source Han Serif SC', 'Noto Serif SC', 'STSong', 'Microsoft YaHei UI', serif",
     displayStack:
-      "'New York', 'Songti SC', 'Noto Serif SC', Georgia, serif",
+      "'New York', Georgia, 'Songti SC', 'Source Han Serif SC', 'Noto Serif SC', 'Microsoft YaHei UI', serif",
   },
   {
     id: 'mono',
     nameZh: '极客等宽 · Mono',
-    nameEn: 'Coder · Mono',
-    descZh: 'JetBrains Mono / SF Mono',
-    descEn: 'JetBrains Mono / SF Mono',
+    nameEn: 'Developer Mono',
+    descZh: 'SF Mono / Cascadia Code / JetBrains',
+    descEn: 'SF Mono / Cascadia Code / JetBrains Mono',
     stack:
-      "'JetBrains Mono', 'SF Mono', 'Fira Code', ui-monospace, 'PingFang SC', monospace",
+      "'SF Mono', 'Cascadia Code', 'JetBrains Mono', 'Fira Code', Consolas, ui-monospace, 'PingFang SC', 'Microsoft YaHei UI', monospace",
     displayStack:
-      "'JetBrains Mono', 'SF Mono', ui-monospace, 'PingFang SC', monospace",
+      "'SF Mono', 'Cascadia Code', 'JetBrains Mono', Consolas, ui-monospace, 'PingFang SC', 'Microsoft YaHei UI', monospace",
   },
 ];
 
@@ -270,6 +281,7 @@ export function applyAppearanceToDom(prefs: AppearancePrefs): {
   const root = document.documentElement;
   root.setAttribute('data-theme', resolved.themeId);
   root.setAttribute('data-theme-mode', resolved.isDark ? 'dark' : 'light');
+  root.setAttribute('data-font', prefs.fontPreset);
   root.style.colorScheme = resolved.isDark ? 'dark' : 'light';
 
   const stacks = resolveFontStacks(prefs);
@@ -310,6 +322,7 @@ export function subscribeAppearance(
 }
 
 const CANDIDATE_SYSTEM_FONTS = [
+  // macOS Native
   'PingFang SC',
   'Hiragino Sans GB',
   'SF Pro Text',
@@ -319,25 +332,32 @@ const CANDIDATE_SYSTEM_FONTS = [
   'Songti SC',
   'Kaiti SC',
   'Heiti SC',
-  'Microsoft YaHei',
-  'Segoe UI',
+  'Avenir Next',
+  'Helvetica Neue',
+  'Menlo',
+  // Windows Native
   'Segoe UI Variable',
+  'Segoe UI',
+  'Microsoft YaHei UI',
+  'Microsoft YaHei',
+  'Cascadia Code',
+  'Cascadia Mono',
+  'Consolas',
   'DengXian',
-  'SimSun',
+  'FangSong',
+  // Cross-Platform Popular CJK & Dev Fonts
+  'HarmonyOS Sans SC',
+  'MiSans',
   'Noto Sans SC',
   'Noto Serif SC',
   'Source Han Sans SC',
+  'Source Han Serif SC',
+  'Sarasa Gothic SC',
   'LXGW WenKai',
   'Inter',
   'JetBrains Mono',
   'Fira Code',
-  'Menlo',
-  'Consolas',
-  'Helvetica Neue',
-  'Avenir Next',
   'Georgia',
-  'HarmonyOS Sans SC',
-  'MiSans',
 ];
 
 export function detectInstalledSystemFonts(): string[] {
