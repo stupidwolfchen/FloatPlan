@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   Coffee,
+  Compass,
   ListTodo,
   Lock,
   Minimize2,
@@ -60,6 +61,7 @@ import { CalendarView } from './panel/CalendarView';
 import { FocusedStrip } from './panel/FocusedStrip';
 import { RolloverBanner } from './panel/RolloverBanner';
 import { PRIORITY_BADGE, TaskCard, type TaskEditDraft } from './panel/TaskCard';
+import { TrajectoryView } from './panel/TrajectoryView';
 
 interface MainPanelProps {
   snapshot: AppSnapshot;
@@ -163,7 +165,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   );
   const [showAiLog, setShowAiLog] = useState(false);
   const [showMuteMenu, setShowMuteMenu] = useState(false);
-  const [activeView, setActiveView] = useState<'today' | 'calendar'>('today');
+  const [activeView, setActiveView] = useState<'today' | 'calendar' | 'trajectory'>('today');
+  const [historyTasks, setHistoryTasks] = useState<Task[]>([]);
   const [rhythmOpen, setRhythmOpen] = useState(false);
   const [inspectedCompletedId, setInspectedCompletedId] = useState<string | null>(null);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
@@ -242,6 +245,25 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     () => pendingTasks.filter((tk) => !tk.isFocused),
     [pendingTasks],
   );
+
+  useEffect(() => {
+    if (activeView !== 'trajectory') return;
+    let cancelled = false;
+    void api.getHistoryTasks(30).then((items) => {
+      if (!cancelled) setHistoryTasks(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeView, todayTasks]);
+
+  const trajectoryTasks = useMemo(() => {
+    const byId = new Map<string, Task>();
+    for (const tk of historyTasks) byId.set(tk.id, tk);
+    for (const tk of rolloverTasks) byId.set(tk.id, tk);
+    for (const tk of todayTasks) byId.set(tk.id, tk);
+    return Array.from(byId.values());
+  }, [historyTasks, rolloverTasks, todayTasks]);
 
   const calendarTasks = useMemo(() => {
     const byId = new Map<string, Task>();
@@ -893,7 +915,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveView('today')}
-                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-all"
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all"
                   style={{
                     backgroundColor: activeView === 'today' ? 'var(--fp-card)' : 'transparent',
                     color: activeView === 'today' ? 'var(--fp-text)' : 'var(--fp-text-3)',
@@ -906,7 +928,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveView('calendar')}
-                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-all"
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all"
                   style={{
                     backgroundColor: activeView === 'calendar' ? 'var(--fp-card)' : 'transparent',
                     color: activeView === 'calendar' ? 'var(--fp-text)' : 'var(--fp-text-3)',
@@ -915,6 +937,20 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 >
                   <Calendar className="w-3 h-3" />
                   <span>{isZh ? '日历' : 'Calendar'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('trajectory')}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all"
+                  style={{
+                    backgroundColor: activeView === 'trajectory' ? 'var(--fp-card)' : 'transparent',
+                    color: activeView === 'trajectory' ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                    boxShadow: activeView === 'trajectory' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+                  }}
+                  title={isZh ? '查看你的专注节律、高光时刻与复盘' : 'View focus trajectory & insights'}
+                >
+                  <Compass className="w-3 h-3" />
+                  <span>{isZh ? '轨迹' : 'Journey'}</span>
                 </button>
               </div>
 
@@ -1304,6 +1340,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
                 onToggleFocus={(id) => void onToggleFocus(id)}
                 onQuickAddForDate={handleCalendarQuickAdd}
+              />
+            ) : activeView === 'trajectory' ? (
+              <TrajectoryView
+                tasks={trajectoryTasks}
+                logicalToday={logicalToday}
+                locale={locale}
+                aiActivityCount={aiActivities.length}
+                aiActivities={aiActivities}
               />
             ) : (
               <>

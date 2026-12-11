@@ -53,6 +53,19 @@ fn get_snapshot(state: State<DbState>, logical_today: String) -> Result<AppSnaps
 }
 
 #[tauri::command]
+fn list_recent_tasks(state: State<DbState>, days: Option<i64>) -> Result<Vec<Task>, String> {
+    let _ = days;
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    db.list_tasks_filtered(&db::TaskFilter {
+        date: None,
+        status: None,
+        priority: None,
+        query: None,
+        include_deleted: false,
+    })
+}
+
+#[tauri::command]
 fn create_task(
     app: AppHandle,
     state: State<DbState>,
@@ -932,6 +945,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
+            list_recent_tasks,
             create_task,
             update_task,
             toggle_complete,

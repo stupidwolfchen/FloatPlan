@@ -158,6 +158,18 @@ export const api = {
     };
   },
 
+  async getHistoryTasks(days = 30): Promise<Task[]> {
+    if (isTauriEnv()) {
+      try {
+        return await invokeTauri<Task[]>('list_recent_tasks', { days });
+      } catch {
+        return [];
+      }
+    }
+    const tasks = loadDevTasks();
+    return tasks.filter((t) => !t.deletedAt);
+  },
+
   async createTask(input: CreateTaskInput): Promise<Task> {
     if (isTauriEnv()) {
       return invokeTauri<Task>('create_task', { input });
