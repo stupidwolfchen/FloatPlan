@@ -53,6 +53,19 @@ fn get_snapshot(state: State<DbState>, logical_today: String) -> Result<AppSnaps
 }
 
 #[tauri::command]
+fn list_recent_tasks(state: State<DbState>, days: Option<i64>) -> Result<Vec<Task>, String> {
+    let _ = days;
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    db.list_tasks_filtered(&db::TaskFilter {
+        date: None,
+        status: None,
+        priority: None,
+        query: None,
+        include_deleted: false,
+    })
+}
+
+#[tauri::command]
 fn create_task(
     app: AppHandle,
     state: State<DbState>,
@@ -245,6 +258,19 @@ fn delete_subtask(
 }
 
 #[tauri::command]
+fn reorder_subtasks(
+    app: AppHandle,
+    state: State<DbState>,
+    task_id: String,
+    ordered_ids: Vec<String>,
+) -> Result<(), String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    db.reorder_subtasks(&task_id, &ordered_ids)?;
+    emit_tasks_updated(&app);
+    Ok(())
+}
+
+#[tauri::command]
 fn get_settings(state: State<DbState>) -> Result<Settings, String> {
     let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     db.get_settings()
@@ -279,10 +305,7 @@ fn save_settings(
         let _ = autolaunch.disable();
     }
     if let Some(main_win) = app.get_webview_window("main") {
-        apply_macos_fullscreen_overlay(
-            &main_win,
-            saved.window_mode == "capsule" && saved.capsule_show_over_fullscreen,
-        );
+        apply_macos_fullscreen_overlay(&main_win, saved.capsule_show_over_fullscreen);
     }
     reposition_reminder_popup_if_visible(&app, &saved);
     let _ = app.emit("settings-updated", &saved);
@@ -604,7 +627,7 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| format!("tray item: {e}"))?;
     let unlock_item = MenuItem::with_id(app, "unlock_click", "解除穿透锁定 (Alt+L)", true, None::<&str>)
         .map_err(|e| format!("tray item: {e}"))?;
-    let quit_item = MenuItem::with_id(app, "quit", "退出 FloatPlan", true, None::<&str>)
+    let quit_item = MenuItem::with_id(app, "quit", "退出微澜 RippleDesk", true, None::<&str>)
         .map_err(|e| format!("tray item: {e}"))?;
 
     let menu = Menu::with_items(
@@ -615,7 +638,7 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
-        .tooltip("FloatPlan")
+        .tooltip("微澜 RippleDesk")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show_panel" => {
                 if let Some(win) = app.get_webview_window("main") {
@@ -853,6 +876,10 @@ pub fn run() {
             api_server.set_attention_handler(Arc::new(move |payload| {
                 let _ = app_handle_for_pulse.emit("focus-attention-pulse", payload);
             }));
+            let app_handle_for_activity = app.handle().clone();
+            api_server.set_activity_handler(Arc::new(move |payload| {
+                let _ = app_handle_for_activity.emit("ai-activity", payload);
+            }));
             if let Err(e) = api_server.sync(&initial_settings) {
                 eprintln!("AI API server startup warning: {e}");
             }
@@ -928,6 +955,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
+            list_recent_tasks,
             create_task,
             update_task,
             toggle_complete,
@@ -943,6 +971,7 @@ pub fn run() {
             add_subtask,
             toggle_subtask,
             delete_subtask,
+            reorder_subtasks,
             get_settings,
             save_settings,
             set_window_mode,
@@ -1035,7 +1064,7 @@ mod tests {
         )
         .expect("deserialize legacy settings");
         assert_eq!(legacy.capsule_size, "standard");
-        assert!((legacy.capsule_opacity - 0.72).abs() < f64::EPSILON);
+        assert!((legacy.capsule_opacity - 0.84).abs() < f64::EPSILON);
         assert!(legacy.capsule_show_over_fullscreen);
         assert_eq!(legacy.reminder_position, "top-right");
         assert_eq!(legacy.reminder_x, None);

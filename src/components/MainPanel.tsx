@@ -1,53 +1,90 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownUp,
   Bell,
   BellOff,
-  Check,
+  Calendar,
+  CalendarClock,
   ChevronDown,
   ChevronRight,
   Coffee,
+  Compass,
+  ListTodo,
   Lock,
   Minimize2,
+  Moon,
+  Play,
   Plus,
+  RotateCcw,
   Settings as SettingsIcon,
+  Sparkles,
+  Sun,
+  Trash2,
+  X,
+  Zap,
 } from 'lucide-react';
-import type { AppSnapshot, FocusState, PeriodicReminder, Priority, Settings, Task } from '../types';
+import type { AiActivityEvent, AppSnapshot, FocusState, InlineTaskAlert, PeriodicReminder, Priority, Settings, Task } from '../types';
 import { api } from '../lib/api';
+import {
+  loadAppearancePrefs,
+  resolveActiveTheme,
+  saveAppearancePrefs,
+  subscribeAppearance,
+  type AppearanceMode,
+  formatPriorityBadge,
+  getPriorityOptions,
+  isPrioritySelected,
+  type PriorityDisplayStyle,
+} from '../lib/appearance';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { parseQuickCaptureInput } from '../lib/nlp';
 import { isRemindersMuted } from '../lib/reminders';
-import { formatShortcutDisplay } from '../lib/shortcuts';
+import { formatShortcutDisplay, isMacPlatform } from '../lib/shortcuts';
 import {
-  computeCapacity,
-  formatMinutesCompact,
   formatMinutesToHoursInput,
   isTaskOverdue,
   isTaskUrgentSoon,
-  parseHoursToMinutes,
   sortTasks,
+  formatMinutesCompact,
 } from '../lib/sorting';
+import { QuickCaptureModal } from './QuickCaptureModal';
 import { SettingsDrawer } from './SettingsDrawer';
 import {
-  addMinutesToDateTime,
   buildIsoFromLocalDateTime,
   TimeRangePicker,
   toLocalDateStr,
   toLocalTimeStr,
 } from './TimeRangePicker';
-import { CapacityBar } from './panel/CapacityBar';
+import {
+  FloatPlanLogo,
+  formatFocusedDuration,
+  SproutBadge,
+  SunriseEmptyIllustration,
+} from './VisualFeedback';
+import { CalendarView } from './panel/CalendarView';
 import { FocusedStrip } from './panel/FocusedStrip';
 import { RolloverBanner } from './panel/RolloverBanner';
 import { PRIORITY_BADGE, TaskCard, type TaskEditDraft } from './panel/TaskCard';
+import { TrajectoryView } from './panel/TrajectoryView';
 
 interface MainPanelProps {
   snapshot: AppSnapshot;
+  todayFocusedSec: number;
   locale: ResolvedLocale;
   clickThrough: boolean;
   activePeriodicReminder: PeriodicReminder | null;
-  previewTaskAlert: { title: string; subtitle: string } | null;
-  onClearPreviewTaskAlert: () => void;
+  activeTaskAlert: InlineTaskAlert | null;
+  aiActivities: AiActivityEvent[];
+  activeAiRibbon: AiActivityEvent | null;
+  aiHighlightedTaskIds: Set<string>;
+  onDismissTaskAlert: () => void;
+  onFocusAlertTask: (taskId: string) => void;
+  onDeferAlertTask: (taskId: string) => void;
+  onDismissAiRibbon: () => void;
+  onPauseAiRibbon?: (paused: boolean) => void;
+  onUndoAiActivity?: (ev: AiActivityEvent) => void;
+  onSimulateAiActivity: () => void;
   onPreviewPeriodic: () => void;
   onPreviewTaskAlert: () => void;
   onDismissPeriodic: () => void;
@@ -56,22 +93,19 @@ interface MainPanelProps {
   onSaveSettings: (next: Settings) => Promise<void>;
   onCollapseCapsule: () => void;
   onToggleCompleteWithUndo: (task: Task) => Promise<void>;
+  recentDeletedTasks: Array<{ id: string; title: string; deletedAt: number }>;
+  onRestoreDeletedTask: (taskId: string) => Promise<void>;
   onSoftDeleteWithUndo: (task: Task) => Promise<void>;
   onToggleFocus: (taskId: string) => Promise<void>;
+  onAddToFocusQueue: (taskId: string) => Promise<void>;
   onStopFocus: (taskId: string) => Promise<void>;
   onToggleSubtask: (subtaskId: string) => Promise<void>;
+  onReorderSubtasks: (taskId: string, orderedIds: string[]) => Promise<void>;
   onUpdateEstimate: (taskId: string, nextMin: number) => void;
   onSetFocusState: (taskId: string, state: FocusState) => Promise<void>;
   onJumpToSource: (taskId: string) => Promise<void>;
 }
 
-const ALL_PRIORITIES: Priority[] = ['P0', 'P1', 'P2', 'P3'];
-const HOUR_PRESETS = [
-  { label: '0.5h', min: 30 },
-  { label: '1h', min: 60 },
-  { label: '1.5h', min: 90 },
-  { label: '2h', min: 120 },
-];
 
 const EMPTY_EDIT_DRAFT: TaskEditDraft = {
   priority: 'P2',
@@ -85,11 +119,21 @@ const EMPTY_EDIT_DRAFT: TaskEditDraft = {
 
 export const MainPanel: React.FC<MainPanelProps> = ({
   snapshot,
+  todayFocusedSec,
   locale,
   clickThrough,
   activePeriodicReminder,
-  previewTaskAlert,
-  onClearPreviewTaskAlert,
+  activeTaskAlert,
+  aiActivities,
+  activeAiRibbon,
+  aiHighlightedTaskIds,
+  onDismissTaskAlert,
+  onFocusAlertTask,
+  onDeferAlertTask,
+  onDismissAiRibbon,
+  onPauseAiRibbon,
+  onUndoAiActivity,
+  onSimulateAiActivity,
   onPreviewPeriodic,
   onPreviewTaskAlert,
   onDismissPeriodic,
@@ -98,22 +142,48 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   onSaveSettings,
   onCollapseCapsule,
   onToggleCompleteWithUndo,
+  recentDeletedTasks,
+  onRestoreDeletedTask,
   onSoftDeleteWithUndo,
   onToggleFocus,
+  onAddToFocusQueue,
   onStopFocus,
   onToggleSubtask,
+  onReorderSubtasks,
   onUpdateEstimate,
   onSetFocusState,
   onJumpToSource,
 }) => {
   const t = getMessages(locale).panel;
+  const isZh = locale === 'zh-CN';
   const [showSettings, setShowSettings] = useState(false);
+  const [appearanceMode, setAppearanceMode] = useState<AppearanceMode>(
+    () => loadAppearancePrefs().mode,
+  );
+  const [isDarkTheme, setIsDarkTheme] = useState<boolean>(
+    () => resolveActiveTheme(loadAppearancePrefs()).isDark,
+  );
+  const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
+    () => loadAppearancePrefs().enableClickThroughLock,
+  );
+  const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
+    () => loadAppearancePrefs().showFocusStateBadges,
+  );
+  const [priorityStyle, setPriorityStyle] = useState<PriorityDisplayStyle>(
+    () => loadAppearancePrefs().priorityDisplayStyle ?? 'calm',
+  );
+  const [showAiLog, setShowAiLog] = useState(false);
   const [showMuteMenu, setShowMuteMenu] = useState(false);
+  const [activeView, setActiveView] = useState<'today' | 'calendar' | 'trajectory'>('today');
+  const [historyTasks, setHistoryTasks] = useState<Task[]>([]);
+  const [rhythmOpen, setRhythmOpen] = useState(false);
+  const [inspectedCompletedId, setInspectedCompletedId] = useState<string | null>(null);
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [extraCalendarTasks, setExtraCalendarTasks] = useState<Task[]>([]);
+
   const [inlineInput, setInlineInput] = useState('');
-  const [draftFocused, setDraftFocused] = useState(false);
+  const [showRangeOptions, setShowRangeOptions] = useState(false);
   const [draftPriority, setDraftPriority] = useState<Priority | null>(null);
-  const [draftEstMin, setDraftEstMin] = useState<number | null>(null);
-  const [draftHoursText, setDraftHoursText] = useState('');
   const [draftStartDate, setDraftStartDate] = useState('');
   const [draftStartTime, setDraftStartTime] = useState('');
   const [draftDueDate, setDraftDueDate] = useState('');
@@ -123,30 +193,96 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [copiedTaskId, setCopiedTaskId] = useState<string | null>(null);
   const [expandedSubtaskIds, setExpandedSubtaskIds] = useState<Set<string>>(new Set());
   const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
-  const [showCompleted, setShowCompleted] = useState(false);
   const [focusStripCollapsed, setFocusStripCollapsed] = useState(false);
+  const [completedListOpen, setCompletedListOpen] = useState(false);
+  const [deletedListOpen, setDeletedListOpen] = useState(false);
+  const [recentlyMovedIds, setRecentlyMovedIds] = useState<Set<string>>(new Set());
+  const [relayCandidate, setRelayCandidate] = useState<Task | null>(null);
+  const [relayPaused, setRelayPaused] = useState(false);
+  const relayTimerRef = useRef<number | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
 
+  const inlineInputRef = useRef<HTMLInputElement>(null);
+
   const { settings, todayTasks, rolloverTasks, logicalToday, backupStatus } = snapshot;
+
+  useEffect(() => {
+    return subscribeAppearance((prefs, resolved) => {
+      setAppearanceMode(prefs.mode);
+      setIsDarkTheme(resolved.isDark);
+      setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
+      setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
+      setPriorityStyle(prefs.priorityDisplayStyle ?? 'calm');
+    });
+  }, []);
+
+  const handleQuickToggleTheme = () => {
+    saveAppearancePrefs({ mode: isDarkTheme ? 'light' : 'dark' });
+  };
+
+  // Cmd+K / Ctrl+K opens Spotlight Quick Capture Modal inside MainPanel
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickCaptureOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, []);
 
   const pendingTasks = useMemo(
     () =>
       sortTasks(
-        todayTasks.filter((t) => t.status === 'pending'),
+        todayTasks.filter((tk) => tk.status === 'pending'),
         settings.sortMode,
       ),
     [todayTasks, settings.sortMode],
   );
 
   const completedTasks = useMemo(
-    () => todayTasks.filter((t) => t.status === 'completed'),
+    () => todayTasks.filter((tk) => tk.status === 'completed'),
     [todayTasks],
   );
 
   const focusedTasks = useMemo(
-    () => pendingTasks.filter((t) => t.isFocused),
+    () => pendingTasks.filter((tk) => tk.isFocused),
     [pendingTasks],
   );
+
+  const queuedTasks = useMemo(
+    () => pendingTasks.filter((tk) => !tk.isFocused),
+    [pendingTasks],
+  );
+
+  useEffect(() => {
+    if (activeView !== 'trajectory' && activeView !== 'calendar') return;
+    let cancelled = false;
+    void api.getHistoryTasks(30).then((items) => {
+      if (!cancelled) setHistoryTasks(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeView, todayTasks, rolloverTasks]);
+
+  const trajectoryTasks = useMemo(() => {
+    const byId = new Map<string, Task>();
+    for (const tk of historyTasks) byId.set(tk.id, tk);
+    for (const tk of rolloverTasks) byId.set(tk.id, tk);
+    for (const tk of todayTasks) byId.set(tk.id, tk);
+    return Array.from(byId.values());
+  }, [historyTasks, rolloverTasks, todayTasks]);
+
+  const calendarTasks = useMemo(() => {
+    const byId = new Map<string, Task>();
+    for (const tk of historyTasks) byId.set(tk.id, tk);
+    for (const tk of extraCalendarTasks) byId.set(tk.id, tk);
+    for (const tk of rolloverTasks) byId.set(tk.id, tk);
+    for (const tk of todayTasks) byId.set(tk.id, tk);
+    return Array.from(byId.values());
+  }, [historyTasks, todayTasks, rolloverTasks, extraCalendarTasks]);
 
   const muted = isRemindersMuted(settings);
 
@@ -155,29 +291,25 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       muted
         ? null
         : (pendingTasks.find(
-            (t) =>
-              isTaskOverdue(t) || (t.priority === 'P0' && isTaskUrgentSoon(t, new Date(), 10)),
+            (tk) =>
+              isTaskOverdue(tk) || (tk.priority === 'P0' && isTaskUrgentSoon(tk, new Date(), 10)),
           ) ?? null),
     [pendingTasks, muted],
   );
 
-  const [capNow, setCapNow] = useState<Date>(() => new Date());
-  const hasActiveFocusTimer = useMemo(
-    () => pendingTasks.some((t) => t.isFocused && t.focusStartedAt !== null),
-    [pendingTasks],
-  );
+  // Visual rhythm bars (4-5 gentle bars representing daily accumulated focus without any cap anxiety)
+  const focusMinutes = Math.max(0, Math.round(todayFocusedSec / 60));
+  const ringProgress = Math.min(1, focusMinutes / 180); // soft visual fill (3h = full glow, no red cap)
+  const miniRingCirc = 43.98; // r=7
+  const drawerRingCirc = 113.1; // r=18
+  const rhythmBars = useMemo(() => {
+    const weights = [0.42, 0.72, 0.95, 0.65, 0.84];
+    const scale = Math.min(1, Math.max(0.18, focusMinutes / 90));
+    return weights.map((w) => Math.max(20, Math.round(w * scale * 100)));
+  }, [focusMinutes]);
 
-  useEffect(() => {
-    setCapNow(new Date());
-    if (!hasActiveFocusTimer) return;
-    const id = window.setInterval(() => setCapNow(new Date()), 30_000);
-    return () => window.clearInterval(id);
-  }, [hasActiveFocusTimer, todayTasks]);
-
-  const capacity = useMemo(
-    () => computeCapacity(todayTasks, settings.dailyCapacityMin, capNow),
-    [todayTasks, settings.dailyCapacityMin, capNow],
-  );
+  const inspectedCompleted =
+    completedTasks.find((c) => c.id === inspectedCompletedId) ?? completedTasks[0] ?? null;
 
   const handleHeaderDrag = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -186,13 +318,57 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     void api.startWindowDrag();
   };
 
+  const inlineParsed = useMemo(
+    () => parseQuickCaptureInput(inlineInput, new Date(), settings.rolloverHour, locale),
+    [inlineInput, settings.rolloverHour, locale],
+  );
+  const hasInlinePriorityToken = inlineParsed.tokens.some((tok) => tok.kind === 'priority');
+  const effectiveDraftPriority: Priority =
+    draftPriority ?? (hasInlinePriorityToken ? inlineParsed.priority : 'P3');
+  const effectiveDraftBadge =
+    effectiveDraftPriority === 'P3'
+      ? null
+      : (formatPriorityBadge(effectiveDraftPriority, priorityStyle, locale) ??
+          (priorityStyle === 'code' ? effectiveDraftPriority : isZh ? '常规' : 'Normal'));
+
+  const inlineScheduleSummary = useMemo(() => {
+    if (draftStartTime && draftDueTime) return `${draftStartTime}→${draftDueTime}`;
+    if (draftStartTime) return `${draftStartDate && draftStartDate !== logicalToday ? `${draftStartDate.slice(5)} ` : ''}${draftStartTime}`;
+    if (draftDueTime) return `${draftDueDate && draftDueDate !== logicalToday ? `${draftDueDate.slice(5)} ` : ''}${draftDueTime}`;
+    const timeTok = inlineParsed.tokens.find((tok) => tok.kind === 'timeRange');
+    const dateTok = inlineParsed.tokens.find((tok) => tok.kind === 'date');
+    if (dateTok && timeTok) return `${dateTok.label} ${timeTok.label}`;
+    if (timeTok) return timeTok.label;
+    if (dateTok) return dateTok.label;
+    return null;
+  }, [draftStartDate, draftStartTime, draftDueDate, draftDueTime, logicalToday, inlineParsed.tokens]);
+
+  const is1800Active =
+    draftDueTime === '18:00' ||
+    (!draftDueTime && inlineParsed.tokens.some((tok) => tok.kind === 'timeRange' && tok.label.includes('18:00')));
+
+  const handleSelectDraftPriority = (target: Priority) => {
+    setDraftPriority(target);
+    inlineInputRef.current?.focus();
+  };
+
+  const handleToggle1800 = () => {
+    if (draftDueTime === '18:00') {
+      setDraftDueTime('');
+    } else {
+      setDraftDueTime('18:00');
+      if (!draftDueDate) setDraftDueDate(draftStartDate || logicalToday);
+    }
+    inlineInputRef.current?.focus();
+  };
+
   const handleInlineSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = parseQuickCaptureInput(inlineInput, new Date(), settings.rolloverHour, locale);
     if (!parsed.title.trim()) return;
 
-    const effectivePriority = draftPriority ?? parsed.priority;
-    const effectiveEst = draftEstMin ?? parsed.estimatedMin;
+    const parsedHasPriority = parsed.tokens.some((tok) => tok.kind === 'priority');
+    const effectivePriority = draftPriority ?? (parsedHasPriority ? parsed.priority : 'P3');
     const manualStartAt =
       draftStartTime.trim() !== ''
         ? buildIsoFromLocalDateTime(draftStartDate || logicalToday, draftStartTime)
@@ -209,22 +385,24 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     const effectiveScheduled =
       draftStartDate || (manualDueAt && draftDueDate ? draftDueDate : parsed.scheduledDate);
 
-    await api.createTask({
+    const created = await api.createTask({
       title: parsed.title,
       priority: effectivePriority,
-      estimatedMin: effectiveEst,
+      estimatedMin: parsed.estimatedMin,
       startAt: effectiveStartAt,
       dueAt: effectiveDueAt,
       scheduledDate: effectiveScheduled,
     });
+    if (created.scheduledDate !== logicalToday) {
+      setExtraCalendarTasks((prev) => [...prev.filter((x) => x.id !== created.id), created]);
+    }
     setInlineInput('');
     setDraftPriority(null);
-    setDraftEstMin(null);
-    setDraftHoursText('');
     setDraftStartDate('');
     setDraftStartTime('');
     setDraftDueDate('');
     setDraftDueTime('');
+    setShowRangeOptions(false);
     await onRefresh();
   };
 
@@ -278,7 +456,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         setCopiedTaskId((cur) => (cur === task.id ? null : cur));
       }, 1500);
     } catch {
-      // Clipboard may be unavailable in restricted contexts
+      // Clipboard unavailable
     }
   };
 
@@ -344,26 +522,89 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     await onRefresh();
   };
 
-  const updateDraftEstimate = (nextMin: number | null, nextHoursText?: string) => {
-    setDraftEstMin(nextMin);
-    setDraftHoursText(nextHoursText ?? formatMinutesToHoursInput(nextMin));
-    if (nextMin && draftStartTime) {
-      const computed = addMinutesToDateTime(draftStartDate || logicalToday, draftStartTime, nextMin);
-      if (computed) {
-        if (!draftStartDate) setDraftStartDate(logicalToday);
-        setDraftDueDate(computed.date);
-        setDraftDueTime(computed.time);
+  const flashMovedTask = (taskId: string) => {
+    setRecentlyMovedIds((prev) => {
+      const next = new Set(prev);
+      next.add(taskId);
+      return next;
+    });
+    window.setTimeout(() => {
+      setRecentlyMovedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(taskId);
+        return next;
+      });
+    }, 1750);
+  };
+
+  useEffect(() => {
+    if (!relayCandidate) return;
+    if (relayPaused) {
+      if (relayTimerRef.current) {
+        window.clearTimeout(relayTimerRef.current);
+        relayTimerRef.current = null;
       }
+      return;
+    }
+    if (relayTimerRef.current) {
+      window.clearTimeout(relayTimerRef.current);
+    }
+    relayTimerRef.current = window.setTimeout(() => {
+      setRelayCandidate(null);
+    }, 6200);
+    return () => {
+      if (relayTimerRef.current) {
+        window.clearTimeout(relayTimerRef.current);
+        relayTimerRef.current = null;
+      }
+    };
+  }, [relayCandidate, relayPaused]);
+
+  const combinedHighlightedIds = useMemo(() => {
+    const merged = new Set<string>(aiHighlightedTaskIds);
+    for (const id of recentlyMovedIds) merged.add(id);
+    return merged;
+  }, [aiHighlightedTaskIds, recentlyMovedIds]);
+
+  const handleToggleFocusLinked = async (taskId: string) => {
+    setRelayCandidate(null);
+    flashMovedTask(taskId);
+    await onToggleFocus(taskId);
+  };
+
+  const handleAddToFocusQueueLinked = async (taskId: string) => {
+    flashMovedTask(taskId);
+    await onAddToFocusQueue(taskId);
+  };
+
+  const handleRestoreDeletedLinked = async (taskId: string) => {
+    await onRestoreDeletedTask(taskId);
+    flashMovedTask(taskId);
+  };
+
+  const handleStopFocusLinked = async (taskId: string) => {
+    flashMovedTask(taskId);
+    await onStopFocus(taskId);
+  };
+
+  const handleCompleteLinked = async (task: Task) => {
+    const wasLastFocused =
+      task.status === 'pending' && task.isFocused && focusedTasks.length === 1;
+    const nextCandidate = wasLastFocused ? (queuedTasks[0] ?? null) : null;
+    if (task.status === 'completed') {
+      flashMovedTask(task.id);
+    }
+    await onToggleCompleteWithUndo(task);
+    if (nextCandidate) {
+      setRelayPaused(false);
+      setRelayCandidate(nextCandidate);
     }
   };
 
-  const showDraftToolbar =
-    draftFocused ||
-    inlineInput.trim().length > 0 ||
-    draftPriority !== null ||
-    draftEstMin !== null ||
-    draftStartTime !== '' ||
-    draftDueTime !== '';
+  const handleRenameTaskTitle = async (taskId: string, nextTitle: string) => {
+    await api.updateTask({ id: taskId, title: nextTitle });
+    await onRefresh();
+  };
 
   const toggleSubtaskDrawer = (taskId: string) => {
     setExpandedSubtaskIds((prev) => {
@@ -384,7 +625,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   const handleManualDrop = async (targetId: string) => {
     if (!draggedId || draggedId === targetId || settings.sortMode !== 'manual') return;
-    const ids = pendingTasks.map((t) => t.id);
+    const ids = pendingTasks.map((tk) => tk.id);
     const fromIdx = ids.indexOf(draggedId);
     const toIdx = ids.indexOf(targetId);
     if (fromIdx === -1 || toIdx === -1) return;
@@ -400,8 +641,24 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     void onSaveSettings({ ...settings, sortMode: nextMode });
   };
 
+  const handleCalendarQuickAdd = async (
+    dateStr: string,
+    title: string,
+    kind: 'start' | 'due',
+  ) => {
+    const created = await api.createTask({
+      title,
+      priority: 'P2',
+      scheduledDate: dateStr,
+      startAt: kind === 'start' ? buildIsoFromLocalDateTime(dateStr, '09:00') : null,
+      dueAt: kind === 'due' ? buildIsoFromLocalDateTime(dateStr, '18:00') : null,
+    });
+    setExtraCalendarTasks((prev) => [...prev.filter((x) => x.id !== created.id), created]);
+    await onRefresh();
+  };
+
   return (
-    <div className="h-full w-full p-1 bg-transparent">
+    <div className="relative h-full w-full p-1 bg-transparent">
       <div className="h-full w-full rounded-[22px] glass-surface p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter">
         {/* Draggable Header */}
         <header
@@ -414,50 +671,156 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           title={t.headerTitleTooltip}
         >
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-sky-300 shadow-[0_0_8px_rgba(125,211,252,0.65)] shrink-0" />
-            <h1 className="font-display text-[15px] font-semibold tracking-tight text-slate-50 whitespace-nowrap">
-              FloatPlan
+            <FloatPlanLogo size={20} />
+            <h1
+              className="font-display text-[15px] font-semibold tracking-tight whitespace-nowrap"
+              style={{ color: 'var(--fp-text)' }}
+            >
+              {isZh ? '微澜' : 'RippleDesk'}
             </h1>
-            <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-slate-300 whitespace-nowrap shrink-0">
-              {logicalToday.slice(5)}
-            </span>
+            {(settings.aiApiEnabled || aiActivities.length > 0) && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowAiLog((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium transition-colors"
+                  style={{
+                    backgroundColor: activeAiRibbon ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+                    border: `1px solid ${activeAiRibbon ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
+                    color: activeAiRibbon ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                  }}
+                  title={isZh ? 'AI 协作动态（点击查看最近操作）' : 'AI sync activity (click to inspect)'}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${activeAiRibbon ? 'motion-safe:animate-pulse' : ''}`}
+                    style={{ backgroundColor: activeAiRibbon ? 'var(--fp-accent)' : 'var(--fp-emerald)' }}
+                  />
+                  <span>AI</span>
+                </button>
+                {showAiLog && (
+                  <div className="absolute left-0 top-7 z-30 w-64 rounded-xl glass-surface p-2 shadow-xl space-y-1.5 text-[11px] fp-surface-enter">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="font-medium" style={{ color: 'var(--fp-text)' }}>
+                        {isZh ? '最近 AI 协作动态' : 'Recent AI Activity'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowAiLog(false)}
+                        className="p-0.5 rounded hover:bg-[var(--fp-card-subtle)]"
+                        style={{ color: 'var(--fp-text-3)' }}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                    {aiActivities.length === 0 ? (
+                      <div className="px-1 py-2 text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+                        {isZh ? 'AI 接口已就绪，暂无后台操作记录' : 'AI API ready · no recent changes'}
+                      </div>
+                    ) : (
+                      <div className="space-y-1 max-h-44 overflow-y-auto fp-scroll">
+                        {aiActivities.slice(0, 5).map((ev) => (
+                          <div
+                            key={ev.id}
+                            className="rounded-lg px-2 py-1.5 flex items-center justify-between gap-2"
+                            style={{
+                              backgroundColor: 'var(--fp-card-subtle)',
+                              border: '1px solid var(--fp-border)',
+                            }}
+                          >
+                            <div className="min-w-0">
+                              <div className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+                                {ev.detail || ev.title}
+                              </div>
+                              <div className="text-[9.5px] font-mono" style={{ color: 'var(--fp-text-3)' }}>
+                                {new Date(ev.timestamp).toLocaleTimeString([], {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                                {ev.sourceApp ? ` · ${ev.sourceApp}` : ''}
+                              </div>
+                            </div>
+                            {onUndoAiActivity && (ev.kind === 'created' || ev.kind === 'completed') && ev.taskId && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onUndoAiActivity(ev);
+                                  setShowAiLog(false);
+                                }}
+                                className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] hover:opacity-85"
+                                style={{
+                                  backgroundColor: 'var(--fp-card)',
+                                  color: 'var(--fp-accent)',
+                                }}
+                              >
+                                {isZh ? '撤销' : 'Undo'}
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
+            {(() => {
+              const globalShortcut = formatShortcutDisplay(settings.shortcutQuickCapture, { compact: true });
+              const inPanelShortcut = isMacPlatform() ? '⌘K' : 'Ctrl+K';
+              const displayKey = globalShortcut || inPanelShortcut;
+              return (
+                <button
+                  type="button"
+                  onClick={() => setQuickCaptureOpen(true)}
+                  className="inline-flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[10.5px] font-mono transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  style={{ color: 'var(--fp-text-2)' }}
+                  title={
+                    isZh
+                      ? `快速录入（全局 ${displayKey} · 面板内 ${inPanelShortcut}）`
+                      : `Quick Capture (Global ${displayKey} · In-panel ${inPanelShortcut})`
+                  }
+                >
+                  <Zap className="w-3 h-3" style={{ color: 'var(--fp-accent)' }} />
+                  <span>{displayKey}</span>
+                </button>
+              );
+            })()}
             <button
               type="button"
               onClick={toggleSortMode}
-              className={`inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[10.5px] whitespace-nowrap transition-colors ${
-                settings.sortMode === 'smart'
-                  ? 'bg-sky-400/15 text-sky-200 border border-sky-400/30'
-                  : 'bg-white/10 text-slate-200 border border-white/15'
-              }`}
+              className="p-1.5 rounded-lg transition-colors bg-[var(--fp-card-subtle)]"
+              style={{
+                color: settings.sortMode === 'smart' ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+              }}
               title={t.sortTitle}
             >
-              <ArrowDownUp className="w-3 h-3" />
-              {settings.sortMode === 'smart' ? t.sortSmart : t.sortManual}
+              <ArrowDownUp className="w-3.5 h-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={() => void api.setClickThrough(!clickThrough)}
-              className={`p-1.5 rounded-lg transition-colors ${
-                clickThrough
-                  ? 'bg-red-500/25 text-red-200'
-                  : 'hover:bg-white/10 text-slate-300'
-              }`}
-              title={t.clickThroughTitle(formatShortcutDisplay(settings.shortcutClickThrough))}
-            >
-              <Lock className="w-3.5 h-3.5" />
-            </button>
+            {(enableClickThroughLock || clickThrough) && (
+              <button
+                type="button"
+                onClick={() => void api.setClickThrough(!clickThrough)}
+                className="p-1.5 rounded-lg transition-colors"
+                style={{
+                  backgroundColor: clickThrough ? 'var(--fp-rose-soft)' : 'transparent',
+                  color: clickThrough ? 'var(--fp-rose)' : 'var(--fp-text-2)',
+                }}
+                title={t.clickThroughTitle(formatShortcutDisplay(settings.shortcutClickThrough))}
+              >
+                <Lock className="w-3.5 h-3.5" />
+              </button>
+            )}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setShowMuteMenu((m) => !m)}
-                className={`p-1.5 rounded-lg transition-colors ${
-                  muted
-                    ? 'bg-rose-500/20 text-rose-200 border border-rose-400/35'
-                    : 'hover:bg-white/10 text-slate-300'
-                }`}
+                className="p-1.5 rounded-lg transition-colors"
+                style={{
+                  backgroundColor: muted ? 'var(--fp-rose-soft)' : 'transparent',
+                  color: muted ? 'var(--fp-rose)' : 'var(--fp-text-2)',
+                }}
                 title={muted ? t.muteTitleMuted : t.muteTitleActive}
               >
                 {muted ? <BellOff className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
@@ -467,28 +830,32 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => applyQuickMute('1h')}
-                    className="rounded-lg px-2 py-1 text-left text-slate-200 hover:bg-white/10"
+                    className="rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+                    style={{ color: 'var(--fp-text)' }}
                   >
                     {t.mute1h}
                   </button>
                   <button
                     type="button"
                     onClick={() => applyQuickMute('2h')}
-                    className="rounded-lg px-2 py-1 text-left text-slate-200 hover:bg-white/10"
+                    className="rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+                    style={{ color: 'var(--fp-text)' }}
                   >
                     {t.mute2h}
                   </button>
                   <button
                     type="button"
                     onClick={() => applyQuickMute('today')}
-                    className="rounded-lg px-2 py-1 text-left text-slate-200 hover:bg-white/10"
+                    className="rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+                    style={{ color: 'var(--fp-text)' }}
                   >
                     {t.muteToday}
                   </button>
                   <button
                     type="button"
                     onClick={() => applyQuickMute('forever')}
-                    className="rounded-lg px-2 py-1 text-left text-slate-200 hover:bg-white/10"
+                    className="rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+                    style={{ color: 'var(--fp-text)' }}
                   >
                     {t.muteForever}
                   </button>
@@ -496,7 +863,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => applyQuickMute('off')}
-                      className="rounded-lg px-2 py-1 text-left text-sky-200 bg-sky-400/15 hover:bg-sky-400/25 mt-0.5"
+                      className="rounded-lg px-2 py-1 text-left mt-0.5 font-medium"
+                      style={{
+                        backgroundColor: 'var(--fp-accent-soft)',
+                        color: 'var(--fp-accent)',
+                      }}
                     >
                       {t.muteOff}
                     </button>
@@ -506,10 +877,42 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             </div>
             <button
               type="button"
+              onClick={handleQuickToggleTheme}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                saveAppearancePrefs({ mode: 'system' });
+              }}
+              className="relative p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)]"
+              style={{
+                color: isDarkTheme ? 'var(--fp-amber)' : 'var(--fp-accent)',
+              }}
+              title={
+                isZh
+                  ? appearanceMode === 'system'
+                    ? `跟随系统（当前${isDarkTheme ? '深色' : '浅色'}）｜点击切至${isDarkTheme ? '浅色' : '深色'}`
+                    : `当前${isDarkTheme ? '深色' : '浅色'}模式｜点击切至${isDarkTheme ? '浅色' : '深色'}（右键恢复跟随系统）`
+                  : appearanceMode === 'system'
+                    ? `System (${isDarkTheme ? 'Dark' : 'Light'}) · Click to switch`
+                    : `${isDarkTheme ? 'Dark' : 'Light'} mode · Click to switch (Right-click for System)`
+              }
+              aria-label={isZh ? '快速切换亮暗色' : 'Toggle light/dark theme'}
+            >
+              {isDarkTheme ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              {appearanceMode === 'system' && (
+                <span
+                  className="absolute right-1 bottom-1 w-1.5 h-1.5 rounded-full"
+                  style={{ backgroundColor: 'var(--fp-emerald)' }}
+                />
+              )}
+            </button>
+            <button
+              type="button"
               onClick={() => setShowSettings((s) => !s)}
-              className={`p-1.5 rounded-lg transition-colors ${
-                showSettings ? 'bg-sky-400/20 text-sky-200' : 'hover:bg-white/10 text-slate-300'
-              }`}
+              className="p-1.5 rounded-lg transition-colors"
+              style={{
+                backgroundColor: showSettings ? 'var(--fp-accent-soft)' : 'transparent',
+                color: showSettings ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+              }}
               title={t.settingsTitle}
             >
               <SettingsIcon className="w-3.5 h-3.5" />
@@ -517,7 +920,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             <button
               type="button"
               onClick={onCollapseCapsule}
-              className="inline-flex items-center gap-1 rounded-lg border border-sky-400/35 bg-sky-400/15 px-1.5 py-1 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/25 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[10.5px] font-medium transition-opacity hover:opacity-90 whitespace-nowrap"
+              style={{
+                backgroundColor: 'var(--fp-accent-soft)',
+                border: '1px solid var(--fp-accent-border)',
+                color: 'var(--fp-accent)',
+              }}
               title={t.collapseCapsuleTitle}
             >
               <Minimize2 className="w-3 h-3" />
@@ -527,7 +935,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         </header>
 
         {clickThrough && (
-          <div className="rounded-xl border border-red-400/40 bg-red-500/15 px-2.5 py-1.5 text-[11px] text-red-100 shrink-0">
+          <div
+            className="rounded-xl px-2.5 py-1.5 text-[11px] shrink-0"
+            style={{
+              backgroundColor: 'var(--fp-rose-soft)',
+              border: '1px solid var(--fp-rose-border)',
+              color: 'var(--fp-rose)',
+            }}
+          >
             {t.clickThroughPrefix}
             <kbd className="font-mono">{formatShortcutDisplay(settings.shortcutClickThrough)}</kbd>
             {t.clickThroughSuffix}
@@ -545,18 +960,312 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             onImported={onRefresh}
             onPreviewPeriodic={onPreviewPeriodic}
             onPreviewTaskAlert={onPreviewTaskAlert}
+            onSimulateAiActivity={onSimulateAiActivity}
           />
         ) : (
           <>
+            {/* Navigation & Pure-Graphic Focus Rhythm Trigger Row */}
+            <div className="flex items-center justify-between gap-2 shrink-0">
+              {/* Today / Calendar Segmented Switch */}
+              <div
+                className="inline-flex items-center rounded-xl p-0.5"
+                style={{
+                  backgroundColor: 'var(--fp-card-subtle)',
+                  border: '1px solid var(--fp-border)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setActiveView('today')}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all"
+                  style={{
+                    backgroundColor: activeView === 'today' ? 'var(--fp-card)' : 'transparent',
+                    color: activeView === 'today' ? 'var(--fp-text)' : 'var(--fp-text-3)',
+                    boxShadow: activeView === 'today' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+                  }}
+                >
+                  <ListTodo className="w-3 h-3" />
+                  <span>{isZh ? '今日' : 'Today'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('calendar')}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all"
+                  style={{
+                    backgroundColor: activeView === 'calendar' ? 'var(--fp-card)' : 'transparent',
+                    color: activeView === 'calendar' ? 'var(--fp-text)' : 'var(--fp-text-3)',
+                    boxShadow: activeView === 'calendar' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+                  }}
+                >
+                  <Calendar className="w-3 h-3" />
+                  <span>{isZh ? '日历' : 'Calendar'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('trajectory')}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all"
+                  style={{
+                    backgroundColor: activeView === 'trajectory' ? 'var(--fp-card)' : 'transparent',
+                    color: activeView === 'trajectory' ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                    boxShadow: activeView === 'trajectory' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+                  }}
+                  title={isZh ? '查看你的专注节律、高光时刻与复盘' : 'View focus trajectory & insights'}
+                >
+                  <Compass className="w-3 h-3" />
+                  <span>{isZh ? '轨迹' : 'Journey'}</span>
+                </button>
+              </div>
+
+              {/* Interactive Pure-Graphic Dual Trigger: Focus Ring + Wave | Completed Gems */}
+              <button
+                type="button"
+                onClick={() => setRhythmOpen((o) => !o)}
+                className="inline-flex items-center gap-2 rounded-xl px-2.5 py-1 transition-all"
+                style={{
+                  backgroundColor: rhythmOpen ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+                  border: `1px solid ${rhythmOpen ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
+                }}
+                aria-expanded={rhythmOpen}
+                title={
+                  isZh
+                    ? `已专注时长 ${formatFocusedDuration(todayFocusedSec, locale)} · 已完成 ${completedTasks.length} 项｜点击${rhythmOpen ? '收起' : '展开'}专注看板`
+                    : `Focused ${formatFocusedDuration(todayFocusedSec, locale)} today · ${completedTasks.length} done · Click to ${rhythmOpen ? 'hide' : 'open'} Focus Board`
+                }
+              >
+                {/* Mini Luminous Focus Ring + 4-Bar Energy Wave */}
+                <span className="inline-flex items-center gap-1.5">
+                  <svg width="16" height="16" viewBox="0 0 18 18" className="-rotate-90">
+                    <circle
+                      cx="9"
+                      cy="9"
+                      r="7"
+                      fill="none"
+                      stroke="var(--fp-border-strong)"
+                      strokeWidth="2"
+                    />
+                    <circle
+                      cx="9"
+                      cy="9"
+                      r="7"
+                      fill="none"
+                      stroke="var(--fp-accent)"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeDasharray={miniRingCirc}
+                      strokeDashoffset={miniRingCirc * (1 - Math.max(0.08, ringProgress))}
+                    />
+                  </svg>
+                  <span className="inline-flex items-end gap-[2px] h-3">
+                    {rhythmBars.slice(0, 4).map((pct, i) => (
+                      <span
+                        key={i}
+                        className="w-[2.5px] rounded-full transition-all duration-300"
+                        style={{
+                          height: `${Math.max(28, pct)}%`,
+                          backgroundColor: 'var(--fp-accent)',
+                          opacity: 0.55 + i * 0.12,
+                        }}
+                      />
+                    ))}
+                  </span>
+                </span>
+
+                <span className="w-[1px] h-3" style={{ backgroundColor: 'var(--fp-border-strong)' }} />
+
+                {/* Growing Emerald Completion Gems */}
+                <span className="inline-flex items-center gap-1">
+                  {completedTasks.length === 0 ? (
+                    <span
+                      className="w-2 h-2 rounded-full border"
+                      style={{ borderColor: 'var(--fp-border-strong)' }}
+                    />
+                  ) : (
+                    completedTasks.slice(0, 5).map((ct) => (
+                      <span
+                        key={ct.id}
+                        className="w-2 h-2 rounded-full"
+                        style={{
+                          backgroundColor: 'var(--fp-emerald)',
+                          boxShadow: '0 0 6px var(--fp-emerald-border)',
+                        }}
+                      />
+                    ))
+                  )}
+                  {completedTasks.length > 5 && (
+                    <span
+                      className="text-[9.5px] font-mono tabular-nums"
+                      style={{ color: 'var(--fp-emerald)' }}
+                    >
+                      +{completedTasks.length - 5}
+                    </span>
+                  )}
+                </span>
+              </button>
+            </div>
+
+            {/* Expandable 2-Tile Bento Rhythm Drawer (Daily Focused Duration + Completed Constellation) */}
+            <div className="fp-accordion shrink-0" data-open={rhythmOpen ? 'true' : 'false'}>
+              <div>
+                <div className="grid grid-cols-2 gap-2 pb-0.5">
+                  {/* Left Tile: Daily Focused Duration Ring + Rhythm Bars */}
+                  <div
+                    className="fp-bento-card rounded-2xl p-2.5 flex flex-col justify-between gap-1.5"
+                    title={
+                      isZh
+                        ? '今日已累计专注时长，不设上限，按自己的节奏稳步推进'
+                        : 'Total focused time today, no daily cap'
+                    }
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10.5px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
+                        {isZh ? '已专注时长' : 'Focused Time'}
+                      </span>
+                      <span
+                        className="text-[11.5px] font-mono font-semibold tabular-nums"
+                        style={{ color: 'var(--fp-accent)' }}
+                      >
+                        {formatFocusedDuration(todayFocusedSec, locale)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <svg width="42" height="42" viewBox="0 0 44 44" className="-rotate-90 shrink-0">
+                        <circle
+                          cx="22"
+                          cy="22"
+                          r="18"
+                          fill="none"
+                          stroke="var(--fp-border-strong)"
+                          strokeWidth="3.5"
+                        />
+                        <circle
+                          cx="22"
+                          cy="22"
+                          r="18"
+                          fill="none"
+                          stroke="var(--fp-accent)"
+                          strokeWidth="3.8"
+                          strokeLinecap="round"
+                          strokeDasharray={drawerRingCirc}
+                          strokeDashoffset={drawerRingCirc * (1 - Math.max(0.06, ringProgress))}
+                          className="transition-all duration-500"
+                        />
+                      </svg>
+                      <div className="flex-1 flex items-end justify-end gap-1.5 h-9 pr-1">
+                        {rhythmBars.map((pct, idx) => (
+                          <span
+                            key={idx}
+                            className="w-[6px] rounded-full transition-all duration-500"
+                            style={{
+                              height: `${pct}%`,
+                              backgroundColor: 'var(--fp-accent)',
+                              opacity: 0.4 + idx * 0.14,
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <div className="text-[9.5px] truncate" style={{ color: 'var(--fp-text-3)' }}>
+                      {focusMinutes === 0
+                        ? isZh
+                          ? '开始专注即自动累计'
+                          : 'Auto-tracks while focusing'
+                        : isZh
+                          ? '按自己的节奏稳步累积'
+                          : 'Steady pace · no daily cap'}
+                    </div>
+                  </div>
+
+                  {/* Right Tile: Completed Sprout Constellation (Click to Inspect & Restore) */}
+                  <div
+                    className="fp-bento-card rounded-2xl p-2.5 flex flex-col justify-between gap-1.5"
+                    title={
+                      isZh
+                        ? '已专注看板：点击任意嫩芽可查看已完成事项或一键恢复'
+                        : 'Completed board: click any sprout to inspect or restore'
+                    }
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10.5px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
+                        {isZh ? '已专注看板' : 'Done Board'}
+                      </span>
+                      <span
+                        className="text-[11px] font-mono font-semibold tabular-nums"
+                        style={{ color: 'var(--fp-emerald)' }}
+                      >
+                        {isZh ? `${completedTasks.length} 项` : completedTasks.length}
+                      </span>
+                    </div>
+
+                    {completedTasks.length === 0 ? (
+                      <div
+                        className="flex-1 flex items-center justify-center text-center text-[10px] leading-snug"
+                        style={{ color: 'var(--fp-text-3)' }}
+                      >
+                        {isZh ? '完成 1 项即点亮 1 颗嫩芽' : 'Finish a task to light a sprout'}
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-1 flex-wrap">
+                          {completedTasks.slice(0, 8).map((ct) => {
+                            const selected = inspectedCompleted?.id === ct.id;
+                            return (
+                              <button
+                                key={ct.id}
+                                type="button"
+                                onClick={() => setInspectedCompletedId(ct.id)}
+                                className="rounded-full p-0.5 transition-transform hover:scale-110"
+                                style={{
+                                  outline: selected ? '1.5px solid var(--fp-emerald)' : 'none',
+                                }}
+                                title={ct.title}
+                              >
+                                <SproutBadge size={18} />
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {inspectedCompleted && (
+                          <div className="flex items-center justify-between gap-1 pt-0.5">
+                            <span
+                              className="text-[10px] truncate"
+                              style={{ color: 'var(--fp-text-2)' }}
+                              title={inspectedCompleted.title}
+                            >
+                              {inspectedCompleted.title}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void onToggleCompleteWithUndo(inspectedCompleted)}
+                              className="shrink-0 p-1 rounded-md hover:bg-[var(--fp-card-subtle)]"
+                              style={{ color: 'var(--fp-text-3)' }}
+                              title={t.restorePendingTitle}
+                            >
+                              <RotateCcw className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
             {activePeriodicReminder && (
-              <div className="rounded-xl border border-sky-400/40 bg-sky-400/15 px-3 py-2 flex items-center justify-between gap-2 shrink-0 fp-surface-enter">
+              <div
+                className="rounded-2xl px-3 py-2 flex items-center justify-between gap-2 shrink-0 fp-surface-enter"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  border: '1px solid var(--fp-accent-border)',
+                }}
+              >
                 <div className="flex items-center gap-2 min-w-0">
-                  <Coffee className="w-4 h-4 text-sky-300 shrink-0" />
+                  <Coffee className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-accent)' }} />
                   <div className="min-w-0">
-                    <div className="text-[11px] font-medium text-sky-200">
+                    <div className="text-[10.5px] font-medium" style={{ color: 'var(--fp-accent)' }}>
                       {t.periodicLabel(activePeriodicReminder.intervalMin)}
                     </div>
-                    <div className="text-xs text-slate-50 truncate">
+                    <div className="text-xs truncate" style={{ color: 'var(--fp-text)' }}>
                       {activePeriodicReminder.title}
                     </div>
                   </div>
@@ -565,14 +1274,19 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   <button
                     type="button"
                     onClick={onDismissPeriodic}
-                    className="rounded-lg border border-sky-400/45 bg-sky-400/20 px-2 py-1 text-[11px] font-medium text-sky-100 hover:bg-sky-400/30"
+                    className="rounded-lg px-2 py-1 text-[11px] font-medium"
+                    style={{
+                      backgroundColor: 'var(--fp-card)',
+                      color: 'var(--fp-accent)',
+                    }}
                   >
                     {t.gotIt}
                   </button>
                   <button
                     type="button"
                     onClick={onSnoozePeriodic}
-                    className="rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[11px] text-slate-200 hover:bg-white/15"
+                    className="rounded-lg px-2 py-1 text-[11px] bg-[var(--fp-card-subtle)]"
+                    style={{ color: 'var(--fp-text-2)' }}
                   >
                     {t.snooze10m}
                   </button>
@@ -580,325 +1294,702 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </div>
             )}
 
-            {previewTaskAlert && (
-              <div className="rounded-xl border border-red-400/45 bg-red-500/18 px-3 py-2 flex items-center justify-between gap-2 shrink-0 fp-surface-enter">
-                <div className="flex items-center gap-2 min-w-0">
-                  <AlertTriangle className="w-4 h-4 text-red-300 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-medium text-red-200">
-                      {previewTaskAlert.subtitle}
-                    </div>
-                    <div className="text-xs text-red-50 truncate">{previewTaskAlert.title}</div>
-                  </div>
+            {activeAiRibbon && (
+              <div
+                onMouseEnter={() => onPauseAiRibbon?.(true)}
+                onMouseLeave={() => onPauseAiRibbon?.(false)}
+                className="rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0 fp-surface-enter"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  border: '1px solid var(--fp-accent-border)',
+                }}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-accent)' }} />
+                  <span className="text-[11px] truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+                    {activeAiRibbon.detail || activeAiRibbon.title}
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={onClearPreviewTaskAlert}
-                  className="shrink-0 rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[11px] text-slate-100 hover:bg-white/15"
-                >
-                  {t.closePreview}
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  {onUndoAiActivity &&
+                    (activeAiRibbon.kind === 'created' || activeAiRibbon.kind === 'completed') &&
+                    activeAiRibbon.taskId && (
+                      <button
+                        type="button"
+                        onClick={() => onUndoAiActivity(activeAiRibbon)}
+                        className="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                        style={{
+                          backgroundColor: 'var(--fp-card)',
+                          color: 'var(--fp-accent)',
+                        }}
+                      >
+                        {isZh ? '撤销' : 'Undo'}
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={onDismissAiRibbon}
+                    className="p-0.5 rounded-md hover:bg-[var(--fp-card-subtle)]"
+                    style={{ color: 'var(--fp-text-3)' }}
+                    aria-label="Dismiss AI notice"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
             )}
 
-            {urgentAlertTask && !previewTaskAlert && (
-              <div className="rounded-xl border border-red-400/45 bg-red-500/18 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+            {activeTaskAlert && (
+              <div
+                className="rounded-2xl px-3 py-2 flex items-center justify-between gap-2 shrink-0 fp-surface-enter"
+                style={{
+                  backgroundColor: 'var(--fp-rose-soft)',
+                  border: '1px solid var(--fp-rose-border)',
+                }}
+              >
                 <div className="flex items-center gap-2 min-w-0">
-                  <AlertTriangle className="w-4 h-4 text-red-300 shrink-0" />
+                  <AlertTriangle className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-rose)' }} />
                   <div className="min-w-0">
-                    <div className="text-[11px] font-medium text-red-200">
-                      {isTaskOverdue(urgentAlertTask) ? t.taskOverdue : t.taskDueSoon}
+                    <div className="text-[11px] font-medium" style={{ color: 'var(--fp-rose)' }}>
+                      {activeTaskAlert.subtitle}
                     </div>
-                    <div className="text-xs text-red-50 truncate">{urgentAlertTask.title}</div>
+                    <div className="text-xs truncate" style={{ color: 'var(--fp-text)' }}>
+                      {activeTaskAlert.title}
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
+                  {activeTaskAlert.taskId && (
+                    <button
+                      type="button"
+                      onClick={() => onFocusAlertTask(activeTaskAlert.taskId!)}
+                      className="rounded-lg px-2 py-1 text-[11px] font-medium"
+                      style={{
+                        backgroundColor: 'var(--fp-card)',
+                        color: 'var(--fp-rose)',
+                      }}
+                    >
+                      {t.focusNow}
+                    </button>
+                  )}
+                  {activeTaskAlert.taskId && (
+                    <button
+                      type="button"
+                      onClick={() => onDeferAlertTask(activeTaskAlert.taskId!)}
+                      className="rounded-lg px-1.5 py-1 text-[11px] bg-[var(--fp-card-subtle)]"
+                      style={{ color: 'var(--fp-text-2)' }}
+                    >
+                      {t.defer1h}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => void onToggleFocus(urgentAlertTask.id)}
-                    className="rounded-lg border border-red-300/45 bg-red-500/25 px-2 py-1 text-[11px] font-medium text-red-50 hover:bg-red-500/35"
+                    onClick={onDismissTaskAlert}
+                    className="shrink-0 rounded-lg px-2 py-1 text-[11px] bg-[var(--fp-card)]"
+                    style={{ color: 'var(--fp-text)' }}
                   >
-                    {t.focusNow}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void api.deferTask(urgentAlertTask.id, '+1h', logicalToday).then(onRefresh)
-                    }
-                    className="rounded-lg border border-white/15 bg-white/10 px-2 py-1 text-[11px] text-slate-200 hover:bg-white/15"
-                  >
-                    {t.defer1h}
+                    {activeTaskAlert.isPreview ? t.closePreview : t.gotIt}
                   </button>
                 </div>
               </div>
             )}
 
-            <RolloverBanner
-              rolloverTasks={rolloverTasks}
-              locale={locale}
-              onMoveAll={() =>
-                void api
-                  .rolloverTasks(
-                    'move_all',
-                    rolloverTasks.map((rt) => rt.id),
-                    logicalToday,
-                  )
-                  .then(onRefresh)
-              }
-              onAbandonAll={() =>
-                void api
-                  .rolloverTasks(
-                    'abandon_all',
-                    rolloverTasks.map((rt) => rt.id),
-                    logicalToday,
-                  )
-                  .then(onRefresh)
-              }
-            />
-
-            <FocusedStrip
-              focusedTasks={focusedTasks}
-              locale={locale}
-              collapsed={focusStripCollapsed}
-              onToggleCollapse={() => setFocusStripCollapsed((c) => !c)}
-              onCollapseCapsule={onCollapseCapsule}
-              onToggleFocus={(id) => void onToggleFocus(id)}
-              onToggleComplete={(task) => void onToggleCompleteWithUndo(task)}
-              onStopFocus={(id) => void onStopFocus(id)}
-              onSetFocusState={(id, st) => void onSetFocusState(id, st)}
-              onJumpToSource={(id) => void onJumpToSource(id)}
-            />
-
-            {/* Inline Quick Capture */}
-            <form onSubmit={handleInlineSubmit} className="space-y-1.5 shrink-0">
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={inlineInput}
-                  onFocus={() => setDraftFocused(true)}
-                  onChange={(e) => setInlineInput(e.target.value)}
-                  placeholder={t.inlinePlaceholder}
-                  className="flex-1 rounded-xl border border-white/15 bg-[#282E3A]/75 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-400 focus:border-sky-400/50 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={!inlineInput.trim()}
-                  className="shrink-0 rounded-xl border border-sky-400/45 bg-sky-400/20 p-2 text-sky-100 hover:bg-sky-400/30 disabled:opacity-40"
-                  title={t.addTaskBtn}
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
-
-              {showDraftToolbar && (
-                <div className="rounded-xl border border-white/10 bg-[#282E3A]/70 p-2 space-y-1.5 text-[11px] fp-surface-enter">
-                  <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                    <div className="flex items-center gap-1">
-                      <span className="text-slate-400 text-[10.5px]">{t.priorityLabel}</span>
-                      {ALL_PRIORITIES.map((p) => {
-                        const active = (draftPriority ?? 'P2') === p;
-                        return (
-                          <button
-                            key={p}
-                            type="button"
-                            onClick={() => setDraftPriority(draftPriority === p ? null : p)}
-                            className={`rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] transition-colors ${
-                              active && draftPriority !== null
-                                ? PRIORITY_BADGE[p]
-                                : active
-                                  ? 'border-sky-400/30 bg-sky-400/10 text-sky-200'
-                                  : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
-                            }`}
-                          >
-                            {p}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <span className="text-slate-400 text-[10.5px]">{t.durationLabel}</span>
-                      {HOUR_PRESETS.map((preset) => (
-                        <button
-                          key={preset.label}
-                          type="button"
-                          onClick={() => {
-                            const next = draftEstMin === preset.min ? null : preset.min;
-                            updateDraftEstimate(next);
-                          }}
-                          className={`rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] transition-colors ${
-                            draftEstMin === preset.min
-                              ? 'border-sky-400/45 bg-sky-400/20 text-sky-100'
-                              : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
-                          }`}
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                      <div className="inline-flex items-center rounded-md border border-white/10 bg-[#303745]/80 px-1.5 py-0.5">
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          placeholder={t.durationPlaceholder}
-                          value={draftHoursText}
-                          onChange={(e) => {
-                            const raw = e.target.value;
-                            updateDraftEstimate(parseHoursToMinutes(raw), raw);
-                          }}
-                          className="w-10 bg-transparent text-center font-mono text-[10.5px] text-sky-200 placeholder:text-slate-500 focus:outline-none"
-                        />
-                        <span className="text-[10px] font-mono text-slate-400">h</span>
+            {activeView === 'calendar' ? (
+              <CalendarView
+                tasks={calendarTasks}
+                logicalToday={logicalToday}
+                locale={locale}
+                onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
+                onToggleFocus={(id) => void onToggleFocus(id)}
+                onQuickAddForDate={handleCalendarQuickAdd}
+              />
+            ) : activeView === 'trajectory' ? (
+              <TrajectoryView
+                tasks={trajectoryTasks}
+                logicalToday={logicalToday}
+                locale={locale}
+                aiActivityCount={aiActivities.length}
+                aiActivities={aiActivities}
+              />
+            ) : (
+              <>
+                {urgentAlertTask && !activeTaskAlert && (
+                  <div
+                    className="rounded-2xl px-3 py-2 flex items-center justify-between gap-2 shrink-0"
+                    style={{
+                      backgroundColor: 'var(--fp-rose-soft)',
+                      border: '1px solid var(--fp-rose-border)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <AlertTriangle className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-rose)' }} />
+                      <div className="min-w-0">
+                        <div className="text-[10.5px] font-medium" style={{ color: 'var(--fp-rose)' }}>
+                          {isTaskOverdue(urgentAlertTask) ? t.taskOverdue : t.taskDueSoon}
+                        </div>
+                        <div className="text-xs truncate" style={{ color: 'var(--fp-text)' }}>
+                          {urgentAlertTask.title}
+                        </div>
                       </div>
                     </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void onToggleFocus(urgentAlertTask.id)}
+                        className="rounded-lg px-2 py-1 text-[11px] font-medium"
+                        style={{
+                          backgroundColor: 'var(--fp-card)',
+                          color: 'var(--fp-rose)',
+                        }}
+                      >
+                        {t.focusNow}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void api.deferTask(urgentAlertTask.id, '+1h', logicalToday).then(onRefresh)
+                        }
+                        className="rounded-lg px-2 py-1 text-[11px] bg-[var(--fp-card-subtle)]"
+                        style={{ color: 'var(--fp-text-2)' }}
+                      >
+                        {t.defer1h}
+                      </button>
+                    </div>
                   </div>
+                )}
 
-                  <TimeRangePicker
-                    locale={locale}
-                    logicalToday={logicalToday}
-                    startDate={draftStartDate}
-                    startTime={draftStartTime}
-                    dueDate={draftDueDate}
-                    dueTime={draftDueTime}
-                    estimatedMin={draftEstMin}
-                    onChangeRange={(next) => {
-                      setDraftStartDate(next.startDate);
-                      setDraftStartTime(next.startTime);
-                      setDraftDueDate(next.dueDate);
-                      setDraftDueTime(next.dueTime);
-                      if (next.estimatedMin !== undefined) {
-                        setDraftEstMin(next.estimatedMin);
-                        setDraftHoursText(formatMinutesToHoursInput(next.estimatedMin));
-                      }
+                <RolloverBanner
+                  rolloverTasks={rolloverTasks}
+                  locale={locale}
+                  onMoveAll={() =>
+                    void api
+                      .rolloverTasks(
+                        'move_all',
+                        rolloverTasks.map((rt) => rt.id),
+                        logicalToday,
+                      )
+                      .then(onRefresh)
+                  }
+                  onAbandonAll={() =>
+                    void api
+                      .rolloverTasks(
+                        'abandon_all',
+                        rolloverTasks.map((rt) => rt.id),
+                        logicalToday,
+                      )
+                      .then(onRefresh)
+                  }
+                />
+
+                <FocusedStrip
+                  focusedTasks={focusedTasks}
+                  locale={locale}
+                  collapsed={focusStripCollapsed}
+                  showFocusStateBadges={showFocusStateBadges}
+                  highlightedTaskIds={combinedHighlightedIds}
+                  onToggleCollapse={() => setFocusStripCollapsed((c) => !c)}
+                  onCollapseCapsule={onCollapseCapsule}
+                  onToggleFocus={(id) => void handleToggleFocusLinked(id)}
+                  onToggleComplete={(task) => void handleCompleteLinked(task)}
+                  onStopFocus={(id) => void handleStopFocusLinked(id)}
+                  onSetFocusState={(id, st) => void onSetFocusState(id, st)}
+                  onJumpToSource={(id) => void onJumpToSource(id)}
+                  onToggleSubtask={(subId) => void onToggleSubtask(subId)}
+                  onAddSubtask={async (taskId, title) => {
+                    await api.addSubtask(taskId, title);
+                    await onRefresh();
+                  }}
+                />
+
+                {focusedTasks.length === 0 && relayCandidate && queuedTasks.some((q) => q.id === relayCandidate.id) && (
+                  <div
+                    onMouseEnter={() => setRelayPaused(true)}
+                    onMouseLeave={() => setRelayPaused(false)}
+                    className="rounded-2xl px-3 py-2 flex items-center justify-between gap-2 shrink-0 fp-surface-enter"
+                    style={{
+                      backgroundColor: 'var(--fp-emerald-soft)',
+                      border: '1px solid var(--fp-emerald-border)',
                     }}
-                  />
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <SproutBadge size={16} />
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-medium" style={{ color: 'var(--fp-emerald)' }}>
+                          {isZh ? '刚完成 1 项 · 顺手开始下一件？' : 'Done! Start the next one?'}
+                        </div>
+                        <div className="text-xs font-medium truncate" style={{ color: 'var(--fp-text)' }}>
+                          {relayCandidate.title}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleFocusLinked(relayCandidate.id)}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-opacity hover:opacity-90"
+                        style={{
+                          backgroundColor: 'var(--fp-card)',
+                          color: 'var(--fp-accent)',
+                          border: '1px solid var(--fp-accent-border)',
+                        }}
+                      >
+                        <Play className="w-2.5 h-2.5" />
+                        <span>{isZh ? '立即开始' : 'Start'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRelayCandidate(null)}
+                        className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)]"
+                        style={{ color: 'var(--fp-text-3)' }}
+                        aria-label="Dismiss relay"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                )}
 
-                  <div className="flex justify-end pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDraftFocused(false);
-                        setDraftPriority(null);
-                        setDraftEstMin(null);
-                        setDraftHoursText('');
-                        setDraftStartDate('');
-                        setDraftStartTime('');
-                        setDraftDueDate('');
-                        setDraftDueTime('');
+                {/* Inline Capture with Persistent Hints Below Input */}
+                <form onSubmit={handleInlineSubmit} className="space-y-1.5 shrink-0">
+                  <div className="flex items-center gap-1.5">
+                    <div
+                      className="flex-1 min-w-0 flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 transition-all"
+                      style={{
+                        backgroundColor: 'var(--fp-input-bg)',
+                        border: `1px solid ${
+                          effectiveDraftPriority === 'P0'
+                            ? 'var(--fp-rose-border)'
+                            : effectiveDraftPriority === 'P1'
+                              ? 'var(--fp-accent-border)'
+                              : 'var(--fp-border-strong)'
+                        }`,
                       }}
-                      className="text-[10.5px] text-slate-400 hover:text-slate-200"
                     >
-                      {t.collapseOptions}
+                      {effectiveDraftBadge && (
+                        <button
+                          type="button"
+                          onClick={() => handleSelectDraftPriority('P3')}
+                          className={`shrink-0 inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] fp-surface-enter ${
+                            priorityStyle === 'code' ? 'font-mono' : 'font-medium'
+                          } ${PRIORITY_BADGE[effectiveDraftPriority]}`}
+                          title={isZh ? '点击取消优先级标记' : 'Click to clear priority'}
+                        >
+                          <span>{effectiveDraftBadge}</span>
+                          <X className="w-2.5 h-2.5 opacity-70" />
+                        </button>
+                      )}
+                      <input
+                        ref={inlineInputRef}
+                        type="text"
+                        value={inlineInput}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          setInlineInput(nextVal);
+                          if (!nextVal.trim()) setDraftPriority(null);
+                        }}
+                        placeholder={isZh ? '记下一件要做的事…（支持 必做 / 18:00 / 30m）' : 'Add a task… (try Must / 18:00 / 30m)'}
+                        className="flex-1 min-w-0 bg-transparent py-0.5 text-xs focus:outline-none"
+                        style={{ color: 'var(--fp-text)' }}
+                      />
+                      {inlineParsed.estimatedMin && (
+                        <span
+                          className="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[9.5px] fp-surface-enter"
+                          style={{
+                            backgroundColor: 'var(--fp-accent-soft)',
+                            color: 'var(--fp-accent)',
+                          }}
+                        >
+                          {formatMinutesCompact(inlineParsed.estimatedMin)}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={!inlineInput.trim()}
+                      className="shrink-0 rounded-xl p-2 disabled:opacity-40 transition-opacity"
+                      style={{
+                        backgroundColor: 'var(--fp-accent-soft)',
+                        border: '1px solid var(--fp-accent-border)',
+                        color: 'var(--fp-accent)',
+                      }}
+                      title={t.addTaskBtn}
+                    >
+                      <Plus className="w-4 h-4" />
                     </button>
                   </div>
-                </div>
-              )}
-            </form>
 
-            <CapacityBar capacity={capacity} locale={locale} />
+                  {/* Live Bidirectional Quick-Tag Bar (Input ↔ Tags stay in sync) */}
+                  <div className="flex items-center justify-between gap-1 px-0.5">
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <div
+                        className="inline-flex items-center gap-0.5 rounded-lg p-0.5"
+                        style={{
+                          backgroundColor: 'var(--fp-card-subtle)',
+                          border: '1px solid var(--fp-border)',
+                        }}
+                        role="radiogroup"
+                        aria-label={isZh ? '任务优先级' : 'Task priority'}
+                      >
+                        {getPriorityOptions(priorityStyle, locale).map((opt) => {
+                          const active = isPrioritySelected(
+                            effectiveDraftPriority,
+                            opt.value,
+                            priorityStyle,
+                          );
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              onClick={() => handleSelectDraftPriority(opt.value)}
+                              className={`rounded-md border px-1.5 py-0.5 text-[10px] transition-all ${
+                                priorityStyle === 'code' ? 'font-mono' : 'font-medium'
+                              } ${
+                                active
+                                  ? PRIORITY_BADGE[opt.value]
+                                  : 'border-transparent text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
+                              }`}
+                              title={opt.label}
+                            >
+                              {opt.short}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleToggle1800}
+                        className="rounded-md border px-1.5 py-0.5 font-mono text-[10px] transition-colors"
+                        style={
+                          is1800Active
+                            ? {
+                                backgroundColor: 'var(--fp-accent-soft)',
+                                borderColor: 'var(--fp-accent-border)',
+                                color: 'var(--fp-accent)',
+                                fontWeight: 500,
+                              }
+                            : {
+                                backgroundColor: 'var(--fp-card-subtle)',
+                                borderColor: 'transparent',
+                                color: 'var(--fp-text-3)',
+                              }
+                        }
+                      >
+                        18:00
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowRangeOptions((v) => !v)}
+                        className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] transition-colors"
+                        style={
+                          showRangeOptions || inlineScheduleSummary
+                            ? {
+                                backgroundColor: 'var(--fp-accent-soft)',
+                                borderColor: 'var(--fp-accent-border)',
+                                color: 'var(--fp-accent)',
+                                fontWeight: 500,
+                              }
+                            : {
+                                backgroundColor: 'var(--fp-card-subtle)',
+                                borderColor: 'transparent',
+                                color: 'var(--fp-text-3)',
+                              }
+                        }
+                      >
+                        <CalendarClock className="w-2.5 h-2.5" />
+                        <span>{inlineScheduleSummary ?? (isZh ? '起止' : 'Schedule')}</span>
+                      </button>
+                    </div>
+                    <span className="text-[10px] font-mono shrink-0" style={{ color: 'var(--fp-text-3)' }}>
+                      ↵ {isZh ? '回车添加' : 'Enter'}
+                    </span>
+                  </div>
 
-            {/* Scrollable Task List */}
-            <div className="flex-1 min-h-0 overflow-y-auto fp-scroll space-y-1.5 pr-0.5">
-              {pendingTasks.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-white/15 py-10 text-center text-xs text-slate-400">
-                  {t.emptyListPrefix}
-                  <kbd className="font-mono text-slate-300">
-                    {formatShortcutDisplay(settings.shortcutQuickCapture)}
-                  </kbd>
-                  {t.emptyListSuffix}
-                </div>
-              ) : (
-                pendingTasks.map((task) => (
-                  <TaskCard
-                    key={task.id}
-                    task={task}
-                    locale={locale}
-                    logicalToday={logicalToday}
-                    sortMode={settings.sortMode}
-                    isEditing={editingTaskId === task.id}
-                    editDraft={editDraft}
-                    isSubtasksExpanded={expandedSubtaskIds.has(task.id)}
-                    subtaskDraft={subtaskDrafts[task.id] ?? ''}
-                    copied={copiedTaskId === task.id}
-                    onDragStart={() => setDraggedId(task.id)}
-                    onDrop={() => void handleManualDrop(task.id)}
-                    onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
-                    onToggleFocus={(id) => void onToggleFocus(id)}
-                    onDefer1h={(id) => void api.deferTask(id, '+1h', logicalToday).then(onRefresh)}
-                    onMoveTomorrow={(id) =>
-                      void api.deferTask(id, 'tomorrow', logicalToday).then(onRefresh)
-                    }
-                    onCopyTask={(tk) => void handleCopyTask(tk)}
-                    onOpenEditor={openTaskEditor}
-                    onChangeEditDraft={setEditDraft}
-                    onCancelEdit={() => setEditingTaskId(null)}
-                    onSaveEdit={(tk) => void handleSaveTaskEdit(tk)}
-                    onToggleSubtaskDrawer={toggleSubtaskDrawer}
-                    onToggleSubtask={(subId) => void onToggleSubtask(subId)}
-                    onDeleteSubtask={(subId) => void api.deleteSubtask(subId).then(onRefresh)}
-                    onChangeSubtaskDraft={(id, val) =>
-                      setSubtaskDrafts((prev) => ({ ...prev, [id]: val }))
-                    }
-                    onAddSubtask={(id) => void handleAddSubtask(id)}
-                    onSoftDelete={(tk) => void onSoftDeleteWithUndo(tk)}
-                    onWheelEstimate={onUpdateEstimate}
-                  />
-                ))
-              )}
+                  {showRangeOptions && (
+                    <div
+                      className="rounded-xl p-2 space-y-1.5 text-[11px] fp-surface-enter"
+                      style={{
+                        backgroundColor: 'var(--fp-card)',
+                        border: '1px solid var(--fp-border-strong)',
+                      }}
+                    >
+                      <TimeRangePicker
+                        locale={locale}
+                        logicalToday={logicalToday}
+                        startDate={draftStartDate}
+                        startTime={draftStartTime}
+                        dueDate={draftDueDate}
+                        dueTime={draftDueTime}
+                        estimatedMin={null}
+                        onChangeRange={(next) => {
+                          setDraftStartDate(next.startDate);
+                          setDraftStartTime(next.startTime);
+                          setDraftDueDate(next.dueDate);
+                          setDraftDueTime(next.dueTime);
+                        }}
+                      />
+                    </div>
+                  )}
+                </form>
 
-              {/* Collapsible Completed Section */}
-              {completedTasks.length > 0 && (
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowCompleted((v) => !v)}
-                    className="flex items-center gap-1.5 text-[11px] text-slate-400 hover:text-slate-200 py-1"
-                  >
-                    {showCompleted ? (
-                      <ChevronDown className="w-3.5 h-3.5" />
+                {/* Scrollable Queued Task List (Next — zero duplication with FocusedStrip) + Collapsible Completed */}
+                <div className="flex-1 min-h-0 overflow-y-auto fp-scroll space-y-1.5 pr-0.5">
+                  {focusedTasks.length > 0 && queuedTasks.length > 0 && (
+                    <div
+                      className="flex items-center justify-between px-1 pt-0.5 text-[10.5px] font-medium"
+                      style={{ color: 'var(--fp-text-3)' }}
+                    >
+                      <span>{isZh ? `接下来 · ${queuedTasks.length}` : `Next · ${queuedTasks.length}`}</span>
+                    </div>
+                  )}
+
+                  {queuedTasks.length === 0 ? (
+                    focusedTasks.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-8 gap-2.5 fp-surface-enter">
+                        <SunriseEmptyIllustration />
+                        <span
+                          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium"
+                          style={{
+                            backgroundColor: 'var(--fp-emerald-soft)',
+                            border: '1px solid var(--fp-emerald-border)',
+                            color: 'var(--fp-emerald)',
+                          }}
+                        >
+                          <SproutBadge size={15} />
+                          {isZh ? '今日清空' : 'All Clear'}
+                        </span>
+                      </div>
                     ) : (
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    )}
-                    {t.completedTitle(completedTasks.length)}
-                  </button>
-                  {showCompleted && (
-                    <div className="space-y-1 mt-1">
-                      {completedTasks.map((ct) => {
-                        const actualMin = Math.round(ct.actualSec / 60);
-                        return (
-                          <div
-                            key={ct.id}
-                            className="flex items-center justify-between gap-2 rounded-xl bg-[#282E3A]/45 border border-white/5 px-2.5 py-1.5 text-xs"
-                          >
-                            <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <button
-                                type="button"
-                                onClick={() => void onToggleCompleteWithUndo(ct)}
-                                className="w-3.5 h-3.5 rounded bg-sky-400/25 border border-sky-400/45 flex items-center justify-center shrink-0"
-                                title={t.restorePendingTitle}
+                      <div
+                        className="rounded-2xl px-3 py-4 text-center text-[11px]"
+                        style={{
+                          backgroundColor: 'var(--fp-card-subtle)',
+                          border: '1px dashed var(--fp-border)',
+                          color: 'var(--fp-text-3)',
+                        }}
+                      >
+                        {isZh
+                          ? '今日待办均已进入上方专注区，安心推进即可'
+                          : 'All pending tasks are in Focus above'}
+                      </div>
+                    )
+                  ) : (
+                    queuedTasks.map((task) => (
+                      <TaskCard
+                        key={task.id}
+                        task={task}
+                        locale={locale}
+                        logicalToday={logicalToday}
+                        sortMode={settings.sortMode}
+                        isEditing={editingTaskId === task.id}
+                        editDraft={editDraft}
+                        isSubtasksExpanded={expandedSubtaskIds.has(task.id)}
+                        subtaskDraft={subtaskDrafts[task.id] ?? ''}
+                        copied={copiedTaskId === task.id}
+                          aiHighlighted={aiHighlightedTaskIds.has(task.id)}
+                          landingHighlighted={recentlyMovedIds.has(task.id)}
+                        onDragStart={() => setDraggedId(task.id)}
+                        onDrop={() => void handleManualDrop(task.id)}
+                        onToggleComplete={(tk) => void handleCompleteLinked(tk)}
+                        onToggleFocus={(id) => void handleToggleFocusLinked(id)}
+                        onAddToFocusQueue={(id) => void handleAddToFocusQueueLinked(id)}
+                        onDefer1h={(id) => void api.deferTask(id, '+1h', logicalToday).then(onRefresh)}
+                        onMoveTomorrow={(id) =>
+                          void api.deferTask(id, 'tomorrow', logicalToday).then((moved) => {
+                            setExtraCalendarTasks((prev) => [
+                              ...prev.filter((tk) => tk.id !== moved.id),
+                              moved,
+                            ]);
+                            onRefresh();
+                          })
+                        }
+                        onCopyTask={(tk) => void handleCopyTask(tk)}
+                        onOpenEditor={openTaskEditor}
+                        onChangeEditDraft={setEditDraft}
+                        onCancelEdit={() => setEditingTaskId(null)}
+                        onSaveEdit={(tk) => void handleSaveTaskEdit(tk)}
+                        onToggleSubtaskDrawer={toggleSubtaskDrawer}
+                        onToggleSubtask={(subId) => void onToggleSubtask(subId)}
+                        onReorderSubtasks={(taskId, orderedIds) => void onReorderSubtasks(taskId, orderedIds)}
+                        onDeleteSubtask={(subId) => void api.deleteSubtask(subId).then(onRefresh)}
+                        onChangeSubtaskDraft={(id, val) =>
+                          setSubtaskDrafts((prev) => ({ ...prev, [id]: val }))
+                        }
+                        onAddSubtask={(id) => void handleAddSubtask(id)}
+                        onSoftDelete={(tk) => void onSoftDeleteWithUndo(tk)}
+                        onRenameTitle={handleRenameTaskTitle}
+                        onWheelEstimate={onUpdateEstimate}
+                      />
+                    ))
+                  )}
+
+                  {completedTasks.length > 0 && (
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setCompletedListOpen((o) => !o)}
+                        className="w-full flex items-center justify-between rounded-xl px-2 py-1.5 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+                        style={{ color: 'var(--fp-text-3)' }}
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          {completedListOpen ? (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          )}
+                          <SproutBadge size={14} />
+                          <span>
+                            {isZh
+                              ? `今日已完成 (${completedTasks.length})`
+                              : `Completed Today (${completedTasks.length})`}
+                          </span>
+                        </span>
+                      </button>
+
+                      {completedListOpen && (
+                        <div className="mt-1 space-y-1 pl-1">
+                          {completedTasks.map((ct) => (
+                            <div
+                              key={ct.id}
+                              className="group/done flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs transition-colors"
+                              style={{
+                                backgroundColor: 'var(--fp-card-subtle)',
+                                border: '1px solid var(--fp-border)',
+                              }}
+                            >
+                              <span
+                                className="truncate line-through opacity-60"
+                                style={{ color: 'var(--fp-text-2)' }}
+                                title={ct.title}
                               >
-                                <Check className="w-2.5 h-2.5 text-sky-200" />
-                              </button>
-                              <span className="line-through text-slate-400 truncate select-text cursor-text">
                                 {ct.title}
                               </span>
+                              <button
+                                type="button"
+                                onClick={() => void handleCompleteLinked(ct)}
+                                className="shrink-0 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] opacity-70 hover:opacity-100 transition-opacity"
+                                style={{
+                                  backgroundColor: 'var(--fp-card)',
+                                  color: 'var(--fp-text-2)',
+                                }}
+                                title={t.restorePendingTitle}
+                              >
+                                <RotateCcw className="w-2.5 h-2.5" />
+                                <span>{isZh ? '恢复' : 'Restore'}</span>
+                              </button>
                             </div>
-                            <span className="shrink-0 font-mono text-[10px] tabular-nums text-slate-500">
-                              {t.actualLabel(
-                                formatMinutesCompact(actualMin),
-                                ct.estimatedMin ? formatMinutesCompact(ct.estimatedMin) : null,
-                              )}
-                            </span>
-                          </div>
-                        );
-                      })}
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {recentDeletedTasks.length > 0 && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setDeletedListOpen((o) => !o)}
+                        className="w-full flex items-center justify-between rounded-xl px-2 py-1.5 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+                        style={{ color: 'var(--fp-text-3)' }}
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          {deletedListOpen ? (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          )}
+                          <Trash2 className="w-3 h-3 opacity-75" />
+                          <span>
+                            {isZh
+                              ? `最近删除 (${recentDeletedTasks.length}) · 1小时内可撤回`
+                              : `Recently Deleted (${recentDeletedTasks.length}) · 1h undo`}
+                          </span>
+                        </span>
+                      </button>
+
+                      {deletedListOpen && (
+                        <div className="mt-1 space-y-1 pl-1">
+                          {recentDeletedTasks.map((dt) => {
+                            const remainMin = Math.max(
+                              1,
+                              Math.ceil((dt.deletedAt + 60 * 60 * 1000 - Date.now()) / 60000),
+                            );
+                            return (
+                              <div
+                                key={dt.id}
+                                className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs transition-colors"
+                                style={{
+                                  backgroundColor: 'var(--fp-card-subtle)',
+                                  border: '1px solid var(--fp-border)',
+                                }}
+                              >
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    className="truncate opacity-65"
+                                    style={{ color: 'var(--fp-text-2)' }}
+                                    title={dt.title}
+                                  >
+                                    {dt.title}
+                                  </span>
+                                  <span
+                                    className="shrink-0 text-[9.5px] font-mono tabular-nums"
+                                    style={{ color: 'var(--fp-text-3)' }}
+                                  >
+                                    {remainMin}m
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleRestoreDeletedLinked(dt.id)}
+                                  className="shrink-0 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-medium hover:opacity-90 transition-opacity"
+                                  style={{
+                                    backgroundColor: 'var(--fp-accent-soft)',
+                                    color: 'var(--fp-accent)',
+                                  }}
+                                >
+                                  <RotateCcw className="w-2.5 h-2.5" />
+                                  <span>{isZh ? '撤回' : 'Restore'}</span>
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
-              )}
-            </div>
+              </>
+            )}
           </>
         )}
       </div>
+
+      {/* In-Panel Spotlight Quick Capture Modal (⌘K / Ctrl+K) */}
+      <QuickCaptureModal
+        open={quickCaptureOpen}
+        locale={locale}
+        rolloverHour={settings.rolloverHour}
+        logicalToday={logicalToday}
+        shortcutLabel={settings.shortcutQuickCapture}
+        onClose={() => setQuickCaptureOpen(false)}
+        onCapture={async (payload) => {
+          const created = await api.createTask({
+            title: payload.title,
+            priority: payload.priority,
+            startAt: payload.startAt,
+            dueAt: payload.dueAt,
+            scheduledDate: payload.scheduledDate,
+          });
+          if (created.scheduledDate !== logicalToday) {
+            setExtraCalendarTasks((prev) => [...prev.filter((x) => x.id !== created.id), created]);
+          }
+          await onRefresh();
+          if (payload.focusImmediately && created.scheduledDate === logicalToday) {
+            await onToggleFocus(created.id);
+          }
+        }}
+      />
     </div>
   );
 };

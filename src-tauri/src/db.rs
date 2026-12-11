@@ -138,7 +138,7 @@ fn default_reminder_position() -> String {
 }
 
 fn default_capsule_opacity() -> f64 {
-    0.72
+    0.84
 }
 
 fn default_language() -> String {
@@ -229,7 +229,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            opacity: 0.78,
+            opacity: 0.92,
             daily_capacity_min: 480,
             rollover_hour: 4,
             sort_mode: "smart".to_string(),
@@ -1297,6 +1297,11 @@ impl Database {
                 let tomorrow = chrono::NaiveDate::parse_from_str(logical_today, "%Y-%m-%d")
                     .map(|d| (d + Duration::days(1)).format("%Y-%m-%d").to_string())
                     .map_err(|e| format!("invalid logical_today: {e}"))?;
+                let new_start = existing.start_at.as_deref().and_then(|s| {
+                    DateTime::parse_from_rfc3339(s)
+                        .ok()
+                        .map(|dt| (dt + Duration::days(1)).to_rfc3339())
+                });
                 let new_due = existing.due_at.as_deref().and_then(|s| {
                     DateTime::parse_from_rfc3339(s)
                         .ok()
@@ -1307,11 +1312,11 @@ impl Database {
                     .execute(
                         "
                         UPDATE tasks
-                        SET scheduled_date = ?1, due_at = ?2, is_focused = 0,
-                            focus_started_at = NULL, actual_sec = ?3, updated_at = ?4
-                        WHERE id = ?5
+                        SET scheduled_date = ?1, start_at = ?2, due_at = ?3, is_focused = 0,
+                            focus_started_at = NULL, actual_sec = ?4, updated_at = ?5
+                        WHERE id = ?6
                         ",
-                        params![tomorrow, new_due, total_sec, now, id],
+                        params![tomorrow, new_start, new_due, total_sec, now, id],
                     )
                     .map_err(|e| format!("defer tomorrow: {e}"))?;
             }
@@ -1444,6 +1449,22 @@ impl Database {
         self.conn
             .execute("DELETE FROM subtasks WHERE id = ?1", params![subtask_id])
             .map_err(|e| format!("delete subtask: {e}"))?;
+        Ok(())
+    }
+
+    pub fn reorder_subtasks(&self, task_id: &str, ordered_ids: &[String]) -> Result<(), String> {
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| format!("begin reorder_subtasks tx: {e}"))?;
+        for (idx, sub_id) in ordered_ids.iter().enumerate() {
+            tx.execute(
+                "UPDATE subtasks SET sort_order = ?1 WHERE id = ?2 AND task_id = ?3",
+                params![idx as i64, sub_id, task_id],
+            )
+            .map_err(|e| format!("reorder subtask {sub_id}: {e}"))?;
+        }
+        tx.commit().map_err(|e| format!("commit reorder_subtasks: {e}"))?;
         Ok(())
     }
 

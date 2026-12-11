@@ -195,6 +195,8 @@ pub fn apply_macos_fullscreen_overlay(win: &WebviewWindow, enabled: bool) {
                         );
                         ns_win.setLevel(NSPopUpMenuWindowLevel);
                         ns_win.setHidesOnDeactivate(false);
+                        ns_win.invalidateShadow();
+                        ns_win.displayIfNeeded();
                         if win_clone.is_visible().unwrap_or(false) {
                             ns_win.orderFrontRegardless();
                         }
@@ -203,6 +205,8 @@ pub fn apply_macos_fullscreen_overlay(win: &WebviewWindow, enabled: bool) {
                         ns_win.setStyleMask(mask);
                         ns_win.setCollectionBehavior(NSWindowCollectionBehavior::MoveToActiveSpace);
                         ns_win.setLevel(NSFloatingWindowLevel);
+                        ns_win.invalidateShadow();
+                        ns_win.displayIfNeeded();
                     }
                 }
             }
@@ -212,6 +216,33 @@ pub fn apply_macos_fullscreen_overlay(win: &WebviewWindow, enabled: bool) {
 
 #[cfg(not(target_os = "macos"))]
 pub fn apply_macos_fullscreen_overlay(_win: &WebviewWindow, _enabled: bool) {}
+
+#[cfg(target_os = "macos")]
+fn refresh_macos_window_frame(win: &WebviewWindow, w: f64, h: f64, cx: f64, cy: f64) {
+    use objc2_app_kit::NSWindow;
+
+    let win_clone = win.clone();
+    let _ = win.run_on_main_thread(move || {
+        let _ = win_clone.set_size(LogicalSize::new(w, h));
+        let _ = win_clone.set_position(LogicalPosition::new(cx, cy));
+        if let Ok(raw_ptr) = win_clone.ns_window() {
+            let ptr = raw_ptr as *mut NSWindow;
+            if !ptr.is_null() {
+                unsafe {
+                    let ns_win: &NSWindow = &*ptr;
+                    ns_win.invalidateShadow();
+                    ns_win.displayIfNeeded();
+                    if win_clone.is_visible().unwrap_or(false) {
+                        ns_win.orderFrontRegardless();
+                    }
+                }
+            }
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn refresh_macos_window_frame(_win: &WebviewWindow, _w: f64, _h: f64, _cx: f64, _cy: f64) {}
 
 fn primary_logical_bounds(win: &WebviewWindow) -> (f64, f64, f64, f64) {
     if let Ok(Some(monitor)) = win.current_monitor().or_else(|_| win.primary_monitor()) {
@@ -399,10 +430,11 @@ pub fn apply_window_mode(
     let (cx, cy) = clamp_to_bounds(raw_x, raw_y, w, h, bounds);
     let _ = win.set_position(LogicalPosition::new(cx, cy));
     let _ = win.show();
-    apply_macos_fullscreen_overlay(
-        &win,
-        target_mode == "capsule" && settings.capsule_show_over_fullscreen,
-    );
+    // Keep FullScreenAuxiliary + CanJoinAllSpaces in BOTH capsule and expanded panel modes
+    // when fullscreen overlay is enabled, and re-assert size/position on the main thread
+    // after collectionBehavior/styleMask updates so macOS Space switches never clip the panel.
+    apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
+    refresh_macos_window_frame(&win, w, h, cx, cy);
     let _ = app.emit("window-mode-changed", &target_mode);
 
     Ok(target_mode)
@@ -467,8 +499,10 @@ pub fn set_capsule_collapsed_window(
             if let Ok(pos) = win.outer_position() {
                 let lx = (pos.x as f64 / scale).round();
                 let ly = ((pos.y as f64 / scale) + top_extra).round();
-                settings.capsule_x = Some(lx as i32);
-                settings.capsule_y = Some(ly as i32);
+                if lx >= bx - 64.0 && lx <= bx + bw + 64.0 && ly >= by - 64.0 && ly <= by + bh + 64.0 {
+                    settings.capsule_x = Some(lx as i32);
+                    settings.capsule_y = Some(ly as i32);
+                }
             }
         }
 
@@ -533,6 +567,7 @@ pub fn set_capsule_collapsed_window(
         win.set_size(LogicalSize::new(cw, ch))
             .map_err(|e| format!("set collapsed size: {e}"))?;
         let _ = win.set_position(LogicalPosition::new(cx, cy));
+        refresh_macos_window_frame(&win, cw, ch, cx, cy);
         let _ = app.emit("capsule-collapsed-changed", true);
         Ok(true)
     } else {
@@ -562,6 +597,7 @@ pub fn set_capsule_collapsed_window(
         win.set_size(LogicalSize::new(base_w, base_h))
             .map_err(|e| format!("restore capsule size: {e}"))?;
         let _ = win.set_position(LogicalPosition::new(cx, cy));
+        refresh_macos_window_frame(&win, base_w, base_h, cx, cy);
         let _ = app.emit("capsule-collapsed-changed", false);
         Ok(false)
     }
@@ -601,10 +637,22 @@ pub fn set_capsule_layout_window(
 
     let scale = win.scale_factor().unwrap_or(1.0);
     let bounds = primary_logical_bounds(&win);
+    let (bx, by, bw, bh) = bounds;
+    let fallback_x = settings.capsule_x.map(|v| v as f64).unwrap_or(bx + 24.0);
+    let fallback_y = settings
+        .capsule_y
+        .map(|v| v as f64)
+        .unwrap_or(by + bh - base_h - 36.0);
     let (pill_x, pill_y) = if let Ok(pos) = win.outer_position() {
-        (pos.x as f64 / scale, (pos.y as f64 / scale) + last_top)
+        let px = pos.x as f64 / scale;
+        let py = (pos.y as f64 / scale) + last_top;
+        if px >= bx - 64.0 && px <= bx + bw + 64.0 && py >= by - 64.0 && py <= by + bh + 64.0 {
+            (px, py)
+        } else {
+            (fallback_x, fallback_y)
+        }
     } else {
-        (bounds.0 + 24.0, bounds.1 + bounds.3 - base_h - 36.0)
+        (fallback_x, fallback_y)
     };
 
     let (placement, raw_win_y, new_top_extra) = if t_extra > 0.0 && pill_y - t_extra >= bounds.1 + 28.0 {
@@ -621,6 +669,7 @@ pub fn set_capsule_layout_window(
     win.set_size(LogicalSize::new(clamped_w, win_h))
         .map_err(|e| format!("set_capsule_layout size: {e}"))?;
     let _ = win.set_position(LogicalPosition::new(cx, cy));
+    refresh_macos_window_frame(&win, clamped_w, win_h, cx, cy);
 
     if let Some(layout_state) = app.try_state::<CapsuleLayoutState>() {
         if let Ok(mut lock) = layout_state.0.lock() {

@@ -1,0 +1,281 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { getPriorityOptions, isPrioritySelected, loadAppearancePrefs, subscribeAppearance, type PriorityDisplayStyle } from '../lib/appearance';
+import { CornerDownLeft, Flame, Sparkles, X } from 'lucide-react';
+import type { Priority } from '../types';
+import type { ResolvedLocale } from '../lib/i18n';
+import { parseQuickCaptureInput } from '../lib/nlp';
+import { formatShortcutDisplay, isMacPlatform } from '../lib/shortcuts';
+import { SproutBadge } from './VisualFeedback';
+
+interface QuickCaptureModalProps {
+  open: boolean;
+  locale: ResolvedLocale;
+  rolloverHour: number;
+  logicalToday: string;
+  shortcutLabel?: string;
+  onClose: () => void;
+  onCapture: (payload: {
+    title: string;
+    priority: Priority;
+    startAt: string | null;
+    dueAt: string | null;
+    scheduledDate: string;
+    focusImmediately: boolean;
+  }) => Promise<void>;
+}
+
+
+const PRIORITY_STYLE: Record<Priority, string> = {
+  P0: 'bg-[var(--fp-rose-soft)] border-[var(--fp-rose-border)] text-[var(--fp-rose)]',
+  P1: 'bg-[var(--fp-amber-soft)] border-[var(--fp-amber-border)] text-[var(--fp-amber)]',
+  P2: 'bg-[var(--fp-accent-soft)] border-[var(--fp-accent-border)] text-[var(--fp-accent)]',
+  P3: 'bg-[var(--fp-card-subtle)] border-[var(--fp-border-strong)] text-[var(--fp-text-2)]',
+};
+
+function addDaysYmd(ymd: string, delta: number): string {
+  const d = new Date(`${ymd}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return ymd;
+  d.setDate(d.getDate() + delta);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate(),
+  ).padStart(2, '0')}`;
+}
+
+export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
+  open,
+  locale,
+  rolloverHour,
+  logicalToday,
+  shortcutLabel,
+  onClose,
+  onCapture,
+}) => {
+  const isZh = locale === 'zh-CN';
+  const [raw, setRaw] = useState('');
+  const [priority, setPriority] = useState<Priority | null>(null);
+  const [priorityStyle, setPriorityStyle] = useState<PriorityDisplayStyle>(() => loadAppearancePrefs().priorityDisplayStyle ?? 'calm');
+  useEffect(() => subscribeAppearance((prefs) => setPriorityStyle(prefs.priorityDisplayStyle ?? 'calm')), []);
+  const [dayChoice, setDayChoice] = useState<'today' | 'tomorrow'>('today');
+  const [focusNow, setFocusNow] = useState(false);
+  const [batchCount, setBatchCount] = useState(0);
+  const [blooming, setBlooming] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      setBatchCount(0);
+      setTimeout(() => inputRef.current?.focus(), 20);
+    }
+  }, [open]);
+
+  const parsed = useMemo(
+    () => parseQuickCaptureInput(raw, new Date(), rolloverHour, locale),
+    [raw, rolloverHour, locale],
+  );
+
+  if (!open) return null;
+
+  const effectivePriority = priority ?? parsed.priority;
+
+  const submit = async (keepOpen: boolean) => {
+    const title = parsed.title.trim();
+    if (!title) return;
+    const scheduledDate =
+      dayChoice === 'tomorrow' ? addDaysYmd(logicalToday, 1) : parsed.scheduledDate;
+
+    await onCapture({
+      title,
+      priority: effectivePriority,
+      startAt: parsed.startAt,
+      dueAt: parsed.dueAt,
+      scheduledDate,
+      focusImmediately: focusNow,
+    });
+
+    setRaw('');
+    setPriority(null);
+
+    if (keepOpen) {
+      setBatchCount((n) => n + 1);
+      setBlooming(true);
+      window.setTimeout(() => setBlooming(false), 600);
+      inputRef.current?.focus();
+    } else {
+      setFocusNow(false);
+      setDayChoice('today');
+      onClose();
+    }
+  };
+
+  return (
+    <div
+      className="absolute inset-0 z-40 flex items-start justify-center pt-12 px-3 backdrop-blur-sm"
+      style={{ backgroundColor: 'rgba(0, 0, 0, 0.28)' }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className={`w-full max-w-[360px] rounded-2xl glass-surface p-3.5 space-y-2.5 shadow-2xl fp-spring-enter ${
+          blooming ? 'fp-card-bloom' : ''
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-accent)' }} />
+          <input
+            ref={inputRef}
+            type="text"
+            value={raw}
+            onChange={(e) => setRaw(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                onClose();
+              } else if (e.key === 'Enter' && e.shiftKey) {
+                e.preventDefault();
+                void submit(true);
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                void submit(false);
+              }
+            }}
+            placeholder={isZh ? '快速录入一件事项...' : 'Quick capture a task...'}
+            className="flex-1 bg-transparent text-[13.5px] font-medium focus:outline-none"
+            style={{ color: 'var(--fp-text)' }}
+          />
+          {batchCount > 0 && (
+            <span
+              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-mono font-semibold"
+              style={{
+                backgroundColor: 'var(--fp-emerald-soft)',
+                color: 'var(--fp-emerald)',
+              }}
+            >
+              <SproutBadge size={13} />+{batchCount}
+            </span>
+          )}
+          {shortcutLabel && (
+            <kbd
+              className="shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-mono"
+              style={{
+                backgroundColor: 'var(--fp-card-subtle)',
+                border: '1px solid var(--fp-border)',
+                color: 'var(--fp-text-3)',
+              }}
+              title={isZh ? '全局快速录入快捷键（可在设置中修改）' : 'Global quick capture shortcut (editable in Settings)'}
+            >
+              {formatShortcutDisplay(shortcutLabel)}
+            </kbd>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text-3)' }}
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Live Parsed Chips */}
+        {parsed.tokens.filter((tk) => tk.kind !== 'duration').length > 0 && (
+          <div className="flex items-center gap-1 flex-wrap text-[10px] font-mono">
+            {parsed.tokens
+              .filter((tk) => tk.kind !== 'duration')
+              .map((tok) => (
+                <span
+                  key={tok.id}
+                  className="rounded-full px-2 py-0.5"
+                  style={{
+                    backgroundColor: 'var(--fp-accent-soft)',
+                    color: 'var(--fp-accent)',
+                  }}
+                >
+                  {tok.raw} → {tok.label}
+                </span>
+              ))}
+          </div>
+        )}
+
+        {/* Always-Visible Controls Below Input */}
+        <div className="flex items-center justify-between gap-1.5 flex-wrap pt-1.5" style={{ borderTop: '1px solid var(--fp-border)' }}>
+          <div className="flex items-center gap-1 flex-wrap">
+            {getPriorityOptions(priorityStyle, locale).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setPriority(priority === opt.value ? null : opt.value)}
+                className={`rounded-md border px-1.5 py-0.5 text-[10px] transition-colors ${
+                  priorityStyle === 'code' ? 'font-mono' : 'font-medium'
+                } ${
+                  isPrioritySelected(effectivePriority, opt.value, priorityStyle)
+                    ? PRIORITY_STYLE[opt.value]
+                    : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-3)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+
+            <button
+              type="button"
+              onClick={() => setDayChoice((d) => (d === 'today' ? 'tomorrow' : 'today'))}
+              className="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+              style={{
+                backgroundColor:
+                  dayChoice === 'tomorrow' ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+                color: dayChoice === 'tomorrow' ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+              }}
+            >
+              {dayChoice === 'today'
+                ? isZh
+                  ? '今天'
+                  : 'Today'
+                : isZh
+                  ? '明天'
+                  : 'Tomorrow'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFocusNow((v) => !v)}
+              className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors"
+              style={{
+                backgroundColor: focusNow ? 'var(--fp-emerald-soft)' : 'var(--fp-card-subtle)',
+                border: `1px solid ${focusNow ? 'var(--fp-emerald-border)' : 'transparent'}`,
+                color: focusNow ? 'var(--fp-emerald)' : 'var(--fp-text-2)',
+              }}
+            >
+              <Flame className="w-2.5 h-2.5" />
+              {isZh ? '立即专注' : 'Focus'}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            disabled={!parsed.title.trim()}
+            onClick={() => void submit(false)}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-55"
+            style={{
+              backgroundColor: 'var(--fp-accent-soft)',
+              border: '1px solid var(--fp-accent-border)',
+              color: 'var(--fp-accent)',
+            }}
+          >
+            <CornerDownLeft className="w-3 h-3" />
+            {isZh ? '录入' : 'Add'}
+          </button>
+        </div>
+
+        <div
+          className="flex items-center justify-between text-[10px] font-mono"
+          style={{ color: 'var(--fp-text-3)' }}
+        >
+          <span>↵ {isZh ? '保存关闭' : 'Save'}</span>
+          <span>{isMacPlatform() ? '⇧↵' : 'Shift+↵'} {isZh ? '连续录入' : 'Add another'}</span>
+          <span>Esc {isZh ? '关闭' : 'Close'}</span>
+        </div>
+      </div>
+    </div>
+  );
+};

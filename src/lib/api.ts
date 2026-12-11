@@ -16,7 +16,7 @@ const STORAGE_KEY_TASKS = 'floatplan_dev_tasks';
 const STORAGE_KEY_SETTINGS = 'floatplan_dev_settings';
 
 const DEFAULT_SETTINGS: Settings = {
-  opacity: 0.78,
+  opacity: 0.92,
   dailyCapacityMin: 480,
   rolloverHour: 4,
   sortMode: 'smart',
@@ -46,7 +46,7 @@ const DEFAULT_SETTINGS: Settings = {
   panelHeight: null,
   capsuleX: null,
   capsuleY: null,
-  capsuleOpacity: 0.72,
+  capsuleOpacity: 0.84,
   capsuleSize: 'standard',
   capsuleShowOverFullscreen: true,
   capsuleAutoHide: true,
@@ -156,6 +156,18 @@ export const api = {
         backupCount: 1,
       },
     };
+  },
+
+  async getHistoryTasks(days = 30): Promise<Task[]> {
+    if (isTauriEnv()) {
+      try {
+        return await invokeTauri<Task[]>('list_recent_tasks', { days });
+      } catch {
+        return [];
+      }
+    }
+    const tasks = loadDevTasks();
+    return tasks.filter((t) => !t.deletedAt);
   },
 
   async createTask(input: CreateTaskInput): Promise<Task> {
@@ -405,9 +417,17 @@ export const api = {
       const y = d.getFullYear();
       const m = String(d.getMonth() + 1).padStart(2, '0');
       const day = String(d.getDate()).padStart(2, '0');
+      const shiftOneDay = (iso: string | null): string | null => {
+        if (!iso) return null;
+        const ms = Date.parse(iso);
+        if (Number.isNaN(ms)) return null;
+        return new Date(ms + 86_400_000).toISOString();
+      };
       updated = {
         ...t,
         scheduledDate: `${y}-${m}-${day}`,
+        startAt: shiftOneDay(t.startAt),
+        dueAt: shiftOneDay(t.dueAt),
         isFocused: false,
         focusStartedAt: null,
         updatedAt: now.toISOString(),
@@ -486,6 +506,21 @@ export const api = {
     for (const t of tasks) {
       t.subtasks = t.subtasks.filter((s) => s.id !== subtaskId);
     }
+    saveDevTasks(tasks);
+  },
+
+  async reorderSubtasks(taskId: string, orderedIds: string[]): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('reorder_subtasks', { taskId, orderedIds });
+    }
+    const tasks = loadDevTasks();
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    const rank = new Map(orderedIds.map((id, i) => [id, i]));
+    task.subtasks = [...task.subtasks]
+      .sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999))
+      .map((s, idx) => ({ ...s, sortOrder: idx }));
+    task.updatedAt = new Date().toISOString();
     saveDevTasks(tasks);
   },
 

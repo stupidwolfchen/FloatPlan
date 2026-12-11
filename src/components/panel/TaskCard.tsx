@@ -1,8 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { formatPriorityBadge, getPriorityOptions, isPrioritySelected, loadAppearancePrefs, subscribeAppearance, type PriorityDisplayStyle } from '../../lib/appearance';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpToLine,
   CalendarArrowUp,
   Check,
-  Clock,
   Copy,
   ExternalLink,
   GripVertical,
@@ -12,6 +15,7 @@ import {
   Play,
   Plus,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -21,29 +25,26 @@ import type { ResolvedLocale } from '../../lib/i18n';
 import { getMessages } from '../../lib/i18n';
 import {
   formatDateTimeShort,
-  formatMinutesCompact,
   formatMinutesToHoursInput,
-  getTaskSpanInfo,
   isTaskOverdue,
-  parseHoursToMinutes,
 } from '../../lib/sorting';
-import { useWheelEstimateStep } from '../../lib/useWheelStep';
-import { addMinutesToDateTime, TimeRangePicker } from '../TimeRangePicker';
+import { TimeRangePicker } from '../TimeRangePicker';
+import { CompletionSparks, FocusStatusGlyph, SproutBadge } from '../VisualFeedback';
 
 export const PRIORITY_BADGE: Record<Priority, string> = {
-  P0: 'bg-red-500/25 border-red-400/50 text-red-200',
-  P1: 'bg-rose-500/20 border-rose-400/40 text-rose-200',
-  P2: 'bg-sky-400/20 border-sky-400/40 text-sky-100',
-  P3: 'bg-slate-400/15 border-slate-300/25 text-slate-300',
+  P0: 'bg-[var(--fp-rose-soft)] border-[var(--fp-rose-border)] text-[var(--fp-rose)]',
+  P1: 'bg-[var(--fp-amber-soft)] border-[var(--fp-amber-border)] text-[var(--fp-amber)]',
+  P2: 'bg-[var(--fp-accent-soft)] border-[var(--fp-accent-border)] text-[var(--fp-accent)]',
+  P3: 'bg-[var(--fp-card-subtle)] border-[var(--fp-border-strong)] text-[var(--fp-text-2)]',
 };
 
-const ALL_PRIORITIES: Priority[] = ['P0', 'P1', 'P2', 'P3'];
-const HOUR_PRESETS = [
-  { label: '0.5h', min: 30 },
-  { label: '1h', min: 60 },
-  { label: '1.5h', min: 90 },
-  { label: '2h', min: 120 },
-];
+const PRIORITY_BAR_COLOR: Record<Priority, string> = {
+  P0: 'var(--fp-rose)',
+  P1: 'var(--fp-amber)',
+  P2: 'var(--fp-accent)',
+  P3: 'var(--fp-border-strong)',
+};
+
 
 export interface TaskEditDraft {
   priority: Priority;
@@ -65,10 +66,13 @@ interface TaskCardProps {
   isSubtasksExpanded: boolean;
   subtaskDraft: string;
   copied: boolean;
+  aiHighlighted?: boolean;
+  landingHighlighted?: boolean;
   onDragStart: () => void;
   onDrop: () => void;
   onToggleComplete: (task: Task) => void;
   onToggleFocus: (taskId: string) => void;
+  onAddToFocusQueue: (taskId: string) => void;
   onDefer1h: (taskId: string) => void;
   onMoveTomorrow: (taskId: string) => void;
   onCopyTask: (task: Task) => void;
@@ -78,11 +82,13 @@ interface TaskCardProps {
   onSaveEdit: (task: Task) => void;
   onToggleSubtaskDrawer: (taskId: string) => void;
   onToggleSubtask: (subtaskId: string) => void;
+  onReorderSubtasks?: (taskId: string, orderedIds: string[]) => void;
   onDeleteSubtask: (subtaskId: string) => void;
   onChangeSubtaskDraft: (taskId: string, value: string) => void;
   onAddSubtask: (taskId: string) => void;
   onSoftDelete: (task: Task) => void;
-  onWheelEstimate: (taskId: string, nextMin: number) => void;
+  onRenameTitle: (taskId: string, nextTitle: string) => Promise<void>;
+  onWheelEstimate?: (taskId: string, nextMin: number) => void;
 }
 
 export const TaskCard: React.FC<TaskCardProps> = ({
@@ -95,10 +101,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   isSubtasksExpanded,
   subtaskDraft,
   copied,
+  aiHighlighted = false,
+  landingHighlighted = false,
   onDragStart,
   onDrop,
   onToggleComplete,
   onToggleFocus,
+  onAddToFocusQueue,
   onDefer1h,
   onMoveTomorrow,
   onCopyTask,
@@ -108,55 +117,181 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onSaveEdit,
   onToggleSubtaskDrawer,
   onToggleSubtask,
+  onReorderSubtasks,
   onDeleteSubtask,
   onChangeSubtaskDraft,
   onAddSubtask,
   onSoftDelete,
-  onWheelEstimate,
+  onRenameTitle,
 }) => {
   const t = getMessages(locale).panel;
+  const isZh = locale === 'zh-CN';
   const [completing, setCompleting] = useState(false);
+  const [cardBlooming, setCardBlooming] = useState(false);
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
-  const estimateBadgeRef = useRef<HTMLButtonElement>(null);
+  const [justDoneSubId, setJustDoneSubId] = useState<string | null>(null);
+  const [subCelebrateMsg, setSubCelebrateMsg] = useState<string | null>(null);
+  const [dragSubId, setDragSubId] = useState<string | null>(null);
+  const [dragOverSubId, setDragOverSubId] = useState<string | null>(null);
+  const subCelebrateTimerRef = useRef<number | null>(null);
+  const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const [shouldFocusSubInput, setShouldFocusSubInput] = useState(false);
+  const [isRenamingTitle, setIsRenamingTitle] = useState(false);
+  const [renameDraft, setRenameDraft] = useState(task.title);
+  const subtaskInputRef = useRef<HTMLInputElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const titleClickTimerRef = useRef<number | null>(null);
 
-  useWheelEstimateStep(
-    estimateBadgeRef,
-    task.estimatedMin,
-    (nextMin) => onWheelEstimate(task.id, nextMin),
-    task.estimatedMin !== null,
-  );
+  useEffect(() => {
+    if (!isRenamingTitle) {
+      setRenameDraft(task.title);
+    }
+  }, [task.title, isRenamingTitle]);
+
+  useEffect(() => {
+    if (isRenamingTitle) {
+      requestAnimationFrame(() => {
+        renameInputRef.current?.focus();
+        renameInputRef.current?.select();
+      });
+    }
+  }, [isRenamingTitle]);
+
+  useEffect(() => {
+    return () => {
+      if (titleClickTimerRef.current) {
+        window.clearTimeout(titleClickTimerRef.current);
+      }
+    };
+  }, []);
+
+  const commitTitleRename = async () => {
+    const trimmed = renameDraft.trim();
+    setIsRenamingTitle(false);
+    if (trimmed && trimmed !== task.title) {
+      await onRenameTitle(task.id, trimmed);
+    } else {
+      setRenameDraft(task.title);
+    }
+  };
+
+  const [priorityStyle, setPriorityStyle] = useState<PriorityDisplayStyle>(() => loadAppearancePrefs().priorityDisplayStyle ?? 'calm');
+  useEffect(() => subscribeAppearance((prefs) => setPriorityStyle(prefs.priorityDisplayStyle ?? 'calm')), []);
 
   const overdue = isTaskOverdue(task);
   const startLabel = formatDateTimeShort(task.startAt, logicalToday);
   const dueLabel = formatDateTimeShort(task.dueAt, logicalToday);
-  const spanInfo = getTaskSpanInfo(task);
+  const totalSubs = task.subtasks.length;
   const doneSubs = task.subtasks.filter((s) => s.completed).length;
+  const subRatio = totalSubs > 0 ? doneSubs / totalSubs : 0;
+  const isRunning = task.isFocused && task.focusStartedAt !== null;
+  const fState = task.focusState ?? 'focusing';
+
+  useEffect(() => {
+    if (!contextMenuOpen) return;
+    const close = () => setContextMenuOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setContextMenuOpen(false);
+    };
+    window.addEventListener('click', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [contextMenuOpen]);
+
+  useEffect(() => {
+    if (isSubtasksExpanded && shouldFocusSubInput) {
+      const id = window.setTimeout(() => {
+        subtaskInputRef.current?.focus();
+        setShouldFocusSubInput(false);
+      }, 60);
+      return () => window.clearTimeout(id);
+    }
+  }, [isSubtasksExpanded, shouldFocusSubInput]);
+
+  const openSubtaskInput = () => {
+    setContextMenuOpen(false);
+    setShouldFocusSubInput(true);
+    if (!isSubtasksExpanded) {
+      onToggleSubtaskDrawer(task.id);
+    } else {
+      subtaskInputRef.current?.focus();
+    }
+  };
 
   const handleCompleteClick = () => {
+    if (completing) return;
     setCompleting(true);
     window.setTimeout(() => {
       onToggleComplete(task);
-    }, 140);
+    }, 220);
   };
 
-  const updateEditEstimate = (nextMin: number | null, nextHoursText?: string) => {
-    onChangeEditDraft((prev) => {
-      const next: TaskEditDraft = {
-        ...prev,
-        estMin: nextMin,
-        hoursText: nextHoursText ?? formatMinutesToHoursInput(nextMin),
-      };
-      if (nextMin && prev.startTime) {
-        const computed = addMinutesToDateTime(prev.startDate || logicalToday, prev.startTime, nextMin);
-        if (computed) {
-          if (!prev.startDate) next.startDate = logicalToday;
-          next.dueDate = computed.date;
-          next.dueTime = computed.time;
-        }
+  const handleSubtaskClick = (subId: string, currentlyCompleted: boolean) => {
+    if (!currentlyCompleted) {
+      setPoppedSubId(subId);
+      setJustDoneSubId(subId);
+      setCardBlooming(true);
+      const nextDone = doneSubs + 1;
+      let cheer = isZh ? '又推进一小步 💧' : 'Nice ripple forward 💧';
+      if (nextDone >= totalSubs && totalSubs > 0) {
+        cheer = isZh ? '全部步骤已点亮 🎉' : 'All steps lit up 🎉';
+      } else if (nextDone === 1) {
+        cheer = isZh ? '点亮第一步 🌱' : 'First step lit 🌱';
+      } else if (nextDone === totalSubs - 1 && totalSubs > 2) {
+        cheer = isZh ? '就差最后一步！' : 'Just one step left!';
+      } else if (nextDone >= Math.ceil(totalSubs / 2)) {
+        cheer = isZh ? '进度过半啦 ✨' : 'Halfway there ✨';
       }
-      return next;
-    });
+      setSubCelebrateMsg(cheer);
+      if (subCelebrateTimerRef.current) {
+        window.clearTimeout(subCelebrateTimerRef.current);
+      }
+      subCelebrateTimerRef.current = window.setTimeout(() => {
+        setSubCelebrateMsg(null);
+      }, 2400);
+      window.setTimeout(() => {
+        setPoppedSubId((cur) => (cur === subId ? null : cur));
+      }, 360);
+      window.setTimeout(() => {
+        setJustDoneSubId((cur) => (cur === subId ? null : cur));
+      }, 720);
+      window.setTimeout(() => {
+        setCardBlooming(false);
+      }, 650);
+    }
+    onToggleSubtask(subId);
   };
+
+  const moveSubtask = (fromIdx: number, toIdx: number) => {
+    if (!onReorderSubtasks) return;
+    if (fromIdx === toIdx || toIdx < 0 || toIdx >= task.subtasks.length) return;
+    const ids = task.subtasks.map((s) => s.id);
+    const [moved] = ids.splice(fromIdx, 1);
+    ids.splice(toIdx, 0, moved);
+    onReorderSubtasks(task.id, ids);
+  };
+
+  const handleSubDrop = (targetSubId: string) => {
+    if (!dragSubId || dragSubId === targetSubId) {
+      setDragSubId(null);
+      setDragOverSubId(null);
+      return;
+    }
+    const fromIdx = task.subtasks.findIndex((s) => s.id === dragSubId);
+    const toIdx = task.subtasks.findIndex((s) => s.id === targetSubId);
+    setDragSubId(null);
+    setDragOverSubId(null);
+    if (fromIdx !== -1 && toIdx !== -1) {
+      moveSubtask(fromIdx, toIdx);
+    }
+  };
+
+  // Radial SVG ring geometry (r=8, circumference ≈ 50.265)
+  const ringCircumference = 50.265;
+  const ringOffset = ringCircumference * (1 - (completing ? 1 : subRatio));
 
   return (
     <div
@@ -166,121 +301,265 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         if (sortMode === 'manual') e.preventDefault();
       }}
       onDrop={onDrop}
-      className={`group relative rounded-xl border px-2.5 py-2 transition-colors ${
+      onDoubleClick={(e) => {
+        const target = e.target as HTMLElement;
+        if (target.closest('button') || target.closest('input')) return;
+        onOpenEditor(task);
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setContextMenuOpen((v) => !v);
+      }}
+      id={`task-card-${task.id}`}
+      className={`group relative overflow-visible rounded-2xl fp-bento-card pl-3 pr-2.5 py-2.5 ${
         completing ? 'fp-complete-flash' : ''
-      } ${
-        overdue
-          ? 'border-red-400/40 bg-red-500/12'
+      } ${cardBlooming ? 'fp-card-bloom' : ''} ${aiHighlighted || landingHighlighted ? 'fp-ai-ripple' : ''}`}
+      style={{
+        borderColor: overdue
+          ? 'var(--fp-rose-border)'
           : task.isFocused
-            ? 'border-sky-400/40 bg-sky-400/10'
-            : 'border-white/10 bg-[#303745]/70 hover:bg-[#373F4E]/80'
-      }`}
+            ? 'var(--fp-accent-border)'
+            : undefined,
+        backgroundColor: overdue
+          ? 'var(--fp-rose-soft)'
+          : task.isFocused
+            ? 'var(--fp-accent-soft)'
+            : undefined,
+      }}
     >
-      <div className="flex items-start gap-2">
+      {/* Left 3px Semantic Priority Bar */}
+      <span
+        className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full transition-opacity"
+        style={{ backgroundColor: PRIORITY_BAR_COLOR[task.priority] }}
+      />
+
+      {/* Soft Background Progress Wash (only when subtasks exist) */}
+      {totalSubs > 0 && subRatio > 0 && (
+        <span
+          className="pointer-events-none absolute inset-y-0 left-0 rounded-2xl transition-all duration-500"
+          style={{
+            width: `${Math.round(subRatio * 100)}%`,
+            backgroundColor: 'var(--fp-emerald-soft)',
+            opacity: 0.45,
+          }}
+        />
+      )}
+
+      <div className="relative flex items-start gap-2.5">
         {sortMode === 'manual' && (
-          <GripVertical className="w-3.5 h-3.5 text-slate-500 mt-0.5 cursor-grab shrink-0" />
+          <GripVertical
+            className="w-3.5 h-3.5 mt-0.5 cursor-grab shrink-0"
+            style={{ color: 'var(--fp-text-3)' }}
+          />
         )}
+
+        {/* Radial SVG Progress-Ring Checkbox */}
         <button
           type="button"
           onClick={handleCompleteClick}
-          className={`mt-0.5 w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
-            completing
-              ? 'bg-sky-400/35 border-sky-300 fp-check-pop'
-              : 'border-slate-300/45 hover:border-sky-300'
+          className={`relative mt-[1px] w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-90 ${
+            completing ? 'fp-check-pop' : ''
           }`}
           title={t.completeTaskTitle}
         >
-          {completing && <Check className="w-2.5 h-2.5 text-sky-100" />}
+          <svg width="20" height="20" viewBox="0 0 20 20" className="absolute inset-0 -rotate-90">
+            <circle
+              cx="10"
+              cy="10"
+              r="8"
+              fill={completing ? 'var(--fp-emerald-soft)' : 'transparent'}
+              stroke="var(--fp-border-strong)"
+              strokeWidth="1.5"
+            />
+            {(subRatio > 0 || completing) && (
+              <circle
+                cx="10"
+                cy="10"
+                r="8"
+                fill="none"
+                stroke={completing ? 'var(--fp-emerald)' : 'var(--fp-accent)'}
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                className="transition-all duration-300"
+              />
+            )}
+          </svg>
+          {completing ? (
+            <Check className="w-2.5 h-2.5 relative z-10" style={{ color: 'var(--fp-emerald)' }} />
+          ) : (
+            <Check
+              className="w-2.5 h-2.5 relative z-10 opacity-0 group-hover:opacity-45 transition-opacity"
+              style={{ color: 'var(--fp-text-2)' }}
+            />
+          )}
+          <CompletionSparks active={completing} />
         </button>
 
         <div className="flex-1 min-w-0">
-          <div className="flex items-start gap-1.5">
-            <button
-              type="button"
-              onClick={() => onOpenEditor(task)}
-              className={`mt-[2px] shrink-0 rounded border px-1 py-0.2 text-[10px] font-mono hover:brightness-110 ${PRIORITY_BADGE[task.priority]}`}
-              title={t.editPropsTitle}
-            >
-              {task.priority}
-            </button>
-            <span className="text-[13px] font-medium text-slate-100 line-clamp-2 break-words leading-snug select-text cursor-text">
-              {task.title}
-            </span>
-          </div>
-
-          <div className="mt-1 flex items-center gap-2 flex-wrap text-[11px] text-slate-400 font-mono tabular-nums">
-            {task.estimatedMin !== null && (
-              <button
-                ref={estimateBadgeRef}
-                type="button"
-                onClick={() => onOpenEditor(task)}
-                className="inline-flex items-center gap-0.5 whitespace-nowrap hover:text-sky-200 cursor-ns-resize"
-                title={t.wheelEstimateTitle}
+          <div className="flex items-start gap-1.5 pr-1">
+            {isRenamingTitle ? (
+              <input
+                ref={renameInputRef}
+                type="text"
+                value={renameDraft}
+                onChange={(e) => setRenameDraft(e.target.value)}
+                onBlur={() => void commitTitleRename()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void commitTitleRename();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setRenameDraft(task.title);
+                    setIsRenamingTitle(false);
+                  }
+                }}
+                className="flex-1 min-w-0 rounded-lg px-1.5 py-0.5 text-[13px] font-medium focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--fp-input-bg)',
+                  border: '1px solid var(--fp-accent-border)',
+                  color: 'var(--fp-text)',
+                }}
+              />
+            ) : (
+              <span
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (titleClickTimerRef.current) {
+                    window.clearTimeout(titleClickTimerRef.current);
+                  }
+                  titleClickTimerRef.current = window.setTimeout(() => {
+                    titleClickTimerRef.current = null;
+                    onToggleSubtaskDrawer(task.id);
+                  }, 210);
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  if (titleClickTimerRef.current) {
+                    window.clearTimeout(titleClickTimerRef.current);
+                    titleClickTimerRef.current = null;
+                  }
+                  setRenameDraft(task.title);
+                  setIsRenamingTitle(true);
+                }}
+                className={`text-[13px] font-medium ${
+                  isSubtasksExpanded ? 'line-clamp-none' : 'line-clamp-2'
+                } break-words leading-snug cursor-pointer transition-colors hover:text-[var(--fp-accent)] ${
+                  completing ? 'line-through opacity-55' : ''
+                }`}
+                style={{ color: 'var(--fp-text)' }}
+                title={
+                  isZh
+                    ? `${task.title}
+单击展开完整标题与步骤 · 双击编辑标题`
+                    : `${task.title}
+Click to expand full title & steps · Double-click to rename`
+                }
               >
-                <Clock className="w-3 h-3" />
-                {formatMinutesCompact(task.estimatedMin)}
-              </button>
-            )}
-            {startLabel && (
-              <button
-                type="button"
-                onClick={() => onOpenEditor(task)}
-                className="whitespace-nowrap hover:text-sky-200"
-                title={t.editStartTitle}
-              >
-                {t.startPrefix}
-                {startLabel}
-              </button>
-            )}
-            {dueLabel && (
-              <button
-                type="button"
-                onClick={() => onOpenEditor(task)}
-                className={`whitespace-nowrap hover:underline ${overdue ? 'text-red-300' : ''}`}
-                title={t.editDueTitle}
-              >
-                {t.duePrefix}
-                {dueLabel}
-                {overdue ? t.overdueSuffix : ''}
-              </button>
-            )}
-            {spanInfo.isCrossDay && (
-              <span className="whitespace-nowrap rounded bg-sky-400/15 border border-sky-400/30 px-1 py-0.2 text-[10px] text-sky-200">
-                {t.spanDays(
-                  spanInfo.spanDays,
-                  spanInfo.todayShareMin > 0 ? formatMinutesCompact(spanInfo.todayShareMin) : '',
-                )}
+                {task.title}
               </span>
             )}
-            {task.subtasks.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onToggleSubtaskDrawer(task.id)}
-                className="inline-flex items-center gap-1.5 text-sky-200 hover:text-sky-100"
-              >
-                <span>{t.subtasksLabel(doneSubs, task.subtasks.length)}</span>
-                <span className="w-10 h-1 rounded-full bg-white/10 overflow-hidden">
-                  <span
-                    className={`block h-full rounded-full transition-all duration-150 ${
-                      doneSubs === task.subtasks.length ? 'bg-sky-300' : 'bg-sky-300/75'
-                    }`}
-                    style={{
-                      width: `${Math.round((doneSubs / task.subtasks.length) * 100)}%`,
-                    }}
-                  />
+            {(() => {
+              const priBadge = formatPriorityBadge(task.priority, priorityStyle, locale);
+              const showBadge =
+                priBadge &&
+                (task.priority === 'P0' || (priorityStyle === 'code' && task.priority === 'P1'));
+              if (!showBadge) return null;
+              return (
+                <span
+                  className={`shrink-0 mt-[2px] rounded-md border px-1 py-[0.5px] text-[9.5px] leading-tight ${
+                    priorityStyle === 'code' ? 'font-mono' : 'font-medium'
+                  } ${PRIORITY_BADGE[task.priority]}`}
+                >
+                  {priBadge}
                 </span>
-              </button>
+              );
+            })()}
+            {(aiHighlighted || Boolean(task.sourceApp)) && (
+              <span
+                className="shrink-0 mt-[2px] inline-flex items-center gap-0.5 rounded-full px-1.5 py-[1px] text-[9px] font-medium"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  border: '1px solid var(--fp-accent-border)',
+                  color: 'var(--fp-accent)',
+                }}
+                title={
+                  task.sourceApp
+                    ? isZh
+                      ? `由 ${task.sourceApp} 同步`
+                      : `Synced from ${task.sourceApp}`
+                    : isZh
+                      ? '刚刚由 AI 助手更新'
+                      : 'Recently updated by AI'
+                }
+              >
+                <Sparkles className="w-2.5 h-2.5" />
+                <span>AI</span>
+              </span>
             )}
           </div>
 
+          {/* Calm Metadata Row: Start / Due / Subtasks (Zero Duration/Timer Text; Subtask badge only when totalSubs > 0) */}
+          {(startLabel || dueLabel || totalSubs > 0) && (
+            <div
+              className="mt-1 flex items-center gap-2 flex-wrap text-[10.5px] font-mono tabular-nums"
+              style={{ color: 'var(--fp-text-3)' }}
+            >
+              {startLabel && (
+                <button
+                  type="button"
+                  onClick={() => onOpenEditor(task)}
+                  className="whitespace-nowrap hover:underline"
+                  style={{ color: 'var(--fp-text-2)' }}
+                  title={t.editStartTitle}
+                >
+                  {t.startPrefix}
+                  {startLabel}
+                </button>
+              )}
+              {dueLabel && (
+                <button
+                  type="button"
+                  onClick={() => onOpenEditor(task)}
+                  className="whitespace-nowrap hover:underline"
+                  style={{ color: overdue ? 'var(--fp-rose)' : 'var(--fp-text-2)' }}
+                  title={t.editDueTitle}
+                >
+                  {t.duePrefix}
+                  {dueLabel}
+                  {overdue ? t.overdueSuffix : ''}
+                </button>
+              )}
+              {totalSubs > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onToggleSubtaskDrawer(task.id)}
+                  className="inline-flex items-center gap-1 transition-opacity hover:opacity-85"
+                  style={{ color: 'var(--fp-accent)' }}
+                  title={isZh ? '展开或收起子步骤' : 'Toggle steps'}
+                >
+                  <span>
+                    {doneSubs}/{totalSubs}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+
           {task.notes && (
-            <div className="mt-1 flex items-center gap-1.5 text-[10.5px] text-slate-400 min-w-0">
-              <Paperclip className="w-3 h-3 shrink-0 text-violet-300/80" />
+            <div
+              className="mt-1 flex items-center gap-1.5 text-[10.5px] min-w-0"
+              style={{ color: 'var(--fp-text-3)' }}
+            >
+              <Paperclip className="w-3 h-3 shrink-0 opacity-75" />
               {/^https?:\/\/\S+$/i.test(task.notes.trim()) ? (
                 <button
                   type="button"
                   onClick={() => void api.openExternalUrl(task.notes!.trim())}
-                  className="inline-flex items-center gap-1 text-sky-300/90 hover:text-sky-200 hover:underline truncate min-w-0"
+                  className="inline-flex items-center gap-1 hover:underline truncate min-w-0"
+                  style={{ color: 'var(--fp-accent)' }}
                   title={task.notes}
                 >
                   <span className="truncate">{task.notes.trim()}</span>
@@ -294,132 +573,212 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             </div>
           )}
         </div>
+
+        {/* High-Frequency Right Action Cluster: [Add to Focus Queue ↑] + [Start Focus Now ▶] */}
+        <div className="shrink-0 flex items-center gap-1">
+          {!task.isFocused && (
+            <button
+              type="button"
+              onClick={() => onAddToFocusQueue(task.id)}
+              className="w-6 h-7 rounded-xl flex items-center justify-center opacity-50 group-hover:opacity-100 group-focus-within:opacity-100 transition-all hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]"
+              style={{
+                backgroundColor: 'var(--fp-card-subtle)',
+                border: '1px solid var(--fp-border)',
+                color: 'var(--fp-text-2)',
+              }}
+              title={
+                isZh
+                  ? '加入上方专注列表（待命，不打断当前计时）'
+                  : 'Add to Focus list (standby, keeps current timer)'
+              }
+            >
+              <ArrowUpToLine className="w-3 h-3" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onToggleFocus(task.id)}
+            className={`w-7 h-7 rounded-xl flex items-center justify-center transition-all ${
+              task.isFocused
+                ? 'opacity-100'
+                : 'opacity-55 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]'
+            }`}
+            style={{
+              backgroundColor: task.isFocused ? 'var(--fp-card)' : 'var(--fp-card-subtle)',
+              border: `1px solid ${task.isFocused ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
+              color: task.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+            }}
+            title={isRunning ? t.pauseFocusTitle : t.startFocusTitle}
+          >
+            {task.isFocused ? (
+              <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
+            ) : (
+              <Play className="w-3 h-3" />
+            )}
+          </button>
+        </div>
       </div>
 
-      <div className="hidden group-hover:flex group-focus-within:flex items-center gap-0.5 absolute right-1.5 top-1.5 z-10 rounded-lg border border-white/15 bg-[#282E3A]/95 backdrop-blur-md px-1 py-0.5 shadow-lg">
-        <button
-          type="button"
-          onClick={() => onToggleFocus(task.id)}
-          className="p-1 rounded hover:bg-sky-400/20 text-sky-200"
-          title={task.isFocused && task.focusStartedAt ? t.pauseFocusTitle : t.startFocusTitle}
-        >
-          {task.isFocused && task.focusStartedAt ? (
-            <Pause className="w-3.5 h-3.5" />
-          ) : (
-            <Play className="w-3.5 h-3.5" />
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={() => onDefer1h(task.id)}
-          className="px-1 py-0.5 rounded text-[10px] font-mono hover:bg-white/10 text-slate-300"
-          title={t.defer1hTitle}
-        >
-          +1h
-        </button>
+      {/* Slim 2-Icon Hover Action Dock (Schedule/Priority + Defer Tomorrow; Delete safely tucked in Drawer & Context Menu) */}
+      <div
+        className="opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-all duration-150 flex items-center gap-0.5 absolute right-[68px] top-2 z-10 rounded-xl px-1 py-0.5 shadow-md backdrop-blur-md"
+        style={{
+          backgroundColor: 'var(--fp-card-hover)',
+          border: '1px solid var(--fp-border-strong)',
+        }}
+      >
         <button
           type="button"
           onClick={() => onMoveTomorrow(task.id)}
-          className="p-1 rounded hover:bg-white/10 text-slate-300"
+          className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+          style={{ color: 'var(--fp-text-2)' }}
           title={t.moveTomorrowTitle}
         >
           <CalendarArrowUp className="w-3.5 h-3.5" />
         </button>
         <button
           type="button"
-          onClick={() => onCopyTask(task)}
-          className="p-1 rounded hover:bg-white/10 text-slate-300"
-          title={t.copyTaskTitle}
-        >
-          {copied ? (
-            <Check className="w-3.5 h-3.5 text-sky-300" />
-          ) : (
-            <Copy className="w-3.5 h-3.5" />
-          )}
-        </button>
-        <button
-          type="button"
           onClick={() => onOpenEditor(task)}
-          className={`p-1 rounded transition-colors ${
-            isEditing ? 'bg-sky-400/20 text-sky-200' : 'hover:bg-white/10 text-slate-300'
-          }`}
+          className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+          style={{ color: isEditing ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
           title={t.editPropsTitle}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
         </button>
         <button
           type="button"
-          onClick={() => onToggleSubtaskDrawer(task.id)}
-          className="p-1 rounded hover:bg-white/10 text-slate-300"
-          title={t.manageSubtasksTitle}
-        >
-          <ListPlus className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => onSoftDelete(task)}
-          className="p-1 rounded hover:bg-rose-500/20 text-rose-300"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSoftDelete(task);
+          }}
+          className="p-1 rounded-lg hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)] transition-colors"
+          style={{ color: 'var(--fp-text-3)' }}
           title={t.deleteTaskTitle}
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      {/* Inline Task Property Editor */}
+      {/* Right-Click Bento Context Menu (Progressive Disclosure for "拆解步骤") */}
+      {contextMenuOpen && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute right-2 top-9 z-30 w-36 rounded-xl glass-surface p-1 shadow-xl flex flex-col gap-0.5 text-[11px] fp-spring-enter"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setContextMenuOpen(false);
+              onToggleFocus(task.id);
+            }}
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text)' }}
+          >
+            {isRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            <span>{isRunning ? t.pause : isZh ? '开始专注' : 'Focus'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={openSubtaskInput}
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-accent-soft)]"
+            style={{ color: 'var(--fp-accent)' }}
+          >
+            <ListPlus className="w-3 h-3" />
+            <span>{isZh ? '拆解步骤' : 'Break into steps'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setContextMenuOpen(false);
+              onMoveTomorrow(task.id);
+            }}
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text-2)' }}
+          >
+            <CalendarArrowUp className="w-3 h-3" />
+            <span>{isZh ? '移至明天' : 'Tomorrow'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setContextMenuOpen(false);
+              onCopyTask(task);
+            }}
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text-2)' }}
+          >
+            <Copy className="w-3 h-3" />
+            <span>{isZh ? '复制任务' : 'Copy'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setContextMenuOpen(false);
+              onSoftDelete(task);
+            }}
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-rose-soft)]"
+            style={{ color: 'var(--fp-rose)' }}
+          >
+            <Trash2 className="w-3 h-3" />
+            <span>{isZh ? '删除' : 'Delete'}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Inline Task Property Editor (Includes built-in "+ 拆解步骤" input for zero-noise subtask creation) */}
       {isEditing && (
-        <div className="mt-2 rounded-xl border border-sky-400/30 bg-[#282E3A]/85 p-2 space-y-2 text-[11px] fp-surface-enter">
+        <div
+          className="relative mt-2 rounded-xl p-2 space-y-2 text-[11px] fp-surface-enter"
+          style={{
+            backgroundColor: 'var(--fp-input-bg)',
+            border: '1px solid var(--fp-border-strong)',
+          }}
+        >
           <div className="flex items-center justify-between gap-1.5 flex-wrap">
             <div className="flex items-center gap-1">
-              <span className="text-slate-400 text-[10.5px]">{t.priorityLabel}</span>
-              {ALL_PRIORITIES.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => onChangeEditDraft((prev) => ({ ...prev, priority: p }))}
-                  className={`rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] ${
-                    editDraft.priority === p
-                      ? PRIORITY_BADGE[p]
-                      : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
+              <span style={{ color: 'var(--fp-text-3)' }} className="text-[10.5px]">
+                {t.priorityLabel}
+              </span>
+              {getPriorityOptions(priorityStyle, locale).map((opt) => {
+                const selected = isPrioritySelected(editDraft.priority, opt.value, priorityStyle);
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => onChangeEditDraft((prev) => ({ ...prev, priority: opt.value }))}
+                    className={`rounded-md border px-1.5 py-0.5 text-[10.5px] transition-colors ${
+                      priorityStyle === 'code' ? 'font-mono' : 'font-medium'
+                    } ${
+                      selected
+                        ? PRIORITY_BADGE[opt.value]
+                        : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex items-center gap-1">
-              <span className="text-slate-400 text-[10.5px]">{t.durationLabel}</span>
-              {HOUR_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => {
-                    const next = editDraft.estMin === preset.min ? null : preset.min;
-                    updateEditEstimate(next);
-                  }}
-                  className={`rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] ${
-                    editDraft.estMin === preset.min
-                      ? 'border-sky-400/45 bg-sky-400/20 text-sky-100'
-                      : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-              <div className="inline-flex items-center rounded-md border border-white/10 bg-[#303745] px-1.5 py-0.5">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder={t.durationPlaceholder}
-                  value={editDraft.hoursText}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    updateEditEstimate(parseHoursToMinutes(raw), raw);
-                  }}
-                  className="w-10 bg-transparent text-center font-mono text-[10.5px] text-sky-200 placeholder:text-slate-500 focus:outline-none"
-                />
-                <span className="text-[10px] font-mono text-slate-400">h</span>
-              </div>
+              <button
+                type="button"
+                onClick={() => onDefer1h(task.id)}
+                className="rounded-md px-1.5 py-0.5 text-[10px] font-mono bg-[var(--fp-card-subtle)]"
+                style={{ color: 'var(--fp-text-2)' }}
+                title={t.defer1hTitle}
+              >
+                +1h
+              </button>
+              <button
+                type="button"
+                onClick={() => onCopyTask(task)}
+                className="p-1 rounded-md bg-[var(--fp-card-subtle)]"
+                style={{ color: copied ? 'var(--fp-emerald)' : 'var(--fp-text-2)' }}
+                title={t.copyTaskTitle}
+              >
+                {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              </button>
             </div>
           </div>
 
@@ -447,74 +806,15 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             }}
           />
 
-          <div className="flex items-center justify-end gap-1 pt-1 border-t border-white/10">
-            <button
-              type="button"
-              onClick={onCancelEdit}
-              className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10.5px] text-slate-300 hover:bg-white/10"
-            >
-              {t.cancel}
-            </button>
-            <button
-              type="button"
-              onClick={() => onSaveEdit(task)}
-              className="rounded-md border border-sky-400/45 bg-sky-400/20 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-400/30"
-            >
-              {t.save}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 1-Level Subtasks */}
-      {isSubtasksExpanded && (
-        <div className="mt-2 ml-2 pl-2.5 border-l border-white/15 space-y-1">
-          {task.subtasks.map((sub) => (
-            <div
-              key={sub.id}
-              className="group/sub flex items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-xs hover:bg-white/5 transition-colors"
-            >
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!sub.completed) {
-                      setPoppedSubId(sub.id);
-                      window.setTimeout(() => {
-                        setPoppedSubId((cur) => (cur === sub.id ? null : cur));
-                      }, 320);
-                    }
-                    onToggleSubtask(sub.id);
-                  }}
-                  className={`w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-colors ${
-                    sub.completed
-                      ? 'bg-sky-400/30 border-sky-300/70'
-                      : 'border-slate-300/40 bg-white/5 hover:border-sky-300/70'
-                  } ${poppedSubId === sub.id ? 'fp-check-pop' : ''}`}
-                  title={t.toggleSubtaskTitle}
-                >
-                  {sub.completed && <Check className="w-2.5 h-2.5 text-sky-100" />}
-                </button>
-                <span
-                  className={`truncate select-text cursor-text ${
-                    sub.completed ? 'line-through text-slate-500' : 'text-slate-200'
-                  }`}
-                >
-                  {sub.title}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => onDeleteSubtask(sub.id)}
-                className="p-0.5 rounded opacity-0 group-hover/sub:opacity-100 text-slate-400 hover:text-rose-300 transition-opacity"
-                title={t.deleteSubtaskTitle}
-              >
-                <X className="w-3 h-3" />
-              </button>
-            </div>
-          ))}
-          <div className="flex items-center gap-1.5 px-1.5 pt-0.5">
-            <Plus className="w-3 h-3 text-slate-400 shrink-0" />
+          {/* Built-in Lightweight "+ 拆解步骤" Input inside Editor */}
+          <div
+            className="flex items-center gap-1.5 rounded-lg px-2 py-1"
+            style={{
+              backgroundColor: 'var(--fp-card-subtle)',
+              border: '1px dashed var(--fp-border-strong)',
+            }}
+          >
+            <ListPlus className="w-3 h-3 shrink-0" style={{ color: 'var(--fp-accent)' }} />
             <input
               type="text"
               value={subtaskDraft}
@@ -522,24 +822,365 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  onAddSubtask(task.id);
+                  if (subtaskDraft.trim()) {
+                    onAddSubtask(task.id);
+                    if (!isSubtasksExpanded) onToggleSubtaskDrawer(task.id);
+                  }
                 }
               }}
-              placeholder={t.addSubtaskPlaceholder}
-              className="flex-1 bg-transparent py-1 text-[11px] text-slate-100 placeholder:text-slate-400 focus:outline-none"
+              placeholder={isZh ? '拆解步骤（输入后回车添加子任务）...' : 'Add a step (press Enter)...'}
+              className="flex-1 bg-transparent text-[11px] focus:outline-none"
+              style={{ color: 'var(--fp-text)' }}
             />
             {subtaskDraft.trim() && (
               <button
                 type="button"
-                onClick={() => onAddSubtask(task.id)}
-                className="rounded-md bg-sky-400/20 border border-sky-400/40 px-1.5 py-0.5 text-[10px] text-sky-100 hover:bg-sky-400/30"
+                onClick={() => {
+                  onAddSubtask(task.id);
+                  if (!isSubtasksExpanded) onToggleSubtaskDrawer(task.id);
+                }}
+                className="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  color: 'var(--fp-accent)',
+                }}
               >
-                {t.addSubtaskBtn}
+                +
               </button>
             )}
           </div>
+
+          <div
+            className="flex items-center justify-end gap-1 pt-1"
+            style={{ borderTop: '1px solid var(--fp-border)' }}
+          >
+            <button
+              type="button"
+              onClick={onCancelEdit}
+              className="rounded-md px-2 py-0.5 text-[10.5px] bg-[var(--fp-card-subtle)]"
+              style={{ color: 'var(--fp-text-2)' }}
+            >
+              {t.cancel}
+            </button>
+            <button
+              type="button"
+              onClick={() => onSaveEdit(task)}
+              className="rounded-md px-2 py-0.5 text-[10.5px] font-medium"
+              style={{
+                backgroundColor: 'var(--fp-accent-soft)',
+                border: '1px solid var(--fp-accent-border)',
+                color: 'var(--fp-accent)',
+              }}
+            >
+              {t.save}
+            </button>
+          </div>
         </div>
       )}
+
+      {/* Smooth CSS Grid Accordion for 1-Level Subtasks */}
+      <div className="fp-accordion" data-open={isSubtasksExpanded ? 'true' : 'false'}>
+        <div>
+          <div
+            className="mt-2 ml-2 pl-2.5 space-y-1.5"
+            style={{ borderLeft: '1.5px solid var(--fp-border-strong)' }}
+          >
+            {/* Lightweight Quick-Action Chips & Optional Note */}
+            <div className="flex items-center justify-between gap-1 flex-wrap px-1 pt-0.5">
+              <div className="flex items-center gap-1 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => onOpenEditor(task)}
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  style={{ color: 'var(--fp-text-2)' }}
+                >
+                  <SlidersHorizontal className="w-2.5 h-2.5" />
+                  <span>{isZh ? '时间/优先级' : 'Schedule'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDefer1h(task.id)}
+                  className="rounded-md px-1.5 py-0.5 text-[10px] font-mono bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  style={{ color: 'var(--fp-text-2)' }}
+                  title={t.defer1hTitle}
+                >
+                  +1h
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onMoveTomorrow(task.id)}
+                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  style={{ color: 'var(--fp-text-2)' }}
+                >
+                  <CalendarArrowUp className="w-2.5 h-2.5" />
+                  <span>{isZh ? '移至明天' : 'Tomorrow'}</span>
+                </button>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onCopyTask(task)}
+                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] bg-[var(--fp-card-subtle)]"
+                  style={{ color: copied ? 'var(--fp-emerald)' : 'var(--fp-text-3)' }}
+                  title={t.copyTaskTitle}
+                >
+                  {copied ? <Check className="w-2.5 h-2.5" /> : <Copy className="w-2.5 h-2.5" />}
+                  <span>{copied ? (isZh ? '已复制' : 'Copied') : isZh ? '复制' : 'Copy'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSoftDelete(task)}
+                  className="p-1 rounded-md bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-rose-soft)] transition-colors"
+                  style={{ color: 'var(--fp-rose)' }}
+                  title={t.deleteTaskTitle}
+                >
+                  <Trash2 className="w-2.5 h-2.5" />
+                </button>
+              </div>
+            </div>
+            {task.notes && task.notes.trim() && (
+              <div
+                className="mx-1 rounded-lg px-2 py-1 text-[10.5px] leading-relaxed break-words"
+                style={{
+                  backgroundColor: 'var(--fp-card-subtle)',
+                  color: 'var(--fp-text-2)',
+                }}
+              >
+                {/^https?:\/\/\S+$/i.test(task.notes.trim()) ? (
+                  <button
+                    type="button"
+                    onClick={() => void api.openExternalUrl(task.notes!.trim())}
+                    className="inline-flex items-center gap-1 hover:underline"
+                    style={{ color: 'var(--fp-accent)' }}
+                  >
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{task.notes.trim()}</span>
+                  </button>
+                ) : (
+                  task.notes
+                )}
+              </div>
+            )}
+            {subCelebrateMsg && (
+              <div
+                className="mx-1 flex items-center gap-1.5 rounded-lg px-2 py-1 text-[10.5px] font-medium fp-surface-enter"
+                style={{
+                  backgroundColor: 'var(--fp-emerald-soft)',
+                  color: 'var(--fp-emerald)',
+                }}
+              >
+                <SproutBadge size={13} />
+                <span>{subCelebrateMsg}</span>
+              </div>
+            )}
+            {task.subtasks.map((sub, subIdx) => {
+              const isJustDone = justDoneSubId === sub.id;
+              const canReorder = totalSubs > 1 && Boolean(onReorderSubtasks);
+              const isDropTarget = dragOverSubId === sub.id && dragSubId !== sub.id;
+              return (
+                <div
+                  key={sub.id}
+                  draggable={canReorder}
+                  onDragStart={(e) => {
+                    if (!canReorder) return;
+                    e.stopPropagation();
+                    setDragSubId(sub.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(e) => {
+                    if (!dragSubId) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (dragOverSubId !== sub.id) setDragOverSubId(sub.id);
+                  }}
+                  onDrop={(e) => {
+                    if (!dragSubId) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleSubDrop(sub.id);
+                  }}
+                  onDragEnd={(e) => {
+                    e.stopPropagation();
+                    setDragSubId(null);
+                    setDragOverSubId(null);
+                  }}
+                  className={`group/sub flex items-start justify-between gap-1.5 rounded-xl px-1.5 py-1.5 text-xs hover:bg-[var(--fp-card-subtle)] transition-all ${
+                    isJustDone ? 'fp-subtask-done-wash' : ''
+                  } ${dragSubId === sub.id ? 'opacity-45' : ''}`}
+                  style={{
+                    borderTop: isDropTarget ? '2px solid var(--fp-accent)' : '2px solid transparent',
+                  }}
+                >
+                  <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                    {canReorder && (
+                      <span
+                        className="mt-[2px] cursor-grab active:cursor-grabbing opacity-0 group-hover/sub:opacity-65 hover:!opacity-100 transition-opacity shrink-0"
+                        style={{ color: 'var(--fp-text-3)' }}
+                        title={isZh ? '拖拽调整步骤顺序' : 'Drag to reorder step'}
+                      >
+                        <GripVertical className="w-3 h-3" />
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleSubtaskClick(sub.id, sub.completed)}
+                      className={`group/subchk relative mt-[1px] w-4 h-4 rounded-[6px] border flex items-center justify-center shrink-0 transition-all active:scale-90 ${
+                        poppedSubId === sub.id ? 'fp-check-pop' : ''
+                      }`}
+                      style={
+                        sub.completed
+                          ? {
+                              background: 'linear-gradient(135deg, var(--fp-emerald), #34D399)',
+                              borderColor: 'var(--fp-emerald)',
+                              boxShadow: '0 2px 6px rgba(16, 185, 129, 0.28)',
+                            }
+                          : {
+                              backgroundColor: 'var(--fp-card)',
+                              borderColor: 'var(--fp-border-strong)',
+                            }
+                      }
+                      title={
+                        sub.completed
+                          ? isZh
+                            ? '取消完成此步骤'
+                            : 'Mark step incomplete'
+                          : isZh
+                            ? '点亮此步骤'
+                            : 'Complete this step'
+                      }
+                    >
+                      {sub.completed ? (
+                        <Check className="w-2.5 h-2.5 text-white" strokeWidth={2.6} />
+                      ) : (
+                        <Check
+                          className="w-2.5 h-2.5 opacity-0 group-hover/subchk:opacity-65 transition-opacity"
+                          style={{ color: 'var(--fp-emerald)' }}
+                          strokeWidth={2.4}
+                        />
+                      )}
+                      {isJustDone && (
+                        <span
+                          className="pointer-events-none absolute inset-0 rounded-[6px] border-2 fp-dew-ring"
+                          style={{ borderColor: 'var(--fp-emerald)' }}
+                        />
+                      )}
+                      <CompletionSparks active={isJustDone} />
+                    </button>
+                    <span
+                      className={`break-words leading-snug select-text cursor-text transition-opacity ${
+                        sub.completed ? 'line-through opacity-50' : ''
+                      }`}
+                      style={{ color: 'var(--fp-text)' }}
+                    >
+                      {sub.title}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover/sub:opacity-100 focus-within:opacity-100 transition-opacity">
+                    {canReorder && subIdx > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => moveSubtask(subIdx, subIdx - 1)}
+                        className="p-0.5 rounded hover:bg-[var(--fp-card)] transition-colors"
+                        style={{ color: 'var(--fp-text-3)' }}
+                        title={isZh ? '上移' : 'Move up'}
+                      >
+                        <ArrowUp className="w-3 h-3" />
+                      </button>
+                    )}
+                    {canReorder && subIdx < totalSubs - 1 && (
+                      <button
+                        type="button"
+                        onClick={() => moveSubtask(subIdx, subIdx + 1)}
+                        className="p-0.5 rounded hover:bg-[var(--fp-card)] transition-colors"
+                        style={{ color: 'var(--fp-text-3)' }}
+                        title={isZh ? '下移' : 'Move down'}
+                      >
+                        <ArrowDown className="w-3 h-3" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDeleteSubtask(sub.id);
+                        if (totalSubs <= 1 && isSubtasksExpanded) {
+                          onToggleSubtaskDrawer(task.id);
+                        }
+                      }}
+                      className="p-0.5 rounded hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)] transition-colors"
+                      style={{ color: 'var(--fp-text-3)' }}
+                      title={t.deleteSubtaskTitle}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            {totalSubs > 0 && doneSubs === totalSubs && task.status === 'pending' && (
+              <div
+                className="mx-1 mt-1 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[10.5px] fp-surface-enter"
+                style={{
+                  backgroundColor: 'var(--fp-emerald-soft)',
+                  border: '1px solid var(--fp-emerald-border)',
+                }}
+              >
+                <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--fp-emerald)' }}>
+                  <SproutBadge size={14} />
+                  <span>{isZh ? '全部步骤已完成 · 顺手点亮主任务？' : 'All steps done · Complete task?'}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCompleteClick}
+                  className="shrink-0 rounded-lg px-2 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: 'var(--fp-card)',
+                    color: 'var(--fp-emerald)',
+                    border: '1px solid var(--fp-emerald-border)',
+                  }}
+                >
+                  {isZh ? '点亮主任务' : 'Complete'}
+                </button>
+              </div>
+            )}
+            <div className="flex items-center gap-1.5 px-1.5 pt-0.5">
+              <Plus className="w-3 h-3 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
+              <input
+                ref={subtaskInputRef}
+                type="text"
+                value={subtaskDraft}
+                onChange={(e) => onChangeSubtaskDraft(task.id, e.target.value)}
+
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    onAddSubtask(task.id);
+                  } else if (e.key === 'Escape' && totalSubs === 0 && !subtaskDraft.trim()) {
+                    e.preventDefault();
+                    onToggleSubtaskDrawer(task.id);
+                  }
+                }}
+                placeholder={t.addSubtaskPlaceholder}
+                className="flex-1 bg-transparent py-1 text-[11px] focus:outline-none"
+                style={{ color: 'var(--fp-text)' }}
+              />
+              {subtaskDraft.trim() && (
+                <button
+                  type="button"
+                  onClick={() => onAddSubtask(task.id)}
+                  className="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                  style={{
+                    backgroundColor: 'var(--fp-accent-soft)',
+                    border: '1px solid var(--fp-accent-border)',
+                    color: 'var(--fp-accent)',
+                  }}
+                >
+                  {t.addSubtaskBtn}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 };

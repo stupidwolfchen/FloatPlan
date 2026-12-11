@@ -169,3 +169,29 @@ export interface ReminderPopupActionEvent {
   taskId: string | null;
   isPreview: boolean;
 }
+
+export interface InlineTaskAlert {
+  id: string;
+  taskId: string | null;
+  title: string;
+  subtitle: string;
+  isPreview?: boolean;
+}
+
+export type AiActivityKind =
+  | 'created'
+  | 'updated'
+  | 'completed'
+  | 'subtask_added'
+  | 'waiting'
+  | 'needs_attention';
+
+export interface AiActivityEvent {
+  id: string;
+  kind: AiActivityKind;
+  taskId: string | null;
+  title: string;
+  sourceApp?: string | null;
+  detail?: string | null;
+  timestamp: number;
+}

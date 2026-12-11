@@ -21,10 +21,10 @@ export const RolloverBanner: React.FC<RolloverBannerProps> = ({
   const t = getMessages(locale).panel;
 
   return (
-    <div className="rounded-xl border border-sky-400/30 bg-[#282E3A]/80 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+    <div className="rounded-xl border border-[var(--fp-accent-border)] bg-[var(--fp-card)] px-3 py-2 flex items-center justify-between gap-2 shrink-0">
       <div className="flex items-center gap-2 min-w-0">
-        <History className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-        <span className="text-xs text-slate-200 truncate">
+        <History className="w-3.5 h-3.5 text-[var(--fp-accent)] shrink-0" />
+        <span className="text-xs text-[var(--fp-text)] truncate">
           {t.rolloverPrefix}
           <strong className="font-mono tabular-nums">{rolloverTasks.length}</strong>
           {t.rolloverSuffix}
@@ -34,14 +34,14 @@ export const RolloverBanner: React.FC<RolloverBannerProps> = ({
         <button
           type="button"
           onClick={onMoveAll}
-          className="rounded-lg border border-sky-400/40 bg-sky-400/20 px-2 py-1 text-[11px] text-sky-100 hover:bg-sky-400/30"
+          className="rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-1 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90"
         >
           {t.moveAll}
         </button>
         <button
           type="button"
           onClick={onAbandonAll}
-          className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10"
+          className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[11px] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-hover)]"
         >
           {t.ignoreAll}
         </button>

@@ -8,7 +8,7 @@ import {
   type PeriodicReminderState,
 } from '../periodicReminders';
 import { collectDueReminders, isRemindersMuted } from '../reminders';
-import { eventToShortcutString, formatShortcutDisplay } from '../shortcuts';
+import { eventToShortcutString, formatShortcutDisplay, isMacPlatform } from '../shortcuts';
 import {
   computeCapacity,
   computeTaskProgress,
@@ -373,8 +373,11 @@ describe('Periodic reminders and menu bar title', () => {
       }),
     ).toBe('Super+Shift+Space');
 
-    expect(formatShortcutDisplay('Alt+KeyM')).toBe('Alt + M');
-    expect(formatShortcutDisplay('Control+Alt+Digit1')).toBe('Ctrl + Alt + 1');
+    const expectMac = isMacPlatform();
+    expect(formatShortcutDisplay('Alt+KeyM')).toBe(expectMac ? '⌥M' : 'Alt + M');
+    expect(formatShortcutDisplay('Control+Alt+Digit1')).toBe(
+      expectMac ? '⌃⌥1' : 'Ctrl + Alt + 1',
+    );
   });
 
   it('parses and formats decimal hours cleanly', () => {
@@ -437,7 +440,7 @@ describe('Periodic reminders and menu bar title', () => {
     });
     const alerts = collectDueReminders([startTask], new Set(), now);
     expect(alerts).toHaveLength(1);
-    expect(alerts[0].title).toBe('FloatPlan 开始提醒');
+    expect(alerts[0].title).toBe('微澜 开始提醒');
     expect(alerts[0].body).toContain('3 分钟后开始');
   });
 
