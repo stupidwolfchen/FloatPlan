@@ -32,8 +32,8 @@ import { TimeRangePicker } from '../TimeRangePicker';
 import { CompletionSparks, FocusStatusGlyph, SproutBadge } from '../VisualFeedback';
 
 export const PRIORITY_BADGE: Record<Priority, string> = {
-  P0: 'bg-rose-500/18 border-rose-400/40 text-rose-300',
-  P1: 'bg-amber-500/16 border-amber-400/35 text-amber-300',
+  P0: 'bg-[var(--fp-rose-soft)] border-[var(--fp-rose-border)] text-[var(--fp-rose)]',
+  P1: 'bg-[var(--fp-amber-soft)] border-[var(--fp-amber-border)] text-[var(--fp-amber)]',
   P2: 'bg-[var(--fp-accent-soft)] border-[var(--fp-accent-border)] text-[var(--fp-accent)]',
   P3: 'bg-[var(--fp-card-subtle)] border-[var(--fp-border-strong)] text-[var(--fp-text-2)]',
 };

@@ -31,10 +31,12 @@
   --fp-emerald: #34d399;
   --fp-emerald-soft: rgba(52, 211, 153, 0.16);
   --fp-emerald-border: rgba(52, 211, 153, 0.36);
-  --fp-rose: #fb7185;
-  --fp-rose-soft: rgba(251, 113, 133, 0.15);
-  --fp-rose-border: rgba(251, 113, 133, 0.36);
-  --fp-amber: #fbbf24;
+  --fp-rose: #fda4af;
+  --fp-rose-soft: rgba(251, 113, 133, 0.16);
+  --fp-rose-border: rgba(251, 113, 133, 0.34);
+  --fp-amber: #fcd34d;
+  --fp-amber-soft: rgba(251, 191, 36, 0.15);
+  --fp-amber-border: rgba(251, 191, 36, 0.34);
   --fp-indigo: #a5b4fc;
 
   --glass-bg: rgba(var(--fp-surface-rgb), var(--panel-opacity));
@@ -114,10 +116,12 @@
   --fp-emerald: #059669;
   --fp-emerald-soft: rgba(5, 150, 105, 0.1);
   --fp-emerald-border: rgba(5, 150, 105, 0.22);
-  --fp-rose: #e11d48;
-  --fp-rose-soft: rgba(225, 29, 72, 0.08);
-  --fp-rose-border: rgba(225, 29, 72, 0.2);
-  --fp-amber: #d97706;
+  --fp-rose: #c9566e;
+  --fp-rose-soft: rgba(201, 86, 110, 0.11);
+  --fp-rose-border: rgba(201, 86, 110, 0.28);
+  --fp-amber: #b97524;
+  --fp-amber-soft: rgba(185, 117, 36, 0.11);
+  --fp-amber-border: rgba(185, 117, 36, 0.28);
   --fp-indigo: #4f46e5;
   --glass-border: rgba(15, 23, 42, 0.075);
   --glass-shadow: 0 18px 42px -16px rgba(15, 23, 42, 0.12), 0 2px 8px -2px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.85);
