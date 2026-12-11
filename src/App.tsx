@@ -706,6 +706,35 @@ const MainAppView: React.FC = () => {
     }
   };
 
+  const handleReorderSubtasks = async (taskId: string, orderedIds: string[]) => {
+    const prevSnapshot = snapshot;
+    setSnapshot((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        todayTasks: prev.todayTasks.map((t) => {
+          if (t.id !== taskId) return t;
+          const byId = new Map(t.subtasks.map((s) => [s.id, s]));
+          const reordered = orderedIds
+            .map((id, idx) => {
+              const found = byId.get(id);
+              return found ? { ...found, sortOrder: idx } : null;
+            })
+            .filter((s): s is NonNullable<typeof s> => s !== null);
+          const remaining = t.subtasks.filter((s) => !orderedIds.includes(s.id));
+          return { ...t, subtasks: [...reordered, ...remaining] };
+        }),
+      };
+    });
+    try {
+      await api.reorderSubtasks(taskId, orderedIds);
+      await refresh();
+    } catch (err) {
+      if (prevSnapshot) setSnapshot(prevSnapshot);
+      showError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handleUpdateEstimate = useCallback(
     (taskId: string, nextMin: number) => {
       patchTaskInSnapshot(taskId, (t) => ({
@@ -1106,6 +1135,7 @@ const MainAppView: React.FC = () => {
           onAddToFocusQueue={handleAddToFocusQueue}
           onStopFocus={handleStopFocus}
           onToggleSubtask={handleToggleSubtask}
+          onReorderSubtasks={handleReorderSubtasks}
           onUpdateEstimate={handleUpdateEstimate}
           onSetFocusState={handleSetFocusState}
           onJumpToSource={handleJumpToSource}

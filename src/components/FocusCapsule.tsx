@@ -1218,7 +1218,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                               : 'var(--fp-text-3)',
                         }}
                       />
-                      <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+                      <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }} title={cand.title}>
                         {cand.title}
                       </span>
                     </div>
@@ -1280,10 +1280,18 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 <button
                   type="button"
                   onClick={() => selectAndFocusTask(t)}
-                  className="flex items-center gap-1.5 min-w-0 flex-1 text-left"
+                  className="flex items-start gap-1.5 min-w-0 flex-1 text-left"
+                  title={t.title}
                 >
-                  <FocusStatusGlyph focusState={slotState} isRunning={running} size="sm" />
-                  <span className="truncate select-text" style={{ color: 'var(--fp-text)' }}>
+                  <span className="mt-[2px] shrink-0">
+                    <FocusStatusGlyph focusState={slotState} isRunning={running} size="sm" />
+                  </span>
+                  <span
+                    className={`${
+                      selected ? 'line-clamp-2 whitespace-normal break-words leading-snug' : 'truncate'
+                    } select-text`}
+                    style={{ color: 'var(--fp-text)' }}
+                  >
                     {t.title}
                   </span>
                 </button>
@@ -1365,27 +1373,35 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                         setPoppedSubId(sub.id);
                         window.setTimeout(() => {
                           setPoppedSubId((cur) => (cur === sub.id ? null : cur));
-                        }, 320);
+                        }, 360);
                       }
                       onToggleSubtask(sub.id);
                     }}
-                    className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                    className={`w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-all active:scale-90 ${
                       poppedSubId === sub.id ? 'fp-check-pop' : ''
                     }`}
-                    style={{
-                      backgroundColor: sub.completed ? 'var(--fp-emerald-soft)' : 'transparent',
-                      borderColor: sub.completed ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
-                    }}
+                    style={
+                      sub.completed
+                        ? {
+                            background: 'linear-gradient(135deg, var(--fp-emerald), #34D399)',
+                            borderColor: 'var(--fp-emerald)',
+                          }
+                        : {
+                            backgroundColor: 'var(--fp-card)',
+                            borderColor: 'var(--fp-border-strong)',
+                          }
+                    }
                   >
                     {sub.completed && (
-                      <Check className="w-2.5 h-2.5" style={{ color: 'var(--fp-emerald)' }} />
+                      <Check className="w-2.5 h-2.5 text-white" strokeWidth={2.6} />
                     )}
                   </button>
                   <span
-                    className={`flex-1 truncate select-text cursor-text ${
+                    className={`flex-1 break-words leading-snug select-text cursor-text ${
                       sub.completed ? 'line-through opacity-50' : ''
                     }`}
                     style={{ color: 'var(--fp-text)' }}
+                    title={sub.title}
                   >
                     {sub.title}
                   </span>

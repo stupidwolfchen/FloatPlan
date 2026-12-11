@@ -4,6 +4,7 @@ import { CornerDownLeft, Flame, Sparkles, X } from 'lucide-react';
 import type { Priority } from '../types';
 import type { ResolvedLocale } from '../lib/i18n';
 import { parseQuickCaptureInput } from '../lib/nlp';
+import { formatShortcutDisplay, isMacPlatform } from '../lib/shortcuts';
 import { SproutBadge } from './VisualFeedback';
 
 interface QuickCaptureModalProps {
@@ -11,6 +12,7 @@ interface QuickCaptureModalProps {
   locale: ResolvedLocale;
   rolloverHour: number;
   logicalToday: string;
+  shortcutLabel?: string;
   onClose: () => void;
   onCapture: (payload: {
     title: string;
@@ -44,6 +46,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   locale,
   rolloverHour,
   logicalToday,
+  shortcutLabel,
   onClose,
   onCapture,
 }) => {
@@ -151,6 +154,19 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
               <SproutBadge size={13} />+{batchCount}
             </span>
           )}
+          {shortcutLabel && (
+            <kbd
+              className="shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-mono"
+              style={{
+                backgroundColor: 'var(--fp-card-subtle)',
+                border: '1px solid var(--fp-border)',
+                color: 'var(--fp-text-3)',
+              }}
+              title={isZh ? '全局快速录入快捷键（可在设置中修改）' : 'Global quick capture shortcut (editable in Settings)'}
+            >
+              {formatShortcutDisplay(shortcutLabel)}
+            </kbd>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -256,7 +272,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
           style={{ color: 'var(--fp-text-3)' }}
         >
           <span>↵ {isZh ? '保存关闭' : 'Save'}</span>
-          <span>⇧↵ {isZh ? '连续录入' : 'Add another'}</span>
+          <span>{isMacPlatform() ? '⇧↵' : 'Shift+↵'} {isZh ? '连续录入' : 'Add another'}</span>
           <span>Esc {isZh ? '关闭' : 'Close'}</span>
         </div>
       </div>

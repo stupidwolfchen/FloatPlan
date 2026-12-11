@@ -58,6 +58,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   const clickTimerRef = useRef<number | null>(null);
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [subDraft, setSubDraft] = useState('');
+  const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
   if (focusedTasks.length === 0) return null;
   const t = getMessages(locale).panel;
 
@@ -199,16 +200,22 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                       title={
                         locale === 'en'
                           ? running
-                            ? 'Currently focusing · Double-click to toggle steps'
-                            : 'Click to make primary focus · Double-click to toggle steps'
+                            ? `${ft.title}
+Currently focusing · Double-click to expand title & steps`
+                            : `${ft.title}
+Click to make primary focus · Double-click to expand title & steps`
                           : running
-                            ? '当前主专注项｜双击展开子步骤'
-                            : '单击切为主专注项｜双击展开子步骤'
+                            ? `${ft.title}
+当前主专注项｜双击展开完整标题与子步骤`
+                            : `${ft.title}
+单击切为主专注项｜双击展开完整标题与子步骤`
                       }
                     >
                       <FocusStatusGlyph focusState={fState} isRunning={running} size="sm" />
                       <span
-                        className="truncate font-medium transition-colors group-hover/ftitle:text-[var(--fp-accent)]"
+                        className={`${
+                          isExpanded ? 'whitespace-normal break-words leading-snug' : 'truncate'
+                        } font-medium transition-colors group-hover/ftitle:text-[var(--fp-accent)]`}
                         style={{ color: 'var(--fp-text)' }}
                       >
                         {ft.title}
@@ -304,10 +311,16 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                   <div className="mt-1 pl-5 pr-1 flex items-center gap-1.5 text-[10.5px]">
                     <button
                       type="button"
-                      onClick={() => onToggleSubtask?.(nextStep.id)}
-                      className="group/ns w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)]"
+                      onClick={() => {
+                        setPoppedSubId(nextStep.id);
+                        window.setTimeout(() => setPoppedSubId((c) => (c === nextStep.id ? null : c)), 400);
+                        onToggleSubtask?.(nextStep.id);
+                      }}
+                      className={`group/ns w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-all active:scale-90 hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)] ${
+                        poppedSubId === nextStep.id ? 'fp-check-pop' : ''
+                      }`}
                       style={{ borderColor: 'var(--fp-border-strong)' }}
-                      title={locale === 'en' ? 'Complete next step' : '一键勾选当前下一步'}
+                      title={locale === 'en' ? 'Complete next step' : '一键点亮当前下一步'}
                     >
                       <Check
                         className="w-2 h-2 opacity-0 group-hover/ns:opacity-100 transition-opacity"
@@ -336,22 +349,39 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                       <button
                         key={sub.id}
                         type="button"
-                        onClick={() => onToggleSubtask?.(sub.id)}
-                        className="w-full flex items-center gap-1.5 rounded-lg px-1 py-0.5 text-[11px] text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
+                        onClick={() => {
+                          if (!sub.completed) {
+                            setPoppedSubId(sub.id);
+                            window.setTimeout(() => setPoppedSubId((c) => (c === sub.id ? null : c)), 480);
+                          }
+                          onToggleSubtask?.(sub.id);
+                        }}
+                        className={`w-full flex items-start gap-1.5 rounded-lg px-1 py-0.5 text-[11px] text-left hover:bg-[var(--fp-card-subtle)] transition-colors ${
+                          poppedSubId === sub.id ? 'fp-subtask-done-wash' : ''
+                        }`}
                       >
                         <span
-                          className="w-3 h-3 rounded-full border flex items-center justify-center shrink-0"
-                          style={{
-                            backgroundColor: sub.completed ? 'var(--fp-emerald-soft)' : 'transparent',
-                            borderColor: sub.completed ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
-                          }}
+                          className={`mt-[2px] w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-all ${
+                            poppedSubId === sub.id ? 'fp-check-pop' : ''
+                          }`}
+                          style={
+                            sub.completed
+                              ? {
+                                  background: 'linear-gradient(135deg, var(--fp-emerald), #34D399)',
+                                  borderColor: 'var(--fp-emerald)',
+                                }
+                              : {
+                                  backgroundColor: 'var(--fp-card)',
+                                  borderColor: 'var(--fp-border-strong)',
+                                }
+                          }
                         >
                           {sub.completed && (
-                            <Check className="w-2 h-2" style={{ color: 'var(--fp-emerald)' }} />
+                            <Check className="w-2.5 h-2.5 text-white" strokeWidth={2.6} />
                           )}
                         </span>
                         <span
-                          className={`truncate ${sub.completed ? 'line-through opacity-50' : ''}`}
+                          className={`break-words leading-snug ${sub.completed ? 'line-through opacity-50' : ''}`}
                           style={{ color: 'var(--fp-text)' }}
                         >
                           {sub.title}

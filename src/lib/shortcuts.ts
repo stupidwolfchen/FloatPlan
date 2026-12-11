@@ -71,17 +71,35 @@ export function eventToShortcutString(e: KeyEventLike): string | null {
   return parts.join('+');
 }
 
-export function formatShortcutDisplay(shortcut: string): string {
-  const isMac =
-    typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform);
-  return shortcut
+export function isMacPlatform(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+}
+
+export function formatShortcutDisplay(shortcut: string, options?: { compact?: boolean }): string {
+  if (!shortcut) return '';
+  const isMac = isMacPlatform();
+  const parts = shortcut
     .split('+')
+    .map((raw) => raw.trim())
+    .filter(Boolean)
     .map((part) => {
-      if (part === 'Super') return isMac ? 'Cmd' : 'Win';
-      if (part === 'Control') return 'Ctrl';
+      if (part === 'Super' || part === 'Command' || part === 'Cmd' || part === 'Meta') {
+        return isMac ? '⌘' : 'Win';
+      }
+      if (part === 'Alt' || part === 'Option') {
+        return isMac ? '⌥' : 'Alt';
+      }
+      if (part === 'Control' || part === 'Ctrl') {
+        return isMac ? '⌃' : 'Ctrl';
+      }
+      if (part === 'Shift') {
+        return isMac ? '⇧' : 'Shift';
+      }
+      if (part === 'Space') return 'Space';
       if (part.startsWith('Key')) return part.slice(3);
       if (part.startsWith('Digit')) return part.slice(5);
       return part;
-    })
-    .join(' + ');
+    });
+  return isMac ? parts.join('') : parts.join(options?.compact ? '+' : ' + ');
 }

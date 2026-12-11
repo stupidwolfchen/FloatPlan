@@ -40,7 +40,7 @@ import {
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { parseQuickCaptureInput } from '../lib/nlp';
 import { isRemindersMuted } from '../lib/reminders';
-import { formatShortcutDisplay } from '../lib/shortcuts';
+import { formatShortcutDisplay, isMacPlatform } from '../lib/shortcuts';
 import {
   formatMinutesToHoursInput,
   isTaskOverdue,
@@ -100,6 +100,7 @@ interface MainPanelProps {
   onAddToFocusQueue: (taskId: string) => Promise<void>;
   onStopFocus: (taskId: string) => Promise<void>;
   onToggleSubtask: (subtaskId: string) => Promise<void>;
+  onReorderSubtasks: (taskId: string, orderedIds: string[]) => Promise<void>;
   onUpdateEstimate: (taskId: string, nextMin: number) => void;
   onSetFocusState: (taskId: string, state: FocusState) => Promise<void>;
   onJumpToSource: (taskId: string) => Promise<void>;
@@ -148,6 +149,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   onAddToFocusQueue,
   onStopFocus,
   onToggleSubtask,
+  onReorderSubtasks,
   onUpdateEstimate,
   onSetFocusState,
   onJumpToSource,
@@ -763,16 +765,27 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setQuickCaptureOpen(true)}
-              className="inline-flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[10.5px] font-mono transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
-              style={{ color: 'var(--fp-text-2)' }}
-              title={isZh ? '快速录入 (⌘K / Ctrl+K)' : 'Quick Capture (⌘K / Ctrl+K)'}
-            >
-              <Zap className="w-3 h-3" style={{ color: 'var(--fp-accent)' }} />
-              <span>⌘K</span>
-            </button>
+            {(() => {
+              const globalShortcut = formatShortcutDisplay(settings.shortcutQuickCapture, { compact: true });
+              const inPanelShortcut = isMacPlatform() ? '⌘K' : 'Ctrl+K';
+              const displayKey = globalShortcut || inPanelShortcut;
+              return (
+                <button
+                  type="button"
+                  onClick={() => setQuickCaptureOpen(true)}
+                  className="inline-flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[10.5px] font-mono transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  style={{ color: 'var(--fp-text-2)' }}
+                  title={
+                    isZh
+                      ? `快速录入（全局 ${displayKey} · 面板内 ${inPanelShortcut}）`
+                      : `Quick Capture (Global ${displayKey} · In-panel ${inPanelShortcut})`
+                  }
+                >
+                  <Zap className="w-3 h-3" style={{ color: 'var(--fp-accent)' }} />
+                  <span>{displayKey}</span>
+                </button>
+              );
+            })()}
             <button
               type="button"
               onClick={toggleSortMode}
@@ -1791,6 +1804,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         onSaveEdit={(tk) => void handleSaveTaskEdit(tk)}
                         onToggleSubtaskDrawer={toggleSubtaskDrawer}
                         onToggleSubtask={(subId) => void onToggleSubtask(subId)}
+                        onReorderSubtasks={(taskId, orderedIds) => void onReorderSubtasks(taskId, orderedIds)}
                         onDeleteSubtask={(subId) => void api.deleteSubtask(subId).then(onRefresh)}
                         onChangeSubtaskDraft={(id, val) =>
                           setSubtaskDrafts((prev) => ({ ...prev, [id]: val }))
@@ -1950,6 +1964,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         locale={locale}
         rolloverHour={settings.rolloverHour}
         logicalToday={logicalToday}
+        shortcutLabel={settings.shortcutQuickCapture}
         onClose={() => setQuickCaptureOpen(false)}
         onCapture={async (payload) => {
           const created = await api.createTask({

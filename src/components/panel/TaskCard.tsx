@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { formatPriorityBadge, getPriorityOptions, isPrioritySelected, loadAppearancePrefs, subscribeAppearance, type PriorityDisplayStyle } from '../../lib/appearance';
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpToLine,
   CalendarArrowUp,
   Check,
@@ -27,7 +29,7 @@ import {
   isTaskOverdue,
 } from '../../lib/sorting';
 import { TimeRangePicker } from '../TimeRangePicker';
-import { CompletionSparks, FocusStatusGlyph } from '../VisualFeedback';
+import { CompletionSparks, FocusStatusGlyph, SproutBadge } from '../VisualFeedback';
 
 export const PRIORITY_BADGE: Record<Priority, string> = {
   P0: 'bg-rose-500/18 border-rose-400/40 text-rose-300',
@@ -80,6 +82,7 @@ interface TaskCardProps {
   onSaveEdit: (task: Task) => void;
   onToggleSubtaskDrawer: (taskId: string) => void;
   onToggleSubtask: (subtaskId: string) => void;
+  onReorderSubtasks?: (taskId: string, orderedIds: string[]) => void;
   onDeleteSubtask: (subtaskId: string) => void;
   onChangeSubtaskDraft: (taskId: string, value: string) => void;
   onAddSubtask: (taskId: string) => void;
@@ -114,6 +117,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onSaveEdit,
   onToggleSubtaskDrawer,
   onToggleSubtask,
+  onReorderSubtasks,
   onDeleteSubtask,
   onChangeSubtaskDraft,
   onAddSubtask,
@@ -125,6 +129,11 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const [completing, setCompleting] = useState(false);
   const [cardBlooming, setCardBlooming] = useState(false);
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
+  const [justDoneSubId, setJustDoneSubId] = useState<string | null>(null);
+  const [subCelebrateMsg, setSubCelebrateMsg] = useState<string | null>(null);
+  const [dragSubId, setDragSubId] = useState<string | null>(null);
+  const [dragOverSubId, setDragOverSubId] = useState<string | null>(null);
+  const subCelebrateTimerRef = useRef<number | null>(null);
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
   const [shouldFocusSubInput, setShouldFocusSubInput] = useState(false);
   const [isRenamingTitle, setIsRenamingTitle] = useState(false);
@@ -223,15 +232,61 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const handleSubtaskClick = (subId: string, currentlyCompleted: boolean) => {
     if (!currentlyCompleted) {
       setPoppedSubId(subId);
+      setJustDoneSubId(subId);
       setCardBlooming(true);
+      const nextDone = doneSubs + 1;
+      let cheer = isZh ? '又推进一小步 💧' : 'Nice ripple forward 💧';
+      if (nextDone >= totalSubs && totalSubs > 0) {
+        cheer = isZh ? '全部步骤已点亮 🎉' : 'All steps lit up 🎉';
+      } else if (nextDone === 1) {
+        cheer = isZh ? '点亮第一步 🌱' : 'First step lit 🌱';
+      } else if (nextDone === totalSubs - 1 && totalSubs > 2) {
+        cheer = isZh ? '就差最后一步！' : 'Just one step left!';
+      } else if (nextDone >= Math.ceil(totalSubs / 2)) {
+        cheer = isZh ? '进度过半啦 ✨' : 'Halfway there ✨';
+      }
+      setSubCelebrateMsg(cheer);
+      if (subCelebrateTimerRef.current) {
+        window.clearTimeout(subCelebrateTimerRef.current);
+      }
+      subCelebrateTimerRef.current = window.setTimeout(() => {
+        setSubCelebrateMsg(null);
+      }, 2400);
       window.setTimeout(() => {
         setPoppedSubId((cur) => (cur === subId ? null : cur));
-      }, 320);
+      }, 360);
+      window.setTimeout(() => {
+        setJustDoneSubId((cur) => (cur === subId ? null : cur));
+      }, 720);
       window.setTimeout(() => {
         setCardBlooming(false);
       }, 650);
     }
     onToggleSubtask(subId);
+  };
+
+  const moveSubtask = (fromIdx: number, toIdx: number) => {
+    if (!onReorderSubtasks) return;
+    if (fromIdx === toIdx || toIdx < 0 || toIdx >= task.subtasks.length) return;
+    const ids = task.subtasks.map((s) => s.id);
+    const [moved] = ids.splice(fromIdx, 1);
+    ids.splice(toIdx, 0, moved);
+    onReorderSubtasks(task.id, ids);
+  };
+
+  const handleSubDrop = (targetSubId: string) => {
+    if (!dragSubId || dragSubId === targetSubId) {
+      setDragSubId(null);
+      setDragOverSubId(null);
+      return;
+    }
+    const fromIdx = task.subtasks.findIndex((s) => s.id === dragSubId);
+    const toIdx = task.subtasks.findIndex((s) => s.id === targetSubId);
+    setDragSubId(null);
+    setDragOverSubId(null);
+    if (fromIdx !== -1 && toIdx !== -1) {
+      moveSubtask(fromIdx, toIdx);
+    }
   };
 
   // Radial SVG ring geometry (r=8, circumference ≈ 50.265)
@@ -389,14 +444,18 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                   setRenameDraft(task.title);
                   setIsRenamingTitle(true);
                 }}
-                className={`text-[13px] font-medium line-clamp-2 break-words leading-snug cursor-pointer transition-colors hover:text-[var(--fp-accent)] ${
+                className={`text-[13px] font-medium ${
+                  isSubtasksExpanded ? 'line-clamp-none' : 'line-clamp-2'
+                } break-words leading-snug cursor-pointer transition-colors hover:text-[var(--fp-accent)] ${
                   completing ? 'line-through opacity-55' : ''
                 }`}
                 style={{ color: 'var(--fp-text)' }}
                 title={
                   isZh
-                    ? '单击展开详情与步骤 · 双击编辑标题'
-                    : 'Click to toggle details & steps · Double-click to rename'
+                    ? `${task.title}
+单击展开完整标题与步骤 · 双击编辑标题`
+                    : `${task.title}
+Click to expand full title & steps · Double-click to rename`
                 }
               >
                 {task.title}
@@ -902,53 +961,187 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 )}
               </div>
             )}
-            {task.subtasks.map((sub) => (
+            {subCelebrateMsg && (
               <div
-                key={sub.id}
-                className="group/sub flex items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-xs hover:bg-[var(--fp-card-subtle)] transition-colors"
+                className="mx-1 flex items-center gap-1.5 rounded-lg px-2 py-1 text-[10.5px] font-medium fp-surface-enter"
+                style={{
+                  backgroundColor: 'var(--fp-emerald-soft)',
+                  color: 'var(--fp-emerald)',
+                }}
               >
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => handleSubtaskClick(sub.id, sub.completed)}
-                    className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                      poppedSubId === sub.id ? 'fp-check-pop' : ''
-                    }`}
-                    style={{
-                      backgroundColor: sub.completed ? 'var(--fp-emerald-soft)' : 'transparent',
-                      borderColor: sub.completed ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
-                    }}
-                    title={t.toggleSubtaskTitle}
-                  >
-                    {sub.completed && (
-                      <Check className="w-2.5 h-2.5" style={{ color: 'var(--fp-emerald)' }} />
+                <SproutBadge size={13} />
+                <span>{subCelebrateMsg}</span>
+              </div>
+            )}
+            {task.subtasks.map((sub, subIdx) => {
+              const isJustDone = justDoneSubId === sub.id;
+              const canReorder = totalSubs > 1 && Boolean(onReorderSubtasks);
+              const isDropTarget = dragOverSubId === sub.id && dragSubId !== sub.id;
+              return (
+                <div
+                  key={sub.id}
+                  draggable={canReorder}
+                  onDragStart={(e) => {
+                    if (!canReorder) return;
+                    e.stopPropagation();
+                    setDragSubId(sub.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(e) => {
+                    if (!dragSubId) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (dragOverSubId !== sub.id) setDragOverSubId(sub.id);
+                  }}
+                  onDrop={(e) => {
+                    if (!dragSubId) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleSubDrop(sub.id);
+                  }}
+                  onDragEnd={(e) => {
+                    e.stopPropagation();
+                    setDragSubId(null);
+                    setDragOverSubId(null);
+                  }}
+                  className={`group/sub flex items-start justify-between gap-1.5 rounded-xl px-1.5 py-1.5 text-xs hover:bg-[var(--fp-card-subtle)] transition-all ${
+                    isJustDone ? 'fp-subtask-done-wash' : ''
+                  } ${dragSubId === sub.id ? 'opacity-45' : ''}`}
+                  style={{
+                    borderTop: isDropTarget ? '2px solid var(--fp-accent)' : '2px solid transparent',
+                  }}
+                >
+                  <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                    {canReorder && (
+                      <span
+                        className="mt-[2px] cursor-grab active:cursor-grabbing opacity-0 group-hover/sub:opacity-65 hover:!opacity-100 transition-opacity shrink-0"
+                        style={{ color: 'var(--fp-text-3)' }}
+                        title={isZh ? '拖拽调整步骤顺序' : 'Drag to reorder step'}
+                      >
+                        <GripVertical className="w-3 h-3" />
+                      </span>
                     )}
-                  </button>
-                  <span
-                    className={`truncate select-text cursor-text ${
-                      sub.completed ? 'line-through opacity-50' : ''
-                    }`}
-                    style={{ color: 'var(--fp-text)' }}
-                  >
-                    {sub.title}
-                  </span>
+                    <button
+                      type="button"
+                      onClick={() => handleSubtaskClick(sub.id, sub.completed)}
+                      className={`group/subchk relative mt-[1px] w-4 h-4 rounded-[6px] border flex items-center justify-center shrink-0 transition-all active:scale-90 ${
+                        poppedSubId === sub.id ? 'fp-check-pop' : ''
+                      }`}
+                      style={
+                        sub.completed
+                          ? {
+                              background: 'linear-gradient(135deg, var(--fp-emerald), #34D399)',
+                              borderColor: 'var(--fp-emerald)',
+                              boxShadow: '0 2px 6px rgba(16, 185, 129, 0.28)',
+                            }
+                          : {
+                              backgroundColor: 'var(--fp-card)',
+                              borderColor: 'var(--fp-border-strong)',
+                            }
+                      }
+                      title={
+                        sub.completed
+                          ? isZh
+                            ? '取消完成此步骤'
+                            : 'Mark step incomplete'
+                          : isZh
+                            ? '点亮此步骤'
+                            : 'Complete this step'
+                      }
+                    >
+                      {sub.completed ? (
+                        <Check className="w-2.5 h-2.5 text-white" strokeWidth={2.6} />
+                      ) : (
+                        <Check
+                          className="w-2.5 h-2.5 opacity-0 group-hover/subchk:opacity-65 transition-opacity"
+                          style={{ color: 'var(--fp-emerald)' }}
+                          strokeWidth={2.4}
+                        />
+                      )}
+                      {isJustDone && (
+                        <span
+                          className="pointer-events-none absolute inset-0 rounded-[6px] border-2 fp-dew-ring"
+                          style={{ borderColor: 'var(--fp-emerald)' }}
+                        />
+                      )}
+                      <CompletionSparks active={isJustDone} />
+                    </button>
+                    <span
+                      className={`break-words leading-snug select-text cursor-text transition-opacity ${
+                        sub.completed ? 'line-through opacity-50' : ''
+                      }`}
+                      style={{ color: 'var(--fp-text)' }}
+                    >
+                      {sub.title}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover/sub:opacity-100 focus-within:opacity-100 transition-opacity">
+                    {canReorder && subIdx > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => moveSubtask(subIdx, subIdx - 1)}
+                        className="p-0.5 rounded hover:bg-[var(--fp-card)] transition-colors"
+                        style={{ color: 'var(--fp-text-3)' }}
+                        title={isZh ? '上移' : 'Move up'}
+                      >
+                        <ArrowUp className="w-3 h-3" />
+                      </button>
+                    )}
+                    {canReorder && subIdx < totalSubs - 1 && (
+                      <button
+                        type="button"
+                        onClick={() => moveSubtask(subIdx, subIdx + 1)}
+                        className="p-0.5 rounded hover:bg-[var(--fp-card)] transition-colors"
+                        style={{ color: 'var(--fp-text-3)' }}
+                        title={isZh ? '下移' : 'Move down'}
+                      >
+                        <ArrowDown className="w-3 h-3" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDeleteSubtask(sub.id);
+                        if (totalSubs <= 1 && isSubtasksExpanded) {
+                          onToggleSubtaskDrawer(task.id);
+                        }
+                      }}
+                      className="p-0.5 rounded hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)] transition-colors"
+                      style={{ color: 'var(--fp-text-3)' }}
+                      title={t.deleteSubtaskTitle}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
                 </div>
+              );
+            })}
+            {totalSubs > 0 && doneSubs === totalSubs && task.status === 'pending' && (
+              <div
+                className="mx-1 mt-1 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[10.5px] fp-surface-enter"
+                style={{
+                  backgroundColor: 'var(--fp-emerald-soft)',
+                  border: '1px solid var(--fp-emerald-border)',
+                }}
+              >
+                <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--fp-emerald)' }}>
+                  <SproutBadge size={14} />
+                  <span>{isZh ? '全部步骤已完成 · 顺手点亮主任务？' : 'All steps done · Complete task?'}</span>
+                </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    onDeleteSubtask(sub.id);
-                    if (totalSubs <= 1 && isSubtasksExpanded) {
-                      onToggleSubtaskDrawer(task.id);
-                    }
+                  onClick={handleCompleteClick}
+                  className="shrink-0 rounded-lg px-2 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: 'var(--fp-card)',
+                    color: 'var(--fp-emerald)',
+                    border: '1px solid var(--fp-emerald-border)',
                   }}
-                  className="p-0.5 rounded opacity-0 group-hover/sub:opacity-100 transition-opacity"
-                  style={{ color: 'var(--fp-text-3)' }}
-                  title={t.deleteSubtaskTitle}
                 >
-                  <X className="w-3 h-3" />
+                  {isZh ? '点亮主任务' : 'Complete'}
                 </button>
               </div>
-            ))}
+            )}
             <div className="flex items-center gap-1.5 px-1.5 pt-0.5">
               <Plus className="w-3 h-3 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
               <input

@@ -653,3 +653,31 @@ svg.lucide {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+@keyframes fpDewRing {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.78;
+  }
+  100% {
+    transform: scale(1.95);
+    opacity: 0;
+  }
+}
+
+.fp-dew-ring {
+  animation: fpDewRing 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes fpSubtaskDoneWash {
+  0% {
+    background-color: var(--fp-emerald-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.fp-subtask-done-wash {
+  animation: fpSubtaskDoneWash 700ms ease-out forwards;
+}

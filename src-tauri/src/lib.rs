@@ -258,6 +258,19 @@ fn delete_subtask(
 }
 
 #[tauri::command]
+fn reorder_subtasks(
+    app: AppHandle,
+    state: State<DbState>,
+    task_id: String,
+    ordered_ids: Vec<String>,
+) -> Result<(), String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    db.reorder_subtasks(&task_id, &ordered_ids)?;
+    emit_tasks_updated(&app);
+    Ok(())
+}
+
+#[tauri::command]
 fn get_settings(state: State<DbState>) -> Result<Settings, String> {
     let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     db.get_settings()
@@ -961,6 +974,7 @@ pub fn run() {
             add_subtask,
             toggle_subtask,
             delete_subtask,
+            reorder_subtasks,
             get_settings,
             save_settings,
             set_window_mode,

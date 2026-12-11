@@ -501,6 +501,21 @@ export const api = {
     saveDevTasks(tasks);
   },
 
+  async reorderSubtasks(taskId: string, orderedIds: string[]): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('reorder_subtasks', { taskId, orderedIds });
+    }
+    const tasks = loadDevTasks();
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    const rank = new Map(orderedIds.map((id, i) => [id, i]));
+    task.subtasks = [...task.subtasks]
+      .sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999))
+      .map((s, idx) => ({ ...s, sortOrder: idx }));
+    task.updatedAt = new Date().toISOString();
+    saveDevTasks(tasks);
+  },
+
   async saveSettings(settings: Settings): Promise<Settings> {
     if (isTauriEnv()) {
       return invokeTauri<Settings>('save_settings', { settings });

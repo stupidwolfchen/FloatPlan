@@ -1447,6 +1447,22 @@ impl Database {
         Ok(())
     }
 
+    pub fn reorder_subtasks(&self, task_id: &str, ordered_ids: &[String]) -> Result<(), String> {
+        let tx = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| format!("begin reorder_subtasks tx: {e}"))?;
+        for (idx, sub_id) in ordered_ids.iter().enumerate() {
+            tx.execute(
+                "UPDATE subtasks SET sort_order = ?1 WHERE id = ?2 AND task_id = ?3",
+                params![idx as i64, sub_id, task_id],
+            )
+            .map_err(|e| format!("reorder subtask {sub_id}: {e}"))?;
+        }
+        tx.commit().map_err(|e| format!("commit reorder_subtasks: {e}"))?;
+        Ok(())
+    }
+
     pub fn get_settings(&self) -> Result<Settings, String> {
         let val: Option<String> = self
             .conn
