@@ -207,7 +207,7 @@ const EVENT_NAME = 'floatplan-appearance-updated';
 export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   mode: 'system',
   preferredLight: 'apple-light',
-  preferredDark: 'graphite',
+  preferredDark: 'forest',
   fontPreset: 'apple',
   customSystemFont: '',
   capsuleAutoCarousel: true,

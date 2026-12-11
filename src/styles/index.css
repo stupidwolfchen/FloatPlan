@@ -80,14 +80,23 @@
 }
 
 :root[data-theme='forest'] {
-  --fp-surface-rgb: 17, 25, 24;
-  --fp-capsule-rgb: 22, 33, 31;
-  --fp-card-rgb: 27, 40, 38;
-  --fp-card-hover-rgb: 35, 52, 49;
-  --fp-accent: #2dd4bf;
-  --fp-accent-soft: rgba(45, 212, 191, 0.16);
-  --fp-accent-border: rgba(45, 212, 191, 0.38);
+  --fp-surface-rgb: 22, 34, 36;
+  --fp-capsule-rgb: 26, 40, 43;
+  --fp-card-rgb: 32, 48, 51;
+  --fp-card-hover-rgb: 40, 60, 64;
+  --fp-card-subtle: rgba(204, 251, 241, 0.055);
+  --fp-input-bg: rgba(16, 26, 28, 0.52);
+  --fp-border: rgba(204, 251, 241, 0.11);
+  --fp-border-strong: rgba(204, 251, 241, 0.19);
+  --fp-text: #eef6f5;
+  --fp-text-2: #b4ccc9;
+  --fp-text-3: #7f9e9b;
+  --fp-accent: #5eead4;
+  --fp-accent-soft: rgba(94, 234, 212, 0.15);
+  --fp-accent-border: rgba(94, 234, 212, 0.34);
   --fp-emerald: #34d399;
+  --fp-emerald-soft: rgba(52, 211, 153, 0.16);
+  --fp-emerald-border: rgba(52, 211, 153, 0.34);
 }
 
 /* ==================== 4 REFINED LIGHT THEMES ==================== */
