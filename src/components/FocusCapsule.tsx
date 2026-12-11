@@ -184,12 +184,21 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   );
   const [aiPulseActive, setAiPulseActive] = useState(false);
   const [celebrating, setCelebrating] = useState<{ taskId: string; title: string } | null>(null);
+  const [spaceSyncTick, setSpaceSyncTick] = useState(0);
 
   const enterTimerRef = useRef<number | null>(null);
   const leaveTimerRef = useRef<number | null>(null);
   const autoHideTimerRef = useRef<number | null>(null);
   const celebrateTimerRef = useRef<number | null>(null);
   const titleClickTimerRef = useRef<number | null>(null);
+  const undockAnimTimerRef = useRef<number | null>(null);
+  const postUndockHoverTimerRef = useRef<number | null>(null);
+  const dockOutTimerRef = useRef<number | null>(null);
+  const spaceSyncTimerRef = useRef<number | null>(null);
+  const pointerInsideRef = useRef(false);
+  const undockingInFlightRef = useRef(false);
+  const collapsedRef = useRef(collapsed);
+  collapsedRef.current = collapsed;
   const pointerDragRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
   const mountedAtRef = useRef<number>(Date.now());
   const lastSeenAiIdRef = useRef<string | null>(latestAiActivity?.id ?? null);
@@ -228,10 +237,19 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       }).then((fn) => unlisteners.push(fn));
       listen<boolean>('capsule-collapsed-changed', (ev) => {
         const nextCollapsed = Boolean(ev.payload);
+        if (!nextCollapsed && undockingInFlightRef.current) {
+          return;
+        }
         setCollapsed(nextCollapsed);
         if (!nextCollapsed) {
+          if (undockAnimTimerRef.current) {
+            window.clearTimeout(undockAnimTimerRef.current);
+          }
           setUndockingAnim(true);
-          window.setTimeout(() => setUndockingAnim(false), 440);
+          undockAnimTimerRef.current = window.setTimeout(() => {
+            undockAnimTimerRef.current = null;
+            setUndockingAnim(false);
+          }, 400);
         }
       }).then((fn) => unlisteners.push(fn));
       listen<{ taskId?: string }>('focus-attention-pulse', (ev) => {
@@ -329,24 +347,96 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }
   }, [primaryTask, subtasksOpen]);
 
+  const startUndockAnimation = () => {
+    if (undockAnimTimerRef.current) {
+      window.clearTimeout(undockAnimTimerRef.current);
+    }
+    setUndockingAnim(true);
+    undockAnimTimerRef.current = window.setTimeout(() => {
+      undockAnimTimerRef.current = null;
+      setUndockingAnim(false);
+    }, 400);
+  };
+
   const triggerDockCollapse = () => {
+    if (postUndockHoverTimerRef.current) {
+      window.clearTimeout(postUndockHoverTimerRef.current);
+      postUndockHoverTimerRef.current = null;
+    }
+    if (dockOutTimerRef.current) {
+      window.clearTimeout(dockOutTimerRef.current);
+    }
     setHovered(false);
     setSubtasksOpen(false);
     setQuickSwitchOpen(false);
     setDockingOut(true);
-    window.setTimeout(() => {
+    dockOutTimerRef.current = window.setTimeout(() => {
+      dockOutTimerRef.current = null;
       setDockingOut(false);
       setCollapsed(true);
       void api.setCapsuleCollapsed(true);
-    }, 220);
+    }, 210);
   };
 
-  const triggerUndockExpand = () => {
-    setCollapsed(false);
-    setUndockingAnim(true);
-    void api.setCapsuleCollapsed(false);
-    window.setTimeout(() => setUndockingAnim(false), 440);
+  const triggerUndockExpand = async (expandHoverAfter = false) => {
+    if (undockingInFlightRef.current) return;
+    undockingInFlightRef.current = true;
+    try {
+      await api.setCapsuleCollapsed(false);
+    } catch {
+      // Fall back to UI expand even if window IPC reports an error
+    } finally {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          undockingInFlightRef.current = false;
+          setCollapsed(false);
+          startUndockAnimation();
+          if (expandHoverAfter) {
+            if (postUndockHoverTimerRef.current) {
+              window.clearTimeout(postUndockHoverTimerRef.current);
+            }
+            postUndockHoverTimerRef.current = window.setTimeout(() => {
+              postUndockHoverTimerRef.current = null;
+              if (pointerInsideRef.current && !collapsedRef.current) {
+                setHovered(true);
+              }
+            }, 280);
+          }
+        });
+      });
+    }
   };
+
+  // Re-sync native window frame after macOS Space switches so WKWebView never stays clipped
+  useEffect(() => {
+    if (!isTauriEnv()) return;
+    const scheduleSpaceSync = () => {
+      if (spaceSyncTimerRef.current) {
+        window.clearTimeout(spaceSyncTimerRef.current);
+      }
+      spaceSyncTimerRef.current = window.setTimeout(() => {
+        spaceSyncTimerRef.current = null;
+        if (collapsedRef.current) {
+          void api.setCapsuleCollapsed(true);
+        } else {
+          setSpaceSyncTick((n) => n + 1);
+        }
+      }, 140);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        scheduleSpaceSync();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', scheduleSpaceSync);
+    window.addEventListener('pageshow', scheduleSpaceSync);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', scheduleSpaceSync);
+      window.removeEventListener('pageshow', scheduleSpaceSync);
+    };
+  }, []);
 
   // Auto-hide after 5s when docked to screen edge
   useEffect(() => {
@@ -431,6 +521,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     visibleFocused.length,
     primaryTask?.subtasks.length,
     primaryTask?.subtasks.filter((s) => s.completed).length,
+    spaceSyncTick,
   ]);
 
   const clearEnterTimer = () => {
@@ -441,6 +532,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   };
 
   const handleMouseEnter = () => {
+    pointerInsideRef.current = true;
     if (leaveTimerRef.current) {
       window.clearTimeout(leaveTimerRef.current);
       leaveTimerRef.current = null;
@@ -450,15 +542,21 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     const delayMs = collapsed ? 260 : 240;
     enterTimerRef.current = window.setTimeout(() => {
       enterTimerRef.current = null;
-      if (collapsed) {
-        triggerUndockExpand();
+      if (collapsedRef.current) {
+        void triggerUndockExpand(true);
+      } else {
+        setHovered(true);
       }
-      setHovered(true);
     }, delayMs);
   };
 
   const handleMouseLeave = () => {
+    pointerInsideRef.current = false;
     clearEnterTimer();
+    if (postUndockHoverTimerRef.current) {
+      window.clearTimeout(postUndockHoverTimerRef.current);
+      postUndockHoverTimerRef.current = null;
+    }
     if (leaveTimerRef.current) {
       window.clearTimeout(leaveTimerRef.current);
     }
@@ -543,6 +641,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       if (leaveTimerRef.current) window.clearTimeout(leaveTimerRef.current);
       if (autoHideTimerRef.current) window.clearTimeout(autoHideTimerRef.current);
       if (titleClickTimerRef.current) window.clearTimeout(titleClickTimerRef.current);
+      if (undockAnimTimerRef.current) window.clearTimeout(undockAnimTimerRef.current);
+      if (postUndockHoverTimerRef.current) window.clearTimeout(postUndockHoverTimerRef.current);
+      if (dockOutTimerRef.current) window.clearTimeout(dockOutTimerRef.current);
+      if (spaceSyncTimerRef.current) window.clearTimeout(spaceSyncTimerRef.current);
     };
   }, []);
 
@@ -559,15 +661,17 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     return (
       <div
         onMouseEnter={handleMouseEnter}
-        onClick={triggerUndockExpand}
+        onMouseLeave={handleMouseLeave}
+        onClick={() => void triggerUndockExpand(false)}
         className={`group h-full w-full bg-transparent flex ${alignClass} cursor-pointer select-none`}
         title={c.hoverToExpandTitle}
       >
         <div
-          className={`fp-edge-handle-in glass-capsule flex items-center justify-center gap-1 transition-all duration-200 ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''} ${
+          data-dock-edge={dockEdge}
+          className={`fp-edge-handle-in glass-capsule flex items-center justify-center gap-1 transition-all duration-200 ease-out ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''} ${
             isTop
-              ? 'h-[12px] w-[88px] rounded-b-xl px-2 flex-row'
-              : `w-[12px] h-[78px] ${isRight ? 'rounded-l-xl' : 'rounded-r-xl'} py-2 flex-col`
+              ? 'h-[12px] group-hover:h-[14px] w-[88px] rounded-b-xl px-2 flex-row'
+              : `w-[12px] group-hover:w-[14px] h-[78px] ${isRight ? 'rounded-l-xl' : 'rounded-r-xl'} py-2 flex-col`
           }`}
         >
           <div className={`flex ${isTop ? 'flex-row' : 'flex-col'} items-center gap-[3px]`}>
@@ -789,6 +893,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         className="h-full w-full p-[1px] bg-transparent select-none"
       >
         <div
+          data-dock-edge={dockEdge}
           onPointerDown={handleDragStart}
           className={`${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${sizeSpec.pxClass} flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing ${
             dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : 'fp-surface-enter'} ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''
@@ -1068,6 +1173,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   // ==================== RESTING PURE-VISUAL CAPSULE PILL ====================
   const pillBar = (
     <div
+      data-dock-edge={dockEdge}
       onPointerDown={handlePillPointerDown}
       onPointerMove={handlePillPointerMove}
       onPointerUp={handlePillPointerUp}
