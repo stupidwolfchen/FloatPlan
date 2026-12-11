@@ -81,6 +81,7 @@ interface TaskCardProps {
   onChangeSubtaskDraft: (taskId: string, value: string) => void;
   onAddSubtask: (taskId: string) => void;
   onSoftDelete: (task: Task) => void;
+  onRenameTitle: (taskId: string, nextTitle: string) => Promise<void>;
   onWheelEstimate?: (taskId: string, nextMin: number) => void;
 }
 
@@ -112,6 +113,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onChangeSubtaskDraft,
   onAddSubtask,
   onSoftDelete,
+  onRenameTitle,
 }) => {
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
@@ -120,7 +122,44 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
   const [shouldFocusSubInput, setShouldFocusSubInput] = useState(false);
+  const [isRenamingTitle, setIsRenamingTitle] = useState(false);
+  const [renameDraft, setRenameDraft] = useState(task.title);
   const subtaskInputRef = useRef<HTMLInputElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const titleClickTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!isRenamingTitle) {
+      setRenameDraft(task.title);
+    }
+  }, [task.title, isRenamingTitle]);
+
+  useEffect(() => {
+    if (isRenamingTitle) {
+      requestAnimationFrame(() => {
+        renameInputRef.current?.focus();
+        renameInputRef.current?.select();
+      });
+    }
+  }, [isRenamingTitle]);
+
+  useEffect(() => {
+    return () => {
+      if (titleClickTimerRef.current) {
+        window.clearTimeout(titleClickTimerRef.current);
+      }
+    };
+  }, []);
+
+  const commitTitleRename = async () => {
+    const trimmed = renameDraft.trim();
+    setIsRenamingTitle(false);
+    if (trimmed && trimmed !== task.title) {
+      await onRenameTitle(task.id, trimmed);
+    } else {
+      setRenameDraft(task.title);
+    }
+  };
 
   const overdue = isTaskOverdue(task);
   const startLabel = formatDateTimeShort(task.startAt, logicalToday);
@@ -208,6 +247,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         e.preventDefault();
         setContextMenuOpen((v) => !v);
       }}
+      id={`task-card-${task.id}`}
       className={`group relative overflow-visible rounded-2xl fp-bento-card pl-3 pr-2.5 py-2.5 ${
         completing ? 'fp-complete-flash' : ''
       } ${cardBlooming ? 'fp-card-bloom' : ''} ${aiHighlighted ? 'fp-ai-ripple' : ''}`}
@@ -296,14 +336,64 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
         <div className="flex-1 min-w-0">
           <div className="flex items-start gap-1.5 pr-7">
-            <span
-              className={`text-[13px] font-medium line-clamp-2 break-words leading-snug select-text cursor-text transition-all ${
-                completing ? 'line-through opacity-55' : ''
-              }`}
-              style={{ color: 'var(--fp-text)' }}
-            >
-              {task.title}
-            </span>
+            {isRenamingTitle ? (
+              <input
+                ref={renameInputRef}
+                type="text"
+                value={renameDraft}
+                onChange={(e) => setRenameDraft(e.target.value)}
+                onBlur={() => void commitTitleRename()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void commitTitleRename();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setRenameDraft(task.title);
+                    setIsRenamingTitle(false);
+                  }
+                }}
+                className="flex-1 min-w-0 rounded-lg px-1.5 py-0.5 text-[13px] font-medium focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--fp-input-bg)',
+                  border: '1px solid var(--fp-accent-border)',
+                  color: 'var(--fp-text)',
+                }}
+              />
+            ) : (
+              <span
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (titleClickTimerRef.current) {
+                    window.clearTimeout(titleClickTimerRef.current);
+                  }
+                  titleClickTimerRef.current = window.setTimeout(() => {
+                    titleClickTimerRef.current = null;
+                    onToggleSubtaskDrawer(task.id);
+                  }, 210);
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  if (titleClickTimerRef.current) {
+                    window.clearTimeout(titleClickTimerRef.current);
+                    titleClickTimerRef.current = null;
+                  }
+                  setRenameDraft(task.title);
+                  setIsRenamingTitle(true);
+                }}
+                className={`text-[13px] font-medium line-clamp-2 break-words leading-snug cursor-pointer transition-colors hover:text-[var(--fp-accent)] ${
+                  completing ? 'line-through opacity-55' : ''
+                }`}
+                style={{ color: 'var(--fp-text)' }}
+                title={
+                  isZh
+                    ? '单击展开详情与步骤 · 双击编辑标题'
+                    : 'Click to toggle details & steps · Double-click to rename'
+                }
+              >
+                {task.title}
+              </span>
+            )}
             {(aiHighlighted || Boolean(task.sourceApp)) && (
               <span
                 className="shrink-0 mt-[2px] inline-flex items-center gap-0.5 rounded-full px-1.5 py-[1px] text-[9px] font-medium"
@@ -691,9 +781,74 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       <div className="fp-accordion" data-open={isSubtasksExpanded ? 'true' : 'false'}>
         <div>
           <div
-            className="mt-2 ml-2 pl-2.5 space-y-1"
+            className="mt-2 ml-2 pl-2.5 space-y-1.5"
             style={{ borderLeft: '1.5px solid var(--fp-border-strong)' }}
           >
+            {/* Lightweight Quick-Action Chips & Optional Note */}
+            <div className="flex items-center justify-between gap-1 flex-wrap px-1 pt-0.5">
+              <div className="flex items-center gap-1 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => onOpenEditor(task)}
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  style={{ color: 'var(--fp-text-2)' }}
+                >
+                  <SlidersHorizontal className="w-2.5 h-2.5" />
+                  <span>{isZh ? '时间/优先级' : 'Schedule'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDefer1h(task.id)}
+                  className="rounded-md px-1.5 py-0.5 text-[10px] font-mono bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  style={{ color: 'var(--fp-text-2)' }}
+                  title={t.defer1hTitle}
+                >
+                  +1h
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onMoveTomorrow(task.id)}
+                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  style={{ color: 'var(--fp-text-2)' }}
+                >
+                  <CalendarArrowUp className="w-2.5 h-2.5" />
+                  <span>{isZh ? '移至明天' : 'Tomorrow'}</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => onCopyTask(task)}
+                className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] bg-[var(--fp-card-subtle)]"
+                style={{ color: copied ? 'var(--fp-emerald)' : 'var(--fp-text-3)' }}
+                title={t.copyTaskTitle}
+              >
+                {copied ? <Check className="w-2.5 h-2.5" /> : <Copy className="w-2.5 h-2.5" />}
+                <span>{copied ? (isZh ? '已复制' : 'Copied') : isZh ? '复制' : 'Copy'}</span>
+              </button>
+            </div>
+            {task.notes && task.notes.trim() && (
+              <div
+                className="mx-1 rounded-lg px-2 py-1 text-[10.5px] leading-relaxed break-words"
+                style={{
+                  backgroundColor: 'var(--fp-card-subtle)',
+                  color: 'var(--fp-text-2)',
+                }}
+              >
+                {/^https?:\/\/\S+$/i.test(task.notes.trim()) ? (
+                  <button
+                    type="button"
+                    onClick={() => void api.openExternalUrl(task.notes!.trim())}
+                    className="inline-flex items-center gap-1 hover:underline"
+                    style={{ color: 'var(--fp-accent)' }}
+                  >
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{task.notes.trim()}</span>
+                  </button>
+                ) : (
+                  task.notes
+                )}
+              </div>
+            )}
             {task.subtasks.map((sub) => (
               <div
                 key={sub.id}
@@ -748,11 +903,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 type="text"
                 value={subtaskDraft}
                 onChange={(e) => onChangeSubtaskDraft(task.id, e.target.value)}
-                onBlur={() => {
-                  if (totalSubs === 0 && !subtaskDraft.trim() && isSubtasksExpanded) {
-                    onToggleSubtaskDrawer(task.id);
-                  }
-                }}
+
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();

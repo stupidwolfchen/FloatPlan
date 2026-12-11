@@ -962,6 +962,7 @@ const MainAppView: React.FC = () => {
       {snapshot.settings.windowMode === 'capsule' ? (
         <FocusCapsule
           focusedTasks={focusedTasks}
+          todayPendingTasks={snapshot.todayTasks.filter((t) => t.status === 'pending')}
           todayFocusedSec={todayFocusedSec}
           settings={snapshot.settings}
           locale={locale}

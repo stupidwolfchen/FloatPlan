@@ -43,6 +43,7 @@ import {
 
 interface FocusCapsuleProps {
   focusedTasks: Task[];
+  todayPendingTasks?: Task[];
   todayFocusedSec: number;
   settings: Settings;
   locale: ResolvedLocale;
@@ -101,6 +102,7 @@ const CAPSULE_SIZE_MAP: Record<
 
 export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   focusedTasks,
+  todayPendingTasks = [],
   todayFocusedSec,
   settings,
   locale,
@@ -125,6 +127,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const c = getMessages(locale).capsule;
   const isZh = locale === 'zh-CN';
   const [subtasksOpen, setSubtasksOpen] = useState(false);
+  const [quickSwitchOpen, setQuickSwitchOpen] = useState(false);
   const [subtaskDraft, setSubtaskDraft] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [carouselDir, setCarouselDir] = useState<'up' | 'down'>('up');
@@ -148,6 +151,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const leaveTimerRef = useRef<number | null>(null);
   const autoHideTimerRef = useRef<number | null>(null);
   const celebrateTimerRef = useRef<number | null>(null);
+  const titleClickTimerRef = useRef<number | null>(null);
+  const pointerDragRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
 
   useEffect(() => {
     return subscribeAppearance((prefs) => {
@@ -228,6 +233,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       hovered ||
       collapsed ||
       subtasksOpen ||
+      quickSwitchOpen ||
       Boolean(celebrating) ||
       Boolean(activePeriodicReminder) ||
       Boolean(activeTaskAlert)
@@ -249,12 +255,20 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     hovered,
     collapsed,
     subtasksOpen,
+    quickSwitchOpen,
     celebrating,
     activePeriodicReminder,
     activeTaskAlert,
   ]);
 
-  const showSwitcherList = visibleFocused.length > 1 && !subtasksOpen && hovered && !celebrating;
+  const quickSwitchCandidates = [
+    ...visibleFocused.filter((t) => t.id !== primaryTask?.id),
+    ...todayPendingTasks.filter(
+      (t) => t.id !== primaryTask?.id && !visibleFocused.some((f) => f.id === t.id),
+    ),
+  ].slice(0, 6);
+
+  const showSwitcherList = visibleFocused.length > 1 && !subtasksOpen && !quickSwitchOpen && hovered && !celebrating;
 
   useEffect(() => {
     if (!primaryTask && subtasksOpen) {
@@ -265,6 +279,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const triggerDockCollapse = () => {
     setHovered(false);
     setSubtasksOpen(false);
+    setQuickSwitchOpen(false);
     setDockingOut(true);
     window.setTimeout(() => {
       setDockingOut(false);
@@ -294,6 +309,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       !pinned &&
       !hovered &&
       !subtasksOpen &&
+      !quickSwitchOpen &&
       !celebrating &&
       !activePeriodicReminder &&
       !activeTaskAlert
@@ -315,6 +331,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     pinned,
     hovered,
     subtasksOpen,
+    quickSwitchOpen,
     celebrating,
     activePeriodicReminder,
     activeTaskAlert,
@@ -330,7 +347,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     const topExtra = primaryTask && hovered && !celebrating ? 38 : 0;
     let bottomExtra = 0;
 
-    if (showSwitcherList) {
+    if (quickSwitchOpen && primaryTask) {
+      const subRows = Math.min(primaryTask.subtasks.length, 3);
+      const taskRows = Math.max(1, Math.min(quickSwitchCandidates.length, 5));
+      bottomExtra = (subRows > 0 ? subRows * 26 + 26 : 0) + taskRows * 32 + 54;
+    } else if (showSwitcherList) {
       bottomExtra = Math.min(visibleFocused.length, 4) * 34 + 16;
     } else if (subtasksOpen && primaryTask) {
       const rows = Math.min(Math.max(primaryTask.subtasks.length, 1), 4);
@@ -351,6 +372,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     celebrating,
     showSwitcherList,
     subtasksOpen,
+    quickSwitchOpen,
+    quickSwitchCandidates.length,
     sizeSpec.width,
     visibleFocused.length,
     primaryTask?.subtasks.length,
@@ -377,6 +400,54 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }, 200);
   };
 
+  const handlePillPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('button') || target.closest('input')) return;
+    pointerDragRef.current = { x: e.clientX, y: e.clientY, dragged: false };
+  };
+
+  const handlePillPointerMove = (e: React.PointerEvent) => {
+    const st = pointerDragRef.current;
+    if (!st || st.dragged) return;
+    if ((e.buttons & 1) === 0) {
+      pointerDragRef.current = null;
+      return;
+    }
+    if (Math.hypot(e.clientX - st.x, e.clientY - st.y) >= 4) {
+      st.dragged = true;
+      void api.startWindowDrag().then(() => api.finishCapsuleDrag());
+    }
+  };
+
+  const handlePillPointerUp = () => {
+    pointerDragRef.current = null;
+  };
+
+  const handlePillTitleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (pointerDragRef.current?.dragged) return;
+    if (titleClickTimerRef.current) {
+      window.clearTimeout(titleClickTimerRef.current);
+      titleClickTimerRef.current = null;
+    }
+    titleClickTimerRef.current = window.setTimeout(() => {
+      titleClickTimerRef.current = null;
+      setSubtasksOpen(false);
+      setQuickSwitchOpen((o) => !o);
+    }, 210);
+  };
+
+  const handlePillTitleDoubleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (titleClickTimerRef.current) {
+      window.clearTimeout(titleClickTimerRef.current);
+      titleClickTimerRef.current = null;
+    }
+    setQuickSwitchOpen(false);
+    onExpandPanel();
+  };
+
   const handleDragStart = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
@@ -401,6 +472,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       if (celebrateTimerRef.current) window.clearTimeout(celebrateTimerRef.current);
       if (leaveTimerRef.current) window.clearTimeout(leaveTimerRef.current);
       if (autoHideTimerRef.current) window.clearTimeout(autoHideTimerRef.current);
+      if (titleClickTimerRef.current) window.clearTimeout(titleClickTimerRef.current);
     };
   }, []);
 
@@ -906,9 +978,13 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   // ==================== RESTING PURE-VISUAL CAPSULE PILL ====================
   const pillBar = (
     <div
-      onPointerDown={handleDragStart}
+      onPointerDown={handlePillPointerDown}
+      onPointerMove={handlePillPointerMove}
+      onPointerUp={handlePillPointerUp}
+      onPointerCancel={handlePillPointerUp}
       onContextMenu={(e) => {
         e.preventDefault();
+        setQuickSwitchOpen(false);
         setSubtasksOpen((o) => !o);
       }}
       onWheel={(e) => {
@@ -940,15 +1016,21 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     >
       <div
         key={primaryTask.id}
-        className={`flex items-center gap-2 min-w-0 flex-1 ${
+        onClick={handlePillTitleClick}
+        onDoubleClick={handlePillTitleDoubleClick}
+        className={`flex items-center gap-2 min-w-0 flex-1 cursor-pointer group/captitle ${
           carouselDir === 'up' ? 'fp-carousel-up' : 'fp-carousel-down'
         }`}
+        title={
+          isZh
+            ? `${primaryTask.attentionMessage ?? primaryTask.title}｜单击快切任务 · 双击展开主面板 · 拖动移动位置`
+            : `${primaryTask.attentionMessage ?? primaryTask.title} · Click to switch task · Double-click to expand`
+        }
       >
         <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
         <span
-          className={`${sizeSpec.titleClass} font-medium truncate select-text`}
+          className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/captitle:text-[var(--fp-accent)]`}
           style={{ color: 'var(--fp-text)' }}
-          title={primaryTask.attentionMessage ?? primaryTask.title}
         >
           {fState === 'needs_attention' && primaryTask.attentionMessage
             ? primaryTask.attentionMessage
@@ -1031,6 +1113,134 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       {toolbarPlacement === 'top' && floatingToolbar}
       {pillBar}
       {toolbarPlacement === 'bottom' && floatingToolbar}
+
+      {quickSwitchOpen && (
+        <div className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
+          {primaryTask.subtasks.length > 0 && (
+            <div className="space-y-1 pb-1.5" style={{ borderBottom: '1px solid var(--fp-border)' }}>
+              <div
+                className="flex items-center justify-between text-[10px] px-1"
+                style={{ color: 'var(--fp-text-3)' }}
+              >
+                <span>{isZh ? `当前步骤 (${doneSubs}/${totalSubs})` : `Steps (${doneSubs}/${totalSubs})`}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickSwitchOpen(false);
+                    setSubtasksOpen(true);
+                  }}
+                  className="hover:underline"
+                  style={{ color: 'var(--fp-accent)' }}
+                >
+                  {isZh ? '管理步骤' : 'Manage'}
+                </button>
+              </div>
+              {primaryTask.subtasks.slice(0, 3).map((sub) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => onToggleSubtask(sub.id)}
+                  className="w-full flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-[11px] text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
+                >
+                  <span
+                    className="w-3 h-3 rounded-full border flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: sub.completed ? 'var(--fp-emerald-soft)' : 'transparent',
+                      borderColor: sub.completed ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
+                    }}
+                  >
+                    {sub.completed && (
+                      <Check className="w-2 h-2" style={{ color: 'var(--fp-emerald)' }} />
+                    )}
+                  </span>
+                  <span
+                    className={`truncate ${sub.completed ? 'line-through opacity-50' : ''}`}
+                    style={{ color: 'var(--fp-text)' }}
+                  >
+                    {sub.title}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div
+            className="flex items-center justify-between text-[10px] px-1"
+            style={{ color: 'var(--fp-text-3)' }}
+          >
+            <span>{isZh ? '快切专注任务' : 'Quick Switch Task'}</span>
+            <button
+              type="button"
+              onClick={() => setQuickSwitchOpen(false)}
+              className="p-0.5 rounded hover:bg-[var(--fp-card-subtle)]"
+              style={{ color: 'var(--fp-text-3)' }}
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+
+          {quickSwitchCandidates.length > 0 ? (
+            <div className="space-y-0.5 max-h-[160px] overflow-y-auto fp-scroll">
+              {quickSwitchCandidates.map((cand) => {
+                const candRunning = cand.focusStartedAt !== null;
+                return (
+                  <button
+                    key={cand.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(cand.id);
+                      if (!candRunning) {
+                        onToggleFocus(cand.id);
+                      }
+                      setQuickSwitchOpen(false);
+                    }}
+                    className="w-full flex items-center justify-between gap-2 rounded-xl px-2 py-1 text-[11px] text-left hover:bg-[var(--fp-accent-soft)] transition-colors"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{
+                          backgroundColor: cand.isFocused
+                            ? 'var(--fp-accent)'
+                            : cand.priority === 'P0'
+                              ? 'var(--fp-rose)'
+                              : 'var(--fp-text-3)',
+                        }}
+                      />
+                      <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+                        {cand.title}
+                      </span>
+                    </div>
+                    <span
+                      className="shrink-0 text-[9.5px] font-mono"
+                      style={{ color: cand.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
+                    >
+                      {cand.isFocused ? (isZh ? '切换' : 'Switch') : isZh ? '开始' : 'Start'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="px-1 py-1 text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+              {isZh ? '今日暂无其他待办任务' : 'No other pending tasks today'}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setQuickSwitchOpen(false);
+              onExpandPanel();
+            }}
+            className="mt-0.5 w-full inline-flex items-center justify-center gap-1 rounded-xl py-1 text-[10.5px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+            style={{ color: 'var(--fp-accent)' }}
+          >
+            <Maximize2 className="w-2.5 h-2.5" />
+            <span>{isZh ? '展开主面板' : 'Open Main Panel'}</span>
+          </button>
+        </div>
+      )}
 
       {showSwitcherList && (
         <div className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-1.5 flex flex-col gap-1 fp-scroll overflow-y-auto max-h-[168px] fp-spring-enter">

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   ArrowUpRight,
   Check,
@@ -27,6 +27,7 @@ interface FocusedStripProps {
   onStopFocus: (taskId: string) => void;
   onSetFocusState: (taskId: string, state: FocusState) => void;
   onJumpToSource: (taskId: string) => void;
+  onInspectTask?: (taskId: string) => void;
 }
 
 const NEXT_STATE: Record<FocusState, FocusState> = {
@@ -47,7 +48,9 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   onStopFocus,
   onSetFocusState,
   onJumpToSource,
+  onInspectTask,
 }) => {
+  const clickTimerRef = useRef<number | null>(null);
   if (focusedTasks.length === 0) return null;
   const t = getMessages(locale).panel;
 
@@ -132,9 +135,43 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                       : '1px solid var(--fp-border)',
                 }}
               >
-                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (clickTimerRef.current) {
+                      window.clearTimeout(clickTimerRef.current);
+                      clickTimerRef.current = null;
+                    }
+                    clickTimerRef.current = window.setTimeout(() => {
+                      clickTimerRef.current = null;
+                      if (!running) {
+                        onToggleFocus(ft.id);
+                      }
+                    }, 190);
+                  }}
+                  onDoubleClick={() => {
+                    if (clickTimerRef.current) {
+                      window.clearTimeout(clickTimerRef.current);
+                      clickTimerRef.current = null;
+                    }
+                    onInspectTask?.(ft.id);
+                  }}
+                  className="flex items-center gap-1.5 min-w-0 flex-1 text-left group/ftitle cursor-pointer"
+                  title={
+                    locale === 'en'
+                      ? running
+                        ? 'Currently focusing · Double-click to open details'
+                        : 'Click to make primary focus · Double-click to open details'
+                      : running
+                        ? '当前主专注项｜双击展开详情'
+                        : '单击切为主专注项｜双击展开详情'
+                  }
+                >
                   <FocusStatusGlyph focusState={fState} isRunning={running} size="sm" />
-                  <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+                  <span
+                    className="truncate font-medium transition-colors group-hover/ftitle:text-[var(--fp-accent)]"
+                    style={{ color: 'var(--fp-text)' }}
+                  >
                     {ft.title}
                   </span>
                   {ft.attentionMessage && (
@@ -145,7 +182,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                       · {ft.attentionMessage}
                     </span>
                   )}
-                </div>
+                </button>
 
                 <div className="flex items-center gap-0.5 shrink-0">
                   {showStateBadge && (

@@ -428,6 +428,26 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     await onRefresh();
   };
 
+  const handleRenameTaskTitle = async (taskId: string, nextTitle: string) => {
+    await api.updateTask({ id: taskId, title: nextTitle });
+    await onRefresh();
+  };
+
+  const handleInspectFocusedTask = (taskId: string) => {
+    setActiveView('today');
+    setExpandedSubtaskIds((prev) => {
+      const next = new Set(prev);
+      next.add(taskId);
+      return next;
+    });
+    requestAnimationFrame(() => {
+      document.getElementById(`task-card-${taskId}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    });
+  };
+
   const toggleSubtaskDrawer = (taskId: string) => {
     setExpandedSubtaskIds((prev) => {
       const next = new Set(prev);
@@ -1282,6 +1302,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   onStopFocus={(id) => void onStopFocus(id)}
                   onSetFocusState={(id, st) => void onSetFocusState(id, st)}
                   onJumpToSource={(id) => void onJumpToSource(id)}
+                  onInspectTask={handleInspectFocusedTask}
                 />
 
                 {/* Inline Capture with Persistent Hints Below Input */}
@@ -1446,6 +1467,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         }
                         onAddSubtask={(id) => void handleAddSubtask(id)}
                         onSoftDelete={(tk) => void onSoftDeleteWithUndo(tk)}
+                        onRenameTitle={handleRenameTaskTitle}
                         onWheelEstimate={onUpdateEstimate}
                       />
                     ))
