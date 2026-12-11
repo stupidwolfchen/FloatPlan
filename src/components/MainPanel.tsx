@@ -19,6 +19,7 @@ import {
   Settings as SettingsIcon,
   Sparkles,
   Sun,
+  Trash2,
   X,
   Zap,
 } from 'lucide-react';
@@ -85,8 +86,11 @@ interface MainPanelProps {
   onSaveSettings: (next: Settings) => Promise<void>;
   onCollapseCapsule: () => void;
   onToggleCompleteWithUndo: (task: Task) => Promise<void>;
+  recentDeletedTasks: Array<{ id: string; title: string; deletedAt: number }>;
+  onRestoreDeletedTask: (taskId: string) => Promise<void>;
   onSoftDeleteWithUndo: (task: Task) => Promise<void>;
   onToggleFocus: (taskId: string) => Promise<void>;
+  onAddToFocusQueue: (taskId: string) => Promise<void>;
   onStopFocus: (taskId: string) => Promise<void>;
   onToggleSubtask: (subtaskId: string) => Promise<void>;
   onUpdateEstimate: (taskId: string, nextMin: number) => void;
@@ -131,8 +135,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   onSaveSettings,
   onCollapseCapsule,
   onToggleCompleteWithUndo,
+  recentDeletedTasks,
+  onRestoreDeletedTask,
   onSoftDeleteWithUndo,
   onToggleFocus,
+  onAddToFocusQueue,
   onStopFocus,
   onToggleSubtask,
   onUpdateEstimate,
@@ -176,6 +183,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
   const [focusStripCollapsed, setFocusStripCollapsed] = useState(false);
   const [completedListOpen, setCompletedListOpen] = useState(false);
+  const [deletedListOpen, setDeletedListOpen] = useState(false);
   const [recentlyMovedIds, setRecentlyMovedIds] = useState<Set<string>>(new Set());
   const [relayCandidate, setRelayCandidate] = useState<Task | null>(null);
   const [relayPaused, setRelayPaused] = useState(false);
@@ -489,6 +497,16 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     setRelayCandidate(null);
     flashMovedTask(taskId);
     await onToggleFocus(taskId);
+  };
+
+  const handleAddToFocusQueueLinked = async (taskId: string) => {
+    flashMovedTask(taskId);
+    await onAddToFocusQueue(taskId);
+  };
+
+  const handleRestoreDeletedLinked = async (taskId: string) => {
+    await onRestoreDeletedTask(taskId);
+    flashMovedTask(taskId);
   };
 
   const handleStopFocusLinked = async (taskId: string) => {
@@ -1594,6 +1612,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         onDrop={() => void handleManualDrop(task.id)}
                         onToggleComplete={(tk) => void handleCompleteLinked(tk)}
                         onToggleFocus={(id) => void handleToggleFocusLinked(id)}
+                        onAddToFocusQueue={(id) => void handleAddToFocusQueueLinked(id)}
                         onDefer1h={(id) => void api.deferTask(id, '+1h', logicalToday).then(onRefresh)}
                         onMoveTomorrow={(id) =>
                           void api.deferTask(id, 'tomorrow', logicalToday).then(onRefresh)
@@ -1673,6 +1692,80 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               </button>
                             </div>
                           ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {recentDeletedTasks.length > 0 && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setDeletedListOpen((o) => !o)}
+                        className="w-full flex items-center justify-between rounded-xl px-2 py-1.5 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+                        style={{ color: 'var(--fp-text-3)' }}
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          {deletedListOpen ? (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          )}
+                          <Trash2 className="w-3 h-3 opacity-75" />
+                          <span>
+                            {isZh
+                              ? `最近删除 (${recentDeletedTasks.length}) · 1小时内可撤回`
+                              : `Recently Deleted (${recentDeletedTasks.length}) · 1h undo`}
+                          </span>
+                        </span>
+                      </button>
+
+                      {deletedListOpen && (
+                        <div className="mt-1 space-y-1 pl-1">
+                          {recentDeletedTasks.map((dt) => {
+                            const remainMin = Math.max(
+                              1,
+                              Math.ceil((dt.deletedAt + 60 * 60 * 1000 - Date.now()) / 60000),
+                            );
+                            return (
+                              <div
+                                key={dt.id}
+                                className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs transition-colors"
+                                style={{
+                                  backgroundColor: 'var(--fp-card-subtle)',
+                                  border: '1px solid var(--fp-border)',
+                                }}
+                              >
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    className="truncate opacity-65"
+                                    style={{ color: 'var(--fp-text-2)' }}
+                                    title={dt.title}
+                                  >
+                                    {dt.title}
+                                  </span>
+                                  <span
+                                    className="shrink-0 text-[9.5px] font-mono tabular-nums"
+                                    style={{ color: 'var(--fp-text-3)' }}
+                                  >
+                                    {remainMin}m
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleRestoreDeletedLinked(dt.id)}
+                                  className="shrink-0 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-medium hover:opacity-90 transition-opacity"
+                                  style={{
+                                    backgroundColor: 'var(--fp-accent-soft)',
+                                    color: 'var(--fp-accent)',
+                                  }}
+                                >
+                                  <RotateCcw className="w-2.5 h-2.5" />
+                                  <span>{isZh ? '撤回' : 'Restore'}</span>
+                                </button>
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>

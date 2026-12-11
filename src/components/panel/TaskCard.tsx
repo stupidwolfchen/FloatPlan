@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowUpToLine,
   CalendarArrowUp,
   Check,
   Copy,
@@ -68,6 +69,7 @@ interface TaskCardProps {
   onDrop: () => void;
   onToggleComplete: (task: Task) => void;
   onToggleFocus: (taskId: string) => void;
+  onAddToFocusQueue: (taskId: string) => void;
   onDefer1h: (taskId: string) => void;
   onMoveTomorrow: (taskId: string) => void;
   onCopyTask: (task: Task) => void;
@@ -100,6 +102,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onDrop,
   onToggleComplete,
   onToggleFocus,
+  onAddToFocusQueue,
   onDefer1h,
   onMoveTomorrow,
   onCopyTask,
@@ -523,6 +526,21 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           border: '1px solid var(--fp-border-strong)',
         }}
       >
+        {!task.isFocused && (
+          <button
+            type="button"
+            onClick={() => onAddToFocusQueue(task.id)}
+            className="p-1 rounded-lg hover:bg-[var(--fp-accent-soft)] transition-colors"
+            style={{ color: 'var(--fp-accent)' }}
+            title={
+              isZh
+                ? '加入上方专注列表（待命，不打断当前计时）'
+                : 'Add to Focus list (standby, keeps current timer)'
+            }
+          >
+            <ArrowUpToLine className="w-3.5 h-3.5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={() => onMoveTomorrow(task.id)}

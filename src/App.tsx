@@ -33,6 +33,40 @@ import { QuickCaptureWindow } from './components/QuickCaptureWindow';
 import { ReminderPopupWindow } from './components/ReminderPopupWindow';
 import { CompletionSparks, SproutBadge } from './components/VisualFeedback';
 
+
+export interface RecentDeletedItem {
+  id: string;
+  title: string;
+  deletedAt: number;
+}
+
+const RECENT_DELETED_KEY = 'floatplan_recent_deleted_v1';
+const RECENT_DELETED_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+function loadRecentDeleted(): RecentDeletedItem[] {
+  try {
+    const raw = localStorage.getItem(RECENT_DELETED_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as RecentDeletedItem[];
+    const cutoff = Date.now() - RECENT_DELETED_TTL_MS;
+    return Array.isArray(parsed)
+      ? parsed.filter((item) => item && item.id && item.deletedAt > cutoff)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentDeleted(items: RecentDeletedItem[]): void {
+  try {
+    const cutoff = Date.now() - RECENT_DELETED_TTL_MS;
+    const active = items.filter((item) => item.deletedAt > cutoff).slice(0, 20);
+    localStorage.setItem(RECENT_DELETED_KEY, JSON.stringify(active));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 interface UndoToast {
   id: string;
   kind: 'complete' | 'delete';
@@ -81,7 +115,20 @@ const MainAppView: React.FC = () => {
   const [activeAiRibbon, setActiveAiRibbon] = useState<AiActivityEvent | null>(null);
   const [aiRibbonPaused, setAiRibbonPaused] = useState(false);
   const [aiHighlightedTaskIds, setAiHighlightedTaskIds] = useState<Set<string>>(new Set());
+  const [recentDeleted, setRecentDeleted] = useState<RecentDeletedItem[]>(() => loadRecentDeleted());
   const [focusTickNow, setFocusTickNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const cutoff = Date.now() - RECENT_DELETED_TTL_MS;
+      setRecentDeleted((prev) => {
+        const next = prev.filter((item) => item.deletedAt > cutoff);
+        if (next.length !== prev.length) saveRecentDeleted(next);
+        return next;
+      });
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const notifiedKeysRef = useRef<Set<string>>(new Set());
   const periodicStateRef = useRef<Map<string, PeriodicReminderState>>(new Map());
@@ -588,6 +635,71 @@ const MainAppView: React.FC = () => {
     }
   };
 
+  // Add a queued task into Focus zone in standby/paused state WITHOUT interrupting current running timer
+  const handleAddToFocusQueue = async (taskId: string) => {
+    const prevSnapshot = snapshot;
+    const target = prevSnapshot?.todayTasks.find((t) => t.id === taskId);
+    if (!target || target.isFocused || !prevSnapshot) return;
+
+    const existingFocused = prevSnapshot.todayTasks.filter(
+      (t) => t.status === 'pending' && t.isFocused,
+    );
+    const evictTarget =
+      existingFocused.length >= 4
+        ? ([...existingFocused].sort((a, b) => {
+            const aRun = a.focusStartedAt ? 1 : 0;
+            const bRun = b.focusStartedAt ? 1 : 0;
+            if (aRun !== bRun) return aRun - bRun;
+            return Date.parse(a.updatedAt) - Date.parse(b.updatedAt);
+          })[0] ?? null)
+        : null;
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    setSnapshot((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        todayTasks: prev.todayTasks.map((t) => {
+          if (evictTarget && t.id === evictTarget.id) {
+            const extraSec = t.focusStartedAt
+              ? Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000))
+              : 0;
+            return {
+              ...t,
+              isFocused: false,
+              focusStartedAt: null,
+              actualSec: t.actualSec + extraSec,
+              updatedAt: nowIso,
+            };
+          }
+          if (t.id !== taskId) return t;
+          return {
+            ...t,
+            isFocused: true,
+            focusState: 'focusing',
+            focusStartedAt: null,
+            updatedAt: nowIso,
+          };
+        }),
+      };
+    });
+
+    try {
+      if (evictTarget) {
+        await api.stopFocus(evictTarget.id);
+      }
+      // Toggle on then immediately pause so it joins Focus zone in standby without touching active timer
+      await api.toggleFocus(taskId);
+      await api.toggleFocus(taskId);
+      await refresh();
+    } catch (err) {
+      if (prevSnapshot) setSnapshot(prevSnapshot);
+      showError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handleStopFocus = async (taskId: string) => {
     const prevSnapshot = snapshot;
     const nowIso = new Date().toISOString();
@@ -925,12 +1037,32 @@ const MainAppView: React.FC = () => {
     }
   };
 
+  const handleRestoreDeletedTask = async (taskId: string) => {
+    await api.restoreTask(taskId);
+    setRecentDeleted((prev) => {
+      const next = prev.filter((item) => item.id !== taskId);
+      saveRecentDeleted(next);
+      return next;
+    });
+    await refresh();
+  };
+
   const handleSoftDeleteWithUndo = async (task: Task) => {
     await api.softDeleteTask(task.id);
+    const entry: RecentDeletedItem = {
+      id: task.id,
+      title: task.title,
+      deletedAt: Date.now(),
+    };
+    setRecentDeleted((prev) => {
+      const cutoff = Date.now() - RECENT_DELETED_TTL_MS;
+      const next = [entry, ...prev.filter((i) => i.id !== task.id && i.deletedAt > cutoff)];
+      saveRecentDeleted(next);
+      return next;
+    });
     await refresh();
     showUndo('delete', task.title, msg.app.deletedUndo(task.title), async () => {
-      await api.restoreTask(task.id);
-      await refresh();
+      await handleRestoreDeletedTask(task.id);
     });
   };
 
@@ -1045,8 +1177,11 @@ const MainAppView: React.FC = () => {
           onSaveSettings={handleSaveSettings}
           onCollapseCapsule={() => void api.setWindowMode('capsule').then(refresh)}
           onToggleCompleteWithUndo={handleToggleCompleteWithUndo}
+          recentDeletedTasks={recentDeleted}
+          onRestoreDeletedTask={handleRestoreDeletedTask}
           onSoftDeleteWithUndo={handleSoftDeleteWithUndo}
           onToggleFocus={handleToggleFocus}
+          onAddToFocusQueue={handleAddToFocusQueue}
           onStopFocus={handleStopFocus}
           onToggleSubtask={handleToggleSubtask}
           onUpdateEstimate={handleUpdateEstimate}
