@@ -384,7 +384,7 @@ body,
 .fp-eq-bar {
   width: 2.2px;
   border-radius: 9999px;
-  background-color: var(--fp-accent);
+  background-color: var(--fp-eq-color, var(--fp-accent));
   height: 4px;
 }
 

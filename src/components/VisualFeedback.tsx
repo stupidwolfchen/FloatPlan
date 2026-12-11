@@ -356,7 +356,8 @@ export const FocusStatusGlyph: React.FC<{
   focusState: FocusState;
   isRunning: boolean;
   size?: 'sm' | 'md';
-}> = ({ focusState, isRunning, size = 'sm' }) => {
+  accentColor?: string;
+}> = ({ focusState, isRunning, size = 'sm', accentColor }) => {
   const dim = size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4';
 
   if (focusState === 'needs_attention') {
@@ -390,6 +391,7 @@ export const FocusStatusGlyph: React.FC<{
     return (
       <span
         className={`inline-flex items-end justify-center gap-[1.5px] ${dim} pb-[2px] shrink-0`}
+        style={accentColor ? ({ '--fp-eq-color': accentColor } as React.CSSProperties) : undefined}
         aria-hidden="true"
       >
         <span className="fp-eq-bar fp-eq-1" />

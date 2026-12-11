@@ -41,6 +41,43 @@ import {
   SproutBadge,
 } from './VisualFeedback';
 
+
+interface CapsulePriorityPalette {
+  color: string;
+  soft: string;
+  border: string;
+}
+
+function getCapsulePriorityPalette(priority: Task['priority']): CapsulePriorityPalette {
+  switch (priority) {
+    case 'P0':
+      return {
+        color: 'var(--fp-rose)',
+        soft: 'var(--fp-rose-soft)',
+        border: 'var(--fp-rose-border)',
+      };
+    case 'P1':
+      return {
+        color: 'var(--fp-amber)',
+        soft: 'var(--fp-amber-soft)',
+        border: 'var(--fp-amber-border)',
+      };
+    case 'P2':
+      return {
+        color: 'var(--fp-accent)',
+        soft: 'var(--fp-accent-soft)',
+        border: 'var(--fp-accent-border)',
+      };
+    case 'P3':
+    default:
+      return {
+        color: 'var(--fp-emerald)',
+        soft: 'var(--fp-emerald-soft)',
+        border: 'var(--fp-emerald-border)',
+      };
+  }
+}
+
 interface FocusCapsuleProps {
   focusedTasks: Task[];
   todayPendingTasks?: Task[];
@@ -1008,6 +1045,26 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     </div>
   ) : null;
 
+  const priorityPalette = getCapsulePriorityPalette(primaryTask.priority);
+  const capsuleAccentColor =
+    fState === 'needs_attention'
+      ? 'var(--fp-emerald)'
+      : isUrgent
+        ? 'var(--fp-rose)'
+        : priorityPalette.color;
+  const capsuleBorderColor =
+    fState === 'needs_attention'
+      ? 'var(--fp-emerald-border)'
+      : isUrgent
+        ? 'var(--fp-rose-border)'
+        : priorityPalette.border;
+  const capsuleAmbientTint =
+    fState === 'needs_attention'
+      ? 'var(--fp-emerald-soft)'
+      : isUrgent
+        ? 'var(--fp-rose-soft)'
+        : priorityPalette.soft;
+
   // ==================== RESTING PURE-VISUAL CAPSULE PILL ====================
   const pillBar = (
     <div
@@ -1039,12 +1096,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : ''
       } ${fState === 'needs_attention' ? 'fp-attention-pulse' : ''} ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''}`}
       style={{
-        borderColor:
-          fState === 'needs_attention'
-            ? 'var(--fp-emerald-border)'
-            : isUrgent
-              ? 'var(--fp-rose-border)'
-              : undefined,
+        borderColor: capsuleBorderColor,
+        backgroundImage: `linear-gradient(96deg, ${capsuleAmbientTint} 0%, transparent 58%)`,
       }}
     >
       <div
@@ -1060,7 +1113,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             : `${primaryTask.attentionMessage ?? primaryTask.title} · Click to switch task · Double-click to expand`
         }
       >
-        <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
+        <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" accentColor={capsuleAccentColor} />
         <span
           className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/captitle:text-[var(--fp-accent)]`}
           style={{ color: 'var(--fp-text)' }}
@@ -1098,7 +1151,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                   : t.focusState === 'waiting'
                     ? 'var(--fp-indigo)'
                     : t.focusStartedAt !== null
-                      ? 'var(--fp-accent)'
+                      ? getCapsulePriorityPalette(t.priority).color
                       : 'var(--fp-text-3)';
               return (
                 <button
@@ -1133,7 +1186,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       </div>
 
       {/* Bottom 2.5px Calm 1-Minute Progress Rail */}
-      <LiveProgressBar task={primaryTask} isUrgent={isUrgent} />
+      <LiveProgressBar task={primaryTask} isUrgent={isUrgent} accentColor={capsuleAccentColor} />
     </div>
   );
 
