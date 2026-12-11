@@ -33,6 +33,7 @@ import {
   subscribeAppearance,
   type AppearanceMode,
   formatPriorityBadge,
+  getPriorityOptions,
   isPrioritySelected,
   type PriorityDisplayStyle,
 } from '../lib/appearance';
@@ -318,8 +319,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     () => parseQuickCaptureInput(inlineInput, new Date(), settings.rolloverHour, locale),
     [inlineInput, settings.rolloverHour, locale],
   );
-  const effectiveDraftPriority: Priority = draftPriority ?? inlineParsed.priority;
-  const effectiveDraftBadge = formatPriorityBadge(effectiveDraftPriority, priorityStyle, locale);
+  const hasInlinePriorityToken = inlineParsed.tokens.some((tok) => tok.kind === 'priority');
+  const effectiveDraftPriority: Priority =
+    draftPriority ?? (hasInlinePriorityToken ? inlineParsed.priority : 'P3');
+  const effectiveDraftBadge =
+    effectiveDraftPriority === 'P3'
+      ? null
+      : (formatPriorityBadge(effectiveDraftPriority, priorityStyle, locale) ??
+          (priorityStyle === 'code' ? effectiveDraftPriority : isZh ? '常规' : 'Normal'));
 
   const inlineScheduleSummary = useMemo(() => {
     if (draftStartTime && draftDueTime) return `${draftStartTime}→${draftDueTime}`;
@@ -337,14 +344,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     draftDueTime === '18:00' ||
     (!draftDueTime && inlineParsed.tokens.some((tok) => tok.kind === 'timeRange' && tok.label.includes('18:00')));
 
-  const handleToggleDraftPriority = (target: Priority) => {
-    const currentlyActive = isPrioritySelected(effectiveDraftPriority, target, priorityStyle);
-    if (currentlyActive) {
-      // Explicit reset to Normal (overrides even if user typed a priority keyword)
-      setDraftPriority(inlineParsed.priority !== 'P2' ? 'P2' : null);
-    } else {
-      setDraftPriority(target);
-    }
+  const handleSelectDraftPriority = (target: Priority) => {
+    setDraftPriority(target);
     inlineInputRef.current?.focus();
   };
 
@@ -363,7 +364,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     const parsed = parseQuickCaptureInput(inlineInput, new Date(), settings.rolloverHour, locale);
     if (!parsed.title.trim()) return;
 
-    const effectivePriority = draftPriority ?? parsed.priority;
+    const parsedHasPriority = parsed.tokens.some((tok) => tok.kind === 'priority');
+    const effectivePriority = draftPriority ?? (parsedHasPriority ? parsed.priority : 'P3');
     const manualStartAt =
       draftStartTime.trim() !== ''
         ? buildIsoFromLocalDateTime(draftStartDate || logicalToday, draftStartTime)
@@ -1552,7 +1554,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       {effectiveDraftBadge && (
                         <button
                           type="button"
-                          onClick={() => handleToggleDraftPriority(effectiveDraftPriority)}
+                          onClick={() => handleSelectDraftPriority('P3')}
                           className={`shrink-0 inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] fp-surface-enter ${
                             priorityStyle === 'code' ? 'font-mono' : 'font-medium'
                           } ${PRIORITY_BADGE[effectiveDraftPriority]}`}
@@ -1605,34 +1607,42 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   {/* Live Bidirectional Quick-Tag Bar (Input ↔ Tags stay in sync) */}
                   <div className="flex items-center justify-between gap-1 px-0.5">
                     <div className="flex items-center gap-1 flex-wrap">
-                      {(priorityStyle === 'code'
-                        ? ([
-                            { p: 'P0' as Priority, label: 'P0' },
-                            { p: 'P1' as Priority, label: 'P1' },
-                          ] as const)
-                        : ([
-                            { p: 'P0' as Priority, label: isZh ? '必做' : 'Must' },
-                            { p: 'P3' as Priority, label: isZh ? '稍后' : 'Later' },
-                          ] as const)
-                      ).map(({ p, label }) => {
-                        const active = isPrioritySelected(effectiveDraftPriority, p, priorityStyle);
-                        return (
-                          <button
-                            key={p}
-                            type="button"
-                            onClick={() => handleToggleDraftPriority(p)}
-                            className={`rounded-md border px-1.5 py-0.5 text-[10px] transition-all ${
-                              priorityStyle === 'code' ? 'font-mono' : 'font-medium'
-                            } ${
-                              active
-                                ? PRIORITY_BADGE[p]
-                                : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
+                      <div
+                        className="inline-flex items-center gap-0.5 rounded-lg p-0.5"
+                        style={{
+                          backgroundColor: 'var(--fp-card-subtle)',
+                          border: '1px solid var(--fp-border)',
+                        }}
+                        role="radiogroup"
+                        aria-label={isZh ? '任务优先级' : 'Task priority'}
+                      >
+                        {getPriorityOptions(priorityStyle, locale).map((opt) => {
+                          const active = isPrioritySelected(
+                            effectiveDraftPriority,
+                            opt.value,
+                            priorityStyle,
+                          );
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              onClick={() => handleSelectDraftPriority(opt.value)}
+                              className={`rounded-md border px-1.5 py-0.5 text-[10px] transition-all ${
+                                priorityStyle === 'code' ? 'font-mono' : 'font-medium'
+                              } ${
+                                active
+                                  ? PRIORITY_BADGE[opt.value]
+                                  : 'border-transparent text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
+                              }`}
+                              title={opt.label}
+                            >
+                              {opt.short}
+                            </button>
+                          );
+                        })}
+                      </div>
                       <button
                         type="button"
                         onClick={handleToggle1800}

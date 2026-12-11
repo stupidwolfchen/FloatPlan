@@ -586,6 +586,18 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
         </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSoftDelete(task);
+          }}
+          className="p-1 rounded-lg hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)] transition-colors"
+          style={{ color: 'var(--fp-text-3)' }}
+          title={t.deleteTaskTitle}
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
       </div>
 
       {/* Right-Click Bento Context Menu (Progressive Disclosure for "拆解步骤") */}
