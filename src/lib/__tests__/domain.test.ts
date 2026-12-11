@@ -437,7 +437,7 @@ describe('Periodic reminders and menu bar title', () => {
     });
     const alerts = collectDueReminders([startTask], new Set(), now);
     expect(alerts).toHaveLength(1);
-    expect(alerts[0].title).toBe('FloatPlan 开始提醒');
+    expect(alerts[0].title).toBe('微澜 开始提醒');
     expect(alerts[0].body).toContain('3 分钟后开始');
   });
 

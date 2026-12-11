@@ -16,8 +16,8 @@ export function getMessages(locale: ResolvedLocale) {
 
   return {
     app: {
-      loading: isEn ? 'Loading FloatPlan...' : '正在加载 FloatPlan...',
-      loadFailed: isEn ? 'FloatPlan failed to load' : 'FloatPlan 加载失败',
+      loading: isEn ? 'Loading RippleDesk...' : '正在加载微澜...',
+      loadFailed: isEn ? 'RippleDesk failed to load' : '微澜加载失败',
       retry: isEn ? 'Retry' : '重试',
       undo: isEn ? 'Undo' : '撤销',
       completedUndo: (title: string) => (isEn ? `Completed "${title}"` : `已完成「${title}」`),
@@ -28,15 +28,15 @@ export function getMessages(locale: ResolvedLocale) {
       previewPeriodicSubtitle: (min: number) =>
         isEn ? `Periodic · Every ${min}m` : `定期提醒 · 每 ${min} 分钟`,
       previewDefaultTask: isEn
-        ? 'Ship FloatPlan parallel focus workflow'
-        : '完成 FloatPlan 核心交互设计',
+        ? 'Ship RippleDesk parallel focus workflow'
+        : '完成微澜核心交互设计',
       previewTaskSubtitle: isEn
         ? 'Urgent task due in 10 minutes'
         : '紧急任务即将到期（10 分钟后截止）',
       previewTaskBannerSubtitle: isEn
         ? 'Preview: Urgent task due in 10 minutes'
         : '预览：紧急任务即将到期（10 分钟后截止）',
-      previewOsTitle: isEn ? 'FloatPlan Urgent Alert (Preview)' : 'FloatPlan 紧急提醒（预览）',
+      previewOsTitle: isEn ? 'RippleDesk Urgent Alert (Preview)' : '微澜 紧急提醒（预览）',
       previewOsBody: (title: string) =>
         isEn ? `"${title}" is due in 10 minutes` : `「${title}」将在 10 分钟后到期`,
     },
@@ -212,7 +212,7 @@ export function getMessages(locale: ResolvedLocale) {
     capsule: {
       gotIt: isEn ? 'Got it' : '知道了',
       snooze10mTitle: isEn ? 'Snooze 10 minutes' : '延后 10 分钟',
-      noFocus: isEn ? 'FloatPlan · Idle' : 'FloatPlan · 暂无专注',
+      noFocus: isEn ? 'RippleDesk · Idle' : '微澜 · 暂无专注',
       expand: isEn ? 'Expand' : '展开',
       pauseFocusTitle: isEn ? 'Pause focus' : '暂停专注',
       resumeFocusTitle: isEn ? 'Resume focus' : '继续专注',
@@ -479,7 +479,7 @@ export function getMessages(locale: ResolvedLocale) {
     },
 
     reminderPopup: {
-      defaultSubtitle: isEn ? 'FloatPlan Reminder' : 'FloatPlan 提醒',
+      defaultSubtitle: isEn ? 'RippleDesk Reminder' : '微澜 提醒',
       previewBadge: isEn ? 'Preview' : '预览',
       loadingBody: isEn ? 'Loading reminder...' : '正在加载提醒内容...',
       closeTitle: isEn ? 'Dismiss (Esc)' : '关闭提醒 (Esc)',

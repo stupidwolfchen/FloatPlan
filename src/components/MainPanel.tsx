@@ -473,7 +473,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               className="font-display text-[15px] font-semibold tracking-tight whitespace-nowrap"
               style={{ color: 'var(--fp-text)' }}
             >
-              FloatPlan
+              {isZh ? '微澜' : 'RippleDesk'}
             </h1>
           </div>
 

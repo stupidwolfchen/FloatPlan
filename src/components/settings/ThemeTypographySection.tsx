@@ -7,6 +7,7 @@ import {
   loadAppearancePrefs,
   queryLocalSystemFonts,
   RECOMMENDED_FONTS,
+  resolveActiveTheme,
   saveAppearancePrefs,
   subscribeAppearance,
   type AppearanceMode,
@@ -22,13 +23,17 @@ interface ThemeTypographySectionProps {
 export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ locale }) => {
   const isZh = locale === 'zh-CN';
   const [prefs, setPrefs] = useState<AppearancePrefs>(() => loadAppearancePrefs());
+  const [resolvedIsDark, setResolvedIsDark] = useState<boolean>(
+    () => resolveActiveTheme(loadAppearancePrefs()).isDark,
+  );
   const [systemFonts, setSystemFonts] = useState<string[]>([]);
   const [scanningFonts, setScanningFonts] = useState(false);
 
   useEffect(() => {
     setSystemFonts(detectInstalledSystemFonts());
-    return subscribeAppearance((nextPrefs) => {
+    return subscribeAppearance((nextPrefs, resolved) => {
       setPrefs(nextPrefs);
+      setResolvedIsDark(resolved.isDark);
     });
   }, []);
 
@@ -129,8 +134,8 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
             </div>
             <div className="text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
               {isZh
-                ? '可跟随系统亮暗自动切换，分别记忆偏好的亮/暗风格'
-                : 'Auto-follow OS light/dark with separate preferred themes'}
+                ? '点选亮/暗主题将自动切换对应模式，也可随时切回「跟随系统」'
+                : 'Picking a light or dark theme switches mode automatically; System follows OS'}
             </div>
           </div>
         </div>
@@ -171,8 +176,10 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
               {isZh ? '偏好亮色风格' : 'Preferred Light Theme'}
             </span>
           </div>
-          {renderSwatchGrid(LIGHT_THEMES, prefs.preferredLight, (id) =>
-            update({ preferredLight: id }),
+          {renderSwatchGrid(
+            LIGHT_THEMES,
+            !resolvedIsDark ? prefs.preferredLight : '',
+            (id) => update({ preferredLight: id, mode: 'light' }),
           )}
         </div>
 
@@ -184,8 +191,10 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
               {isZh ? '偏好暗色风格' : 'Preferred Dark Theme'}
             </span>
           </div>
-          {renderSwatchGrid(DARK_THEMES, prefs.preferredDark, (id) =>
-            update({ preferredDark: id }),
+          {renderSwatchGrid(
+            DARK_THEMES,
+            resolvedIsDark ? prefs.preferredDark : '',
+            (id) => update({ preferredDark: id, mode: 'dark' }),
           )}
         </div>
       </section>
