@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "FloatPlan",
+  "productName": "RippleDesk",
   "version": "0.1.2",
   "identifier": "com.floatplan.desktop",
   "build": {
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "FloatPlan",
+        "title": "微澜 RippleDesk",
         "width": 420,
         "height": 660,
         "minWidth": 340,
@@ -32,7 +32,7 @@
       },
       {
         "label": "quick-capture",
-        "title": "FloatPlan Quick Capture",
+        "title": "微澜 · 快速记录",
         "width": 520,
         "height": 156,
         "visible": false,
@@ -46,7 +46,7 @@
       },
       {
         "label": "reminder-popup",
-        "title": "FloatPlan Reminder",
+        "title": "微澜 · 提醒",
         "width": 348,
         "height": 124,
         "visible": false,

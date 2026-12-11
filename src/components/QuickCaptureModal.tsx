@@ -255,7 +255,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
             type="button"
             disabled={!parsed.title.trim()}
             onClick={() => void submit(false)}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-55"
             style={{
               backgroundColor: 'var(--fp-accent-soft)',
               border: '1px solid var(--fp-accent-border)',

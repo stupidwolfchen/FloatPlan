@@ -352,7 +352,7 @@ export function getMessages(locale: ResolvedLocale) {
       capsuleHoverHint: isEn ? 'Brightens on hover' : '悬停自动轻微提亮',
       capsuleSizeLabel: isEn ? 'Capsule Size' : '时间胶囊尺寸',
       capsulePreviewStatus: isEn ? 'Focus' : '专注',
-      capsulePreviewTitle: isEn ? 'Ship core API sync' : '完成核心接口联调',
+      capsulePreviewTitle: isEn ? 'Draft weekly priorities & plan' : '整理本周重点事项与推进清单',
       capsulePreviewCaption: (hint: string, pct: number) =>
         isEn
           ? `1:1 live preview · ${hint}px · opacity ${pct}%`

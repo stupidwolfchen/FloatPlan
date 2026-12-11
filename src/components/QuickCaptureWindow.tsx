@@ -356,7 +356,7 @@ export const QuickCaptureWindow: React.FC = () => {
                   tok.kind === 'priority'
                     ? PRIORITY_STYLE[effectivePriority]
                     : tok.kind === 'date'
-                      ? 'border-emerald-400/40 bg-emerald-400/15 text-emerald-200'
+                      ? 'border-[var(--fp-emerald-border)] bg-[var(--fp-emerald-soft)] text-[var(--fp-emerald)]'
                       : 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]';
                 return (
                   <span
@@ -370,7 +370,7 @@ export const QuickCaptureWindow: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => ignoreToken(tok.id)}
-                      className="ml-0.5 rounded-full hover:bg-white/20 p-0.5"
+                      className="ml-0.5 rounded-full hover:bg-[var(--fp-card-subtle)] p-0.5"
                       title={qc.cancelTokenTitle}
                     >
                       <X className="w-2.5 h-2.5" />
@@ -380,7 +380,7 @@ export const QuickCaptureWindow: React.FC = () => {
               })}
 
             {attachedNote ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/40 bg-violet-400/15 px-2 py-0.5 text-violet-200 max-w-[260px]">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[var(--fp-violet-border)] bg-[var(--fp-violet-soft)] px-2 py-0.5 text-[var(--fp-violet)] max-w-[260px]">
                 <Paperclip className="w-2.5 h-2.5 shrink-0" />
                 <span className="truncate">
                   {qc.attachedNoteLabel(attachedNote.split(/\r?\n/)[0]?.slice(0, 32) ?? '')}
@@ -388,7 +388,7 @@ export const QuickCaptureWindow: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setAttachedNote(null)}
-                  className="ml-0.5 rounded-full hover:bg-white/20 p-0.5 shrink-0"
+                  className="ml-0.5 rounded-full hover:bg-[var(--fp-card-subtle)] p-0.5 shrink-0"
                   title={qc.clearAttachedNoteTitle}
                 >
                   <X className="w-2.5 h-2.5" />
@@ -546,7 +546,7 @@ export const QuickCaptureWindow: React.FC = () => {
               type="submit"
               disabled={!parsed.title.trim()}
               title={qc.saveAndFocusHint}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium disabled:opacity-40 transition-opacity"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium disabled:opacity-55 transition-opacity"
               style={{
                 backgroundColor: 'var(--fp-accent-soft)',
                 border: '1px solid var(--fp-accent-border)',

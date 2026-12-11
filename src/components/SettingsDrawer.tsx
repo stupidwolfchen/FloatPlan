@@ -23,6 +23,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import pkg from '../../package.json';
 import type {
   AiIntegrationInfo,
   BackupStatus,
@@ -502,6 +503,17 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               <ArrowLeft className="w-4 h-4" />
             </button>
             <h2 className="font-display text-sm font-semibold text-[var(--fp-text)]">{s.title}</h2>
+            <span
+              className="rounded-md px-1.5 py-0.5 font-mono text-[10px] font-medium"
+              style={{
+                backgroundColor: 'var(--fp-card-subtle)',
+                border: '1px solid var(--fp-border)',
+                color: 'var(--fp-text-2)',
+              }}
+              title={isZh ? `当前版本 v${pkg.version}` : `Version v${pkg.version}`}
+            >
+              v{pkg.version}
+            </span>
           </div>
           <span className="text-[10.5px] font-mono text-[var(--fp-text-3)]">
             {backupStatus.dbOk ? s.dbOk : s.dbErr}
@@ -1437,6 +1449,27 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </button>
               </div>
               {notice && <div className="text-[11px] text-[var(--fp-accent)] break-all">{notice}</div>}
+            </section>
+
+            <section className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] px-3 py-2.5 flex items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-medium text-[var(--fp-text)]">
+                  {isZh ? '微澜 RippleDesk' : 'RippleDesk'}
+                </span>
+                <span className="text-[var(--fp-text-3)]">·</span>
+                <span className="text-[var(--fp-text-2)]">
+                  {isZh ? '当前版本' : 'Version'}
+                </span>
+              </div>
+              <span
+                className="font-mono font-medium rounded-md px-1.5 py-0.5 shrink-0"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  color: 'var(--fp-accent)',
+                }}
+              >
+                v{pkg.version}
+              </span>
             </section>
           </>
         )}

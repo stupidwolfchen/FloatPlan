@@ -630,7 +630,7 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| format!("tray item: {e}"))?;
     let unlock_item = MenuItem::with_id(app, "unlock_click", "解除穿透锁定 (Alt+L)", true, None::<&str>)
         .map_err(|e| format!("tray item: {e}"))?;
-    let quit_item = MenuItem::with_id(app, "quit", "退出 FloatPlan", true, None::<&str>)
+    let quit_item = MenuItem::with_id(app, "quit", "退出微澜 RippleDesk", true, None::<&str>)
         .map_err(|e| format!("tray item: {e}"))?;
 
     let menu = Menu::with_items(
@@ -641,7 +641,7 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
-        .tooltip("FloatPlan")
+        .tooltip("微澜 RippleDesk")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show_panel" => {
                 if let Some(win) = app.get_webview_window("main") {
