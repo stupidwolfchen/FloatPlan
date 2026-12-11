@@ -10,13 +10,22 @@ import {
   ListTodo,
   Lock,
   Minimize2,
+  Moon,
   Plus,
   RotateCcw,
   Settings as SettingsIcon,
+  Sun,
   Zap,
 } from 'lucide-react';
 import type { AppSnapshot, FocusState, PeriodicReminder, Priority, Settings, Task } from '../types';
 import { api } from '../lib/api';
+import {
+  loadAppearancePrefs,
+  resolveActiveTheme,
+  saveAppearancePrefs,
+  subscribeAppearance,
+  type AppearanceMode,
+} from '../lib/appearance';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { parseQuickCaptureInput } from '../lib/nlp';
 import { isRemindersMuted } from '../lib/reminders';
@@ -109,6 +118,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
   const [showSettings, setShowSettings] = useState(false);
+  const [appearanceMode, setAppearanceMode] = useState<AppearanceMode>(
+    () => loadAppearancePrefs().mode,
+  );
+  const [isDarkTheme, setIsDarkTheme] = useState<boolean>(
+    () => resolveActiveTheme(loadAppearancePrefs()).isDark,
+  );
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   const [activeView, setActiveView] = useState<'today' | 'calendar'>('today');
   const [rhythmOpen, setRhythmOpen] = useState(false);
@@ -134,6 +149,17 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const inlineInputRef = useRef<HTMLInputElement>(null);
 
   const { settings, todayTasks, rolloverTasks, logicalToday, backupStatus } = snapshot;
+
+  useEffect(() => {
+    return subscribeAppearance((prefs, resolved) => {
+      setAppearanceMode(prefs.mode);
+      setIsDarkTheme(resolved.isDark);
+    });
+  }, []);
+
+  const handleQuickToggleTheme = () => {
+    saveAppearancePrefs({ mode: isDarkTheme ? 'light' : 'dark' });
+  };
 
   // Cmd+K / Ctrl+K opens Spotlight Quick Capture Modal inside MainPanel
   useEffect(() => {
@@ -549,6 +575,36 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 </div>
               )}
             </div>
+            <button
+              type="button"
+              onClick={handleQuickToggleTheme}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                saveAppearancePrefs({ mode: 'system' });
+              }}
+              className="relative p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)]"
+              style={{
+                color: isDarkTheme ? 'var(--fp-amber)' : 'var(--fp-accent)',
+              }}
+              title={
+                isZh
+                  ? appearanceMode === 'system'
+                    ? `跟随系统（当前${isDarkTheme ? '深色' : '浅色'}）｜点击切至${isDarkTheme ? '浅色' : '深色'}`
+                    : `当前${isDarkTheme ? '深色' : '浅色'}模式｜点击切至${isDarkTheme ? '浅色' : '深色'}（右键恢复跟随系统）`
+                  : appearanceMode === 'system'
+                    ? `System (${isDarkTheme ? 'Dark' : 'Light'}) · Click to switch`
+                    : `${isDarkTheme ? 'Dark' : 'Light'} mode · Click to switch (Right-click for System)`
+              }
+              aria-label={isZh ? '快速切换亮暗色' : 'Toggle light/dark theme'}
+            >
+              {isDarkTheme ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              {appearanceMode === 'system' && (
+                <span
+                  className="absolute right-1 bottom-1 w-1.5 h-1.5 rounded-full"
+                  style={{ backgroundColor: 'var(--fp-emerald)' }}
+                />
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setShowSettings((s) => !s)}
