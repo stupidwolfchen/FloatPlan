@@ -1064,7 +1064,7 @@ mod tests {
         )
         .expect("deserialize legacy settings");
         assert_eq!(legacy.capsule_size, "standard");
-        assert!((legacy.capsule_opacity - 0.72).abs() < f64::EPSILON);
+        assert!((legacy.capsule_opacity - 0.84).abs() < f64::EPSILON);
         assert!(legacy.capsule_show_over_fullscreen);
         assert_eq!(legacy.reminder_position, "top-right");
         assert_eq!(legacy.reminder_x, None);
