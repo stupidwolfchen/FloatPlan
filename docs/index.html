@@ -160,6 +160,47 @@
   .gif-title { font-size: 14px; font-weight: 700; color: #0F172A; margin-top: 12px; }
   .gif-desc { font-size: 12.5px; color: var(--lp-subtle); margin-top: 4px; line-height: 1.5; }
 
+  .lp-changelog-sec { margin-top: 56px; padding-top: 40px; border-top: 1px solid var(--lp-border); }
+  .lp-cl-list { display: flex; flex-direction: column; gap: 18px; }
+  .lp-cl-card {
+    background: var(--lp-surface); backdrop-filter: blur(12px);
+    border: 1px solid var(--lp-border); border-radius: 22px; padding: 24px 26px;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.04);
+  }
+  .lp-cl-card-latest {
+    border-color: var(--lp-emerald-border);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(246, 252, 249, 0.90));
+  }
+  .lp-cl-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  .lp-cl-title-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .lp-cl-ver {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 700; padding: 4px 12px; border-radius: 999px;
+    background: var(--lp-emerald-soft); border: 1px solid var(--lp-emerald-border); color: #047857;
+  }
+  .lp-cl-ver-muted {
+    background: rgba(148, 163, 184, 0.12); border-color: rgba(148, 163, 184, 0.28); color: #475569;
+  }
+  .lp-cl-name { font-size: 16px; font-weight: 700; color: #0F172A; }
+  .lp-cl-date { font-size: 12.5px; color: var(--lp-subtle); font-weight: 500; }
+  .lp-cl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 22px; }
+  .lp-cl-group { background: rgba(255, 255, 255, 0.72); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 14px; padding: 13px 15px; }
+  .lp-cl-group-title { font-size: 13px; font-weight: 700; color: #0F172A; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .lp-cl-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--lp-emerald); flex-shrink: 0; }
+  .lp-cl-dot-sky { background: var(--lp-sky); }
+  .lp-cl-dot-rose { background: var(--lp-rose); }
+  .lp-cl-items { margin: 0; padding-left: 18px; list-style: disc; font-size: 13px; line-height: 1.65; color: var(--lp-muted); }
+  .lp-cl-items li::marker { color: #94A3B8; }
+  .lp-cl-items li + li { margin-top: 4px; }
+  .lp-cl-note {
+    margin-top: 14px; padding: 10px 14px; border-radius: 12px;
+    background: rgba(16, 185, 129, 0.07); border: 1px solid rgba(16, 185, 129, 0.18);
+    font-size: 12.5px; line-height: 1.6; color: #065F46;
+  }
+
   .lp-download-sec {
     margin-top: 56px;
     background: linear-gradient(135deg, rgba(236, 253, 245, 0.90), rgba(239, 246, 255, 0.88));
@@ -211,6 +252,10 @@
     .lp-stage-bar { border-radius: 16px; padding: 8px 12px; }
     .lp-gallery-sec { margin-top: 44px; padding-top: 28px; }
     .lp-sec-h2 { font-size: 22px; }
+    .lp-changelog-sec { margin-top: 40px; padding-top: 28px; }
+    .lp-cl-card { padding: 18px 16px; border-radius: 18px; }
+    .lp-cl-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .lp-cl-name { font-size: 15px; }
     .lp-download-sec { margin-top: 40px; padding: 24px 18px; border-radius: 20px; gap: 18px; }
     .lp-dl-copy h2 { font-size: 21px; }
     .lp-dl-actions { width: 100%; flex-direction: column; align-items: stretch; }
@@ -242,6 +287,7 @@
     </a>
     <div class="lp-nav-links">
       <a class="lp-btn" href="#demo-gifs">使用片段</a>
+      <a class="lp-btn" href="#changelog">更新历史</a>
       <a class="lp-btn" href="https://github.com/stupidwolfchen/FloatPlan" target="_blank" rel="noopener">开源主页</a>
       <a class="lp-btn lp-btn-primary" href="#quick-download"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>快速下载</span></a>
     </div>
@@ -408,6 +454,74 @@
       <div class="gif-title">06 · 今日专注看板与 8 套护眼主题</div>
       <div class="gif-desc">展开今日专注节律环与已完成嫩芽，随心挑选配色、字体与透明度</div>
     </div>
+    </div>
+  </section>
+
+  <section class="lp-changelog-sec" id="changelog">
+    <h2 class="lp-sec-h2">版本升级历史</h2>
+    <p class="lp-sec-sub">每一次更新，都围绕更护眼、更少打扰、更顺手的桌面专注体验持续打磨。</p>
+    <div class="lp-cl-list">
+      <article class="lp-cl-card lp-cl-card-latest">
+        <div class="lp-cl-head">
+          <div class="lp-cl-title-wrap">
+            <span class="lp-cl-ver"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg><span>微澜焕新版 · 即将发布</span></span>
+            <span class="lp-cl-name">品牌升级为 RippleDesk，视觉、日历、轨迹与时间胶囊全面进化</span>
+          </div>
+          <span class="lp-cl-date">2026-12-11</span>
+        </div>
+        <div class="lp-cl-grid">
+          <div class="lp-cl-group">
+            <div class="lp-cl-group-title"><span class="lp-cl-dot"></span>视觉与护眼主题</div>
+            <ul class="lp-cl-items">
+              <li>正式启用「微澜 · RippleDesk」应用名称与清新水波新芽图标。</li>
+              <li>内置 8 套亮暗护眼配色（默认暖瓷白浅色 / 夜露青黛暗色），全量校准文字对比度，支持 5 套跨平台字体。</li>
+              <li>校准默认通透度（主面板 92%、时间胶囊 84% / 悬停 96%），设置页新增版本号展示与一键恢复默认。</li>
+            </ul>
+          </div>
+          <div class="lp-cl-group">
+            <div class="lp-cl-group-title"><span class="lp-cl-dot lp-cl-dot-sky"></span>日历、轨迹与轻柔录入</div>
+            <ul class="lp-cl-items">
+              <li>新增「日历」跨天排期视图与「轨迹」7/30 日专注复盘，支持一键导出复盘摘要。</li>
+              <li>默认切换温和的「必做 / 常规 / 稍后」三档轻重标记（可按需切回 P0–P3），一句话录入实时联动标签。</li>
+              <li>支持子步骤拖拽排序、非打断式加入专注队列，以及 1 小时「最近删除」误删撤回抽屉。</li>
+            </ul>
+          </div>
+          <div class="lp-cl-group">
+            <div class="lp-cl-group-title"><span class="lp-cl-dot lp-cl-dot-rose"></span>时间胶囊与无打扰提醒</div>
+            <ul class="lp-cl-items">
+              <li>胶囊边框、微弱光晕、声波律动与进度条随任务优先级自动联动配色，一眼辨清轻重。</li>
+              <li>优化悬停防抖与贴边展开方向动效，光标无意划过不再误触展开。</li>
+              <li>将任务与休息提醒收敛为胶囊与面板内联轻横幅，告别多余弹窗打断。</li>
+            </ul>
+          </div>
+          <div class="lp-cl-group">
+            <div class="lp-cl-group-title"><span class="lp-cl-dot"></span>稳定性与细节修复</div>
+            <ul class="lp-cl-items">
+              <li>修复 macOS 跨全屏工作区切换及双击时间胶囊时的展示裁切问题。</li>
+              <li>修复将专注任务移到明天后日历未同步展示的问题，开始与截止时间同步顺延。</li>
+              <li>屏蔽不必要的右键「重新加载」与刷新快捷键，避免桌面端意外白屏。</li>
+            </ul>
+          </div>
+        </div>
+        <div class="lp-cl-note">
+          <strong>旧版无损升级：</strong>从 FloatPlan v0.1.2 升级至新版微澜（RippleDesk）后，原有本地数据库路径与自动备份完全兼容，历史任务与设置将自动保留。
+        </div>
+      </article>
+
+      <article class="lp-cl-card">
+        <div class="lp-cl-head">
+          <div class="lp-cl-title-wrap">
+            <span class="lp-cl-ver lp-cl-ver-muted">v0.1.2</span>
+            <span class="lp-cl-name">FloatPlan 初始发布版</span>
+          </div>
+          <span class="lp-cl-date">2026-12-09</span>
+        </div>
+        <ul class="lp-cl-items">
+          <li>发布 macOS（Apple 芯片 &amp; Intel 通用包）与 Windows 桌面悬浮计划工具，支持最多 4 项并行专注与时间胶囊全屏置顶。</li>
+          <li>支持快捷键一句话快速录入、跨天容量条与独立透明度调节，内置中英双语与纯本地 7 天自动备份。</li>
+          <li>开放本地 AI 助手集成通道（MCP / CLI / 本地 API），方便 AI 协同用户同步任务与子步骤进度。</li>
+        </ul>
+      </article>
     </div>
   </section>
 
