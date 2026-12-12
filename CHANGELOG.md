@@ -2,9 +2,9 @@
 
 本文档记录 **微澜（RippleDesk / 原 FloatPlan）** 的版本演进与重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-> **升级与数据兼容说明**：从 `v0.1.2`（FloatPlan）升级到新版 **微澜（RippleDesk）** 时，应用安装名称已调整为 `RippleDesk`，但底层应用标识（`com.floatplan.desktop`）与本地 SQLite 数据库路径保持不变，历史任务、设置与自动备份将**无损平滑继承**。
+> **升级与数据兼容说明**：从 `v0.1.2`（FloatPlan）升级到 `v0.1.3` **微澜（RippleDesk）** 时，应用安装名称已调整为 `RippleDesk`，但底层应用标识（`com.floatplan.desktop`）与本地 SQLite 数据库路径保持不变，历史任务、设置与自动备份将**无损平滑继承**。
 
-## [Unreleased] - 2026-12-11
+## [0.1.3] - 2026-12-11
 
 > 基于 `v0.1.2` 的 `feat/visual-ux-bento-redesign` 大版本升级，涵盖品牌焕新、视觉与主题重构、轨迹复盘、日历视图、时间胶囊全面打磨及 macOS 全屏体验修复。
 
