@@ -1,4 +1,4 @@
-import type { RecurrenceRule } from '../types';
+import type { RecurrenceRule, Task } from '../types';
 import type { ResolvedLocale } from './i18n';
 
 export const RECURRENCE_OPTIONS: RecurrenceRule[] = ['daily', 'weekdays', 'weekly'];
@@ -20,6 +20,15 @@ function formatYmd(date: Date): string {
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function extractTaskLocalDate(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) {
+    return iso.length >= 10 ? iso.slice(0, 10) : null;
+  }
+  return formatYmd(d);
 }
 
 /**
@@ -52,6 +61,71 @@ export function computeNextOccurrenceDate(
   // weekly
   d.setDate(d.getDate() + 7);
   return formatYmd(d);
+}
+
+/**
+ * Returns true if `targetDate` (YYYY-MM-DD) is a strictly future projected
+ * occurrence for a recurring task anchored on `baseDate`.
+ */
+export function dateMatchesRecurrence(
+  baseDate: string,
+  rule: RecurrenceRule,
+  targetDate: string,
+): boolean {
+  if (!baseDate || !targetDate || targetDate <= baseDate) return false;
+  if (rule === 'daily') return true;
+
+  const target = parseYmd(targetDate);
+  if (rule === 'weekdays') {
+    const day = target.getDay();
+    return day !== 0 && day !== 6;
+  }
+
+  // weekly: same weekday every 7 days after baseDate
+  const base = parseYmd(baseDate);
+  const diffDays = Math.round((target.getTime() - base.getTime()) / 86_400_000);
+  return diffDays > 0 && diffDays % 7 === 0;
+}
+
+/**
+ * Projects future recurring occurrences onto `targetDate` from pending recurring
+ * tasks, deduplicating against real tasks already scheduled on `targetDate`.
+ */
+export function getProjectedRecurringTasksForDate(
+  tasks: Task[],
+  targetDate: string,
+): Task[] {
+  if (!targetDate) return [];
+
+  const existingTitlesOnTarget = new Set<string>();
+  for (const task of tasks) {
+    if (task.deletedAt || task.status === 'abandoned') continue;
+    const startDate = extractTaskLocalDate(task.startAt) ?? task.scheduledDate;
+    if (startDate === targetDate) {
+      existingTitlesOnTarget.add(task.title.trim().toLowerCase());
+    }
+  }
+
+  const projected: Task[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const task of tasks) {
+    if (task.deletedAt || task.status !== 'pending' || !task.recurrence) continue;
+    const baseDate = extractTaskLocalDate(task.startAt) ?? task.scheduledDate;
+    if (!baseDate) continue;
+    if (!dateMatchesRecurrence(baseDate, task.recurrence, targetDate)) continue;
+
+    const normalizedTitle = task.title.trim().toLowerCase();
+    if (existingTitlesOnTarget.has(normalizedTitle)) continue;
+
+    const dedupKey = `${normalizedTitle}::${task.recurrence}`;
+    if (seenKeys.has(dedupKey)) continue;
+    seenKeys.add(dedupKey);
+
+    projected.push(task);
+  }
+
+  return projected;
 }
 
 /**

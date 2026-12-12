@@ -1,12 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeNextOccurrenceDate,
+  dateMatchesRecurrence,
   formatNextDateFriendly,
   formatRecurrenceLabel,
+  getProjectedRecurringTasksForDate,
   shiftIsoTimestampToDate,
 } from '../recurrence';
 import { parseQuickCaptureInput } from '../nlp';
 import { getOnboardingSeeds } from '../onboarding';
+import type { Task } from '../../types';
+
+function makeTask(partial: Partial<Task> & Pick<Task, 'id' | 'title' | 'scheduledDate'>): Task {
+  return {
+    id: partial.id,
+    title: partial.title,
+    priority: 'P2',
+    estimatedMin: 30,
+    startAt: partial.startAt ?? null,
+    dueAt: partial.dueAt ?? null,
+    notes: null,
+    scheduledDate: partial.scheduledDate,
+    recurrence: partial.recurrence ?? null,
+    status: partial.status ?? 'pending',
+    isFocused: false,
+    focusStartedAt: null,
+    focusState: 'focusing',
+    actualSec: 0,
+    manualOrder: 0,
+    createdAt: '2026-12-11T08:00:00.000Z',
+    updatedAt: '2026-12-11T08:00:00.000Z',
+    completedAt: null,
+    deletedAt: partial.deletedAt ?? null,
+    subtasks: [],
+  };
+}
 
 describe('recurrence helpers', () => {
   it('advances daily by 1 day and respects overdue todayDate', () => {
@@ -26,6 +54,47 @@ describe('recurrence helpers', () => {
 
   it('advances weekly by 7 days', () => {
     expect(computeNextOccurrenceDate('2026-12-11', 'weekly', '2026-12-11')).toBe('2026-12-18');
+  });
+
+  it('matches future calendar dates for daily, weekdays, and weekly rules', () => {
+    // 2026-12-11 is Friday
+    expect(dateMatchesRecurrence('2026-12-11', 'daily', '2026-12-11')).toBe(false);
+    expect(dateMatchesRecurrence('2026-12-11', 'daily', '2026-12-12')).toBe(true);
+    expect(dateMatchesRecurrence('2026-12-11', 'weekdays', '2026-12-12')).toBe(false); // Sat
+    expect(dateMatchesRecurrence('2026-12-11', 'weekdays', '2026-12-13')).toBe(false); // Sun
+    expect(dateMatchesRecurrence('2026-12-11', 'weekdays', '2026-12-14')).toBe(true); // Mon
+    expect(dateMatchesRecurrence('2026-12-11', 'weekly', '2026-12-17')).toBe(false);
+    expect(dateMatchesRecurrence('2026-12-11', 'weekly', '2026-12-18')).toBe(true);
+  });
+
+  it('projects pending recurring tasks onto future calendar dates without duplicating real tasks', () => {
+    const tasks: Task[] = [
+      makeTask({ id: 't1', title: '每日复盘', scheduledDate: '2026-12-11', recurrence: 'daily' }),
+      makeTask({ id: 't2', title: '站会同步', scheduledDate: '2026-12-11', recurrence: 'weekdays' }),
+      makeTask({ id: 't3', title: '周报总结', scheduledDate: '2026-12-11', recurrence: 'weekly' }),
+      // Real task already exists on 2026-12-14 for 每日复盘 -> should not be duplicated
+      makeTask({ id: 't4', title: '每日复盘', scheduledDate: '2026-12-14', recurrence: 'daily' }),
+      // Completed recurring task should not project
+      makeTask({
+        id: 't5',
+        title: '已完成习惯',
+        scheduledDate: '2026-12-11',
+        recurrence: 'daily',
+        status: 'completed',
+      }),
+    ];
+
+    // Saturday 2026-12-12: only daily projects (weekdays skips Sat)
+    const sat = getProjectedRecurringTasksForDate(tasks, '2026-12-12');
+    expect(sat.map((t) => t.title)).toEqual(['每日复盘']);
+
+    // Monday 2026-12-14: 每日复盘 already has a real instance, so only 站会同步 projects
+    const mon = getProjectedRecurringTasksForDate(tasks, '2026-12-14');
+    expect(mon.map((t) => t.title)).toEqual(['站会同步']);
+
+    // Next Friday 2026-12-18: daily + weekdays + weekly all project
+    const nextFri = getProjectedRecurringTasksForDate(tasks, '2026-12-18');
+    expect(nextFri.map((t) => t.title)).toEqual(['每日复盘', '站会同步', '周报总结']);
   });
 
   it('shifts ISO timestamps onto target date while preserving local HH:mm', () => {

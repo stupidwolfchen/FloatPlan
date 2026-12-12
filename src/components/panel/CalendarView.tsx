@@ -1,7 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Pause, Play, Plus } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Pause, Play, Plus, Repeat } from 'lucide-react';
 import type { Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
+import {
+  formatRecurrenceLabel,
+  getProjectedRecurringTasksForDate,
+} from '../../lib/recurrence';
 import { FocusStatusGlyph } from '../VisualFeedback';
 
 interface CalendarViewProps {
@@ -95,7 +99,26 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     return cells;
   }, [viewYear, viewMonth]);
 
+  // Project pending recurring tasks onto future dates in the visible month
+  const projectedByDate = useMemo(() => {
+    const map = new Map<string, Task[]>();
+    for (const cell of calendarCells) {
+      if (!cell.dateStr) continue;
+      const projected = getProjectedRecurringTasksForDate(tasks, cell.dateStr);
+      if (projected.length > 0) {
+        map.set(cell.dateStr, projected);
+      }
+    }
+    return map;
+  }, [calendarCells, tasks]);
+
   const selectedBucket = dateIndex.get(selectedDate) ?? { start: [], due: [] };
+  const selectedProjectedRecurring = useMemo(
+    () =>
+      projectedByDate.get(selectedDate) ??
+      getProjectedRecurringTasksForDate(tasks, selectedDate),
+    [projectedByDate, selectedDate, tasks],
+  );
 
   const shiftMonth = (delta: number) => {
     const d = new Date(viewYear, viewMonth + delta, 1);
@@ -152,6 +175,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           >
             {task.title}
           </span>
+          {task.recurrence && (
+            <span
+              className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[9.5px] font-medium shrink-0"
+              style={{
+                backgroundColor: 'var(--fp-amber-soft)',
+                color: 'var(--fp-amber)',
+              }}
+            >
+              <Repeat className="w-2.5 h-2.5" />
+              {formatRecurrenceLabel(task.recurrence, locale)}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
@@ -187,6 +222,46 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       </div>
     );
   };
+
+  const renderProjectedRow = (task: Task) => (
+    <div
+      key={`projected-${task.id}-${selectedDate}`}
+      className="rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs"
+      style={{
+        backgroundColor: 'var(--fp-card-subtle)',
+        border: '1px dashed var(--fp-border-strong)',
+      }}
+      title={
+        isZh
+          ? '周期任务预计排期：完成当前周期后将自动生成该日待办'
+          : 'Projected recurring task: automatically generated once the current occurrence is completed'
+      }
+    >
+      <div className="flex items-center gap-2 min-w-0 flex-1">
+        <span
+          className="w-4 h-4 rounded-full flex items-center justify-center shrink-0"
+          style={{
+            backgroundColor: 'var(--fp-amber-soft)',
+            color: 'var(--fp-amber)',
+          }}
+        >
+          <Repeat className="w-2.5 h-2.5" />
+        </span>
+        <span className="truncate" style={{ color: 'var(--fp-text-2)' }}>
+          {task.title}
+        </span>
+      </div>
+      <span
+        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[9.5px] font-medium shrink-0"
+        style={{
+          backgroundColor: 'var(--fp-amber-soft)',
+          color: 'var(--fp-amber)',
+        }}
+      >
+        {formatRecurrenceLabel(task.recurrence, locale)}
+      </span>
+    </div>
+  );
 
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto fp-scroll pr-0.5 fp-surface-enter">
@@ -255,6 +330,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             const bucket = dateIndex.get(cell.dateStr);
             const hasStart = Boolean(bucket && bucket.start.some((t) => t.status === 'pending'));
             const hasDue = Boolean(bucket && bucket.due.some((t) => t.status === 'pending'));
+            const hasRecurring =
+              (projectedByDate.get(cell.dateStr)?.length ?? 0) > 0 ||
+              Boolean(bucket && bucket.start.some((t) => t.status === 'pending' && t.recurrence));
             const isSelected = cell.dateStr === selectedDate;
             const isToday = cell.dateStr === logicalToday;
 
@@ -279,7 +357,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 }}
               >
                 <span className="leading-none">{cell.day}</span>
-                {(hasStart || hasDue) && (
+                {(hasStart || hasDue || hasRecurring) && (
                   <span className="flex items-center gap-0.5 mt-0.5">
                     {hasStart && (
                       <span
@@ -291,6 +369,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       <span
                         className="w-1 h-1 rounded-full"
                         style={{ backgroundColor: isSelected ? '#fecdd3' : 'var(--fp-rose)' }}
+                      />
+                    )}
+                    {hasRecurring && (
+                      <span
+                        className="w-1 h-1 rounded-full"
+                        style={{ backgroundColor: isSelected ? '#fde68a' : 'var(--fp-amber)' }}
                       />
                     )}
                   </span>
@@ -305,7 +389,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           className="mt-2 pt-1.5 flex items-center justify-between text-[10px]"
           style={{ borderTop: '1px solid var(--fp-border)', color: 'var(--fp-text-3)' }}
         >
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <span className="inline-flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-accent)' }} />
               {isZh ? '计划开始' : 'Planned'}
@@ -313,6 +397,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <span className="inline-flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-rose)' }} />
               {isZh ? '当天截止' : 'Due'}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-amber)' }} />
+              {isZh ? '周期预计' : 'Recurring'}
             </span>
           </div>
           <span className="font-mono tabular-nums">{selectedDate}</span>
@@ -372,7 +460,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </button>
       </form>
 
-      {/* Selected Day Split View: Planned Start + Due Today */}
+      {/* Selected Day Split View: Planned Start + Recurring Preview + Due Today */}
       <div className="space-y-2.5 pb-1">
         <section className="space-y-1">
           <div className="flex items-center justify-between px-0.5">
@@ -400,6 +488,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </div>
           )}
         </section>
+
+        {selectedProjectedRecurring.length > 0 && (
+          <section className="space-y-1">
+            <div className="flex items-center justify-between px-0.5">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
+                <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-amber)' }} />
+                {isZh ? '周期预计' : 'Recurring Preview'}
+              </span>
+              <span className="text-[10px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                {selectedProjectedRecurring.length}
+              </span>
+            </div>
+            <div className="space-y-1">
+              {selectedProjectedRecurring.map((tk) => renderProjectedRow(tk))}
+            </div>
+          </section>
+        )}
 
         <section className="space-y-1">
           <div className="flex items-center justify-between px-0.5">
