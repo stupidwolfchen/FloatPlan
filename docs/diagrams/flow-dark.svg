@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1104 480" width="1104" height="480" role="img" aria-label="微澜 RippleDesk · 核心操作路径图">
+  <defs>
+  <marker id="arrow-primary" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.4 L 8.5 5 L 1 8.6 z" fill="#34D399" /></marker>
+  <marker id="arrow-data" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.4 L 8.5 5 L 1 8.6 z" fill="#60A5FA" /></marker>
+  <marker id="arrow-ai" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 1 1.4 L 8.5 5 L 1 8.6 z" fill="#A78BFA" /></marker>
+</defs>
+  <rect width="1104" height="480" rx="18" fill="#1A1C21" stroke="#2F333F" stroke-width="1" />
+  <text x="24" y="34" font-size="18.5" font-weight="700" fill="#F4F4F6" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">微澜 RippleDesk · 核心操作路径图</text>
+  <text x="24" y="56" font-size="12.5" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">从 30 秒零门槛上手、极速录入、并行沉浸专注，到周期自续、轨迹回声与温暖收工的完整闭环。</text>
+  <text x="1080" y="34" text-anchor="end" font-size="11.5" font-weight="600" fill="#8B90A0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">RippleDesk v0.1.4</text>
+  <g transform="translate(24, 76)">
+    <rect width="1056" height="354" rx="16" fill="#20232A" stroke="#2F333F" stroke-width="1" />
+    <path d="M 250.0 87.0 L 282.0 87.0" fill="none" stroke="#34D399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-primary)" /><g><rect x="237.8" y="65.5" width="56.4" height="19" rx="9.5" fill="#1A1C21" stroke="#34D399" stroke-opacity="0.38" stroke-width="1" /><text x="266.0" y="78.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">上手录入</text></g><path d="M 510.0 87.0 L 542.0 87.0" fill="none" stroke="#34D399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-primary)" /><g><rect x="497.8" y="65.5" width="56.4" height="19" rx="9.5" fill="#1A1C21" stroke="#34D399" stroke-opacity="0.38" stroke-width="1" /><text x="526.0" y="78.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">加入队列</text></g><path d="M 770.0 87.0 L 802.0 87.0" fill="none" stroke="#34D399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-primary)" /><g><rect x="757.8" y="65.5" width="56.4" height="19" rx="9.5" fill="#1A1C21" stroke="#34D399" stroke-opacity="0.38" stroke-width="1" /><text x="786.0" y="78.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">一键收起</text></g><path d="M 918.0 148.0 L 918.0 202.0" fill="none" stroke="#34D399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-primary)" /><g><rect x="889.8" y="165.5" width="56.4" height="19" rx="9.5" fill="#1A1C21" stroke="#34D399" stroke-opacity="0.38" stroke-width="1" /><text x="918.0" y="178.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">专注伴随</text></g><path d="M 806.0 267.0 L 774.0 267.0" fill="none" stroke="#60A5FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-data)" /><g><rect x="761.8" y="245.5" width="56.4" height="19" rx="9.5" fill="#1A1C21" stroke="#60A5FA" stroke-opacity="0.38" stroke-width="1" /><text x="790.0" y="258.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">勾选完成</text></g><path d="M 546.0 267.0 L 514.0 267.0" fill="none" stroke="#60A5FA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-data)" /><g><rect x="501.8" y="245.5" width="56.4" height="19" rx="9.5" fill="#1A1C21" stroke="#60A5FA" stroke-opacity="0.38" stroke-width="1" /><text x="530.0" y="258.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">沉淀记录</text></g><path d="M 286.0 267.0 L 254.0 267.0" fill="none" stroke="#34D399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-primary)" /><g><rect x="241.8" y="245.5" width="56.4" height="19" rx="9.5" fill="#1A1C21" stroke="#34D399" stroke-opacity="0.38" stroke-width="1" /><text x="270.0" y="258.5" text-anchor="middle" font-size="10.5" font-weight="600" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">复盘收尾</text></g>
+    <g transform="translate(26, 26)">
+  <rect width="224" height="122" rx="14" fill="#22252D" stroke="#2F333F" stroke-width="1.4" />
+  <rect x="0.8" y="14" width="3.2" height="94" rx="1.6" fill="#34D399" opacity="0.9" />
+  <rect x="15" y="13" width="60" height="20" rx="10" fill="#163029" stroke="#1F5C48" stroke-width="1" />
+  <text x="45.0" y="26.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#34D399" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">新手引导</text>
+  <text x="210" y="26.5" text-anchor="end" font-size="10.5" font-weight="600" fill="#8B90A0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">STEP 01</text>
+  <text x="16" y="54" font-size="14" font-weight="700" fill="#F4F4F6" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">示范任务与 30s 速查卡</text>
+  <text x="16" y="74" font-size="11.8" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif"><tspan x="16" dy="0">首次启动生成 3 条可玩示范任务，</tspan><tspan x="16" dy="17">空状态提供一键示例芯片。</tspan></text>
+</g><g transform="translate(286, 26)">
+  <rect width="224" height="122" rx="14" fill="#22252D" stroke="#2F333F" stroke-width="1.4" />
+  <rect x="0.8" y="14" width="3.2" height="94" rx="1.6" fill="#34D399" opacity="0.9" />
+  <rect x="15" y="13" width="60" height="20" rx="10" fill="#163029" stroke="#1F5C48" stroke-width="1" />
+  <text x="45.0" y="26.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#34D399" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">极速录入</text>
+  <text x="210" y="26.5" text-anchor="end" font-size="10.5" font-weight="600" fill="#8B90A0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">STEP 02</text>
+  <text x="16" y="54" font-size="14" font-weight="700" fill="#F4F4F6" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">一句话自然语言记一笔</text>
+  <text x="16" y="74" font-size="11.8" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif"><tspan x="16" dy="0">按 Alt+Space 录入「每周三 10:0</tspan><tspan x="16" dy="17">0 评审 必做 30m」自动识别。</tspan></text>
+</g><g transform="translate(546, 26)">
+  <rect width="224" height="122" rx="14" fill="#22252D" stroke="#2F333F" stroke-width="1.4" />
+  <rect x="0.8" y="14" width="3.2" height="94" rx="1.6" fill="#60A5FA" opacity="0.9" />
+  <rect x="15" y="13" width="60" height="20" rx="10" fill="#18283F" stroke="#284B7A" stroke-width="1" />
+  <text x="45.0" y="26.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#60A5FA" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">并行专注</text>
+  <text x="210" y="26.5" text-anchor="end" font-size="10.5" font-weight="600" fill="#8B90A0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">STEP 03</text>
+  <text x="16" y="54" font-size="14" font-weight="700" fill="#F4F4F6" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">开启并行专注与子步骤</text>
+  <text x="16" y="74" font-size="11.8" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif"><tspan x="16" dy="0">最多 4 项并行专注，拆解子步骤拖</tspan><tspan x="16" dy="17">拽排序并实时计时。</tspan></text>
+</g><g transform="translate(806, 26)">
+  <rect width="224" height="122" rx="14" fill="#22252D" stroke="#2F333F" stroke-width="1.4" />
+  <rect x="0.8" y="14" width="3.2" height="94" rx="1.6" fill="#60A5FA" opacity="0.9" />
+  <rect x="15" y="13" width="60" height="20" rx="10" fill="#18283F" stroke="#284B7A" stroke-width="1" />
+  <text x="45.0" y="26.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#60A5FA" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">桌面常驻</text>
+  <text x="210" y="26.5" text-anchor="end" font-size="10.5" font-weight="600" fill="#8B90A0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">STEP 04</text>
+  <text x="16" y="54" font-size="14" font-weight="700" fill="#F4F4F6" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">收成贴边时间胶囊</text>
+  <text x="16" y="74" font-size="11.8" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif"><tspan x="16" dy="0">按 Alt+M 缩成半透明胶囊，贴边后</tspan><tspan x="16" dy="17">每 15 分钟自动轻探。</tspan></text>
+</g><g transform="translate(806, 206)">
+  <rect width="224" height="122" rx="14" fill="#22252D" stroke="#2F333F" stroke-width="1.4" />
+  <rect x="0.8" y="14" width="3.2" height="94" rx="1.6" fill="#60A5FA" opacity="0.9" />
+  <rect x="15" y="13" width="60" height="20" rx="10" fill="#18283F" stroke="#284B7A" stroke-width="1" />
+  <text x="45.0" y="26.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#60A5FA" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">沉浸氛围</text>
+  <text x="210" y="26.5" text-anchor="end" font-size="10.5" font-weight="600" fill="#8B90A0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">STEP 05</text>
+  <text x="16" y="54" font-size="14" font-weight="700" fill="#F4F4F6" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">离线环境音与投屏免打扰</text>
+  <text x="16" y="74" font-size="11.8" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif"><tspan x="16" dy="0">打开微雨/溪流/林风白噪音；开会共</tspan><tspan x="16" dy="17">享屏幕一键静默隐藏。</tspan></text>
+</g><g transform="translate(546, 206)">
+  <rect width="224" height="122" rx="14" fill="#22252D" stroke="#2F333F" stroke-width="1.4" />
+  <rect x="0.8" y="14" width="3.2" height="94" rx="1.6" fill="#FBBF24" opacity="0.9" />
+  <rect x="15" y="13" width="60" height="20" rx="10" fill="#332914" stroke="#664F1B" stroke-width="1" />
+  <text x="45.0" y="26.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FBBF24" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">自动续期</text>
+  <text x="210" y="26.5" text-anchor="end" font-size="10.5" font-weight="600" fill="#8B90A0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">STEP 06</text>
+  <text x="16" y="54" font-size="14" font-weight="700" fill="#F4F4F6" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">勾选完成与周期日历联动</text>
+  <text x="16" y="74" font-size="11.8" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif"><tspan x="16" dy="0">完成周期任务自动续排下一期，日历</tspan><tspan x="16" dy="17">实时推演未来日程。</tspan></text>
+</g><g transform="translate(286, 206)">
+  <rect width="224" height="122" rx="14" fill="#22252D" stroke="#2F333F" stroke-width="1.4" />
+  <rect x="0.8" y="14" width="3.2" height="94" rx="1.6" fill="#FBBF24" opacity="0.9" />
+  <rect x="15" y="13" width="60" height="20" rx="10" fill="#332914" stroke="#664F1B" stroke-width="1" />
+  <text x="45.0" y="26.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FBBF24" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">轨迹复盘</text>
+  <text x="210" y="26.5" text-anchor="end" font-size="10.5" font-weight="600" fill="#8B90A0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">STEP 07</text>
+  <text x="16" y="54" font-size="14" font-weight="700" fill="#F4F4F6" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">微澜轨迹与隐私分享海报</text>
+  <text x="16" y="74" font-size="11.8" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif"><tspan x="16" dy="0">查看 7/30 日黄金专注时段，一键</tspan><tspan x="16" dy="17">生成 3:4 隐藏任务名海报。</tspan></text>
+</g><g transform="translate(26, 206)">
+  <rect width="224" height="122" rx="14" fill="#22252D" stroke="#2F333F" stroke-width="1.4" />
+  <rect x="0.8" y="14" width="3.2" height="94" rx="1.6" fill="#A78BFA" opacity="0.9" />
+  <rect x="15" y="13" width="60" height="20" rx="10" fill="#261E3C" stroke="#4D3B7A" stroke-width="1" />
+  <text x="45.0" y="26.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#A78BFA" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">情绪价值</text>
+  <text x="210" y="26.5" text-anchor="end" font-size="10.5" font-weight="600" fill="#8B90A0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">STEP 08</text>
+  <text x="16" y="54" font-size="14" font-weight="700" fill="#F4F4F6" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">「今日收工」退出仪式</text>
+  <text x="16" y="74" font-size="11.8" fill="#B4B7C5" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif"><tspan x="16" dy="0">按时段呈现当日真实专注与完成小</tspan><tspan x="16" dy="17">结，安心落盘结束一天。</tspan></text>
+</g>
+  </g>
+  <line x1="24" y1="460" x2="42" y2="460" stroke="#34D399" stroke-width="2" stroke-linecap="round" /><text x="48" y="464" font-size="11.5" fill="#8B90A0" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">主线操作流</text><line x1="130" y1="460" x2="148" y2="460" stroke="#60A5FA" stroke-width="2" stroke-linecap="round" /><text x="154" y="464" font-size="11.5" fill="#8B90A0" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif">状态同步与自动延续</text>
+  <text x="1080" y="464" text-anchor="end" font-size="11" fill="#8B90A0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">stupidwolfchen.github.io/FloatPlan/diagram.html</text>
+</svg>

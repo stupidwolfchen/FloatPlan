@@ -380,6 +380,69 @@
     .lp-dl-actions { width: 100%; flex-direction: column; align-items: stretch; }
     .lp-dl-card, .lp-dl-actions .lp-btn { width: 100%; justify-content: center; }
   }
+
+  .lp-upgrade-sec { margin-top: 56px; padding-top: 40px; border-top: 1px solid var(--lp-border); }
+  .lp-upgrade-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
+  .lp-upgrade-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .lp-up-card {
+    background: var(--lp-surface); backdrop-filter: blur(12px);
+    border: 1px solid var(--lp-border); border-radius: 18px; padding: 18px 18px 16px;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.04); transition: border-color .18s ease, transform .18s ease;
+  }
+  .lp-up-card:hover { border-color: var(--lp-emerald-border); transform: translateY(-2px); }
+  .lp-up-tag {
+    display: inline-flex; align-items: center; font-size: 11px; font-weight: 700;
+    padding: 2px 9px; border-radius: 999px; margin-bottom: 10px;
+    background: var(--lp-emerald-soft); border: 1px solid var(--lp-emerald-border); color: #047857;
+  }
+  .lp-up-tag-sky { background: var(--lp-sky-soft); border-color: var(--lp-sky-border); color: #1D4ED8; }
+  .lp-up-tag-rose { background: var(--lp-rose-soft); border-color: var(--lp-rose-border); color: #BE123C; }
+  .lp-up-card h3 { font-size: 15px; font-weight: 700; color: #0F172A; margin: 0 0 6px; line-height: 1.38; }
+  .lp-up-card p { font-size: 13px; line-height: 1.62; color: var(--lp-muted); margin: 0; }
+  .lp-upgrade-strip {
+    margin-top: 18px; padding: 15px 20px; border-radius: 16px;
+    background: linear-gradient(135deg, rgba(236, 253, 245, 0.92), rgba(239, 246, 255, 0.9));
+    border: 1px solid var(--lp-emerald-border);
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  }
+  .lp-upgrade-strip-text { font-size: 13.2px; color: #065F46; line-height: 1.55; }
+  .lp-upgrade-strip-text strong { color: #047857; }
+
+  .lp-diagram-sec { margin-top: 56px; padding-top: 40px; border-top: 1px solid var(--lp-border); }
+  .lp-diagram-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .lp-diagram-tabs {
+    display: inline-flex; padding: 3px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.85); border: 1px solid var(--lp-border); gap: 4px;
+  }
+  .lp-diagram-tab {
+    border: none; background: transparent; color: var(--lp-muted);
+    font-size: 12.5px; font-weight: 600; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+    transition: all .16s ease;
+  }
+  .lp-diagram-tab.active { background: #059669; color: #FFFFFF; }
+  .lp-diagram-frame {
+    background: #FFFFFF; border: 1px solid var(--lp-border); border-radius: 20px;
+    padding: 14px; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.05); overflow: hidden;
+  }
+  .lp-diagram-frame img { width: 100%; height: auto; display: block; border-radius: 12px; }
+  .lp-gif-details {
+    margin-top: 22px; background: rgba(255, 255, 255, 0.72); border: 1px solid var(--lp-border);
+    border-radius: 18px; padding: 14px 18px;
+  }
+  .lp-gif-details summary {
+    cursor: pointer; font-size: 13.5px; font-weight: 700; color: #0F172A; list-style: none;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .lp-gif-details summary::-webkit-details-marker { display: none; }
+  .lp-gif-details[open] summary { margin-bottom: 16px; }
+
+  @media (max-width: 900px) {
+    .lp-upgrade-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 560px) {
+    .lp-upgrade-grid { grid-template-columns: 1fr; }
+    .lp-upgrade-strip { padding: 14px; }
+  }
 </style>
 </head>
 <body>
@@ -403,10 +466,11 @@
     </svg>
       <span>微澜 · RippleDesk</span>
       <span class="lp-badge">开源免费 · 轻量桌面伴侣</span>
-      <span class="lp-ver-pill"><span class="lp-ver-pill-dot"></span><span data-release-ver>v0.1.3</span></span>
+      <span class="lp-ver-pill"><span class="lp-ver-pill-dot"></span><span data-release-ver>v0.1.4</span></span>
     </a>
     <div class="lp-nav-links">
-      <a class="lp-btn" href="#demo-gifs">使用片段</a>
+      <a class="lp-btn" href="#v014-upgrade">v0.1.4 亮点</a>
+      <a class="lp-btn" href="./diagram.html">交互架构图</a>
       <a class="lp-btn" href="#changelog">更新历史</a>
       <a class="lp-btn" href="https://github.com/stupidwolfchen/FloatPlan" target="_blank" rel="noopener">开源主页</a>
       <a class="lp-btn lp-btn-primary" href="#quick-download"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>快速下载</span></a>
@@ -424,7 +488,7 @@
 
       <div class="lp-hero-cta">
         <a class="lp-btn lp-btn-primary" href="https://github.com/stupidwolfchen/FloatPlan/releases/latest" target="_blank" rel="noopener">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>免费下载桌面版 <span data-release-ver>v0.1.3</span></span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>免费下载 / 无损升级 <span data-release-ver>v0.1.4</span></span>
         </a>
         <a class="lp-btn" href="#quick-download">查看 macOS / Windows 安装包</a>
         <span class="lp-cta-meta">
@@ -433,14 +497,15 @@
       </div>
 
       <div class="lp-release-banner">
-        <span class="lp-rb-tag"><span class="lp-ver-pill-dot"></span>最新 <span data-release-ver>v0.1.3</span> · 焕新升级</span>
+        <span class="lp-rb-tag"><span class="lp-ver-pill-dot"></span>最新 <span data-release-ver>v0.1.4</span> · 值得立即升级</span>
         <div class="lp-rb-chips">
-          <span class="lp-rb-chip">8 套护眼亮暗主题</span>
-          <span class="lp-rb-chip">日历跨天排期</span>
-          <span class="lp-rb-chip">7/30 日轨迹复盘</span>
-          <span class="lp-rb-chip">胶囊优先级联动与防误触</span>
+          <span class="lp-rb-chip">周期任务 + 日历联动</span>
+          <span class="lp-rb-chip">离线环境音 &amp; 投屏免打扰</span>
+          <span class="lp-rb-chip">贴边胶囊定时轻探</span>
+          <span class="lp-rb-chip">今日收工退出仪式</span>
+          <span class="lp-rb-chip">macOS 裁切根治</span>
         </div>
-        <a class="lp-rb-link" href="#changelog">查看升级详情 →</a>
+        <a class="lp-rb-link" href="#v014-upgrade">为什么升级 →</a>
       </div>
 
       <div class="lp-chapters">
@@ -551,41 +616,112 @@
     </aside>
   </section>
 
-  <section class="lp-gallery-sec" id="demo-gifs">
-    <h2 class="lp-sec-h2">真实使用片段一览</h2>
-    <p class="lp-sec-sub">从桌面时间胶囊、一句话记录、露珠子步骤到日历排期、专注轨迹与护眼外观，全部录制自真实桌面界面。</p>
-    <div class="gif-grid">
-      <div class="gif-card">
-      <div class="gif-frame"><img src="assets/demo_01_capsule_switch.gif" loading="lazy" decoding="async" alt="01 · 一收一放的时间胶囊" /></div>
-      <div class="gif-title">01 · 一收一放的时间胶囊</div>
-      <div class="gif-desc">窗口开再多，一键收成贴边胶囊，只把眼前这一件事留在手边</div>
+  <section class="lp-upgrade-sec" id="v014-upgrade">
+    <div class="lp-upgrade-head">
+      <div>
+        <h2 class="lp-sec-h2">v0.1.4 焕新发布 · 为什么值得立刻升级？</h2>
+        <p class="lp-sec-sub" style="margin-bottom:0;">从「好用」走向「顺手且有温度」：补齐周期任务、离线沉浸声景、贴边轻探与温暖收工仪式，同时彻底根治 macOS 窗口裁切。</p>
+      </div>
+      <span class="lp-ver-pill"><span class="lp-ver-pill-dot"></span>老版本数据 100% 无损继承</span>
     </div>
-<div class="gif-card">
-      <div class="gif-frame"><img src="assets/demo_02_quick_capture_nlp.gif" loading="lazy" decoding="async" alt="02 · 一句话快速记下" /></div>
-      <div class="gif-title">02 · 一句话快速记下</div>
-      <div class="gif-desc">手不离键盘，输入「必做 18:00 30m」自动识别时间与轻重</div>
+
+    <div class="lp-upgrade-grid">
+      <div class="lp-up-card">
+        <span class="lp-up-tag">新功能 · 周期引擎</span>
+        <h3>全栈周期任务 + 日历自动推演</h3>
+        <p>支持每日、工作日（自动跳过周末）及每周指定星期与精确 HH:mm 提醒；勾选完成自动续排下一期并重置子步骤，日历直接呈现未来「周期预计」。</p>
+      </div>
+      <div class="lp-up-card">
+        <span class="lp-up-tag">新功能 · 微澜沉浸</span>
+        <h3>离线环境音 &amp; 一键投屏免打扰</h3>
+        <p>内置纯本地 Web Audio 合成的微雨 / 溪流 / 林风三款白噪音（零联网零音频包体积）；顶栏收拢为统一耳机菜单，开会共享屏幕一键隐藏胶囊并静音。</p>
+      </div>
+      <div class="lp-up-card">
+        <span class="lp-up-tag lp-up-tag-sky">新体验 · 贴边轻探</span>
+        <h3>边缘贴边胶囊定时轻探（Edge Peek）</h3>
+        <p>胶囊吸附屏幕边缘隐藏后，默认每 15 分钟自动轻探 5.5 秒提醒当前进行中任务，再柔和收回，不抢焦点；支持 10/15/30 分钟间隔调节或随时关闭。</p>
+      </div>
+      <div class="lp-up-card">
+        <span class="lp-up-tag lp-up-tag-rose">情绪价值 · 温暖收尾</span>
+        <h3>「今日收工」零焦虑退出仪式</h3>
+        <p>主面板顶栏新增克制退出入口，结合时段与当日真实完成、专注时长呈现温柔小结；支持「安心收工 / 先收成胶囊 / 再陪我一会儿」，退出前自动保存计时。</p>
+      </div>
+      <div class="lp-up-card">
+        <span class="lp-up-tag lp-up-tag-sky">零门槛上手</span>
+        <h3>可玩示范任务 + 30 秒速查卡</h3>
+        <p>首次启动自带 3 条可交互示范任务，空状态提供一键自然语言示例芯片；核心快捷键与沉浸玩法浓缩进 30 秒速查卡，随时可从设置页重温。</p>
+      </div>
+      <div class="lp-up-card">
+        <span class="lp-up-tag">稳定与美感</span>
+        <h3>macOS 裁切根治 &amp; 圆形双色主题盘</h3>
+        <p>Rust 原子帧号守卫彻底消除快速点击时间胶囊展开主面板偶发裁切问题；外观页升级圆形双色 8 套主题盘、单行紧致字体选择与 400×540 最小尺寸保护。</p>
+      </div>
     </div>
-<div class="gif-card">
-      <div class="gif-frame"><img src="assets/demo_03_subtask_ripple.gif" loading="lazy" decoding="async" alt="03 · 拆成小步，每一步都有微光" /></div>
-      <div class="gif-title">03 · 拆成小步，每一步都有微光</div>
-      <div class="gif-desc">把大任务拆成清晰子步骤，拖拽调整顺序，勾选触发轻柔反馈</div>
+
+    <div class="lp-upgrade-strip">
+      <div class="lp-upgrade-strip-text">
+        <strong>老用户无痛升级：</strong>直接下载 v0.1.4 覆盖安装即可，原有 <code>com.floatplan.desktop</code> 本地 SQLite 数据库、专注记录、主题偏好与 7 天自动备份将完整保留。
+      </div>
+      <a class="lp-btn lp-btn-primary" href="https://github.com/stupidwolfchen/FloatPlan/releases/latest" target="_blank" rel="noopener">立即升级到 v0.1.4 →</a>
     </div>
-<div class="gif-card">
-      <div class="gif-frame"><img src="assets/demo_05_calendar_view.gif" loading="lazy" decoding="async" alt="04 · 日历跨天排期" /></div>
-      <div class="gif-title">04 · 日历跨天排期</div>
-      <div class="gif-desc">一眼看清整周的开始与截止节奏，点选日期就能顺手安排</div>
+  </section>
+
+  <section class="lp-diagram-sec" id="demo-gifs">
+    <h2 class="lp-sec-h2">系统架构与核心操作路径</h2>
+    <p class="lp-sec-sub">用清晰安静的矢量图解替代杂乱动图，一眼看懂微澜的桌面内核守护、纯本地架构与一日专注闭环。</p>
+
+    <div class="lp-diagram-bar">
+      <div class="lp-diagram-tabs" role="tablist" aria-label="切换架构图或核心操作路径图">
+        <button type="button" class="lp-diagram-tab active" data-diagram-src="diagrams/arch-light.svg" onclick="switchLandingDiagram(this)">系统架构图</button>
+        <button type="button" class="lp-diagram-tab" data-diagram-src="diagrams/flow-light.svg" onclick="switchLandingDiagram(this)">核心操作路径图</button>
+      </div>
+      <a class="lp-btn" href="./diagram.html" target="_blank" rel="noopener">打开完整交互图解（支持筛选与导出 SVG）→</a>
     </div>
-<div class="gif-card">
-      <div class="gif-frame"><img src="assets/demo_04_trajectory_theme.gif" loading="lazy" decoding="async" alt="05 · 专注轨迹与夜露护眼暗色" /></div>
-      <div class="gif-title">05 · 专注轨迹与夜露护眼暗色</div>
-      <div class="gif-desc">回顾 7 天与 30 天的专注回响，夜深时一键切到柔和青黛暗色</div>
+
+    <div class="lp-diagram-frame">
+      <a href="./diagram.html" target="_blank" rel="noopener" title="点击打开完整交互式图解">
+        <img id="lp-diagram-preview" src="diagrams/arch-light.svg" alt="微澜 RippleDesk 系统架构图" loading="lazy" />
+      </a>
     </div>
-<div class="gif-card">
-      <div class="gif-frame"><img src="assets/demo_06_rhythm_and_settings.gif" loading="lazy" decoding="async" alt="06 · 今日专注看板与 8 套护眼主题" /></div>
-      <div class="gif-title">06 · 今日专注看板与 8 套护眼主题</div>
-      <div class="gif-desc">展开今日专注节律环与已完成嫩芽，随心挑选配色、字体与透明度</div>
-    </div>
-    </div>
+
+    <details class="lp-gif-details">
+      <summary>
+        <span>按需展开：查看 6 组真实桌面界面操作片段（GIF）</span>
+        <span style="font-size:12px;color:var(--lp-subtle);font-weight:500;">点击展开 / 收起</span>
+      </summary>
+      <div class="gif-grid">
+        <div class="gif-card">
+          <div class="gif-frame"><img src="assets/demo_01_capsule_switch.gif" loading="lazy" decoding="async" alt="01 · 一收一放的时间胶囊" /></div>
+          <div class="gif-title">01 · 一收一放的时间胶囊</div>
+          <div class="gif-desc">窗口开再多，一键收成贴边胶囊，只把眼前这一件事留在手边</div>
+        </div>
+        <div class="gif-card">
+          <div class="gif-frame"><img src="assets/demo_02_quick_capture_nlp.gif" loading="lazy" decoding="async" alt="02 · 一句话快速记下" /></div>
+          <div class="gif-title">02 · 一句话快速记下</div>
+          <div class="gif-desc">手不离键盘，输入「必做 18:00 30m」自动识别时间与轻重</div>
+        </div>
+        <div class="gif-card">
+          <div class="gif-frame"><img src="assets/demo_03_subtask_ripple.gif" loading="lazy" decoding="async" alt="03 · 拆成小步，每一步都有微光" /></div>
+          <div class="gif-title">03 · 拆成小步，每一步都有微光</div>
+          <div class="gif-desc">把大任务拆成清晰子步骤，拖拽调整顺序，勾选触发轻柔反馈</div>
+        </div>
+        <div class="gif-card">
+          <div class="gif-frame"><img src="assets/demo_05_calendar_view.gif" loading="lazy" decoding="async" alt="04 · 日历跨天排期" /></div>
+          <div class="gif-title">04 · 日历跨天排期</div>
+          <div class="gif-desc">一眼看清整周的开始与截止节奏，点选日期就能顺手安排</div>
+        </div>
+        <div class="gif-card">
+          <div class="gif-frame"><img src="assets/demo_04_trajectory_theme.gif" loading="lazy" decoding="async" alt="05 · 专注轨迹与夜露护眼暗色" /></div>
+          <div class="gif-title">05 · 专注轨迹与夜露护眼暗色</div>
+          <div class="gif-desc">回顾 7 天与 30 天的专注回响，夜深时一键切到柔和青黛暗色</div>
+        </div>
+        <div class="gif-card">
+          <div class="gif-frame"><img src="assets/demo_06_rhythm_and_settings.gif" loading="lazy" decoding="async" alt="06 · 今日专注看板与 8 套护眼主题" /></div>
+          <div class="gif-title">06 · 今日专注看板与 8 套护眼主题</div>
+          <div class="gif-desc">展开今日专注节律环与已完成嫩芽，随心挑选配色、字体与透明度</div>
+        </div>
+      </div>
+    </details>
   </section>
 
   <section class="lp-changelog-sec" id="changelog">
@@ -593,7 +729,7 @@
     <p class="lp-sec-sub">顺着时间流，看微澜如何一步步打磨成更护眼、更克制、更有温度的桌面专注伴侣。</p>
 
     <div class="lp-tl-wrap" role="list" aria-label="微澜版本演进时间轨迹">
-      <!-- Milestone 1: Latest -->
+      <!-- Milestone 0: Latest v0.1.4 -->
       <article class="lp-tl-item lp-tl-item-latest" role="listitem">
         <div class="lp-tl-node" aria-hidden="true"><span class="lp-tl-node-dot"></span></div>
         <div class="lp-tl-card">
@@ -601,11 +737,51 @@
             <div class="lp-tl-meta-left">
               <span class="lp-cl-ver">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-                <span>最新 <span data-release-ver>v0.1.3</span> · 微澜回声分享</span>
+                <span>最新 <span data-release-ver>v0.1.4</span> · 周期、沉浸与温暖收工</span>
               </span>
-              <span class="lp-tl-stage-tag">情绪价值与分享</span>
+              <span class="lp-tl-stage-tag">沉浸体验 · 周期引擎 · macOS 稳态</span>
             </div>
             <span class="lp-cl-date" data-release-date>2026-12-12</span>
+          </div>
+          <h3 class="lp-tl-title">全栈周期任务与日历联动、离线环境音、贴边轻探与「今日收工」退出仪式全面上线</h3>
+          <p class="lp-tl-lead">从第一次打开的 30 秒上手引导，到专注时的微雨白噪音与贴边定时轻探，再到一天结束时的温暖收工小结，完整打通桌面专注闭环，并彻底根治 macOS 快速点击胶囊展开裁切问题。</p>
+          <div class="lp-cl-highlights" aria-label="本次更新亮点">
+            <span class="lp-cl-hl-pill"><b>新</b> 每日 / 工作日 / 每周定时周期任务</span>
+            <span class="lp-cl-hl-pill"><b>新</b> 离线微雨/溪流/林风环境音 &amp; 投屏免打扰</span>
+            <span class="lp-cl-hl-pill"><b>新</b> 贴边胶囊定时轻探（Edge Peek）</span>
+            <span class="lp-cl-hl-pill"><b>新</b> 「今日收工」情绪价值退出仪式</span>
+            <span class="lp-cl-hl-pill"><b class="tag-opt">优</b> 圆形双色主题盘 &amp; 30 秒速查卡</span>
+            <span class="lp-cl-hl-pill"><b class="tag-fix">修</b> macOS 胶囊展开 280×72 裁切竞态</span>
+          </div>
+          <div class="lp-cl-grid">
+            <div class="lp-cl-group">
+              <div class="lp-cl-group-title"><span class="lp-cl-dot"></span>周期任务、日历联动与新手引导</div>
+              <ul class="lp-cl-items">
+                <li>支持每周指定星期（一~日）与精确 HH:mm 提醒时间，勾选完成后自动续排下一期并重置子步骤，日历同步推演未来「周期预计」。</li>
+                <li>首次启动自动生成 3 条可玩示范任务，搭配空状态示例芯片与 30 秒速查卡，零学习成本即可掌握全部手势。</li>
+              </ul>
+            </div>
+            <div class="lp-cl-group">
+              <div class="lp-cl-group-title"><span class="lp-cl-dot lp-cl-dot-sky"></span>沉浸声景、温暖收工与底层稳定性</div>
+              <ul class="lp-cl-items">
+                <li>纯本地 Web Audio 合成三款白噪音与一键投屏免打扰；贴边胶囊默认每 15 分钟轻探 5.5 秒，顶栏新增「今日收工」退出仪式。</li>
+                <li>三层窗口帧号守卫彻底根治 macOS 快速切换胶囊/面板的窗口裁切问题，新增 400×540 最小尺寸保护与圆形双色主题色盘。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Milestone 1: v0.1.3 Ripple Echo -->
+      <article class="lp-tl-item lp-tl-item-accent" role="listitem">
+        <div class="lp-tl-node" aria-hidden="true"><span class="lp-tl-node-dot"></span></div>
+        <div class="lp-tl-card">
+          <div class="lp-tl-meta">
+            <div class="lp-tl-meta-left">
+              <span class="lp-cl-ver lp-cl-ver-sky">v0.1.3 · 微澜回声分享</span>
+              <span class="lp-tl-stage-tag">情绪价值与分享</span>
+            </div>
+            <span class="lp-cl-date">2026-12-12</span>
           </div>
           <h3 class="lp-tl-title">新增「轨迹图文分享」，把安静推进变成值得收藏的微澜回声</h3>
           <p class="lp-tl-lead">在「轨迹」页一键生成 3:4 高清情绪海报与多平台配文，既给自己的努力一份温柔回响，也支持隐私保护后轻松分享到朋友圈、小红书与即刻。</p>
@@ -706,7 +882,7 @@
 
   <section class="lp-download-sec" id="quick-download">
     <div class="lp-dl-copy">
-      <div style="margin-bottom:10px;"><span class="lp-ver-pill"><span class="lp-ver-pill-dot"></span>最新版本 <span data-release-ver>v0.1.3</span> · macOS Universal &amp; Windows x64</span></div>
+      <div style="margin-bottom:10px;"><span class="lp-ver-pill"><span class="lp-ver-pill-dot"></span>最新版本 <span data-release-ver>v0.1.4</span> · macOS Universal &amp; Windows x64</span></div>
       <h2>把这汪静水放进你的桌面</h2>
       <p>
         完全免费开源，下载安装即可使用，无需注册账号，所有日程与专注记录都安心保存在你自己的电脑里。
@@ -1303,6 +1479,16 @@ window.triggerDemo = function(kind) {
     const btn = document.querySelector('#root button[aria-label*="暗色"], #root button[aria-label*="浅色"], #root button[aria-label*="theme"]');
     if (btn) btn.click();
   }
+};
+
+window.switchLandingDiagram = function(btn) {
+  var img = document.getElementById('lp-diagram-preview');
+  if (!img || !btn) return;
+  img.src = btn.getAttribute('data-diagram-src');
+  img.alt = btn.textContent.trim();
+  document.querySelectorAll('.lp-diagram-tab').forEach(function(el) {
+    el.classList.toggle('active', el === btn);
+  });
 };
 </script>
 <script type="module">const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/window-DNuNXqAc.js","assets/core-BuzTvQMj.js","assets/event-TBxnlDk4.js","assets/dist-js-CwmBm0lt.js"])))=>i.map(i=>d[i]);

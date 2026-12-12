@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>微澜 RippleDesk · 交互式系统架构与核心操作路径图</title>
+<style>
+  :root,
+  html[data-theme="light"] {
+    --bg-page: #F7F6F2;
+    --bg-canvas: #FFFFFF;
+    --bg-surface: #FAF9F6;
+    --bg-card: #FFFFFF;
+    --bg-card-hover: #FCFCFA;
+    --bg-pill: #F1F0EB;
+    --bg-caption: #F4F3EE;
+    --border-subtle: #E5E3DC;
+    --border-strong: #D1CEC4;
+    --ink-primary: #18181B;
+    --ink-secondary: #52525B;
+    --ink-muted: #71717A;
+    --accent: #059669;
+    --accent-soft: #ECFDF5;
+    --accent-border: #A7F3D0;
+    --cat-entry: #059669;
+    --cat-entry-bg: #ECFDF5;
+    --cat-entry-bd: #A7F3D0;
+    --cat-core: #2563EB;
+    --cat-core-bg: #EFF6FF;
+    --cat-core-bd: #BFDBFE;
+    --cat-storage: #D97706;
+    --cat-storage-bg: #FFFBEB;
+    --cat-storage-bd: #FDE68A;
+    --cat-ai: #7C3AED;
+    --cat-ai-bg: #F5F3FF;
+    --cat-ai-bd: #DDD6FE;
+    --edge-primary: #059669;
+    --edge-data: #2563EB;
+    --edge-ai: #7C3AED;
+    --edge-storage: #D97706;
+    --edge-muted: #CBD5E1;
+    --edge-label-bg: #FFFFFF;
+    --shadow-card: 0 1px 2px rgba(24, 24, 27, 0.04), 0 6px 16px -8px rgba(24, 24, 27, 0.08);
+    --shadow-active: 0 0 0 2px rgba(5, 150, 105, 0.22), 0 10px 24px -10px rgba(5, 150, 105, 0.24);
+  }
+
+  html[data-theme="dark"] {
+    --bg-page: #131417;
+    --bg-canvas: #1A1C21;
+    --bg-surface: #20232A;
+    --bg-card: #22252D;
+    --bg-card-hover: #282C36;
+    --bg-pill: #282C35;
+    --bg-caption: #1E2128;
+    --border-subtle: #2F333F;
+    --border-strong: #414757;
+    --ink-primary: #F4F4F6;
+    --ink-secondary: #B4B7C5;
+    --ink-muted: #8B90A0;
+    --accent: #34D399;
+    --accent-soft: rgba(52, 211, 153, 0.14);
+    --accent-border: rgba(52, 211, 153, 0.34);
+    --cat-entry: #34D399;
+    --cat-entry-bg: rgba(52, 211, 153, 0.13);
+    --cat-entry-bd: rgba(52, 211, 153, 0.34);
+    --cat-core: #60A5FA;
+    --cat-core-bg: rgba(96, 165, 250, 0.14);
+    --cat-core-bd: rgba(96, 165, 250, 0.34);
+    --cat-storage: #FBBF24;
+    --cat-storage-bg: rgba(251, 191, 36, 0.13);
+    --cat-storage-bd: rgba(251, 191, 36, 0.34);
+    --cat-ai: #A78BFA;
+    --cat-ai-bg: rgba(167, 139, 250, 0.14);
+    --cat-ai-bd: rgba(167, 139, 250, 0.34);
+    --edge-primary: #34D399;
+    --edge-data: #60A5FA;
+    --edge-ai: #A78BFA;
+    --edge-storage: #FBBF24;
+    --edge-muted: #3A4050;
+    --edge-label-bg: #1A1C21;
+    --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.28);
+    --shadow-active: 0 0 0 2px rgba(52, 211, 153, 0.28), 0 12px 28px -10px rgba(0, 0, 0, 0.55);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-page);
+    color: var(--ink-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  .page-shell {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 28px 22px 48px;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+
+  .brand-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--ink-primary);
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+  }
+  .brand-sub {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-muted);
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--bg-pill);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tool-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
+  }
+  .tool-btn:hover {
+    border-color: var(--border-strong);
+    background: var(--bg-card-hover);
+    transform: translateY(-1px);
+  }
+  .tool-btn-accent {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+  .tool-btn-accent:hover {
+    border-color: var(--accent);
+  }
+
+  .diagram-figure {
+    margin: 0;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-subtle);
+    border-radius: 20px;
+    padding: 24px 26px 22px;
+    box-shadow: 0 14px 36px -20px rgba(15, 23, 42, 0.14);
+  }
+
+  .figure-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .figure-title-group h1 {
+    margin: 0 0 4px;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink-primary);
+  }
+  .figure-title-group p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ink-secondary);
+    line-height: 1.5;
+  }
+
+  .view-tabs {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--bg-pill);
+    border: 1px solid var(--border-subtle);
+    gap: 3px;
+  }
+  .view-tab {
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 6px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+  .view-tab[aria-selected="true"] {
+    background: var(--bg-canvas);
+    color: var(--ink-primary);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+
+  .controls-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 16px 0 18px;
+  }
+
+  .filter-pills {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  .filter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    color: var(--ink-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .filter-pill .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+  .filter-pill[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--ink-primary);
+  }
+
+  .hint-text {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  /* Stage: Layer 1 (HTML CSS Grid) + Layer 2 (Transparent inline SVG) */
+  .diagram-stage {
+    position: relative;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+    padding: 28px 26px 26px;
+    overflow: hidden;
+  }
+
+  .connector-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .nodes-grid {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    gap: 44px 36px;
+  }
+
+  .nodes-grid.layout-arch {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto auto auto;
+  }
+
+  .nodes-grid.layout-flow {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: auto auto;
+    gap: 54px 30px;
+  }
+
+  .node-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    width: 100%;
+    padding: 14px 15px 13px;
+    border-radius: 14px;
+    border: 1.5px solid var(--border-subtle);
+    background: var(--bg-card);
+    color: var(--ink-primary);
+    box-shadow: var(--shadow-card);
+    cursor: pointer;
+    transition: opacity 0.2s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
+    font: inherit;
+  }
+
+  .node-card:hover {
+    border-color: var(--border-strong);
+    background: var(--bg-card-hover);
+    transform: translateY(-1px);
+  }
+
+  .node-card:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .node-card.is-dimmed {
+    opacity: 0.24;
+  }
+
+  .node-card.is-active {
+    border-color: var(--node-accent, var(--accent));
+    box-shadow: var(--shadow-active);
+    transform: translateY(-1px);
+  }
+
+  .node-card.is-connected {
+    border-color: var(--node-accent, var(--accent));
+    opacity: 1;
+  }
+
+  .node-card[data-cat="entry"],
+  .node-card[data-cat="capture"] { --node-accent: var(--cat-entry); --node-bg: var(--cat-entry-bg); --node-bd: var(--cat-entry-bd); }
+  .node-card[data-cat="core"],
+  .node-card[data-cat="focus"] { --node-accent: var(--cat-core); --node-bg: var(--cat-core-bg); --node-bd: var(--cat-core-bd); }
+  .node-card[data-cat="storage"],
+  .node-card[data-cat="rhythm"] { --node-accent: var(--cat-storage); --node-bg: var(--cat-storage-bg); --node-bd: var(--cat-storage-bd); }
+  .node-card[data-cat="ai"],
+  .node-card[data-cat="wrap"] { --node-accent: var(--cat-ai); --node-bg: var(--cat-ai-bg); --node-bd: var(--cat-ai-bd); }
+
+  .node-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 8px;
+    margin-bottom: 7px;
+  }
+
+  .node-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: var(--node-accent);
+    background: var(--node-bg);
+    border: 1px solid var(--node-bd);
+    white-space: nowrap;
+  }
+
+  .node-step {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+
+  .node-title {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.32;
+    color: var(--ink-primary);
+    margin-bottom: 5px;
+  }
+
+  .node-sub {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ink-secondary);
+  }
+
+  .caption-bar {
+    margin-top: 16px;
+    padding: 13px 16px;
+    border-radius: 12px;
+    background: var(--bg-caption);
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .caption-content {
+    flex: 1;
+    min-width: 240px;
+  }
+  .caption-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    margin-bottom: 3px;
+  }
+  .caption-text {
+    font-size: 12.5px;
+    line-height: 1.58;
+    color: var(--ink-secondary);
+  }
+
+  .caption-reset {
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-canvas);
+    color: var(--ink-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .caption-reset:hover {
+    border-color: var(--border-strong);
+    color: var(--ink-primary);
+  }
+
+  .legend-row {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+    color: var(--ink-muted);
+  }
+  .legend-items {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .legend-line {
+    width: 18px;
+    height: 2px;
+    border-radius: 999px;
+  }
+  .legend-line.dashed {
+    background: none !important;
+    border-top: 2px dashed var(--edge-ai);
+    height: 0;
+  }
+
+  @media (max-width: 860px) {
+    .nodes-grid.layout-arch,
+    .nodes-grid.layout-flow {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 32px 24px;
+    }
+    .node-card[style*="grid-column"] {
+      grid-column: auto !important;
+      grid-row: auto !important;
+    }
+  }
+  @media (max-width: 560px) {
+    .page-shell { padding: 16px 12px 32px; }
+    .diagram-figure { padding: 16px 14px; border-radius: 16px; }
+    .diagram-stage { padding: 18px 14px; }
+    .nodes-grid.layout-arch,
+    .nodes-grid.layout-flow {
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="page-shell">
+  <header class="topbar">
+    <a class="brand-link" href="./index.html">
+      <svg width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="rdLogo" x1="2" y1="2" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#6EE7B7"/>
+            <stop offset="55%" stop-color="#4FD1C5"/>
+            <stop offset="100%" stop-color="#60A5FA"/>
+          </linearGradient>
+        </defs>
+        <rect x="1.5" y="1.5" width="25" height="25" rx="8.5" fill="url(#rdLogo)"/>
+        <ellipse cx="14" cy="18.4" rx="8.4" ry="3.0" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="1.2"/>
+        <ellipse cx="14" cy="18.4" rx="4.7" ry="1.6" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="1.15"/>
+        <path d="M9.6 15.6C9.6 10.6 13.4 7.4 18.8 7.4C18.6 12.6 15.4 15.8 9.6 15.6Z" fill="#FFFFFF" fill-opacity="0.96"/>
+      </svg>
+      <span>微澜 · RippleDesk</span>
+      <span class="brand-sub">v0.1.4 架构与路径图解</span>
+    </a>
+
+    <div class="topbar-actions">
+      <a class="tool-btn" href="./index.html">返回体验页</a>
+      <button type="button" class="tool-btn" id="btn-theme" aria-label="切换浅色或深色主题">切换深色主题</button>
+      <button type="button" class="tool-btn tool-btn-accent" id="btn-export-svg">导出当前视图 SVG</button>
+    </div>
+  </header>
+
+  <figure class="diagram-figure" id="diagram-figure">
+    <div class="figure-header">
+      <div class="figure-title-group">
+        <h1 id="fig-title">微澜 RippleDesk · 系统架构图</h1>
+        <p id="fig-subtitle">桌面三端入口、Tauri v2 Rust 内核守卫、纯本地 SQLite 与 AI 生态三合一通道。</p>
+      </div>
+      <div class="view-tabs" role="tablist" aria-label="图解视图切换">
+        <button type="button" class="view-tab" role="tab" data-view="arch" aria-selected="true">项目架构</button>
+        <button type="button" class="view-tab" role="tab" data-view="flow" aria-selected="false">核心操作路径</button>
+      </div>
+    </div>
+
+    <div class="controls-bar">
+      <div class="filter-pills" id="filter-pills" role="group" aria-label="按层级或阶段筛选"></div>
+      <span class="hint-text">点击任意模块聚焦上下游链路，再次点击还原全局视图</span>
+    </div>
+
+    <div class="diagram-stage" id="diagram-stage">
+      <svg class="connector-layer" id="connector-svg" aria-hidden="true"></svg>
+      <div class="nodes-grid layout-arch" id="nodes-grid"></div>
+    </div>
+
+    <figcaption class="caption-bar" aria-live="polite">
+      <div class="caption-content">
+        <div class="caption-title" id="caption-title">全局概览</div>
+        <div class="caption-text" id="caption-text">选择上方层级胶囊或点击任意卡片，查看微澜 v0.1.4 各模块的数据流向、守护机制与核心交互。</div>
+      </div>
+      <button type="button" class="caption-reset" id="btn-reset" hidden>恢复全局</button>
+    </figcaption>
+
+    <div class="legend-row">
+      <div class="legend-items" id="legend-items"></div>
+      <span>纯矢量 SVG 导出 · 适配 GitHub README 浅色/深色双主题</span>
+    </div>
+  </figure>
+</div>
+
+<script>
+(function () {
+  const DIAGRAM_DATA = {
+    arch: {
+      title: '微澜 RippleDesk · 系统架构图',
+      subtitle: '三端轻交互入口、Tauri v2 Rust 稳定内核、纯本地 SQLite 存储与可选 AI 三合一通道。',
+      layoutClass: 'layout-arch',
+      defaultCaptionTitle: '系统架构总览（v0.1.4）',
+      defaultCaptionText: '前端 React 19 与 Tauri v2 Rust 内核通过强类型命令通信；所有任务、周期规则与专注记录仅存本地 SQLite，并按需经本地服务向 MCP / CLI / HTTP API 开放。',
+      filters: [
+        { id: 'all', label: '全部模块', colorVar: '--accent' },
+        { id: 'entry', label: '桌面交互层', colorVar: '--cat-entry' },
+        { id: 'core', label: '核心引擎层', colorVar: '--cat-core' },
+        { id: 'storage', label: '本地存储层', colorVar: '--cat-storage' },
+        { id: 'ai', label: 'AI 生态层', colorVar: '--cat-ai' }
+      ],
+      legend: [
+        { label: '交互与状态流', colorVar: '--edge-primary', dashed: false },
+        { label: '内核调度与数据写入', colorVar: '--edge-data', dashed: false },
+        { label: '可选 AI 本地通道', colorVar: '--edge-ai', dashed: true }
+      ],
+      nodes: [
+        {
+          id: 'quick-capture',
+          cat: 'entry',
+          badge: '交互入口',
+          step: '01',
+          col: 1, row: 1,
+          title: '全局极速录入',
+          sub: 'Alt/Option+Space 随叫随到，自然语言实时同步优先级、时间与周期。',
+          detail: '无需切出当前窗口即可在 2 秒内记下灵感；输入「每周五 17:00 写周报 必做」即时高亮并回填标签，支持空态示例芯片一键试玩。'
+        },
+        {
+          id: 'main-panel',
+          cat: 'entry',
+          badge: '交互入口',
+          step: '02',
+          col: 2, row: 1,
+          title: '主面板 Bento 视图',
+          sub: '今日队列、日历排期、7/30 日轨迹海报、30s 速查卡与今日收工仪式。',
+          detail: '最小尺寸保护（400x540）防排版错乱；提供圆形双色 8 套护眼主题色盘、5 列紧致字体选择与顶栏克制退出仪式入口。'
+        },
+        {
+          id: 'capsule',
+          cat: 'entry',
+          badge: '交互入口',
+          step: '03',
+          col: 3, row: 1,
+          title: '悬浮时间胶囊',
+          sub: '全屏置顶不抢焦点，边缘吸附后默认每 15 分钟轻探展示进行中任务。',
+          detail: '边框与进度条随任务优先级联动变色；支持防误触悬停防抖与贴边自动轻探（10/15/30 分钟可调或关闭），最多 4 项并行专注轮播。'
+        },
+        {
+          id: 'immersion',
+          cat: 'core',
+          badge: '核心引擎',
+          step: '04',
+          col: 1, row: 2,
+          title: '微澜沉浸引擎',
+          sub: 'Web Audio 纯本地合成微雨/溪流/林风白噪音，一键投屏免打扰。',
+          detail: '零外链零音频包体积，顶栏统一耳机菜单调节音量与音景；开启「投屏免打扰」即自动隐藏胶囊并静音所有提醒。'
+        },
+        {
+          id: 'tauri-core',
+          cat: 'core',
+          badge: 'Rust 内核',
+          step: '05',
+          col: 2, row: 2,
+          title: 'Tauri v2 窗口守卫',
+          sub: '窗口帧号原子守卫、防竞态模式切换、全局快捷键与原生退出收敛。',
+          detail: 'v0.1.4 三层防护彻底根治 macOS 胶囊快速展开偶发 280x72 裁切问题；退出前强制落盘当前专注计时，零数据丢失。'
+        },
+        {
+          id: 'recurrence',
+          cat: 'core',
+          badge: '核心引擎',
+          step: '06',
+          col: 3, row: 2,
+          title: '周期与提醒引擎',
+          sub: '每日/工作日/每周指定星期与 HH:mm 提醒，完成自动续期并推演日历。',
+          detail: '勾选周期任务自动生成下一期（工作日自动跳过周末）并重置子步骤；日历视图实时渲染未来「周期预计」排期，内联轻横幅无打扰提醒。'
+        },
+        {
+          id: 'sqlite',
+          cat: 'storage',
+          badge: '本地存储',
+          step: '07',
+          col: 2, row: 3,
+          title: '纯本地 SQLite + 7 日快照',
+          sub: '零账号零云端零遥测，兼容旧版 FloatPlan 数据目录无损平滑升级。',
+          detail: '任务、子步骤、专注会话与偏好设置全部留在用户本机（com.floatplan.desktop），每日自动保留 7 天滚动备份快照。'
+        },
+        {
+          id: 'ai-bridge',
+          cat: 'ai',
+          badge: 'AI 生态',
+          step: '08',
+          col: 3, row: 3,
+          title: 'AI 三合一本地通道',
+          sub: 'MCP Server（12 工具）、CLI 与本地 HTTP REST API，按需开启。',
+          detail: '经由运行中的桌面服务通信而非直写数据库，让 Claude Code、Cursor、Codex 直接查询今日容量、拆解子任务并实时联动桌面胶囊。'
+        }
+      ],
+      edges: [
+        { from: 'quick-capture', to: 'tauri-core', label: 'NLP 解析入库', kind: 'primary', fromAnchor: 'bottom', toAnchor: 'left' },
+        { from: 'main-panel', to: 'tauri-core', label: '指令与窗口态', kind: 'primary', fromAnchor: 'bottom', toAnchor: 'top' },
+        { from: 'capsule', to: 'tauri-core', label: '贴边与轻探状态', kind: 'primary', fromAnchor: 'bottom', toAnchor: 'right' },
+        { from: 'main-panel', to: 'immersion', label: '音景与免打扰', kind: 'primary', fromAnchor: 'left', toAnchor: 'top' },
+        { from: 'tauri-core', to: 'recurrence', label: '续期与定时提醒', kind: 'data', fromAnchor: 'right', toAnchor: 'left' },
+        { from: 'tauri-core', to: 'sqlite', label: '事务读写 / 快照', kind: 'data', fromAnchor: 'bottom', toAnchor: 'top' },
+        { from: 'recurrence', to: 'sqlite', label: '周期规则持久化', kind: 'data', fromAnchor: 'bottom', toAnchor: 'top' },
+        { from: 'ai-bridge', to: 'sqlite', label: '经本地服务同步', kind: 'ai', dashed: true, fromAnchor: 'left', toAnchor: 'right' }
+      ]
+    },
+
+    flow: {
+      title: '微澜 RippleDesk · 核心操作路径图',
+      subtitle: '从 30 秒零门槛上手、极速录入、并行沉浸专注，到周期自续、轨迹回声与温暖收工的完整闭环。',
+      layoutClass: 'layout-flow',
+      defaultCaptionTitle: '一日专注闭环（v0.1.4）',
+      defaultCaptionText: '整条操作路径围绕「低阻力录入、少切窗口专注、无焦虑收尾」设计：上排完成从录入到沉浸进入心流，下排完成周期延续、复盘分享与温暖收工。',
+      filters: [
+        { id: 'all', label: '完整闭环', colorVar: '--accent' },
+        { id: 'capture', label: '极速录入', colorVar: '--cat-entry' },
+        { id: 'focus', label: '沉浸专注', colorVar: '--cat-core' },
+        { id: 'rhythm', label: '周期与复盘', colorVar: '--cat-storage' },
+        { id: 'wrap', label: '温暖收工', colorVar: '--cat-ai' }
+      ],
+      legend: [
+        { label: '主线操作流', colorVar: '--edge-primary', dashed: false },
+        { label: '状态同步与自动延续', colorVar: '--edge-data', dashed: false }
+      ],
+      nodes: [
+        {
+          id: 'f-onboard',
+          cat: 'capture',
+          badge: '新手引导',
+          step: 'STEP 01',
+          col: 1, row: 1,
+          title: '示范任务与 30s 速查卡',
+          sub: '首次启动生成 3 条可玩示范任务，空状态提供一键示例芯片。',
+          detail: '无需读长篇说明书，直接勾选或启动示范任务即可体验时间胶囊、自然语言录入与周期任务，随时在设置页重开 30 秒速查卡。'
+        },
+        {
+          id: 'f-input',
+          cat: 'capture',
+          badge: '极速录入',
+          step: 'STEP 02',
+          col: 2, row: 1,
+          title: '一句话自然语言记一笔',
+          sub: '按 Alt+Space 录入「每周三 10:00 同步评审 必做 30m」。',
+          detail: '自动识别优先级、起止时间、预估时长与周期规律，下方快捷标签实时同步，回车两秒落盘。'
+        },
+        {
+          id: 'f-parallel',
+          cat: 'focus',
+          badge: '并行专注',
+          step: 'STEP 03',
+          col: 3, row: 1,
+          title: '开启并行专注与子步骤',
+          sub: '最多 4 项并行专注，拆解子步骤拖拽排序并实时计时。',
+          detail: '支持非打断式加入专注队列；每完成一个小步骤触发露珠微光反馈，大任务不再令人望而却步。'
+        },
+        {
+          id: 'f-capsule',
+          cat: 'focus',
+          badge: '桌面常驻',
+          step: 'STEP 04',
+          col: 4, row: 1,
+          title: '收成贴边时间胶囊',
+          sub: '按 Alt+M 缩成半透明胶囊，贴边后每 15 分钟自动轻探提醒。',
+          detail: '窗口再多也只映出眼前这一件事；吸附屏幕边缘隐藏后，会按设定间隔柔和探出 5.5 秒再收回，不抢鼠标焦点。'
+        },
+        {
+          id: 'f-immerse',
+          cat: 'focus',
+          badge: '沉浸氛围',
+          step: 'STEP 05',
+          col: 4, row: 2,
+          title: '离线环境音与投屏免打扰',
+          sub: '打开微雨/溪流/林风白噪音；开会共享屏幕时一键静默隐藏。',
+          detail: '内置纯本地 Web Audio 音景伴随进入心流；临时投屏或演示时在顶栏耳机菜单一键隐藏悬浮窗与提醒。'
+        },
+        {
+          id: 'f-recur',
+          cat: 'rhythm',
+          badge: '自动续期',
+          step: 'STEP 06',
+          col: 3, row: 2,
+          title: '勾选完成与周期日历联动',
+          sub: '完成周期任务自动续排下一期，日历实时推演未来日程。',
+          detail: '日报、周会与习惯设一次周期即可长久运转；未完成事项也能一键温和顺延至明天，绝不制造红字焦虑。'
+        },
+        {
+          id: 'f-echo',
+          cat: 'rhythm',
+          badge: '轨迹复盘',
+          step: 'STEP 07',
+          col: 2, row: 2,
+          title: '微澜轨迹与隐私分享海报',
+          sub: '查看 7/30 日黄金专注时段，一键生成 3:4 隐藏任务名海报。',
+          detail: '不数断签、只记录每次泛起的涟漪；支持 Markdown 复盘文本与 3 套配色高清 PNG 图文分享。'
+        },
+        {
+          id: 'f-exit',
+          cat: 'wrap',
+          badge: '情绪价值',
+          step: 'STEP 08',
+          col: 1, row: 2,
+          title: '「今日收工」退出仪式',
+          sub: '按时段呈现当日真实专注与完成小结，安心落盘结束一天。',
+          detail: '顶栏新增克制退出入口，给出零焦虑的温暖告别，支持「安心收工 / 先收成胶囊 / 再陪我一会儿」。'
+        }
+      ],
+      edges: [
+        { from: 'f-onboard', to: 'f-input', label: '上手录入', kind: 'primary', fromAnchor: 'right', toAnchor: 'left' },
+        { from: 'f-input', to: 'f-parallel', label: '加入今日队列', kind: 'primary', fromAnchor: 'right', toAnchor: 'left' },
+        { from: 'f-parallel', to: 'f-capsule', label: '一键收起', kind: 'primary', fromAnchor: 'right', toAnchor: 'left' },
+        { from: 'f-capsule', to: 'f-immerse', label: '专注伴随', kind: 'primary', fromAnchor: 'bottom', toAnchor: 'top' },
+        { from: 'f-immerse', to: 'f-recur', label: '勾选完成', kind: 'data', fromAnchor: 'left', toAnchor: 'right' },
+        { from: 'f-recur', to: 'f-echo', label: '沉淀记录', kind: 'data', fromAnchor: 'left', toAnchor: 'right' },
+        { from: 'f-echo', to: 'f-exit', label: '复盘收尾', kind: 'primary', fromAnchor: 'left', toAnchor: 'right' }
+      ]
+    }
+  };
+
+  const state = {
+    view: 'arch',
+    filter: 'all',
+    selectedNodeId: null,
+    hoveredNodeId: null,
+    theme: 'light'
+  };
+
+  const elStage = document.getElementById('diagram-stage');
+  const elGrid = document.getElementById('nodes-grid');
+  const elSvg = document.getElementById('connector-svg');
+  const elFilters = document.getElementById('filter-pills');
+  const elLegend = document.getElementById('legend-items');
+  const elTitle = document.getElementById('fig-title');
+  const elSubtitle = document.getElementById('fig-subtitle');
+  const elCaptionTitle = document.getElementById('caption-title');
+  const elCaptionText = document.getElementById('caption-text');
+  const elResetBtn = document.getElementById('btn-reset');
+  const elThemeBtn = document.getElementById('btn-theme');
+  const elExportBtn = document.getElementById('btn-export-svg');
+
+  const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  function cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function getActiveNodeId() {
+    return state.selectedNodeId || state.hoveredNodeId;
+  }
+
+  function getConnectedSet(viewData, nodeId) {
+    const set = new Set([nodeId]);
+    viewData.edges.forEach((e) => {
+      if (e.from === nodeId) set.add(e.to);
+      if (e.to === nodeId) set.add(e.from);
+    });
+    return set;
+  }
+
+  function setTheme(theme) {
+    state.theme = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', state.theme);
+    elThemeBtn.textContent = state.theme === 'dark' ? '切换浅色主题' : '切换深色主题';
+    scheduleDrawEdges();
+  }
+
+  function renderView() {
+    const viewData = DIAGRAM_DATA[state.view];
+    elTitle.textContent = viewData.title;
+    elSubtitle.textContent = viewData.subtitle;
+
+    document.querySelectorAll('.view-tab').forEach((btn) => {
+      btn.setAttribute('aria-selected', btn.dataset.view === state.view ? 'true' : 'false');
+    });
+
+    // Filters
+    elFilters.innerHTML = '';
+    viewData.filters.forEach((f) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'filter-pill';
+      btn.setAttribute('aria-pressed', state.filter === f.id ? 'true' : 'false');
+      btn.innerHTML = `<span class="dot" style="background: var(${f.colorVar})"></span><span>${f.label}</span>`;
+      btn.addEventListener('click', () => {
+        state.filter = f.id;
+        state.selectedNodeId = null;
+        state.hoveredNodeId = null;
+        updateVisualStates();
+      });
+      elFilters.appendChild(btn);
+    });
+
+    // Legend
+    elLegend.innerHTML = '';
+    viewData.legend.forEach((item) => {
+      const span = document.createElement('span');
+      span.className = 'legend-item';
+      span.innerHTML = `<span class="legend-line${item.dashed ? ' dashed' : ''}" style="background: var(${item.colorVar})"></span><span>${item.label}</span>`;
+      elLegend.appendChild(span);
+    });
+
+    // Grid cards
+    elGrid.className = 'nodes-grid ' + viewData.layoutClass;
+    elGrid.innerHTML = '';
+    viewData.nodes.forEach((node) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'node-card';
+      card.dataset.id = node.id;
+      card.dataset.cat = node.cat;
+      card.style.gridColumn = String(node.col);
+      card.style.gridRow = String(node.row);
+      card.innerHTML = `
+        <div class="node-head">
+          <span class="node-badge">${node.badge}</span>
+          <span class="node-step">${node.step}</span>
+        </div>
+        <div class="node-title">${node.title}</div>
+        <div class="node-sub">${node.sub}</div>
+      `;
+      card.addEventListener('click', () => {
+        state.selectedNodeId = state.selectedNodeId === node.id ? null : node.id;
+        updateVisualStates();
+      });
+      if (canHover) {
+        card.addEventListener('mouseenter', () => {
+          if (!state.selectedNodeId) {
+            state.hoveredNodeId = node.id;
+            updateVisualStates();
+          }
+        });
+        card.addEventListener('mouseleave', () => {
+          if (state.hoveredNodeId === node.id) {
+            state.hoveredNodeId = null;
+            updateVisualStates();
+          }
+        });
+      }
+      elGrid.appendChild(card);
+    });
+
+    updateVisualStates();
+  }
+
+  function updateVisualStates() {
+    const viewData = DIAGRAM_DATA[state.view];
+    const activeId = getActiveNodeId();
+    const connected = activeId ? getConnectedSet(viewData, activeId) : null;
+
+    // Update filter aria-pressed
+    elFilters.querySelectorAll('.filter-pill').forEach((btn, idx) => {
+      const f = viewData.filters[idx];
+      btn.setAttribute('aria-pressed', state.filter === f.id ? 'true' : 'false');
+    });
+
+    // Update node classes
+    elGrid.querySelectorAll('.node-card').forEach((card) => {
+      const id = card.dataset.id;
+      const cat = card.dataset.cat;
+      card.classList.remove('is-dimmed', 'is-active', 'is-connected');
+      if (activeId) {
+        if (id === activeId) {
+          card.classList.add('is-active');
+        } else if (connected.has(id)) {
+          card.classList.add('is-connected');
+        } else {
+          card.classList.add('is-dimmed');
+        }
+      } else if (state.filter !== 'all' && cat !== state.filter) {
+        card.classList.add('is-dimmed');
+      }
+    });
+
+    // Update caption bar
+    if (activeId) {
+      const node = viewData.nodes.find((n) => n.id === activeId);
+      elCaptionTitle.textContent = `${node.step} · ${node.title}（${node.badge}）`;
+      elCaptionText.textContent = node.detail;
+      elResetBtn.hidden = !state.selectedNodeId;
+    } else if (state.filter !== 'all') {
+      const f = viewData.filters.find((x) => x.id === state.filter);
+      const matched = viewData.nodes.filter((n) => n.cat === state.filter).map((n) => n.title).join('、');
+      elCaptionTitle.textContent = `当前筛选：${f.label}`;
+      elCaptionText.textContent = `包含模块：${matched}。点击任意卡片可进一步查看它的上下游联动说明。`;
+      elResetBtn.hidden = false;
+    } else {
+      elCaptionTitle.textContent = viewData.defaultCaptionTitle;
+      elCaptionText.textContent = viewData.defaultCaptionText;
+      elResetBtn.hidden = true;
+    }
+
+    scheduleDrawEdges();
+  }
+
+  function getAnchorPoint(rect, stageRect, anchor) {
+    const x = rect.left - stageRect.left;
+    const y = rect.top - stageRect.top;
+    const w = rect.width;
+    const h = rect.height;
+    switch (anchor) {
+      case 'top': return { x: x + w / 2, y: y };
+      case 'bottom': return { x: x + w / 2, y: y + h };
+      case 'left': return { x: x, y: y + h / 2 };
+      case 'right': return { x: x + w, y: y + h / 2 };
+      default: return { x: x + w / 2, y: y + h / 2 };
+    }
+  }
+
+  function buildEdgePath(p1, p2, fromAnchor, toAnchor) {
+    const r = 10;
+    // Straight horizontal or vertical
+    if ((fromAnchor === 'right' && toAnchor === 'left') || (fromAnchor === 'left' && toAnchor === 'right')) {
+      if (Math.abs(p1.y - p2.y) < 3) {
+        const midX = (p1.x + p2.x) / 2;
+        return { d: `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`, lx: midX, ly: p1.y - 12 };
+      }
+      const midX = (p1.x + p2.x) / 2;
+      const dx1 = midX > p1.x ? r : -r;
+      const dy = p2.y > p1.y ? r : -r;
+      const d = `M ${p1.x} ${p1.y} L ${midX - dx1} ${p1.y} Q ${midX} ${p1.y} ${midX} ${p1.y + dy} L ${midX} ${p2.y - dy} Q ${midX} ${p2.y} ${midX + dx1} ${p2.y} L ${p2.x} ${p2.y}`;
+      return { d, lx: midX, ly: (p1.y + p2.y) / 2 };
+    }
+    if ((fromAnchor === 'bottom' && toAnchor === 'top') || (fromAnchor === 'top' && toAnchor === 'bottom')) {
+      if (Math.abs(p1.x - p2.x) < 3) {
+        const midY = (p1.y + p2.y) / 2;
+        return { d: `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`, lx: p1.x, ly: midY };
+      }
+      const midY = (p1.y + p2.y) / 2;
+      const dy1 = midY > p1.y ? r : -r;
+      const dx = p2.x > p1.x ? r : -r;
+      const d = `M ${p1.x} ${p1.y} L ${p1.x} ${midY - dy1} Q ${p1.x} ${midY} ${p1.x + dx} ${midY} L ${p2.x - dx} ${midY} Q ${p2.x} ${midY} ${p2.x} ${midY + dy1} L ${p2.x} ${p2.y}`;
+      return { d, lx: (p1.x + p2.x) / 2, ly: midY };
+    }
+    // L-shaped rounded elbow (e.g., bottom -> left/right, or left -> top)
+    if (fromAnchor === 'bottom' && (toAnchor === 'left' || toAnchor === 'right')) {
+      const cornerX = p1.x;
+      const cornerY = p2.y;
+      const dy = cornerY > p1.y ? r : -r;
+      const dx = p2.x > cornerX ? r : -r;
+      const d = `M ${p1.x} ${p1.y} L ${cornerX} ${cornerY - dy} Q ${cornerX} ${cornerY} ${cornerX + dx} ${cornerY} L ${p2.x} ${p2.y}`;
+      return { d, lx: (cornerX + p2.x) / 2, ly: cornerY - 12 };
+    }
+    if ((fromAnchor === 'left' || fromAnchor === 'right') && toAnchor === 'top') {
+      const cornerX = p2.x;
+      const cornerY = p1.y;
+      const dx = cornerX > p1.x ? r : -r;
+      const dy = p2.y > cornerY ? r : -r;
+      const d = `M ${p1.x} ${p1.y} L ${cornerX - dx} ${cornerY} Q ${cornerX} ${cornerY} ${cornerX} ${cornerY + dy} L ${p2.x} ${p2.y}`;
+      return { d, lx: (p1.x + cornerX) / 2, ly: cornerY - 12 };
+    }
+    // Fallback smooth cubic
+    const midY = (p1.y + p2.y) / 2;
+    return {
+      d: `M ${p1.x} ${p1.y} C ${p1.x} ${midY}, ${p2.x} ${midY}, ${p2.x} ${p2.y}`,
+      lx: (p1.x + p2.x) / 2,
+      ly: midY
+    };
+  }
+
+  let rafId = null;
+  function scheduleDrawEdges() {
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(drawEdges);
+  }
+
+  function drawEdges() {
+    rafId = null;
+    const viewData = DIAGRAM_DATA[state.view];
+    const stageRect = elStage.getBoundingClientRect();
+    if (stageRect.width < 10 || stageRect.height < 10) return;
+
+    const activeId = getActiveNodeId();
+    const isStacked = window.innerWidth <= 860;
+
+    const colors = {
+      primary: cssVar('--edge-primary'),
+      data: cssVar('--edge-data'),
+      ai: cssVar('--edge-ai'),
+      muted: cssVar('--edge-muted'),
+      labelBg: cssVar('--edge-label-bg'),
+      inkSecondary: cssVar('--ink-secondary')
+    };
+
+    const defs = `
+      <defs>
+        ${['primary', 'data', 'ai', 'muted'].map((k) => `
+          <marker id="arrow-${k}" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+            <path d="M 1 1.4 L 8.5 5 L 1 8.6 z" fill="${colors[k]}" />
+          </marker>
+        `).join('')}
+      </defs>
+    `;
+
+    let pathsHtml = '';
+    const cardMap = {};
+    elGrid.querySelectorAll('.node-card').forEach((el) => {
+      cardMap[el.dataset.id] = el;
+    });
+
+    viewData.edges.forEach((edge) => {
+      const fromEl = cardMap[edge.from];
+      const toEl = cardMap[edge.to];
+      if (!fromEl || !toEl) return;
+
+      const fromRect = fromEl.getBoundingClientRect();
+      const toRect = toEl.getBoundingClientRect();
+
+      let fromAnchor = edge.fromAnchor;
+      let toAnchor = edge.toAnchor;
+      if (isStacked) {
+        fromAnchor = 'bottom';
+        toAnchor = 'top';
+      }
+
+      const p1 = getAnchorPoint(fromRect, stageRect, fromAnchor);
+      const p2 = getAnchorPoint(toRect, stageRect, toAnchor);
+
+      // Slight inset so arrowheads sit cleanly outside borders
+      const pad = 4;
+      if (toAnchor === 'left') p2.x -= pad;
+      if (toAnchor === 'right') p2.x += pad;
+      if (toAnchor === 'top') p2.y -= pad;
+      if (toAnchor === 'bottom') p2.y += pad;
+
+      const { d, lx, ly } = buildEdgePath(p1, p2, fromAnchor, toAnchor);
+
+      const fromNode = viewData.nodes.find((n) => n.id === edge.from);
+      const toNode = viewData.nodes.find((n) => n.id === edge.to);
+
+      let isDim = false;
+      if (activeId) {
+        isDim = edge.from !== activeId && edge.to !== activeId;
+      } else if (state.filter !== 'all') {
+        isDim = fromNode.cat !== state.filter && toNode.cat !== state.filter;
+      }
+
+      const kindKey = isDim ? 'muted' : (edge.kind || 'primary');
+      const strokeColor = colors[kindKey];
+      const strokeOpacity = isDim ? 0.35 : 0.92;
+      const strokeWidth = activeId && !isDim ? 2.2 : 1.7;
+      const dashAttr = edge.dashed ? 'stroke-dasharray="5 4"' : '';
+
+      pathsHtml += `<path d="${d}" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-opacity="${strokeOpacity}" stroke-linecap="round" stroke-linejoin="round" ${dashAttr} marker-end="url(#arrow-${kindKey})" />`;
+
+      if (edge.label && !isStacked) {
+        const labelW = edge.label.length * 10.5 + 14;
+        const labelH = 19;
+        const opacity = isDim ? 0.25 : 0.96;
+        pathsHtml += `
+          <g opacity="${opacity}">
+            <rect x="${lx - labelW / 2}" y="${ly - labelH / 2}" width="${labelW}" height="${labelH}" rx="9.5" fill="${colors.labelBg}" stroke="${strokeColor}" stroke-opacity="0.35" stroke-width="1" />
+            <text x="${lx}" y="${ly + 3.5}" text-anchor="middle" font-size="10.5" font-weight="600" fill="${colors.inkSecondary}" font-family="-apple-system, BlinkMacSystemFont, PingFang SC, sans-serif">${edge.label}</text>
+          </g>
+        `;
+      }
+    });
+
+    elSvg.setAttribute('viewBox', `0 0 ${stageRect.width} ${stageRect.height}`);
+    elSvg.innerHTML = defs + pathsHtml;
+  }
+
+  // Pure vector SVG export (ZERO <foreignObject>)
+  function escapeXml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function wrapLines(text, maxChars) {
+    const lines = [];
+    let current = '';
+    for (const ch of text) {
+      const weight = /[\u4e00-\u9fff]/.test(ch) ? 1 : 0.56;
+      const curWeight = [...current].reduce((s, c) => s + (/[\u4e00-\u9fff]/.test(c) ? 1 : 0.56), 0);
+      if (curWeight + weight > maxChars && current.length > 0) {
+        lines.push(current);
+        current = ch;
+      } else {
+        current += ch;
+      }
+    }
+    if (current) lines.push(current);
+    return lines;
+  }
+
+  function generatePureVectorSvg() {
+    // Ensure clean global state for export
+    const prevSelected = state.selectedNodeId;
+    const prevHovered = state.hoveredNodeId;
+    const prevFilter = state.filter;
+    state.selectedNodeId = null;
+    state.hoveredNodeId = null;
+    state.filter = 'all';
+    updateVisualStates();
+    drawEdges();
+
+    const viewData = DIAGRAM_DATA[state.view];
+    const stageRect = elStage.getBoundingClientRect();
+    const headerH = 74;
+    const footerH = 38;
+    const padX = 24;
+    const totalW = Math.round(stageRect.width + padX * 2);
+    const totalH = Math.round(stageRect.height + headerH + footerH + 12);
+
+    const bgCanvas = cssVar('--bg-canvas');
+    const bgSurface = cssVar('--bg-surface');
+    const bgCard = cssVar('--bg-card');
+    const borderSubtle = cssVar('--border-subtle');
+    const inkPrimary = cssVar('--ink-primary');
+    const inkSecondary = cssVar('--ink-secondary');
+    const inkMuted = cssVar('--ink-muted');
+    const fontFamily = '-apple-system, BlinkMacSystemFont, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif';
+
+    const catStyles = {
+      entry: { accent: cssVar('--cat-entry'), bg: cssVar('--cat-entry-bg'), bd: cssVar('--cat-entry-bd') },
+      capture: { accent: cssVar('--cat-entry'), bg: cssVar('--cat-entry-bg'), bd: cssVar('--cat-entry-bd') },
+      core: { accent: cssVar('--cat-core'), bg: cssVar('--cat-core-bg'), bd: cssVar('--cat-core-bd') },
+      focus: { accent: cssVar('--cat-core'), bg: cssVar('--cat-core-bg'), bd: cssVar('--cat-core-bd') },
+      storage: { accent: cssVar('--cat-storage'), bg: cssVar('--cat-storage-bg'), bd: cssVar('--cat-storage-bd') },
+      rhythm: { accent: cssVar('--cat-storage'), bg: cssVar('--cat-storage-bg'), bd: cssVar('--cat-storage-bd') },
+      ai: { accent: cssVar('--cat-ai'), bg: cssVar('--cat-ai-bg'), bd: cssVar('--cat-ai-bd') },
+      wrap: { accent: cssVar('--cat-ai'), bg: cssVar('--cat-ai-bg'), bd: cssVar('--cat-ai-bd') }
+    };
+
+    const edgeColors = {
+      primary: cssVar('--edge-primary'),
+      data: cssVar('--edge-data'),
+      ai: cssVar('--edge-ai'),
+      muted: cssVar('--edge-muted'),
+      labelBg: cssVar('--edge-label-bg')
+    };
+
+    let nodesSvg = '';
+    elGrid.querySelectorAll('.node-card').forEach((card) => {
+      const node = viewData.nodes.find((n) => n.id === card.dataset.id);
+      const r = card.getBoundingClientRect();
+      const x = +(r.left - stageRect.left).toFixed(1);
+      const y = +(r.top - stageRect.top).toFixed(1);
+      const w = +r.width.toFixed(1);
+      const h = +r.height.toFixed(1);
+      const st = catStyles[node.cat] || catStyles.entry;
+      const badgeW = node.badge.length * 11 + 16;
+      const maxChars = Math.max(11, Math.floor((w - 30) / 12.2));
+      const subLines = wrapLines(node.sub, maxChars);
+
+      nodesSvg += `
+        <g transform="translate(${x}, ${y})">
+          <rect width="${w}" height="${h}" rx="14" fill="${bgCard}" stroke="${borderSubtle}" stroke-width="1.4" />
+          <rect x="0.7" y="14" width="3" height="${Math.max(24, h - 28)}" rx="1.5" fill="${st.accent}" opacity="0.88" />
+          <rect x="14" y="13" width="${badgeW}" height="20" rx="10" fill="${st.bg}" stroke="${st.bd}" stroke-width="1" />
+          <text x="${14 + badgeW / 2}" y="26.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="${st.accent}" font-family="${fontFamily}">${escapeXml(node.badge)}</text>
+          <text x="${w - 14}" y="26.5" text-anchor="end" font-size="10.5" font-weight="600" fill="${inkMuted}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">${escapeXml(node.step)}</text>
+          <text x="15" y="52" font-size="14" font-weight="700" fill="${inkPrimary}" font-family="${fontFamily}">${escapeXml(node.title)}</text>
+          <text x="15" y="71" font-size="11.8" fill="${inkSecondary}" font-family="${fontFamily}">
+            ${subLines.map((line, i) => `<tspan x="15" dy="${i === 0 ? 0 : 17}">${escapeXml(line)}</tspan>`).join('')}
+          </text>
+        </g>
+      `;
+    });
+
+    // Extract pure SVG edges from connector layer
+    const innerEdges = elSvg.innerHTML;
+
+    // Legend bar in footer
+    let legendX = padX;
+    let legendSvg = '';
+    viewData.legend.forEach((item) => {
+      const color = cssVar(item.colorVar);
+      const dash = item.dashed ? 'stroke-dasharray="4 3"' : '';
+      legendSvg += `
+        <line x1="${legendX}" y1="${totalH - 18}" x2="${legendX + 18}" y2="${totalH - 18}" stroke="${color}" stroke-width="2" ${dash} stroke-linecap="round" />
+        <text x="${legendX + 24}" y="${totalH - 14}" font-size="11.5" fill="${inkMuted}" font-family="${fontFamily}">${escapeXml(item.label)}</text>
+      `;
+      legendX += item.label.length * 12 + 44;
+    });
+
+    const svgDoc = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${totalH}" width="${totalW}" height="${totalH}" role="img" aria-label="${escapeXml(viewData.title)}">
+  <rect width="${totalW}" height="${totalH}" rx="18" fill="${bgCanvas}" stroke="${borderSubtle}" stroke-width="1" />
+  <text x="${padX}" y="34" font-size="18" font-weight="700" fill="${inkPrimary}" font-family="${fontFamily}">${escapeXml(viewData.title)}</text>
+  <text x="${padX}" y="55" font-size="12.5" fill="${inkSecondary}" font-family="${fontFamily}">${escapeXml(viewData.subtitle)}</text>
+  <text x="${totalW - padX}" y="34" text-anchor="end" font-size="11.5" font-weight="600" fill="${inkMuted}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">RippleDesk v0.1.4</text>
+  <g transform="translate(${padX}, ${headerH})">
+    <rect width="${stageRect.width}" height="${stageRect.height}" rx="16" fill="${bgSurface}" stroke="${borderSubtle}" stroke-width="1" />
+    ${innerEdges}
+    ${nodesSvg}
+  </g>
+  ${legendSvg}
+  <text x="${totalW - padX}" y="${totalH - 14}" text-anchor="end" font-size="11" fill="${inkMuted}" font-family="${fontFamily}">stupidwolfchen.github.io/FloatPlan/diagram.html</text>
+</svg>`;
+
+    // Restore prior state
+    state.selectedNodeId = prevSelected;
+    state.hoveredNodeId = prevHovered;
+    state.filter = prevFilter;
+    updateVisualStates();
+
+    return svgDoc;
+  }
+
+  // Expose helper for programmatic verification/export
+  window.__exportRippleDeskSvg = generatePureVectorSvg;
+
+  // Bindings
+  document.querySelectorAll('.view-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.view = btn.dataset.view;
+      state.filter = 'all';
+      state.selectedNodeId = null;
+      state.hoveredNodeId = null;
+      renderView();
+    });
+  });
+
+  elResetBtn.addEventListener('click', () => {
+    state.filter = 'all';
+    state.selectedNodeId = null;
+    state.hoveredNodeId = null;
+    updateVisualStates();
+  });
+
+  elThemeBtn.addEventListener('click', () => {
+    setTheme(state.theme === 'dark' ? 'light' : 'dark');
+  });
+
+  elExportBtn.addEventListener('click', () => {
+    const svgText = generatePureVectorSvg();
+    const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${state.view}-${state.theme}.svg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  // ResizeObserver on HTML stage container (never on <svg>)
+  const ro = new ResizeObserver(() => scheduleDrawEdges());
+  ro.observe(elStage);
+
+  // URL param support (?view=arch|flow&theme=light|dark)
+  const params = new URLSearchParams(window.location.search);
+  const initView = params.get('view');
+  const initTheme = params.get('theme');
+  if (initView === 'arch' || initView === 'flow') state.view = initView;
+  if (initTheme === 'dark' || initTheme === 'light') {
+    state.theme = initTheme;
+  } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    state.theme = 'dark';
+  }
+  setTheme(state.theme);
+  renderView();
+})();
+</script>
+</body>
+</html>

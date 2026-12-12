@@ -2,10 +2,10 @@
   <img src="src-tauri/icons/128x128.png" width="76" alt="RippleDesk (微澜)" />
   <h1>RippleDesk · 微澜</h1>
   <p><strong>Keep today gently afloat. Turn focus into quiet ripples.</strong></p>
-  <p>A calm, local-first floating daily focus companion for macOS &amp; Windows.<br />Zero-distraction Focus Capsule, 8 eye-friendly themes, and optional MCP / CLI / Local API integration.</p>
+  <p>A calm, local-first floating daily focus companion for macOS &amp; Windows.<br />Edge-peeking Focus Capsule, offline ambient soundscapes, recurring tasks, 8 eye-friendly themes, and optional MCP / CLI / Local API integration.</p>
 
   <p>
-    <a href="README.md">简体中文</a> | <strong>English</strong> | <a href="https://stupidwolfchen.github.io/FloatPlan">Live Demo</a> | <a href="CHANGELOG.md">Changelog</a>
+    <a href="README.md">简体中文</a> | <strong>English</strong> | <a href="https://stupidwolfchen.github.io/FloatPlan">Live Demo</a> | <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">Interactive Diagram</a> | <a href="CHANGELOG.md">Changelog</a>
   </p>
 
   <p>
@@ -14,7 +14,7 @@
     </a>
     &nbsp;
     <a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">
-      <img src="https://img.shields.io/badge/Download%20Latest-GitHub%20Releases-10B981?style=for-the-badge&logo=github&logoColor=white" alt="Download Latest" />
+      <img src="https://img.shields.io/badge/Download%20v0.1.4-GitHub%20Releases-10B981?style=for-the-badge&logo=github&logoColor=white" alt="Download Latest" />
     </a>
   </p>
 
@@ -28,19 +28,50 @@
   </p>
 </div>
 
-## Live Preview & Visual Highlights
+## What's New in v0.1.4 · Why Upgrade Now
 
-> 👉 **Try before you install**: Open the **[RippleDesk Live Interactive Demo](https://stupidwolfchen.github.io/FloatPlan)** to click through the Focus Capsule, Focus Board, themes, and settings right in your browser.
+> Upgrading from `v0.1.3` or legacy `FloatPlan` is **100% lossless** — the local SQLite database (`com.floatplan.desktop`) and 7-day automatic backups carry over seamlessly.
+
+| Area | v0.1.4 Upgrade Highlights |
+| --- | --- |
+| **Zero-Friction Onboarding** | Interactive starter tasks on first launch + **30-second Quick Guide** and 1-click natural-language empty-state chips. |
+| **Recurring Tasks + Calendar** | **Daily / Workdays / Weekly** rules with custom weekday & exact `HH:mm` reminder times; auto-renews on completion and projects future occurrences onto the Calendar. |
+| **Offline Immersion** | Pure Web Audio **Rain / Stream / Forest** soundscapes (zero network, zero audio bloat) + 1-click **Screen-Share DND** from the top bar. |
+| **Edge Peek & Warm Exit** | Edge-docked capsule gently peeks every 15 min for 5.5s (configurable or toggleable); new **"Wrap Up Today" exit ritual** celebrates real focus without guilt. |
+| **Visual Polish & macOS Fix** | Circular dual-tone theme swatches, compact typography picker, min-size guard (`400x540`), and a 3-layer frame-epoch guard eliminating macOS capsule-expand clipping. |
+
+## Architecture & Core User Flow
+
+> **Explore interactively**: Open the **[Interactive Architecture & User Flow Diagram](https://stupidwolfchen.github.io/FloatPlan/diagram.html)** to filter layers, highlight node connections, and export light/dark vector SVGs — or try the **[Live Web Demo](https://stupidwolfchen.github.io/FloatPlan)**.
+
+### 1. System Architecture
+
+<a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html?view=arch">
+  <img src="docs/diagrams/arch-light.svg#gh-light-mode-only" alt="RippleDesk System Architecture (Light)" width="100%" />
+  <img src="docs/diagrams/arch-dark.svg#gh-dark-mode-only" alt="RippleDesk System Architecture (Dark)" width="100%" />
+</a>
+
+### 2. Core User Flow
+
+<a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html?view=flow">
+  <img src="docs/diagrams/flow-light.svg#gh-light-mode-only" alt="RippleDesk Core User Flow (Light)" width="100%" />
+  <img src="docs/diagrams/flow-dark.svg#gh-dark-mode-only" alt="RippleDesk Core User Flow (Dark)" width="100%" />
+</a>
+
+<details>
+<summary><strong>Expand: Watch Recorded UI Clips (6 GIFs)</strong></summary>
+
+<br />
 
 <table>
   <tr>
     <td align="center" width="33%">
       <img src="docs/assets/en/demo_01_capsule_switch.gif" alt="Focus Capsule with priority tint & smooth collapse" width="240" /><br />
-      <sub><strong>01 · Focus Capsule</strong><br />Edge-dock collapse, priority colors &amp; anti-misfire hover</sub>
+      <sub><strong>01 · Focus Capsule</strong><br />Edge-dock collapse, periodic peek &amp; priority tint</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/en/demo_02_quick_capture_nlp.gif" alt="Quick Capture live NLP linkage" width="240" /><br />
-      <sub><strong>02 · Quick Capture</strong><br />Plain-language input synced with priority &amp; time chips</sub>
+      <sub><strong>02 · Quick Capture</strong><br />Plain-language input synced with priority, time &amp; recurrence</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/en/demo_03_subtask_ripple.gif" alt="Subtasks drag reorder and ripple feedback" width="240" /><br />
@@ -50,26 +81,28 @@
   <tr>
     <td align="center" width="33%">
       <img src="docs/assets/en/demo_05_calendar_view.gif" alt="Calendar view cross-day scheduling" width="240" /><br />
-      <sub><strong>04 · Calendar View</strong><br />Cross-day overview; deferring to tomorrow stays in sync</sub>
+      <sub><strong>04 · Calendar &amp; Recurrence</strong><br />Cross-day overview &amp; projected recurring schedule</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/en/demo_04_trajectory_theme.gif" alt="Trajectory review and dark theme" width="240" /><br />
-      <sub><strong>05 · Trajectory &amp; Dark Mode</strong><br />7/30-day rhythm insights &amp; 1-click Markdown review</sub>
+      <sub><strong>05 · Trajectory &amp; Privacy Poster</strong><br />7/30-day rhythm insights &amp; 3:4 shareable poster</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/en/demo_06_rhythm_and_settings.gif" alt="Today Focus Board and 8 themes" width="240" /><br />
-      <sub><strong>06 · Focus Board &amp; 8 Themes</strong><br />Daily focus ring, 5 font presets &amp; opacity tuning</sub>
+      <sub><strong>06 · Focus Board &amp; 8 Themes</strong><br />Dual-tone swatches, 5 font presets &amp; opacity tuning</sub>
     </td>
   </tr>
 </table>
 
+</details>
+
 ## Highlights
 
-- **Focus Capsule & macOS Fullscreen Overlay** — Collapse the panel into a translucent edge-docked capsule that floats above macOS fullscreen Spaces without stealing focus. Border, subtle glow, and progress rail automatically match task priority, with hover-intent debounce to prevent accidental triggers.
-- **Instant Quick Capture (`Alt + Space`)** — Type naturally (e.g., `tomorrow 14:00-16:00 Draft plan 1.5h !high`) and watch priority and time chips sync live. Uses calm 3-tier labels (*Must-do / Regular / Later*) by default, with optional `P0–P3` mode.
-- **Parallel Focus & Subtasks** — Track up to 4 parallel focus tasks, break big items into draggable subtasks, check progress in Today's Focus Board, and recover accidental deletes within 1 hour.
-- **Calendar, Trajectory & Inline Reminders** — Browse daily/future schedules in Calendar, review 7/30-day focus rhythms with 1-click Markdown export in Trajectory, and receive task/break alerts as quiet inline banners instead of intrusive popups.
-- **8 Eye-Friendly Themes & 100% Local-First** — 4 light and 4 dark contrast-audited themes (default Warm Porcelain & Misty Forest), 5 font presets, Auto/EN/中文 UI, and local SQLite storage with 7-day automatic backups. No account, no cloud, zero telemetry.
+- **Focus Capsule & Edge Peek** — Collapse into a translucent edge-docked capsule that floats above macOS fullscreen Spaces without stealing focus. Gently peeks every 15 minutes (configurable) to keep your active task in sight.
+- **Instant Quick Capture (`Alt + Space`)** — Type naturally and watch priority, time, and recurrence chips sync live. Calm 3-tier labels (*Must-do / Regular / Later*) by default, with optional `P0–P3` mode.
+- **Full-Stack Recurrence & Calendar Projection** — Set daily, workday (auto-skipping weekends), or weekly reminders with custom weekdays and `HH:mm` times; completing a task auto-schedules the next cycle and projects future occurrences on Calendar.
+- **Offline Ambient Soundscapes & Warm Exit Ritual** — Built-in Web Audio rain/stream/forest white noise, 1-click Screen-Share DND, privacy-masked 3:4 Trajectory posters, and a calm "Wrap Up Today" exit summary.
+- **8 Eye-Friendly Themes & 100% Local-First** — 4 light + 4 dark contrast-audited themes, 5 font presets, Auto/EN/中文 UI, and local SQLite with 7-day automatic backups. Zero account, zero cloud, zero telemetry.
 
 ## Download & Install
 
@@ -78,10 +111,10 @@ Grab the latest build from **[GitHub Releases](https://github.com/stupidwolfchen
 - **macOS (Universal — Apple Silicon & Intel)**: Download `RippleDesk_*_universal.dmg` and drag `RippleDesk.app` to **Applications**.
 - **Windows (x64)**: Download `RippleDesk_*_x64-setup.exe` or `RippleDesk_*_x64_en-US.msi` and run the installer.
 
-> **First-Launch Tip**:
+> **First-Launch & Upgrade Tip**:
 > - **macOS**: Because this open-source app is unsigned, run `xattr -cr /Applications/RippleDesk.app` in Terminal if Gatekeeper blocks first launch (or allow it in *System Settings → Privacy & Security*).
 > - **Windows**: Click **More info → Run anyway** if SmartScreen prompts.
-> - **Upgrading from FloatPlan**: The app identifier (`com.floatplan.desktop`) and local SQLite path remain unchanged—your existing data and 7-day backups carry over automatically.
+> - **Seamless Upgrade**: The app identifier (`com.floatplan.desktop`) and local SQLite path remain unchanged — your existing tasks, focus history, and backups carry over automatically.
 
 ## Global Shortcuts
 
@@ -102,7 +135,7 @@ RippleDesk ships with a local **MCP Server**, **CLI**, and **HTTP REST API** so 
 
 Enable **Settings → General → AI Tool Integration** while RippleDesk is running (all channels communicate with the running desktop service; no offline SQLite writes).
 
-- **MCP Server** (`floatplan mcp` — 12 built-in tools for tasks, subtasks & daily summary; 1-click full-path JSON copy in Settings):
+- **MCP Server** (`floatplan mcp` — 12 built-in tools; 1-click full-path JSON copy in Settings):
   ```json
   {
     "mcpServers": {
@@ -136,4 +169,4 @@ cargo tauri build   # production bundle
 ```
 
 - **Local DB**: macOS `~/Library/Application Support/com.floatplan.desktop/floatplan.db` · Windows `%APPDATA%\com.floatplan.desktop\floatplan.db`
-- **Links**: [Live Demo](https://stupidwolfchen.github.io/FloatPlan) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/stupidwolfchen/FloatPlan/issues) · [MIT License](LICENSE)
+- **Links**: [Live Demo](https://stupidwolfchen.github.io/FloatPlan) · [Interactive Diagram](https://stupidwolfchen.github.io/FloatPlan/diagram.html) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/stupidwolfchen/FloatPlan/issues) · [MIT License](LICENSE)

@@ -2,10 +2,10 @@
   <img src="src-tauri/icons/128x128.png" width="76" alt="微澜 RippleDesk" />
   <h1>微澜 · RippleDesk</h1>
   <p><strong>把今日浮在手边，让专注泛起微澜。</strong></p>
-  <p>面向高频用电脑人群的轻盈桌面悬浮专注伴侣（macOS &amp; Windows）。<br />纯本地运行、零打扰时间胶囊、8 套护眼亮暗主题，并可选接入 MCP / CLI / 本地 API。</p>
+  <p>面向高频用电脑人群的轻盈桌面悬浮专注伴侣（macOS &amp; Windows）。<br />纯本地运行、贴边定时轻探时间胶囊、离线环境音、全栈周期任务与 8 套护眼亮暗主题，并可选接入 MCP / CLI / 本地 API。</p>
 
   <p>
-    <strong>简体中文</strong> | <a href="README.en.md">English</a> | <a href="https://stupidwolfchen.github.io/FloatPlan">在线体验</a> | <a href="CHANGELOG.md">更新日志</a>
+    <strong>简体中文</strong> | <a href="README.en.md">English</a> | <a href="https://stupidwolfchen.github.io/FloatPlan">在线体验</a> | <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">交互架构图</a> | <a href="CHANGELOG.md">更新日志</a>
   </p>
 
   <p>
@@ -14,7 +14,7 @@
     </a>
     &nbsp;
     <a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">
-      <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E7%89%88-GitHub%20Releases-10B981?style=for-the-badge&logo=github&logoColor=white" alt="下载最新版" />
+      <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20v0.1.4-GitHub%20Releases-10B981?style=for-the-badge&logo=github&logoColor=white" alt="下载最新版" />
     </a>
   </p>
 
@@ -28,19 +28,50 @@
   </p>
 </div>
 
-## 在线体验与效果一览
+## v0.1.4 焕新亮点 · 为什么值得立即升级
 
-> 👉 **无需安装，先点一点**：前往 **[微澜 · RippleDesk 在线交互体验页](https://stupidwolfchen.github.io/FloatPlan)**，直接在浏览器试玩时间胶囊、专注看板、主题切换与设置项。
+> 从 `v0.1.3` 或旧版 `FloatPlan` 覆盖安装即可升级，底层目录（`com.floatplan.desktop`）与本地 SQLite 数据库 **100% 无损继承**。
+
+| 升级维度 | v0.1.4 新能力与体验跃升 |
+| --- | --- |
+| **零门槛上手** | 首次启动自带 3 条可玩示范任务 + **30 秒速查卡**；空状态内置一句话自然语言示例芯片，点一下即刻体验。 |
+| **周期任务 & 日历联动** | 支持 **每日 / 工作日 / 每周（指定星期 + 精确 `HH:mm` 提醒）**，勾选完成自动续期并重置子步骤；日历自动推演未来「周期预计」排期。 |
+| **微澜沉浸体验** | 纯本地 Web Audio 合成 **微雨 / 溪流 / 林风** 白噪音（零联网零音频包体积）；顶栏耳机菜单一键开启 **投屏免打扰**，隐藏胶囊并静音。 |
+| **贴边轻探 & 温暖收工** | 贴边吸附胶囊默认每 15 分钟自动轻探展示进行中任务 5.5 秒后柔和收回（可调或关闭）；新增 **「今日收工」退出仪式**，零焦虑盘点当日成果。 |
+| **视觉精修 & macOS 稳态** | 全新圆形双色 8 套主题盘与紧致字体排布、最小面板尺寸保护；三层帧号守卫彻底根治 macOS 快速点击胶囊展开主面板偶发裁切问题。 |
+
+## 系统架构与核心操作路径
+
+> **推荐在线交互探索**：前往 **[交互式架构与操作路径图解](https://stupidwolfchen.github.io/FloatPlan/diagram.html)**，支持层级筛选、点击模块高亮上下游链路与一键导出纯矢量 SVG；或直接访问 **[在线桌面体验页](https://stupidwolfchen.github.io/FloatPlan)** 实时试玩。
+
+### 1. 系统架构图
+
+<a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html?view=arch">
+  <img src="docs/diagrams/arch-light.svg#gh-light-mode-only" alt="微澜 RippleDesk 系统架构图（浅色）" width="100%" />
+  <img src="docs/diagrams/arch-dark.svg#gh-dark-mode-only" alt="微澜 RippleDesk 系统架构图（深色）" width="100%" />
+</a>
+
+### 2. 核心操作路径图
+
+<a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html?view=flow">
+  <img src="docs/diagrams/flow-light.svg#gh-light-mode-only" alt="微澜 RippleDesk 核心操作路径图（浅色）" width="100%" />
+  <img src="docs/diagrams/flow-dark.svg#gh-dark-mode-only" alt="微澜 RippleDesk 核心操作路径图（深色）" width="100%" />
+</a>
+
+<details>
+<summary><strong>按需展开：查看实机操作 GIF 片段（6 组）</strong></summary>
+
+<br />
 
 <table>
   <tr>
     <td align="center" width="33%">
       <img src="docs/assets/demo_01_capsule_switch.gif" alt="一收一放的时间胶囊" width="240" /><br />
-      <sub><strong>01 · 时间胶囊</strong><br />贴边收起、优先级联动配色与防误触悬停</sub>
+      <sub><strong>01 · 时间胶囊</strong><br />贴边收起、定时轻探与优先级联动配色</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/demo_02_quick_capture_nlp.gif" alt="一句话快速记录" width="240" /><br />
-      <sub><strong>02 · 一句话速记</strong><br />自然语言与轻重/时间标签双向实时联动</sub>
+      <sub><strong>02 · 一句话速记</strong><br />自然语言与轻重/时间/周期标签双向联动</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/demo_03_subtask_ripple.gif" alt="子步骤拖拽与露珠反馈" width="240" /><br />
@@ -50,26 +81,28 @@
   <tr>
     <td align="center" width="33%">
       <img src="docs/assets/demo_05_calendar_view.gif" alt="日历跨天排期" width="240" /><br />
-      <sub><strong>04 · 日历跨天排期</strong><br />纵览每日排期，顺延至明天自动同步</sub>
+      <sub><strong>04 · 日历与周期推演</strong><br />纵览每日排期、未来周期预计与温和顺延</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/demo_04_trajectory_theme.gif" alt="专注轨迹与夜露暗色" width="240" /><br />
-      <sub><strong>05 · 轨迹复盘与暗色</strong><br />7/30 日节律洞察与一键导出 Markdown 复盘</sub>
+      <sub><strong>05 · 轨迹复盘与隐私海报</strong><br />7/30 日节律洞察与 3:4 高清图文分享</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/demo_06_rhythm_and_settings.gif" alt="今日专注看板与 8 套主题" width="240" /><br />
-      <sub><strong>06 · 专注看板与 8 套主题</strong><br />今日节律环、5 套字体预设与通透度调节</sub>
+      <sub><strong>06 · 专注看板与 8 套主题</strong><br />圆形双色主题盘、5 套字体与通透度调节</sub>
     </td>
   </tr>
 </table>
 
+</details>
+
 ## 核心亮点
 
-- **时间胶囊与 macOS 全屏悬浮** — 一键贴边收成半透明胶囊，在 macOS 全屏工作区之上稳定悬浮不抢焦点；边框、光晕与进度条随任务优先级自动联动配色，内置防误触悬停防抖。
-- **一句话极速录入（`Alt + Space`）** — 直接输入自然语言（如 `明天 14:00-16:00 写方案 1.5h !高`），下方轻重与时间标签实时同步；默认温和 3 档标签（必做 / 常规 / 稍后），可按需切换 `P0–P3`。
-- **并行专注与子步骤拆解** — 最多 4 项并行专注、拖拽子步骤排序与轻柔反馈；内置今日专注看板与 1 小时「最近删除」撤回抽屉。
-- **日历排期、轨迹复盘与无打扰提醒** — 日历视图纵览跨天任务（移到明天自动同步）；「轨迹」视图提供 7/30 日节律洞察与一键 Markdown 导出；任务与休息提醒收敛为内联轻横幅。
-- **8 套护眼主题与纯本地存储** — 暖瓷白 / 夜露青黛等 8 套校准对比度的亮暗主题、5 套字体预设与中英双语；本地 SQLite 存储 + 7 天自动快照，零账号、零云端、零遥测。
+- **悬浮时间胶囊 & 贴边定时轻探** — 一键贴边收成半透明胶囊，在 macOS 全屏工作区之上稳定悬浮不抢焦点；贴边隐藏后默认每 15 分钟轻探展示进行中任务 5.5 秒后柔和收回，支持自定义间隔或关闭。
+- **一句话极速录入（`Alt + Space`）** — 直接输入自然语言（如 `每周五 17:00 写周报 必做 30m`），下方优先级、时间与重复周期实时联动；默认温和 3 档标签（必做 / 常规 / 稍后），可按需切换 `P0–P3`。
+- **全栈周期任务 & 日历联动** — 支持每日、工作日（自动跳过周末）与每周指定星期+具体提醒时间；勾选完成自动续期并重置子步骤，日历视图同步呈现未来「周期预计」排期。
+- **微澜沉浸感与情绪价值收尾** — 纯本地合成微雨 / 溪流 / 林风三款离线白噪音，开会共享屏幕一键「投屏免打扰」；「轨迹」支持 3:4 隐藏任务名隐私海报，结束一天时还有温暖克制的「今日收工」退出仪式。
+- **8 套护眼主题 & 100% 纯本地存储** — 暖瓷白 / 夜露青黛等 8 套校准对比度的亮暗主题、5 套字体预设与中英双语；本地 SQLite 存储 + 7 天自动快照，零账号、零云端、零遥测。
 
 ## 下载与安装
 
@@ -78,10 +111,10 @@
 - **macOS（Apple Silicon & Intel 通用包）**：下载 `RippleDesk_*_universal.dmg`，拖入「应用程序」文件夹。
 - **Windows（x64）**：下载 `RippleDesk_*_x64-setup.exe` 或 `RippleDesk_*_x64_en-US.msi` 双击安装。
 
-> **首次启动提示**：
+> **首次启动与升级提示**：
 > - **macOS**：开源项目暂未公证，如遇「已损坏/无法验证开发者」提示，在终端运行 `xattr -cr /Applications/RippleDesk.app` 即可（或在「系统设置 → 隐私与安全性」点击「仍要打开」）。
 > - **Windows**：如遇 SmartScreen 提示，点击 **「更多信息」→「仍要运行」**。
-> - **旧版 FloatPlan 升级**：底层应用标识（`com.floatplan.desktop`）不变，原有本地数据与 7 天备份自动无缝继承。
+> - **旧版无缝升级**：底层应用标识（`com.floatplan.desktop`）不变，历史任务、专注记录、设置与 7 天备份自动保留。
 
 ## 全局快捷键
 
@@ -136,4 +169,4 @@ cargo tauri build   # 打包生产版本
 ```
 
 - **本地数据库**：macOS `~/Library/Application Support/com.floatplan.desktop/floatplan.db` · Windows `%APPDATA%\com.floatplan.desktop\floatplan.db`
-- **相关链接**：[在线体验](https://stupidwolfchen.github.io/FloatPlan) · [更新日志](CHANGELOG.md) · [反馈 Issue](https://github.com/stupidwolfchen/FloatPlan/issues) · [MIT 协议](LICENSE)
+- **相关链接**：[在线体验](https://stupidwolfchen.github.io/FloatPlan) · [交互架构图](https://stupidwolfchen.github.io/FloatPlan/diagram.html) · [更新日志](CHANGELOG.md) · [反馈 Issue](https://github.com/stupidwolfchen/FloatPlan/issues) · [MIT 协议](LICENSE)
