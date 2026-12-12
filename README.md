@@ -5,7 +5,7 @@
   <p>面向高频用电脑人群的轻盈桌面悬浮专注伴侣（macOS &amp; Windows）。<br />纯本地运行、零打扰时间胶囊、8 套护眼亮暗主题，并可选接入 MCP / CLI / 本地 API。</p>
 
   <p>
-    <strong>简体中文</strong> | <a href="README.en.md">English</a> | <a href="https://stupidwolfchen.github.io/FloatPlan">在线体验</a> | <a href="CHANGELOG.md">更新日志</a>
+    <strong>简体中文</strong> | <a href="README.en.md">English</a> | <a href="https://stupidwolfchen.github.io/FloatPlan">在线体验</a> | <a href="https://ripple-desk-nq08fzaz.edgeone.run/">国内体验</a> | <a href="CHANGELOG.md">更新日志</a>
   </p>
 
   <p>
@@ -31,6 +31,8 @@
 ## 在线体验与效果一览
 
 > 👉 **无需安装，先点一点**：前往 **[微澜 · RippleDesk 在线交互体验页](https://stupidwolfchen.github.io/FloatPlan)**，直接在浏览器试玩时间胶囊、专注看板、主题切换与设置项。
+
+> 🚀 **国内体验地址**：**[https://ripple-desk-nq08fzaz.edgeone.run/](https://ripple-desk-nq08fzaz.edgeone.run/)** —— EdgeOne 国内节点加速，访问更快更稳，内容与 GitHub Pages 版本一致。
 
 <table>
   <tr>
