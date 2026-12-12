@@ -568,6 +568,29 @@ fn export_to_file(
 }
 
 #[tauri::command]
+fn save_share_image(
+    app: AppHandle,
+    bytes: Vec<u8>,
+    default_name: String,
+) -> Result<Option<String>, String> {
+    let file_path = app
+        .dialog()
+        .file()
+        .add_filter("PNG Image", &["png"])
+        .set_file_name(&default_name)
+        .blocking_save_file();
+
+    let Some(path) = file_path else {
+        return Ok(None);
+    };
+    let path_buf = path
+        .into_path()
+        .map_err(|e| format!("invalid share image path: {e}"))?;
+    fs::write(&path_buf, bytes).map_err(|e| format!("write share image: {e}"))?;
+    Ok(Some(path_buf.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
 fn import_from_file(app: AppHandle, state: State<DbState>) -> Result<usize, String> {
     let file_path = app
         .dialog()
@@ -625,14 +648,12 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| format!("tray item: {e}"))?;
     let mode_item = MenuItem::with_id(app, "toggle_mode", "切换胶囊 / 面板", true, None::<&str>)
         .map_err(|e| format!("tray item: {e}"))?;
-    let unlock_item = MenuItem::with_id(app, "unlock_click", "解除穿透锁定 (Alt+L)", true, None::<&str>)
-        .map_err(|e| format!("tray item: {e}"))?;
     let quit_item = MenuItem::with_id(app, "quit", "退出微澜 RippleDesk", true, None::<&str>)
         .map_err(|e| format!("tray item: {e}"))?;
 
     let menu = Menu::with_items(
         app,
-        &[&show_item, &capture_item, &mode_item, &unlock_item, &quit_item],
+        &[&show_item, &capture_item, &mode_item, &quit_item],
     )
     .map_err(|e| format!("tray menu: {e}"))?;
 
@@ -671,9 +692,6 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
                         }
                     }
                 }
-            }
-            "unlock_click" => {
-                let _ = set_click_through_mode(app, false);
             }
             "quit" => {
                 if let (Some(win), Some(db_state)) = (
@@ -972,6 +990,7 @@ pub fn run() {
             reset_panel_size,
             update_shortcuts,
             export_to_file,
+            save_share_image,
             import_from_file,
             get_ai_integration_info,
             regenerate_ai_api_token,
@@ -1032,7 +1051,7 @@ mod tests {
         assert_eq!(resolve_reminder_popup_position(&s, bounds), (546.0, 48.0));
 
         s.reminder_position = "bottom-right".to_string();
-        assert_eq!(resolve_reminder_popup_position(&s, bounds), (1072.0, 752.0));
+        assert_eq!(resolve_reminder_popup_position(&s, bounds), (1072.0, 822.0));
 
         s.reminder_position = "custom".to_string();
         s.reminder_x = Some(400);

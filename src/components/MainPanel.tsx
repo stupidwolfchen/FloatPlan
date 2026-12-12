@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownUp,
@@ -32,13 +32,15 @@ import {
   saveAppearancePrefs,
   subscribeAppearance,
   type AppearanceMode,
-  formatPriorityBadge,
   getPriorityOptions,
   isPrioritySelected,
-  type PriorityDisplayStyle,
 } from '../lib/appearance';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
-import { parseQuickCaptureInput } from '../lib/nlp';
+import {
+  parseQuickCaptureInput,
+  removeTimeTokensFromInput,
+  replacePriorityTokenInInput,
+} from '../lib/nlp';
 import { isRemindersMuted } from '../lib/reminders';
 import { formatShortcutDisplay, isMacPlatform } from '../lib/shortcuts';
 import {
@@ -177,9 +179,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
     () => loadAppearancePrefs().showFocusStateBadges,
   );
-  const [priorityStyle, setPriorityStyle] = useState<PriorityDisplayStyle>(
-    () => loadAppearancePrefs().priorityDisplayStyle ?? 'calm',
-  );
   const [showAiLog, setShowAiLog] = useState(false);
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   const [activeView, setActiveView] = useState<'today' | 'calendar' | 'trajectory'>('today');
@@ -211,6 +210,17 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [draggedId, setDraggedId] = useState<string | null>(null);
 
   const inlineInputRef = useRef<HTMLInputElement>(null);
+  const aiLogRef = useRef<HTMLDivElement>(null);
+  const muteMenuRef = useRef<HTMLDivElement>(null);
+  const viewTabRefs = useRef<Record<'today' | 'calendar' | 'trajectory', HTMLButtonElement | null>>({
+    today: null,
+    calendar: null,
+    trajectory: null,
+  });
+  const [viewPillStyle, setViewPillStyle] = useState<{ left: number; width: number }>({
+    left: 2,
+    width: 54,
+  });
 
   const { settings, todayTasks, rolloverTasks, logicalToday, backupStatus } = snapshot;
 
@@ -220,7 +230,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setIsDarkTheme(resolved.isDark);
       setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
-      setPriorityStyle(prefs.priorityDisplayStyle ?? 'calm');
     });
   }, []);
 
@@ -239,6 +248,41 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, []);
+
+  // Close top-bar popovers (AI activity log & mute menu) on outside click or Escape
+  useEffect(() => {
+    if (!showAiLog && !showMuteMenu) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (showAiLog && aiLogRef.current && !aiLogRef.current.contains(target)) {
+        setShowAiLog(false);
+      }
+      if (showMuteMenu && muteMenuRef.current && !muteMenuRef.current.contains(target)) {
+        setShowMuteMenu(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowAiLog(false);
+        setShowMuteMenu(false);
+      }
+    };
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showAiLog, showMuteMenu]);
+
+  // Measure active segmented view button for smooth sliding pill indicator
+  useLayoutEffect(() => {
+    if (showSettings) return;
+    const btn = viewTabRefs.current[activeView];
+    if (btn) {
+      setViewPillStyle({ left: btn.offsetLeft, width: btn.offsetWidth });
+    }
+  }, [activeView, locale, showSettings]);
 
   const pendingTasks = useMemo(
     () =>
@@ -332,12 +376,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   );
   const hasInlinePriorityToken = inlineParsed.tokens.some((tok) => tok.kind === 'priority');
   const effectiveDraftPriority: Priority =
-    draftPriority ?? (hasInlinePriorityToken ? inlineParsed.priority : 'P3');
-  const effectiveDraftBadge =
-    effectiveDraftPriority === 'P3'
-      ? null
-      : (formatPriorityBadge(effectiveDraftPriority, priorityStyle, locale) ??
-          (priorityStyle === 'code' ? effectiveDraftPriority : isZh ? '常规' : 'Normal'));
+    draftPriority ?? (hasInlinePriorityToken ? inlineParsed.priority : 'P2');
+
 
   const inlineScheduleSummary = useMemo(() => {
     if (draftStartTime && draftDueTime) return `${draftStartTime}→${draftDueTime}`;
@@ -356,14 +396,27 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     (!draftDueTime && inlineParsed.tokens.some((tok) => tok.kind === 'timeRange' && tok.label.includes('18:00')));
 
   const handleSelectDraftPriority = (target: Priority) => {
-    setDraftPriority(target);
+    const synced = replacePriorityTokenInInput(inlineInput, target);
+    if (synced.replaced) {
+      setInlineInput(synced.text);
+      setDraftPriority(null);
+    } else {
+      setDraftPriority(target);
+    }
     inlineInputRef.current?.focus();
   };
 
   const handleToggle1800 = () => {
-    if (draftDueTime === '18:00') {
+    const hasInlineTime = inlineParsed.tokens.some((tok) => tok.kind === 'timeRange');
+    if (is1800Active) {
       setDraftDueTime('');
+      if (hasInlineTime) {
+        setInlineInput(removeTimeTokensFromInput(inlineInput));
+      }
     } else {
+      if (hasInlineTime) {
+        setInlineInput(removeTimeTokensFromInput(inlineInput));
+      }
       setDraftDueTime('18:00');
       if (!draftDueDate) setDraftDueDate(draftStartDate || logicalToday);
     }
@@ -376,7 +429,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     if (!parsed.title.trim()) return;
 
     const parsedHasPriority = parsed.tokens.some((tok) => tok.kind === 'priority');
-    const effectivePriority = draftPriority ?? (parsedHasPriority ? parsed.priority : 'P3');
+    const effectivePriority = draftPriority ?? (parsedHasPriority ? parsed.priority : 'P2');
     const manualStartAt =
       draftStartTime.trim() !== ''
         ? buildIsoFromLocalDateTime(draftStartDate || logicalToday, draftStartTime)
@@ -687,10 +740,13 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               {isZh ? '微澜' : 'RippleDesk'}
             </h1>
             {(settings.aiApiEnabled || aiActivities.length > 0) && (
-              <div className="relative">
+              <div ref={aiLogRef} className="relative">
                 <button
                   type="button"
-                  onClick={() => setShowAiLog((v) => !v)}
+                  onClick={() => {
+                    setShowMuteMenu(false);
+                    setShowAiLog((v) => !v);
+                  }}
                   className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium transition-colors"
                   style={{
                     backgroundColor: activeAiRibbon ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
@@ -782,16 +838,16 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setQuickCaptureOpen(true)}
-                  className="inline-flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[10.5px] font-mono transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
-                  style={{ color: 'var(--fp-text-2)' }}
+                  className="p-1.5 rounded-lg transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  style={{ color: 'var(--fp-accent)' }}
                   title={
                     isZh
                       ? `快速录入（全局 ${displayKey} · 面板内 ${inPanelShortcut}）`
                       : `Quick Capture (Global ${displayKey} · In-panel ${inPanelShortcut})`
                   }
+                  aria-label={isZh ? '快速录入' : 'Quick Capture'}
                 >
-                  <Zap className="w-3 h-3" style={{ color: 'var(--fp-accent)' }} />
-                  <span>{displayKey}</span>
+                  <Zap className="w-3.5 h-3.5" />
                 </button>
               );
             })()}
@@ -820,10 +876,13 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 <Lock className="w-3.5 h-3.5" />
               </button>
             )}
-            <div className="relative">
+            <div ref={muteMenuRef} className="relative">
               <button
                 type="button"
-                onClick={() => setShowMuteMenu((m) => !m)}
+                onClick={() => {
+                  setShowAiLog(false);
+                  setShowMuteMenu((m) => !m);
+                }}
                 className="p-1.5 rounded-lg transition-colors"
                 style={{
                   backgroundColor: muted ? 'var(--fp-rose-soft)' : 'transparent',
@@ -976,48 +1035,63 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           <>
             {/* Navigation & Pure-Graphic Focus Rhythm Trigger Row */}
             <div className="flex items-center justify-between gap-2 shrink-0">
-              {/* Today / Calendar Segmented Switch */}
+              {/* Today / Calendar / Trajectory Segmented Switch with Sliding Pill */}
               <div
-                className="inline-flex items-center rounded-xl p-0.5"
+                className="relative inline-flex items-center rounded-xl p-0.5"
                 style={{
                   backgroundColor: 'var(--fp-card-subtle)',
                   border: '1px solid var(--fp-border)',
                 }}
               >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-lg"
+                  style={{
+                    width: `${viewPillStyle.width}px`,
+                    transform: `translateX(${viewPillStyle.left}px)`,
+                    transition:
+                      'transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    backgroundColor: 'var(--fp-card)',
+                    boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
+                  }}
+                />
                 <button
+                  ref={(el) => {
+                    viewTabRefs.current.today = el;
+                  }}
                   type="button"
                   onClick={() => setActiveView('today')}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all"
+                  className="relative z-10 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors"
                   style={{
-                    backgroundColor: activeView === 'today' ? 'var(--fp-card)' : 'transparent',
                     color: activeView === 'today' ? 'var(--fp-text)' : 'var(--fp-text-3)',
-                    boxShadow: activeView === 'today' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
                   }}
                 >
                   <ListTodo className="w-3 h-3" />
                   <span>{isZh ? '今日' : 'Today'}</span>
                 </button>
                 <button
+                  ref={(el) => {
+                    viewTabRefs.current.calendar = el;
+                  }}
                   type="button"
                   onClick={() => setActiveView('calendar')}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all"
+                  className="relative z-10 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors"
                   style={{
-                    backgroundColor: activeView === 'calendar' ? 'var(--fp-card)' : 'transparent',
                     color: activeView === 'calendar' ? 'var(--fp-text)' : 'var(--fp-text-3)',
-                    boxShadow: activeView === 'calendar' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
                   }}
                 >
                   <Calendar className="w-3 h-3" />
                   <span>{isZh ? '日历' : 'Calendar'}</span>
                 </button>
                 <button
+                  ref={(el) => {
+                    viewTabRefs.current.trajectory = el;
+                  }}
                   type="button"
                   onClick={() => setActiveView('trajectory')}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-all"
+                  className="relative z-10 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors"
                   style={{
-                    backgroundColor: activeView === 'trajectory' ? 'var(--fp-card)' : 'transparent',
                     color: activeView === 'trajectory' ? 'var(--fp-accent)' : 'var(--fp-text-3)',
-                    boxShadow: activeView === 'trajectory' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
                   }}
                   title={isZh ? '查看你的专注节律、高光时刻与复盘' : 'View focus trajectory & insights'}
                 >
@@ -1110,6 +1184,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     </span>
                   )}
                 </span>
+                <ChevronDown
+                  className={`w-3 h-3 transition-transform duration-200 ${rhythmOpen ? 'rotate-180' : ''}`}
+                  style={{ color: rhythmOpen ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
+                />
               </button>
             </div>
 
@@ -1502,7 +1580,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   showFocusStateBadges={showFocusStateBadges}
                   highlightedTaskIds={combinedHighlightedIds}
                   onToggleCollapse={() => setFocusStripCollapsed((c) => !c)}
-                  onCollapseCapsule={onCollapseCapsule}
                   onToggleFocus={(id) => void handleToggleFocusLinked(id)}
                   onToggleComplete={(task) => void handleCompleteLinked(task)}
                   onStopFocus={(id) => void handleStopFocusLinked(id)}
@@ -1567,41 +1644,48 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 <form onSubmit={handleInlineSubmit} className="space-y-1.5 shrink-0">
                   <div className="flex items-center gap-1.5">
                     <div
-                      className="flex-1 min-w-0 flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 transition-all"
+                      className="flex-1 min-w-0 flex items-center gap-1.5 rounded-xl px-3 py-1.5 transition-all"
                       style={{
                         backgroundColor: 'var(--fp-input-bg)',
                         border: `1px solid ${
                           effectiveDraftPriority === 'P0'
                             ? 'var(--fp-rose-border)'
                             : effectiveDraftPriority === 'P1'
-                              ? 'var(--fp-accent-border)'
-                              : 'var(--fp-border-strong)'
+                              ? 'var(--fp-amber-border)'
+                              : effectiveDraftPriority === 'P2'
+                                ? 'var(--fp-accent-border)'
+                                : 'var(--fp-border-strong)'
                         }`,
                       }}
                     >
-                      {effectiveDraftBadge && (
-                        <button
-                          type="button"
-                          onClick={() => handleSelectDraftPriority('P3')}
-                          className={`shrink-0 inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] fp-surface-enter ${
-                            priorityStyle === 'code' ? 'font-mono' : 'font-medium'
-                          } ${PRIORITY_BADGE[effectiveDraftPriority]}`}
-                          title={isZh ? '点击取消优先级标记' : 'Click to clear priority'}
-                        >
-                          <span>{effectiveDraftBadge}</span>
-                          <X className="w-2.5 h-2.5 opacity-70" />
-                        </button>
-                      )}
                       <input
                         ref={inlineInputRef}
                         type="text"
                         value={inlineInput}
                         onChange={(e) => {
                           const nextVal = e.target.value;
+                          const nextParsed = parseQuickCaptureInput(
+                            nextVal,
+                            new Date(),
+                            settings.rolloverHour,
+                            locale,
+                          );
+                          const nextHasPriority = nextParsed.tokens.some(
+                            (tok) => tok.kind === 'priority',
+                          );
+                          const nextHasTime = nextParsed.tokens.some(
+                            (tok) => tok.kind === 'timeRange',
+                          );
                           setInlineInput(nextVal);
-                          if (!nextVal.trim()) setDraftPriority(null);
+                          if (!nextVal.trim() || nextHasPriority || hasInlinePriorityToken) {
+                            setDraftPriority(null);
+                          }
+                          if (nextHasTime) {
+                            setDraftStartTime('');
+                            setDraftDueTime('');
+                          }
                         }}
-                        placeholder={isZh ? '记下一件要做的事…（支持 必做 / 18:00 / 30m）' : 'Add a task… (try Must / 18:00 / 30m)'}
+                        placeholder={isZh ? '记下一件要做的事…（支持 P0-P3 / 18:00 / 30m）' : 'Add a task… (try P0-P3 / 18:00 / 30m)'}
                         className="flex-1 min-w-0 bg-transparent py-0.5 text-xs focus:outline-none"
                         style={{ color: 'var(--fp-text)' }}
                       />
@@ -1633,7 +1717,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   </div>
 
                   {/* Live Bidirectional Quick-Tag Bar (Input ↔ Tags stay in sync) */}
-                  <div className="flex items-center justify-between gap-1 px-0.5">
+                  <div className="flex items-center justify-between gap-1">
                     <div className="flex items-center gap-1 flex-wrap">
                       <div
                         className="inline-flex items-center gap-0.5 rounded-lg p-0.5"
@@ -1644,11 +1728,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         role="radiogroup"
                         aria-label={isZh ? '任务优先级' : 'Task priority'}
                       >
-                        {getPriorityOptions(priorityStyle, locale).map((opt) => {
+                        {getPriorityOptions('code', locale).map((opt) => {
                           const active = isPrioritySelected(
                             effectiveDraftPriority,
                             opt.value,
-                            priorityStyle,
+                            'code',
                           );
                           return (
                             <button
@@ -1657,9 +1741,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               role="radio"
                               aria-checked={active}
                               onClick={() => handleSelectDraftPriority(opt.value)}
-                              className={`rounded-md border px-1.5 py-0.5 text-[10px] transition-all ${
-                                priorityStyle === 'code' ? 'font-mono' : 'font-medium'
-                              } ${
+                              className={`rounded-md border px-1.5 py-0.5 text-[10px] font-mono transition-all ${
                                 active
                                   ? PRIORITY_BADGE[opt.value]
                                   : 'border-transparent text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
@@ -1737,6 +1819,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         dueTime={draftDueTime}
                         estimatedMin={null}
                         onChangeRange={(next) => {
+                          if (
+                            (next.startTime || next.dueTime) &&
+                            inlineParsed.tokens.some((tok) => tok.kind === 'timeRange')
+                          ) {
+                            setInlineInput(removeTimeTokensFromInput(inlineInput));
+                          }
                           setDraftStartDate(next.startDate);
                           setDraftStartTime(next.startTime);
                           setDraftDueDate(next.dueDate);

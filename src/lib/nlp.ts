@@ -68,6 +68,9 @@ export function detectClipboardSnippet(rawText: string): ClipboardSnippet | null
   return null;
 }
 
+const PRIORITY_TOKEN_PATTERN =
+  /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))([!！]?(?:p[0-3])(?=\s|$|[\u4e00-\u9fff])|[!！](?:紧急|必做|重要|优先|高|中|常规|低|稍后|有空|urgent|must|high|med|medium|low|later)(?=\s|$)|(?:紧急|必做)(?=\s|$))/gi;
+
 function parsePriorityToken(
   raw: string,
   ignoredTokens?: ReadonlySet<string>,
@@ -75,31 +78,67 @@ function parsePriorityToken(
   let priority: Priority = 'P2';
   let matchedToken: ParsedToken | null = null;
 
-  const cleaned = raw.replace(
-    /(?:^|\s)([!！](?:p[0-3]|紧急|必做|重要|优先|高|中|常规|低|稍后|有空|urgent|must|high|med|medium|low|later)|紧急|必做)(?=\s|$)/gi,
-    (full, token: string) => {
-      const tokenId = `priority:${token}`;
-      if (ignoredTokens?.has(tokenId)) {
-        return full;
-      }
-      const lower = token.replace(/^[!！]/, '').toLowerCase();
-      let resolved: Priority = 'P2';
-      if (lower === 'p0' || lower === '紧急' || lower === '必做' || lower === 'urgent' || lower === 'must') resolved = 'P0';
-      else if (lower === 'p1' || lower === '高' || lower === '重要' || lower === '优先' || lower === 'high') resolved = 'P1';
-      else if (lower === 'p2' || lower === '中' || lower === '常规' || lower === 'med' || lower === 'medium') resolved = 'P2';
-      else if (lower === 'p3' || lower === '低' || lower === '稍后' || lower === '有空' || lower === 'low' || lower === 'later') resolved = 'P3';
+  const cleaned = raw.replace(PRIORITY_TOKEN_PATTERN, (full, token: string) => {
+    const tokenId = `priority:${token}`;
+    if (ignoredTokens?.has(tokenId)) {
+      return full;
+    }
+    const lower = token.replace(/^[!！]/, '').toLowerCase();
+    let resolved: Priority = 'P2';
+    if (lower === 'p0' || lower === '紧急' || lower === '必做' || lower === 'urgent' || lower === 'must') resolved = 'P0';
+    else if (lower === 'p1' || lower === '高' || lower === '重要' || lower === '优先' || lower === 'high') resolved = 'P1';
+    else if (lower === 'p2' || lower === '中' || lower === '常规' || lower === 'med' || lower === 'medium') resolved = 'P2';
+    else if (lower === 'p3' || lower === '低' || lower === '稍后' || lower === '有空' || lower === 'low' || lower === 'later') resolved = 'P3';
 
-      priority = resolved;
-      matchedToken = {
-        id: tokenId,
-        kind: 'priority',
-        raw: token,
-        label: resolved,
-      };
-      return ' ';
-    },
-  );
+    priority = resolved;
+    matchedToken = {
+      id: tokenId,
+      kind: 'priority',
+      raw: token,
+      label: resolved,
+    };
+    return ' ';
+  });
   return { priority, cleaned, token: matchedToken };
+}
+
+/**
+ * Replaces an existing priority token (e.g. `P2`, `!p0`, `紧急`) inside raw input text
+ * with the selected P0-P3 code, or removes it when `nextPriority` is null.
+ */
+export function replacePriorityTokenInInput(
+  raw: string,
+  nextPriority: Priority | null,
+): { text: string; replaced: boolean } {
+  let replaced = false;
+  const updated = raw.replace(PRIORITY_TOKEN_PATTERN, () => {
+    replaced = true;
+    return nextPriority ?? ' ';
+  });
+  if (!replaced) {
+    return { text: raw, replaced: false };
+  }
+  const normalized = updated.replace(/\s{2,}/g, ' ').replace(/^\s+/, '');
+  return { text: normalized, replaced: true };
+}
+
+/**
+ * Removes recognized time / time-range tokens (e.g. `18:00`, `14:00-16:00`, `下班前`, `下午3点`)
+ * from raw input text so clicking quick-time tags stays cleanly synced with the text box.
+ */
+export function removeTimeTokensFromInput(raw: string): string {
+  let cleaned = raw;
+  cleaned = cleaned.replace(
+    /(?:^|\s)(([01]?\d|2[0-3])[:：]([0-5]\d)\s*[-~～至到]\s*([01]?\d|2[0-3])[:：]([0-5]\d))(?=\s|$)/g,
+    ' ',
+  );
+  cleaned = cleaned.replace(/(?:^|\s)(下班前|下班|午休前|午休)(?=\s|$)/g, ' ');
+  cleaned = cleaned.replace(
+    /(?:^|\s)((早上|上午|中午|下午|晚上)?([01]?\d|2[0-3])点(半|([0-5]\d)分?)?)(?=\s|$)/g,
+    ' ',
+  );
+  cleaned = cleaned.replace(/(?:^|\s)(([01]?\d|2[0-3])[:：]([0-5]\d))(?=\s|$)/g, ' ');
+  return cleaned.replace(/\s{2,}/g, ' ').trim();
 }
 
 function parseDurationToken(

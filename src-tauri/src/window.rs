@@ -17,7 +17,7 @@ pub const QUICK_CAPTURE_WIDTH: f64 = 520.0;
 pub const QUICK_CAPTURE_HEIGHT: f64 = 180.0;
 pub const QUICK_CAPTURE_EXPANDED_HEIGHT: f64 = 280.0;
 pub const REMINDER_POPUP_WIDTH: f64 = 348.0;
-pub const REMINDER_POPUP_HEIGHT: f64 = 124.0;
+pub const REMINDER_POPUP_HEIGHT: f64 = 54.0;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -797,6 +797,52 @@ pub fn hide_quick_capture_window(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn avoid_main_panel_overlap(
+    app: &AppHandle,
+    default_x: f64,
+    default_y: f64,
+    w: f64,
+    h: f64,
+    bounds: (f64, f64, f64, f64),
+) -> (f64, f64) {
+    let Some(main_win) = app.get_webview_window("main") else {
+        return (default_x, default_y);
+    };
+    if !main_win.is_visible().unwrap_or(false) {
+        return (default_x, default_y);
+    }
+    let scale = main_win.scale_factor().unwrap_or(1.0);
+    let (Ok(pos), Ok(size)) = (main_win.outer_position(), main_win.outer_size()) else {
+        return (default_x, default_y);
+    };
+
+    let mx = pos.x as f64 / scale;
+    let my = pos.y as f64 / scale;
+    let mw = size.width as f64 / scale;
+    let mh = size.height as f64 / scale;
+
+    let pad = 6.0;
+    let overlaps = default_x < mx + mw + pad
+        && default_x + w > mx - pad
+        && default_y < my + mh + pad
+        && default_y + h > my - pad;
+    if !overlaps {
+        return (default_x, default_y);
+    }
+
+    let (bx, by, bw, _bh) = bounds;
+    let above_y = my - h - 14.0;
+    let (cand_x, cand_y) = if above_y >= by + 28.0 {
+        (mx + (mw - w) / 2.0, above_y)
+    } else if mx + mw + 16.0 + w <= bx + bw - 12.0 {
+        (mx + mw + 16.0, my + 12.0)
+    } else {
+        (mx - w - 16.0, my + 12.0)
+    };
+
+    clamp_to_bounds(cand_x, cand_y, w, h, bounds)
+}
+
 pub fn show_reminder_popup_window(
     app: &AppHandle,
     db: &Database,
@@ -812,8 +858,21 @@ pub fn show_reminder_popup_window(
 
     let settings = db.get_settings().unwrap_or_default();
     let bounds = primary_logical_bounds(&win);
-    let (x, y) = resolve_reminder_popup_position(&settings, bounds);
+    let (base_x, base_y) = resolve_reminder_popup_position(&settings, bounds);
+    let (x, y) = if payload.is_preview {
+        avoid_main_panel_overlap(
+            app,
+            base_x,
+            base_y,
+            REMINDER_POPUP_WIDTH,
+            REMINDER_POPUP_HEIGHT,
+            bounds,
+        )
+    } else {
+        (base_x, base_y)
+    };
 
+    let _ = win.set_always_on_top(true);
     apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
     let _ = win.set_size(LogicalSize::new(
         REMINDER_POPUP_WIDTH,
@@ -822,6 +881,8 @@ pub fn show_reminder_popup_window(
     let _ = win.set_position(LogicalPosition::new(x, y));
     let _ = win.show();
     apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
+    refresh_macos_window_frame(&win, REMINDER_POPUP_WIDTH, REMINDER_POPUP_HEIGHT, x, y);
+    let _ = win.emit("reminder-popup-data", &payload);
     let _ = app.emit("reminder-popup-data", &payload);
     Ok(())
 }

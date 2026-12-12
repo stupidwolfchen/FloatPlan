@@ -696,6 +696,24 @@ export const api = {
     return a.download;
   },
 
+  async saveShareImage(blob: Blob, defaultName: string): Promise<string | null> {
+    if (isTauriEnv()) {
+      const buffer = await blob.arrayBuffer();
+      const bytes = Array.from(new Uint8Array(buffer));
+      return invokeTauri<string | null>('save_share_image', {
+        bytes,
+        defaultName,
+      });
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = defaultName;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return defaultName;
+  },
+
   async importFromFile(): Promise<number> {
     if (isTauriEnv()) {
       return invokeTauri<number>('import_from_file');
