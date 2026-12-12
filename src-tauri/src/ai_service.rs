@@ -572,6 +572,8 @@ mod tests {
             due_at: None,
             notes: None,
             scheduled_date: "2026-12-07".to_string(),
+            recurrence: None,
+            source_app: None,
         })
         .unwrap();
 
@@ -585,6 +587,8 @@ mod tests {
                 due_at: Some("2020-01-01T00:00:00Z".to_string()),
                 notes: None,
                 scheduled_date: today.to_string(),
+            recurrence: None,
+            source_app: None,
             })
             .unwrap();
 
@@ -598,6 +602,8 @@ mod tests {
                 due_at: None,
                 notes: None,
                 scheduled_date: today.to_string(),
+            recurrence: None,
+            source_app: None,
             })
             .unwrap();
         db.set_task_completed(&t2.id, true).unwrap();

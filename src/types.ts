@@ -1,5 +1,7 @@
 export type Priority = 'P0' | 'P1' | 'P2' | 'P3';
 
+export type RecurrenceRule = 'daily' | 'weekdays' | 'weekly';
+
 export type TaskStatus = 'pending' | 'completed' | 'abandoned';
 
 export type SortMode = 'smart' | 'manual';
@@ -40,6 +42,7 @@ export interface Task {
   dueAt: string | null;
   notes?: string | null;
   scheduledDate: string;
+  recurrence?: RecurrenceRule | null;
   status: TaskStatus;
   isFocused: boolean;
   focusStartedAt: string | null;
@@ -140,6 +143,8 @@ export interface CreateTaskInput {
   dueAt?: string | null;
   notes?: string | null;
   scheduledDate: string;
+  recurrence?: RecurrenceRule | null;
+  sourceApp?: string | null;
 }
 
 export interface UpdateTaskInput {
@@ -151,6 +156,7 @@ export interface UpdateTaskInput {
   dueAt?: string | null;
   notes?: string | null;
   scheduledDate?: string;
+  recurrence?: RecurrenceRule | null;
 }
 
 export interface ReminderPopupPayload {

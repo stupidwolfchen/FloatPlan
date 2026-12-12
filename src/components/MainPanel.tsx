@@ -13,7 +13,11 @@ import {
   ListTodo,
   Lock,
   Minimize2,
+  BookOpen,
+  Headphones,
+  MonitorOff,
   Moon,
+  Repeat,
   Play,
   Plus,
   RotateCcw,
@@ -24,7 +28,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import type { AiActivityEvent, AppSnapshot, FocusState, InlineTaskAlert, PeriodicReminder, Priority, Settings, Task } from '../types';
+import type { AiActivityEvent, AppSnapshot, FocusState, InlineTaskAlert, PeriodicReminder, Priority, RecurrenceRule, Settings, Task } from '../types';
 import { api } from '../lib/api';
 import {
   loadAppearancePrefs,
@@ -36,6 +40,13 @@ import {
   isPrioritySelected,
 } from '../lib/appearance';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
+import {
+  formatRecurrenceLabel,
+  RECURRENCE_OPTIONS,
+} from '../lib/recurrence';
+import { ambientSound, type AmbientSoundState } from '../lib/ambientSound';
+import { hasPendingOnboardingTasks } from '../lib/onboarding';
+import { AmbientSoundPopover } from './AmbientSoundPopover';
 import {
   parseQuickCaptureInput,
   removeTimeTokensFromInput,
@@ -55,6 +66,9 @@ const QuickCaptureModal = React.lazy(() =>
 );
 const SettingsDrawer = React.lazy(() =>
   import('./SettingsDrawer').then((m) => ({ default: m.SettingsDrawer })),
+);
+const QuickGuideModal = React.lazy(() =>
+  import('./QuickGuideModal').then((m) => ({ default: m.QuickGuideModal })),
 );
 import {
   buildIsoFromLocalDateTime,
@@ -114,6 +128,10 @@ interface MainPanelProps {
   onUpdateEstimate: (taskId: string, nextMin: number) => void;
   onSetFocusState: (taskId: string, state: FocusState) => Promise<void>;
   onJumpToSource: (taskId: string) => Promise<void>;
+  presentationDnd?: boolean;
+  onTogglePresentationDnd?: () => void;
+  onClearOnboardingTasks?: () => void;
+  onReplayOnboardingTasks?: () => void;
 }
 
 
@@ -125,6 +143,7 @@ const EMPTY_EDIT_DRAFT: TaskEditDraft = {
   startTime: '',
   dueDate: '',
   dueTime: '',
+  recurrence: null,
 };
 
 export const MainPanel: React.FC<MainPanelProps> = ({
@@ -163,10 +182,19 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   onUpdateEstimate,
   onSetFocusState,
   onJumpToSource,
+  presentationDnd = false,
+  onTogglePresentationDnd,
+  onClearOnboardingTasks,
+  onReplayOnboardingTasks,
 }) => {
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
   const [showSettings, setShowSettings] = useState(false);
+  const [showQuickGuide, setShowQuickGuide] = useState(false);
+  const [showAmbientPopover, setShowAmbientPopover] = useState(false);
+  const [ambientState, setAmbientState] = useState<AmbientSoundState>(() => ambientSound.getState());
+  useEffect(() => ambientSound.subscribe(setAmbientState), []);
+  const [draftRecurrence, setDraftRecurrence] = useState<RecurrenceRule | null>(null);
   const [appearanceMode, setAppearanceMode] = useState<AppearanceMode>(
     () => loadAppearancePrefs().mode,
   );
@@ -453,12 +481,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       startAt: effectiveStartAt,
       dueAt: effectiveDueAt,
       scheduledDate: effectiveScheduled,
+      recurrence: draftRecurrence ?? parsed.recurrence,
     });
     if (created.scheduledDate !== logicalToday) {
       setExtraCalendarTasks((prev) => [...prev.filter((x) => x.id !== created.id), created]);
     }
     setInlineInput('');
     setDraftPriority(null);
+    setDraftRecurrence(null);
     setDraftStartDate('');
     setDraftStartTime('');
     setDraftDueDate('');
@@ -553,6 +583,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       startTime,
       dueDate,
       dueTime,
+      recurrence: task.recurrence ?? null,
     });
   };
 
@@ -942,6 +973,76 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 </div>
               )}
             </div>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowAmbientPopover((v) => !v)}
+                className="relative p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)]"
+                style={{
+                  backgroundColor:
+                    showAmbientPopover || ambientState.kind !== 'off'
+                      ? 'var(--fp-emerald-soft)'
+                      : 'transparent',
+                  color:
+                    ambientState.kind !== 'off'
+                      ? 'var(--fp-emerald)'
+                      : 'var(--fp-text-2)',
+                }}
+                title={isZh ? '微澜环境音（微雨 / 溪流 / 林风）' : 'Ripple Ambient Sound'}
+                aria-label={isZh ? '微澜环境音' : 'Ambient sound'}
+              >
+                <Headphones className="w-3.5 h-3.5" />
+                {ambientState.kind !== 'off' && !ambientState.mutedByDnd && (
+                  <span
+                    className="absolute right-1 bottom-1 w-1.5 h-1.5 rounded-full animate-pulse"
+                    style={{ backgroundColor: 'var(--fp-emerald)' }}
+                  />
+                )}
+              </button>
+              <AmbientSoundPopover
+                open={showAmbientPopover}
+                locale={locale}
+                state={ambientState}
+                onSelectKind={(k) => ambientSound.setKind(k)}
+                onChangeVolume={(v) => ambientSound.setVolume(v)}
+                onClose={() => setShowAmbientPopover(false)}
+              />
+            </div>
+            {onTogglePresentationDnd && (
+              <button
+                type="button"
+                onClick={onTogglePresentationDnd}
+                className="p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)]"
+                style={{
+                  backgroundColor: presentationDnd ? 'var(--fp-amber-soft)' : 'transparent',
+                  color: presentationDnd ? 'var(--fp-amber)' : 'var(--fp-text-2)',
+                }}
+                title={
+                  isZh
+                    ? presentationDnd
+                      ? '退出投屏免打扰'
+                      : '投屏免打扰（会议/演示时隐藏胶囊并静音提醒）'
+                    : presentationDnd
+                      ? 'Exit Presentation DND'
+                      : 'Presentation DND (hide capsule & mute alerts)'
+                }
+                aria-label={isZh ? '投屏免打扰' : 'Presentation DND'}
+              >
+                <MonitorOff className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowQuickGuide(true)}
+              className="p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)]"
+              style={{
+                color: showQuickGuide ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+              }}
+              title={isZh ? '30 秒上手速查卡' : '30-Second Quick Guide'}
+              aria-label={isZh ? '30 秒速查卡' : 'Quick Guide'}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+            </button>
             <button
               type="button"
               onClick={handleQuickToggleTheme}
@@ -1016,6 +1117,31 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           </div>
         )}
 
+        {presentationDnd && (
+          <div
+            className="rounded-xl px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-2 shrink-0"
+            style={{
+              backgroundColor: 'var(--fp-amber-soft)',
+              border: '1px solid var(--fp-amber-border)',
+              color: 'var(--fp-amber)',
+            }}
+          >
+            <span className="truncate font-medium">
+              {isZh ? '投屏免打扰已开启 · 已静音提醒与环境音' : 'Presentation DND active · Alerts & audio muted'}
+            </span>
+            {onTogglePresentationDnd && (
+              <button
+                type="button"
+                onClick={onTogglePresentationDnd}
+                className="shrink-0 rounded-md px-2 py-0.5 text-[10.5px] font-medium"
+                style={{ backgroundColor: 'var(--fp-card)', color: 'var(--fp-amber)' }}
+              >
+                {isZh ? '退出' : 'Exit'}
+              </button>
+            )}
+          </div>
+        )}
+
         {showSettings ? (
           <React.Suspense fallback={null}>
             <SettingsDrawer
@@ -1029,6 +1155,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               onPreviewPeriodic={onPreviewPeriodic}
               onPreviewTaskAlert={onPreviewTaskAlert}
               onSimulateAiActivity={onSimulateAiActivity}
+              onOpenQuickGuide={() => setShowQuickGuide(true)}
             />
           </React.Suspense>
         ) : (
@@ -1482,6 +1609,43 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </div>
             )}
 
+            {activeView === 'today' && hasPendingOnboardingTasks(todayTasks) && (
+              <div
+                className="rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0"
+                style={{
+                  backgroundColor: 'var(--fp-emerald-soft)',
+                  border: '1px solid var(--fp-emerald-border)',
+                }}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-emerald)' }} />
+                  <span className="text-[11px] truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+                    {isZh ? '新手体验 · 勾掉示范任务即可熟悉核心玩法' : 'Starter guide · Check off the sample tasks to explore'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickGuide(true)}
+                    className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium"
+                    style={{ backgroundColor: 'var(--fp-card)', color: 'var(--fp-emerald)' }}
+                  >
+                    {isZh ? '速查卡' : 'Guide'}
+                  </button>
+                  {onClearOnboardingTasks && (
+                    <button
+                      type="button"
+                      onClick={onClearOnboardingTasks}
+                      className="rounded-md px-1.5 py-0.5 text-[10.5px]"
+                      style={{ color: 'var(--fp-text-3)' }}
+                    >
+                      {isZh ? '清空示例' : 'Clear'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {activeView === 'calendar' ? (
               <React.Suspense fallback={null}>
                 <CalendarView
@@ -1776,6 +1940,41 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       </button>
                       <button
                         type="button"
+                        onClick={() => {
+                          const cur = draftRecurrence ?? inlineParsed.recurrence;
+                          const idx = cur ? RECURRENCE_OPTIONS.indexOf(cur) : -1;
+                          setDraftRecurrence(
+                            idx === RECURRENCE_OPTIONS.length - 1 ? null : RECURRENCE_OPTIONS[idx + 1],
+                          );
+                        }}
+                        className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] transition-colors"
+                        style={
+                          (draftRecurrence ?? inlineParsed.recurrence)
+                            ? {
+                                backgroundColor: 'var(--fp-amber-soft)',
+                                borderColor: 'var(--fp-amber-border)',
+                                color: 'var(--fp-amber)',
+                                fontWeight: 500,
+                              }
+                            : {
+                                backgroundColor: 'var(--fp-card-subtle)',
+                                borderColor: 'transparent',
+                                color: 'var(--fp-text-3)',
+                              }
+                        }
+                        title={isZh ? '点击切换重复周期（每日 / 工作日 / 每周）' : 'Cycle repeat (Daily / Weekdays / Weekly)'}
+                      >
+                        <Repeat className="w-2.5 h-2.5" />
+                        <span>
+                          {(draftRecurrence ?? inlineParsed.recurrence)
+                            ? formatRecurrenceLabel(draftRecurrence ?? inlineParsed.recurrence, locale)
+                            : isZh
+                              ? '重复'
+                              : 'Repeat'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setShowRangeOptions((v) => !v)}
                         className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] transition-colors"
                         style={
@@ -2067,6 +2266,19 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         )}
       </div>
 
+      {showQuickGuide && (
+        <React.Suspense fallback={null}>
+          <QuickGuideModal
+            open={showQuickGuide}
+            locale={locale}
+            shortcutQuickCapture={settings.shortcutQuickCapture}
+            shortcutToggleMode={settings.shortcutToggleMode}
+            onClose={() => setShowQuickGuide(false)}
+            onReplayOnboarding={onReplayOnboardingTasks}
+          />
+        </React.Suspense>
+      )}
+
       {/* In-Panel Spotlight Quick Capture Modal (⌘K / Ctrl+K) */}
       {quickCaptureOpen && (
         <React.Suspense fallback={null}>
@@ -2084,6 +2296,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             startAt: payload.startAt,
             dueAt: payload.dueAt,
             scheduledDate: payload.scheduledDate,
+            recurrence: payload.recurrence ?? null,
           });
           if (created.scheduledDate !== logicalToday) {
             setExtraCalendarTasks((prev) => [...prev.filter((x) => x.id !== created.id), created]);

@@ -32,6 +32,7 @@ use window::{
 };
 
 pub struct DbState(pub Arc<Mutex<Database>>);
+pub struct PresentationDndState(pub Mutex<bool>);
 
 #[derive(Debug, Clone, Default)]
 pub struct ActiveShortcuts {
@@ -492,6 +493,29 @@ fn handle_reminder_popup_action(
     Ok(())
 }
 
+
+#[tauri::command]
+fn set_presentation_dnd(
+    app: AppHandle,
+    dnd_state: State<PresentationDndState>,
+    enabled: bool,
+) -> Result<(), String> {
+    if let Ok(mut guard) = dnd_state.0.lock() {
+        *guard = enabled;
+    }
+    if enabled {
+        let _ = hide_reminder_popup_window(&app);
+        let _ = hide_quick_capture_window(&app);
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.hide();
+        }
+    } else if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+    }
+    let _ = app.emit("presentation-dnd-changed", enabled);
+    Ok(())
+}
+
 #[tauri::command]
 fn set_click_through(app: AppHandle, enabled: bool) -> Result<bool, String> {
     set_click_through_mode(&app, enabled)
@@ -648,12 +672,14 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| format!("tray item: {e}"))?;
     let mode_item = MenuItem::with_id(app, "toggle_mode", "切换胶囊 / 面板", true, None::<&str>)
         .map_err(|e| format!("tray item: {e}"))?;
+    let dnd_item = MenuItem::with_id(app, "presentation_dnd", "投屏免打扰 (隐藏胶囊与提醒)", true, None::<&str>)
+        .map_err(|e| format!("tray item: {e}"))?;
     let quit_item = MenuItem::with_id(app, "quit", "退出微澜 RippleDesk", true, None::<&str>)
         .map_err(|e| format!("tray item: {e}"))?;
 
     let menu = Menu::with_items(
         app,
-        &[&show_item, &capture_item, &mode_item, &quit_item],
+        &[&show_item, &capture_item, &mode_item, &dnd_item, &quit_item],
     )
     .map_err(|e| format!("tray menu: {e}"))?;
 
@@ -692,6 +718,29 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
                         }
                     }
                 }
+            }
+            "presentation_dnd" => {
+                let next_enabled = if let Some(dnd_state) = app.try_state::<PresentationDndState>() {
+                    if let Ok(mut guard) = dnd_state.0.lock() {
+                        *guard = !*guard;
+                        *guard
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+                if next_enabled {
+                    let _ = hide_reminder_popup_window(app);
+                    let _ = hide_quick_capture_window(app);
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.hide();
+                    }
+                } else if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.show();
+                    let _ = win.set_focus();
+                }
+                let _ = app.emit("presentation-dnd-changed", next_enabled);
             }
             "quit" => {
                 if let (Some(win), Some(db_state)) = (
@@ -865,6 +914,7 @@ pub fn run() {
             Some(vec![]),
         ))
         .manage(ClickThroughState(Mutex::new(false)))
+        .manage(PresentationDndState(Mutex::new(false)))
         .manage(CapsuleLayoutState(Mutex::new(0.0)))
         .manage(CapsuleCollapsedState(Mutex::new(false)))
         .manage(ReminderPopupState(Mutex::new(None)))
@@ -987,6 +1037,7 @@ pub fn run() {
             save_reminder_popup_position,
             handle_reminder_popup_action,
             set_click_through,
+            set_presentation_dnd,
             reset_panel_size,
             update_shortcuts,
             export_to_file,

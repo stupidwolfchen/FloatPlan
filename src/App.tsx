@@ -27,6 +27,14 @@ import {
   playSoftChime,
 } from './lib/reminders';
 import { getTaskElapsedSec } from './lib/sorting';
+import { ambientSound } from './lib/ambientSound';
+import { computeNextOccurrenceDate, formatNextDateFriendly, normalizeRecurrence } from './lib/recurrence';
+import {
+  getOnboardingSeeds,
+  isOnboardingSeeded,
+  markOnboardingSeeded,
+  ONBOARDING_SOURCE_APP,
+} from './lib/onboarding';
 import { FocusCapsule } from './components/FocusCapsule';
 import { MainPanel } from './components/MainPanel';
 const QuickCaptureWindow = React.lazy(() =>
@@ -112,6 +120,8 @@ const MainAppView: React.FC = () => {
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [clickThrough, setClickThrough] = useState(false);
+  const [presentationDnd, setPresentationDnd] = useState(false);
+  const onboardingCheckedRef = useRef(false);
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null);
   const [undoPaused, setUndoPaused] = useState(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
@@ -1090,6 +1100,95 @@ const MainAppView: React.FC = () => {
     await refresh();
   };
 
+
+  useEffect(() => {
+    ambientSound.setDndSuppressed(presentationDnd);
+  }, [presentationDnd]);
+
+  useEffect(() => {
+    if (!isTauriEnv()) return;
+    let unlisten: (() => void) | undefined;
+    void import('@tauri-apps/api/event').then(({ listen }) =>
+      listen<boolean>('presentation-dnd-changed', (ev) => {
+        setPresentationDnd(Boolean(ev.payload));
+      }).then((fn) => {
+        unlisten = fn;
+      }),
+    );
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
+  // First-launch playable onboarding starter tasks (only when DB has 0 historical tasks)
+  useEffect(() => {
+    if (!snapshot || onboardingCheckedRef.current || isOnboardingSeeded()) return;
+    onboardingCheckedRef.current = true;
+    if (snapshot.todayTasks.length > 0 || snapshot.rolloverTasks.length > 0) {
+      markOnboardingSeeded();
+      return;
+    }
+    void (async () => {
+      const history = await api.getHistoryTasks(365);
+      if (history.length > 0) {
+        markOnboardingSeeded();
+        return;
+      }
+      const seeds = getOnboardingSeeds(locale);
+      for (const seed of seeds) {
+        const created = await api.createTask({
+          title: seed.title,
+          priority: seed.priority,
+          estimatedMin: seed.estimatedMin,
+          notes: seed.notes,
+          scheduledDate: snapshot.logicalToday,
+          recurrence: seed.recurrence,
+          sourceApp: ONBOARDING_SOURCE_APP,
+        });
+        for (const sub of seed.subtasks) {
+          await api.addSubtask(created.id, sub);
+        }
+      }
+      markOnboardingSeeded();
+      await refresh();
+    })();
+  }, [snapshot, locale]);
+
+  const handleTogglePresentationDnd = async () => {
+    const next = !presentationDnd;
+    setPresentationDnd(next);
+    await api.setPresentationDnd(next);
+  };
+
+  const handleClearOnboardingTasks = async () => {
+    if (!snapshot) return;
+    const targets = snapshot.todayTasks.filter((t) => t.sourceApp === ONBOARDING_SOURCE_APP);
+    for (const item of targets) {
+      await api.softDeleteTask(item.id);
+    }
+    await refresh();
+  };
+
+  const handleReplayOnboardingTasks = async () => {
+    if (!snapshot) return;
+    const seeds = getOnboardingSeeds(locale);
+    for (const seed of seeds) {
+      const created = await api.createTask({
+        title: seed.title,
+        priority: seed.priority,
+        estimatedMin: seed.estimatedMin,
+        notes: seed.notes,
+        scheduledDate: snapshot.logicalToday,
+        recurrence: seed.recurrence,
+        sourceApp: ONBOARDING_SOURCE_APP,
+      });
+      for (const sub of seed.subtasks) {
+        await api.addSubtask(created.id, sub);
+      }
+    }
+    await refresh();
+  };
+
   const handleToggleCompleteWithUndo = async (task: Task) => {
     const prevSnapshot = snapshot;
     const completing = task.status === 'pending';
@@ -1109,7 +1208,7 @@ const MainAppView: React.FC = () => {
         updatedAt: nowIso,
       };
     });
-    if (completing && prevSnapshot?.settings.soundEnabled) {
+    if (completing && prevSnapshot?.settings.soundEnabled && !presentationDnd) {
       playCompletionSound();
     }
 
@@ -1117,7 +1216,22 @@ const MainAppView: React.FC = () => {
       await api.toggleComplete(task.id);
       await refresh();
       if (completing) {
-        showUndo('complete', task.title, msg.app.completedUndo(task.title), async () => {
+        const recRule = normalizeRecurrence(task.recurrence);
+        const todayYmd = prevSnapshot?.logicalToday ?? task.scheduledDate;
+        const undoLabel = recRule
+          ? locale === 'en'
+            ? `Completed "${task.title}" · Next scheduled for ${formatNextDateFriendly(
+                computeNextOccurrenceDate(task.scheduledDate, recRule, todayYmd),
+                todayYmd,
+                locale,
+              )}`
+            : `已完成「${task.title}」· 已自动排入 ${formatNextDateFriendly(
+                computeNextOccurrenceDate(task.scheduledDate, recRule, todayYmd),
+                todayYmd,
+                locale,
+              )}`
+          : msg.app.completedUndo(task.title);
+        showUndo('complete', task.title, undoLabel, async () => {
           await api.toggleComplete(task.id);
           await refresh();
         });
@@ -1270,6 +1384,10 @@ const MainAppView: React.FC = () => {
           onSaveSettings={handleSaveSettings}
           onCollapseCapsule={() => void api.setWindowMode('capsule').then(refresh)}
           onToggleCompleteWithUndo={handleToggleCompleteWithUndo}
+          presentationDnd={presentationDnd}
+          onTogglePresentationDnd={() => void handleTogglePresentationDnd()}
+          onClearOnboardingTasks={() => void handleClearOnboardingTasks()}
+          onReplayOnboardingTasks={() => void handleReplayOnboardingTasks()}
           recentDeletedTasks={recentDeleted}
           onRestoreDeletedTask={handleRestoreDeletedTask}
           onSoftDeleteWithUndo={handleSoftDeleteWithUndo}

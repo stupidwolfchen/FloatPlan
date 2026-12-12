@@ -10,6 +10,7 @@ import {
   ExternalLink,
   GripVertical,
   ListPlus,
+  Repeat,
   Paperclip,
   Pause,
   Pencil,
@@ -20,7 +21,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { Priority, SortMode, Task } from '../../types';
+import type { Priority, RecurrenceRule, SortMode, Task } from '../../types';
+import { formatRecurrenceLabel, RECURRENCE_OPTIONS } from '../../lib/recurrence';
 import { api } from '../../lib/api';
 import type { ResolvedLocale } from '../../lib/i18n';
 import { getMessages } from '../../lib/i18n';
@@ -55,6 +57,7 @@ export interface TaskEditDraft {
   startTime: string;
   dueDate: string;
   dueTime: string;
+  recurrence: RecurrenceRule | null;
 }
 
 interface TaskCardProps {
@@ -494,7 +497,7 @@ Click to expand full title & steps · Right-click to rename`
           </div>
 
           {/* Calm Metadata Row: Start / Due / Subtasks (Zero Duration/Timer Text; Subtask badge only when totalSubs > 0) */}
-          {(startLabel || dueLabel || totalSubs > 0) && (
+          {(startLabel || dueLabel || task.recurrence || totalSubs > 0) && (
             <div
               className="mt-1 flex items-center gap-2 flex-wrap text-[10.5px] font-mono tabular-nums"
               style={{ color: 'var(--fp-text-3)' }}
@@ -522,6 +525,22 @@ Click to expand full title & steps · Right-click to rename`
                   {t.duePrefix}
                   {dueLabel}
                   {overdue ? t.overdueSuffix : ''}
+                </button>
+              )}
+              {task.recurrence && (
+                <button
+                  type="button"
+                  onClick={() => onOpenEditor(task)}
+                  className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-md px-1 py-0.5 hover:opacity-90 transition-opacity"
+                  style={{
+                    backgroundColor: 'var(--fp-amber-soft)',
+                    color: 'var(--fp-amber)',
+                    fontFamily: 'inherit',
+                  }}
+                  title={isZh ? '重复周期（完成后自动排入下一期）' : 'Recurring schedule'}
+                >
+                  <Repeat className="w-2.5 h-2.5" />
+                  <span>{formatRecurrenceLabel(task.recurrence, locale)}</span>
                 </button>
               )}
               {totalSubs > 0 && (
@@ -817,6 +836,64 @@ Click to expand full title & steps · Right-click to rename`
               }));
             }}
           />
+
+          {/* Recurrence Rule Selector */}
+          <div className="flex items-center justify-between gap-1.5 px-0.5">
+            <span className="inline-flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+              <Repeat className="w-3 h-3" />
+              {isZh ? '重复周期' : 'Repeat'}
+            </span>
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => onChangeEditDraft((prev) => ({ ...prev, recurrence: null }))}
+                className="rounded-md px-1.5 py-0.5 text-[10px] border transition-colors"
+                style={
+                  !editDraft.recurrence
+                    ? {
+                        backgroundColor: 'var(--fp-accent-soft)',
+                        borderColor: 'var(--fp-accent-border)',
+                        color: 'var(--fp-accent)',
+                        fontWeight: 500,
+                      }
+                    : {
+                        backgroundColor: 'var(--fp-card-subtle)',
+                        borderColor: 'transparent',
+                        color: 'var(--fp-text-3)',
+                      }
+                }
+              >
+                {isZh ? '不重复' : 'None'}
+              </button>
+              {RECURRENCE_OPTIONS.map((rule) => {
+                const active = editDraft.recurrence === rule;
+                return (
+                  <button
+                    key={rule}
+                    type="button"
+                    onClick={() => onChangeEditDraft((prev) => ({ ...prev, recurrence: rule }))}
+                    className="rounded-md px-1.5 py-0.5 text-[10px] border transition-colors"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--fp-amber-soft)',
+                            borderColor: 'var(--fp-amber-border)',
+                            color: 'var(--fp-amber)',
+                            fontWeight: 500,
+                          }
+                        : {
+                            backgroundColor: 'var(--fp-card-subtle)',
+                            borderColor: 'transparent',
+                            color: 'var(--fp-text-3)',
+                          }
+                    }
+                  >
+                    {formatRecurrenceLabel(rule, locale)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Built-in Lightweight "+ 拆解步骤" Input inside Editor */}
           <div

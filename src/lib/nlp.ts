@@ -1,7 +1,8 @@
-import type { Priority } from '../types';
+import type { Priority, RecurrenceRule } from '../types';
+import { formatRecurrenceLabel } from './recurrence';
 import type { ResolvedLocale } from './i18n';
 
-export type ParsedTokenKind = 'priority' | 'duration' | 'date' | 'timeRange';
+export type ParsedTokenKind = 'priority' | 'duration' | 'date' | 'timeRange' | 'recurrence';
 
 export interface ParsedToken {
   id: string;
@@ -17,6 +18,7 @@ export interface ParsedTaskDraft {
   startAt: string | null;
   dueAt: string | null;
   scheduledDate: string;
+  recurrence: RecurrenceRule | null;
   isPastDueTime: boolean;
   suggestedTomorrowStartAt: string | null;
   suggestedTomorrowDueAt: string | null;
@@ -141,6 +143,69 @@ export function removeTimeTokensFromInput(raw: string): string {
   return cleaned.replace(/\s{2,}/g, ' ').trim();
 }
 
+
+const RECURRENCE_TOKEN_PATTERN =
+  /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(每个工作日|工作日|周一到周五|周一至周五|每天|每日|每周|每星期|every\s+weekday|weekdays|every\s+day|everyday|daily|every\s+week|weekly)(?=\s|$|[\u4e00-\u9fff])/gi;
+
+function parseRecurrenceToken(
+  raw: string,
+  locale: ResolvedLocale,
+  ignoredTokens?: ReadonlySet<string>,
+): { recurrence: RecurrenceRule | null; cleaned: string; token: ParsedToken | null } {
+  let recurrence: RecurrenceRule | null = null;
+  let matchedToken: ParsedToken | null = null;
+
+  const cleaned = raw.replace(RECURRENCE_TOKEN_PATTERN, (full, kw: string) => {
+    const tokenId = `recurrence:${kw}`;
+    if (ignoredTokens?.has(tokenId)) {
+      return full;
+    }
+    const lower = kw.toLowerCase().replace(/\s+/g, ' ').trim();
+    let rule: RecurrenceRule = 'daily';
+    if (
+      lower === '每个工作日' ||
+      lower === '工作日' ||
+      lower === '周一到周五' ||
+      lower === '周一至周五' ||
+      lower === 'weekdays' ||
+      lower === 'every weekday'
+    ) {
+      rule = 'weekdays';
+    } else if (lower === '每周' || lower === '每星期' || lower === 'weekly' || lower === 'every week') {
+      rule = 'weekly';
+    } else {
+      rule = 'daily';
+    }
+    recurrence = rule;
+    matchedToken = {
+      id: tokenId,
+      kind: 'recurrence',
+      raw: kw,
+      label: formatRecurrenceLabel(rule, locale),
+    };
+    return ' ';
+  });
+  return { recurrence, cleaned, token: matchedToken };
+}
+
+export function replaceRecurrenceTokenInInput(
+  raw: string,
+  nextRule: RecurrenceRule | null,
+  locale: ResolvedLocale = 'zh-CN',
+): { text: string; replaced: boolean } {
+  let replaced = false;
+  const replacement = nextRule ? formatRecurrenceLabel(nextRule, locale) : ' ';
+  const updated = raw.replace(RECURRENCE_TOKEN_PATTERN, () => {
+    replaced = true;
+    return replacement;
+  });
+  if (!replaced) {
+    return { text: raw, replaced: false };
+  }
+  const normalized = updated.replace(/\s{2,}/g, ' ').replace(/^\s+/, '');
+  return { text: normalized, replaced: true };
+}
+
 function parseDurationToken(
   raw: string,
   ignoredTokens?: ReadonlySet<string>,
@@ -218,6 +283,14 @@ export function parseQuickCaptureInput(
   );
   text = afterPriority;
   if (priToken) tokens.push(priToken);
+
+  const { recurrence, cleaned: afterRecurrence, token: recToken } = parseRecurrenceToken(
+    text,
+    locale,
+    ignoredTokens,
+  );
+  text = afterRecurrence;
+  if (recToken) tokens.push(recToken);
 
   const {
     estimatedMin: explicitEstimatedMin,
@@ -480,6 +553,7 @@ export function parseQuickCaptureInput(
     startAt,
     dueAt,
     scheduledDate,
+    recurrence,
     isPastDueTime,
     suggestedTomorrowStartAt,
     suggestedTomorrowDueAt,

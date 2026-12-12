@@ -59,6 +59,7 @@ interface SettingsDrawerProps {
   onPreviewPeriodic: () => void;
   onPreviewTaskAlert: () => void;
   onSimulateAiActivity?: () => void;
+  onOpenQuickGuide?: () => void;
 }
 
 type SettingsTab = 'appearance' | 'reminders' | 'shortcuts' | 'general';
@@ -175,6 +176,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onPreviewPeriodic,
   onPreviewTaskAlert,
   onSimulateAiActivity,
+  onOpenQuickGuide,
 }) => {
   const s = getMessages(locale).settings;
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
@@ -508,6 +510,22 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               title={isZh ? `当前版本 v${pkg.version}` : `Version v${pkg.version}`}
             >
               v{pkg.version}
+              {onOpenQuickGuide && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenQuickGuide();
+                  }}
+                  className="ml-2 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-85"
+                  style={{
+                    backgroundColor: 'var(--fp-accent-soft)',
+                    color: 'var(--fp-accent)',
+                  }}
+                >
+                  {locale === 'zh-CN' ? '30 秒速查卡' : 'Quick Guide'}
+                </button>
+              )}
             </span>
           </div>
           <span className="text-[10.5px] font-mono text-[var(--fp-text-3)]">
