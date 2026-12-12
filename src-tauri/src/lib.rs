@@ -890,39 +890,19 @@ pub fn run() {
                     let _ = apply_window_mode(app.handle(), &db, &initial_settings.window_mode);
                 };
             }
-            reposition_reminder_popup_if_visible(app.handle(), &initial_settings);
-
             setup_shortcuts(app.handle(), &initial_settings);
             if let Err(e) = setup_tray(app.handle()) {
                 eprintln!("Tray setup warning: {e}");
             }
 
-            if let Some(qc_win) = app.get_webview_window("quick-capture") {
-                let app_handle = app.handle().clone();
-                qc_win.on_window_event(move |event| {
-                    if let WindowEvent::Focused(false) = event {
-                        let _ = hide_quick_capture_window(&app_handle);
-                    }
-                });
-            }
-
-            if let Some(reminder_win) = app.get_webview_window("reminder-popup") {
-                let app_handle = app.handle().clone();
-                reminder_win.on_window_event(move |event| {
-                    if let WindowEvent::Moved(_) = event {
-                        if let (Some(win), Some(db_state)) = (
-                            app_handle.get_webview_window("reminder-popup"),
-                            app_handle.try_state::<DbState>(),
-                        ) {
-                            if win.is_visible().unwrap_or(false) {
-                                if let Ok(db) = db_state.0.lock() {
-                                    let _ = save_reminder_popup_position_window(&app_handle, &db);
-                                }
-                            }
-                        }
-                    }
-                });
-            }
+            // Defer daily SQLite VACUUM INTO backup & expired trash cleanup off the startup UI thread
+            let db_for_maintenance = Arc::clone(&db_arc);
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                if let Ok(db) = db_for_maintenance.lock() {
+                    db.run_startup_maintenance();
+                }
+            });
 
             if let Some(main_win) = app.get_webview_window("main") {
                 let app_handle = app.handle().clone();

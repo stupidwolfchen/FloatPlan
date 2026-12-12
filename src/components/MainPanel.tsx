@@ -48,8 +48,12 @@ import {
   sortTasks,
   formatMinutesCompact,
 } from '../lib/sorting';
-import { QuickCaptureModal } from './QuickCaptureModal';
-import { SettingsDrawer } from './SettingsDrawer';
+const QuickCaptureModal = React.lazy(() =>
+  import('./QuickCaptureModal').then((m) => ({ default: m.QuickCaptureModal })),
+);
+const SettingsDrawer = React.lazy(() =>
+  import('./SettingsDrawer').then((m) => ({ default: m.SettingsDrawer })),
+);
 import {
   buildIsoFromLocalDateTime,
   TimeRangePicker,
@@ -62,11 +66,15 @@ import {
   SproutBadge,
   SunriseEmptyIllustration,
 } from './VisualFeedback';
-import { CalendarView } from './panel/CalendarView';
+const CalendarView = React.lazy(() =>
+  import('./panel/CalendarView').then((m) => ({ default: m.CalendarView })),
+);
 import { FocusedStrip } from './panel/FocusedStrip';
 import { RolloverBanner } from './panel/RolloverBanner';
 import { PRIORITY_BADGE, TaskCard, type TaskEditDraft } from './panel/TaskCard';
-import { TrajectoryView } from './panel/TrajectoryView';
+const TrajectoryView = React.lazy(() =>
+  import('./panel/TrajectoryView').then((m) => ({ default: m.TrajectoryView })),
+);
 
 interface MainPanelProps {
   snapshot: AppSnapshot;
@@ -950,18 +958,20 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         )}
 
         {showSettings ? (
-          <SettingsDrawer
-            locale={locale}
-            settings={settings}
-            backupStatus={backupStatus}
-            logicalToday={logicalToday}
-            onSaveSettings={onSaveSettings}
-            onClose={() => setShowSettings(false)}
-            onImported={onRefresh}
-            onPreviewPeriodic={onPreviewPeriodic}
-            onPreviewTaskAlert={onPreviewTaskAlert}
-            onSimulateAiActivity={onSimulateAiActivity}
-          />
+          <React.Suspense fallback={null}>
+            <SettingsDrawer
+              locale={locale}
+              settings={settings}
+              backupStatus={backupStatus}
+              logicalToday={logicalToday}
+              onSaveSettings={onSaveSettings}
+              onClose={() => setShowSettings(false)}
+              onImported={onRefresh}
+              onPreviewPeriodic={onPreviewPeriodic}
+              onPreviewTaskAlert={onPreviewTaskAlert}
+              onSimulateAiActivity={onSimulateAiActivity}
+            />
+          </React.Suspense>
         ) : (
           <>
             {/* Navigation & Pure-Graphic Focus Rhythm Trigger Row */}
@@ -1395,22 +1405,26 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             )}
 
             {activeView === 'calendar' ? (
-              <CalendarView
-                tasks={calendarTasks}
-                logicalToday={logicalToday}
-                locale={locale}
-                onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
-                onToggleFocus={(id) => void onToggleFocus(id)}
-                onQuickAddForDate={handleCalendarQuickAdd}
-              />
+              <React.Suspense fallback={null}>
+                <CalendarView
+                  tasks={calendarTasks}
+                  logicalToday={logicalToday}
+                  locale={locale}
+                  onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
+                  onToggleFocus={(id) => void onToggleFocus(id)}
+                  onQuickAddForDate={handleCalendarQuickAdd}
+                />
+              </React.Suspense>
             ) : activeView === 'trajectory' ? (
-              <TrajectoryView
-                tasks={trajectoryTasks}
-                logicalToday={logicalToday}
-                locale={locale}
-                aiActivityCount={aiActivities.length}
-                aiActivities={aiActivities}
-              />
+              <React.Suspense fallback={null}>
+                <TrajectoryView
+                  tasks={trajectoryTasks}
+                  logicalToday={logicalToday}
+                  locale={locale}
+                  aiActivityCount={aiActivities.length}
+                  aiActivities={aiActivities}
+                />
+              </React.Suspense>
             ) : (
               <>
                 {urgentAlertTask && !activeTaskAlert && (
@@ -1966,8 +1980,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       </div>
 
       {/* In-Panel Spotlight Quick Capture Modal (⌘K / Ctrl+K) */}
-      <QuickCaptureModal
-        open={quickCaptureOpen}
+      {quickCaptureOpen && (
+        <React.Suspense fallback={null}>
+          <QuickCaptureModal
+            open={quickCaptureOpen}
         locale={locale}
         rolloverHour={settings.rolloverHour}
         logicalToday={logicalToday}
@@ -1990,6 +2006,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           }
         }}
       />
+        </React.Suspense>
+      )}
     </div>
   );
 };

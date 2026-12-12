@@ -4,6 +4,18 @@ import { App } from './App';
 import { isTauriEnv } from './lib/api';
 import './styles/index.css';
 
+// Tag OS platform on <html> so CSS can optimize transparent WebView2 compositing on Windows
+(() => {
+  const ua = typeof navigator !== 'undefined' ? `${navigator.userAgent} ${navigator.platform}` : '';
+  if (/win/i.test(ua)) {
+    document.documentElement.dataset.platform = 'windows';
+  } else if (/mac/i.test(ua)) {
+    document.documentElement.dataset.platform = 'macos';
+  } else {
+    document.documentElement.dataset.platform = 'other';
+  }
+})();
+
 // Disable native WebView context menu ("Reload / 重新加载") outside editable text fields
 window.addEventListener('contextmenu', (e) => {
   const target = e.target as HTMLElement | null;

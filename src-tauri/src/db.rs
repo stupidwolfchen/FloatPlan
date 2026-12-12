@@ -355,8 +355,6 @@ impl Database {
             backup_dir: Some(backup_dir),
         };
         db.init_schema()?;
-        db.purge_expired_trash()?;
-        let _ = db.ensure_daily_backup();
         Ok(db)
     }
 
@@ -465,6 +463,11 @@ impl Database {
             )
             .map_err(|e| format!("migrate {column_name}: {e}"))?;
         Ok(())
+    }
+
+    pub fn run_startup_maintenance(&self) {
+        let _ = self.purge_expired_trash();
+        let _ = self.ensure_daily_backup();
     }
 
     fn purge_expired_trash(&self) -> Result<(), String> {

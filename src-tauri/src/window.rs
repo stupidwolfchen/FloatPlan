@@ -1,7 +1,7 @@
 use crate::db::Database;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 pub const PANEL_WIDTH: f64 = 420.0;
 pub const PANEL_HEIGHT: f64 = 660.0;
@@ -680,10 +680,81 @@ pub fn set_capsule_layout_window(
     Ok(placement.to_string())
 }
 
+fn ensure_quick_capture_window(app: &AppHandle) -> Result<WebviewWindow, String> {
+    if let Some(win) = app.get_webview_window("quick-capture") {
+        return Ok(win);
+    }
+
+    let win = WebviewWindowBuilder::new(
+        app,
+        "quick-capture",
+        WebviewUrl::App("index.html?view=quick-capture".into()),
+    )
+    .title("微澜 · 快速记录")
+    .inner_size(QUICK_CAPTURE_WIDTH, QUICK_CAPTURE_HEIGHT)
+    .visible(false)
+    .transparent(true)
+    .decorations(false)
+    .always_on_top(true)
+    .shadow(false)
+    .resizable(false)
+    .skip_taskbar(true)
+    .build()
+    .map_err(|e| format!("create quick-capture window: {e}"))?;
+
+    let app_handle = app.clone();
+    win.on_window_event(move |event| {
+        if let WindowEvent::Focused(false) = event {
+            let _ = hide_quick_capture_window(&app_handle);
+        }
+    });
+
+    Ok(win)
+}
+
+fn ensure_reminder_popup_window(app: &AppHandle) -> Result<WebviewWindow, String> {
+    if let Some(win) = app.get_webview_window("reminder-popup") {
+        return Ok(win);
+    }
+
+    let win = WebviewWindowBuilder::new(
+        app,
+        "reminder-popup",
+        WebviewUrl::App("index.html?view=reminder-popup".into()),
+    )
+    .title("微澜 · 提醒")
+    .inner_size(REMINDER_POPUP_WIDTH, REMINDER_POPUP_HEIGHT)
+    .visible(false)
+    .transparent(true)
+    .decorations(false)
+    .always_on_top(true)
+    .shadow(false)
+    .resizable(false)
+    .skip_taskbar(true)
+    .build()
+    .map_err(|e| format!("create reminder-popup window: {e}"))?;
+
+    let app_handle = app.clone();
+    win.on_window_event(move |event| {
+        if let WindowEvent::Moved(_) = event {
+            if let (Some(w), Some(db_state)) = (
+                app_handle.get_webview_window("reminder-popup"),
+                app_handle.try_state::<crate::DbState>(),
+            ) {
+                if w.is_visible().unwrap_or(false) {
+                    if let Ok(db) = db_state.0.lock() {
+                        let _ = save_reminder_popup_position_window(&app_handle, &db);
+                    }
+                }
+            }
+        }
+    });
+
+    Ok(win)
+}
+
 pub fn toggle_quick_capture_window(app: &AppHandle) -> Result<(), String> {
-    let win = app
-        .get_webview_window("quick-capture")
-        .ok_or_else(|| "quick-capture window not found".to_string())?;
+    let win = ensure_quick_capture_window(app)?;
 
     if win.is_visible().unwrap_or(false) {
         let _ = win.hide();
@@ -737,9 +808,7 @@ pub fn show_reminder_popup_window(
         }
     }
 
-    let win = app
-        .get_webview_window("reminder-popup")
-        .ok_or_else(|| "reminder-popup window not found".to_string())?;
+    let win = ensure_reminder_popup_window(app)?;
 
     let settings = db.get_settings().unwrap_or_default();
     let bounds = primary_logical_bounds(&win);
