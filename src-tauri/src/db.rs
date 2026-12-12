@@ -2029,16 +2029,15 @@ mod tests {
         for idx in 0..5 {
             let task = db
                 .create_task(CreateTaskInput {
-                    title: format!("任务 {idx,
-            recurrence: None,
-            source_app: None,
-        }"),
+                    title: format!("任务 {idx}"),
                     priority: Some("P2".to_string()),
                     estimated_min: Some(30),
                     start_at: None,
                     due_at: None,
                     notes: None,
                     scheduled_date: "2026-12-07".to_string(),
+                    recurrence: None,
+                    source_app: None,
                 })
                 .unwrap();
             ids.push(task.id);
