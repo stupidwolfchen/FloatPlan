@@ -70,7 +70,10 @@ export const LiveProgressBar: React.FC<LiveProgressBarProps> = ({ task, isUrgent
     return () => window.clearInterval(id);
   }, [isRunning, task.subtasks.length, task.estimatedMin, task.focusStartedAt, task.actualSec]);
 
-  let ratio = 0;
+  const barColor = isUrgent ? 'var(--fp-rose)' : (accentColor ?? 'var(--fp-accent)');
+
+  let ratio: number | null = null;
+  let isAmbientShimmer = false;
   if (task.subtasks.length > 0) {
     const done = task.subtasks.filter((s) => s.completed).length;
     ratio = Math.min(1, done / task.subtasks.length);
@@ -78,24 +81,31 @@ export const LiveProgressBar: React.FC<LiveProgressBarProps> = ({ task, isUrgent
     const elapsedSec = getTaskElapsedSec(task, now);
     ratio = Math.min(1, elapsedSec / (task.estimatedMin * 60));
   } else if (isRunning) {
-    // Subtle ambient progress rail when focusing without explicit estimate
-    ratio = 0.25;
+    // Breathing ambient shimmer when focusing without explicit estimate or subtasks
+    isAmbientShimmer = true;
   } else {
     return null;
   }
 
   return (
     <div
-      className="absolute bottom-0 left-0 right-0 h-[2.5px]"
+      className="absolute bottom-0 left-0 right-0 h-[2.5px] overflow-hidden"
       style={{ backgroundColor: 'var(--fp-border)' }}
     >
-      <div
-        className="h-full transition-all duration-700"
-        style={{
-          width: `${Math.round(ratio * 100)}%`,
-          backgroundColor: isUrgent ? 'var(--fp-rose)' : (accentColor ?? 'var(--fp-accent)'),
-        }}
-      />
+      {isAmbientShimmer ? (
+        <div
+          className="fp-ambient-shimmer"
+          style={{ '--fp-shimmer-color': barColor } as React.CSSProperties}
+        />
+      ) : (
+        <div
+          className="h-full transition-all duration-700"
+          style={{
+            width: `${Math.round((ratio ?? 0) * 100)}%`,
+            backgroundColor: barColor,
+          }}
+        />
+      )}
     </div>
   );
 };
