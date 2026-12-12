@@ -568,6 +568,29 @@ fn export_to_file(
 }
 
 #[tauri::command]
+fn save_share_image(
+    app: AppHandle,
+    bytes: Vec<u8>,
+    default_name: String,
+) -> Result<Option<String>, String> {
+    let file_path = app
+        .dialog()
+        .file()
+        .add_filter("PNG Image", &["png"])
+        .set_file_name(&default_name)
+        .blocking_save_file();
+
+    let Some(path) = file_path else {
+        return Ok(None);
+    };
+    let path_buf = path
+        .into_path()
+        .map_err(|e| format!("invalid share image path: {e}"))?;
+    fs::write(&path_buf, bytes).map_err(|e| format!("write share image: {e}"))?;
+    Ok(Some(path_buf.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
 fn import_from_file(app: AppHandle, state: State<DbState>) -> Result<usize, String> {
     let file_path = app
         .dialog()
@@ -987,6 +1010,7 @@ pub fn run() {
             reset_panel_size,
             update_shortcuts,
             export_to_file,
+            save_share_image,
             import_from_file,
             get_ai_integration_info,
             regenerate_ai_api_token,

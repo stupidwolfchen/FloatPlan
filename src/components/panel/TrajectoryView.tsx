@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Flame, Sparkles } from 'lucide-react';
+import { Check, Copy, Flame, Share2, Sparkles } from 'lucide-react';
 import type { AiActivityEvent, Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
 import { formatPriorityBadge } from '../../lib/appearance';
 import { getTaskElapsedSec } from '../../lib/sorting';
 import { formatFocusedDuration, QuietPondIllustration, RippleEchoIllustration, SproutBadge } from '../VisualFeedback';
+import { TrajectoryShareModal } from './TrajectoryShareModal';
+import type { TrajectoryShareData } from '../../lib/trajectoryShareCard';
 
 interface TrajectoryViewProps {
   tasks: Task[];
@@ -71,6 +73,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
   const [rangeDays, setRangeDays] = useState<7 | 30>(7);
   const [selectedDate, setSelectedDate] = useState<string>(logicalToday);
   const [copiedDigest, setCopiedDigest] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const todayDate = useMemo(() => parseYmd(logicalToday), [logicalToday]);
 
@@ -331,6 +334,53 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
     return `${d.getMonth() + 1}/${d.getDate()}${timeStr ? ` ${timeStr}` : ''}`;
   };
 
+  const shareData = useMemo<TrajectoryShareData>(
+    () => ({
+      rangeDays,
+      logicalToday,
+      locale,
+      totalFocusedSec,
+      totalCompleted,
+      totalSubtasksDone,
+      highPriorityDone,
+      activeDays,
+      streakDays,
+      peakWindowLabel: peakWindow ? (isZh ? peakWindow.spec.labelZh : peakWindow.spec.labelEn) : null,
+      peakWindowRange: peakWindow ? peakWindow.spec.range : null,
+      echoInsight,
+      buckets: buckets.map((b) => ({
+        dateStr: b.dateStr,
+        shortLabel: b.shortLabel,
+        weekdayLabel: b.weekdayLabel,
+        completedCount: b.completedTasks.length,
+        focusedSec: b.focusedSec,
+        intensity: b.intensity,
+      })),
+      highlights: highlights.slice(0, 6).map(({ task, dateStr }) => ({
+        title: task.title,
+        dateLabel: formatHighlightDate(dateStr, task.completedAt),
+        focusedSec: task.actualSec,
+        priority: task.priority,
+      })),
+    }),
+    [
+      rangeDays,
+      logicalToday,
+      locale,
+      totalFocusedSec,
+      totalCompleted,
+      totalSubtasksDone,
+      highPriorityDone,
+      activeDays,
+      streakDays,
+      peakWindow,
+      isZh,
+      echoInsight,
+      buckets,
+      highlights,
+    ],
+  );
+
   return (
     <div className="flex-1 min-h-0 overflow-y-auto fp-scroll space-y-2.5 pr-0.5 fp-surface-enter">
       {/* Top Controls: 7d / 30d Range + One-Click Copy Digest */}
@@ -361,20 +411,36 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handleCopyDigest()}
-          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-opacity hover:opacity-90"
-          style={{
-            backgroundColor: copiedDigest ? 'var(--fp-emerald-soft)' : 'var(--fp-accent-soft)',
-            border: `1px solid ${copiedDigest ? 'var(--fp-emerald-border)' : 'var(--fp-accent-border)'}`,
-            color: copiedDigest ? 'var(--fp-emerald)' : 'var(--fp-accent)',
-          }}
-          title={isZh ? '复制 Markdown 格式的专注复盘与周报摘要' : 'Copy Markdown focus digest'}
-        >
-          {copiedDigest ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-          <span>{copiedDigest ? (isZh ? '已复制复盘' : 'Copied') : isZh ? '复制复盘' : 'Copy Digest'}</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-semibold transition-opacity hover:opacity-90"
+            style={{
+              backgroundColor: 'var(--fp-accent)',
+              color: '#ffffff',
+            }}
+            title={isZh ? '生成微澜回声图文卡片与配套分享文案' : 'Create visual share card & social caption'}
+          >
+            <Share2 className="w-3 h-3" />
+            <span>{isZh ? '图文分享' : 'Share Card'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCopyDigest()}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-opacity hover:opacity-90"
+            style={{
+              backgroundColor: copiedDigest ? 'var(--fp-emerald-soft)' : 'var(--fp-card-subtle)',
+              border: `1px solid ${copiedDigest ? 'var(--fp-emerald-border)' : 'var(--fp-border)'}`,
+              color: copiedDigest ? 'var(--fp-emerald)' : 'var(--fp-text-2)',
+            }}
+            title={isZh ? '复制 Markdown 格式的专注复盘与周报摘要' : 'Copy Markdown focus digest'}
+          >
+            {copiedDigest ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+            <span>{copiedDigest ? (isZh ? '已复制' : 'Copied') : isZh ? '复盘文本' : 'Digest'}</span>
+          </button>
+        </div>
       </div>
 
       {/* 1. Ripple Echo Hero Card (Zero-Anxiety Metrics + Data-Grounded Insight) */}
@@ -675,6 +741,10 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
           </div>
         )}
       </section>
+
+      {shareOpen && (
+        <TrajectoryShareModal data={shareData} onClose={() => setShareOpen(false)} />
+      )}
     </div>
   );
 };
