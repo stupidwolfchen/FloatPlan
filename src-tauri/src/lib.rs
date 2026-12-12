@@ -1052,7 +1052,7 @@ mod tests {
         assert_eq!(resolve_reminder_popup_position(&s, bounds), (546.0, 48.0));
 
         s.reminder_position = "bottom-right".to_string();
-        assert_eq!(resolve_reminder_popup_position(&s, bounds), (1072.0, 752.0));
+        assert_eq!(resolve_reminder_popup_position(&s, bounds), (1072.0, 822.0));
 
         s.reminder_position = "custom".to_string();
         s.reminder_x = Some(400);

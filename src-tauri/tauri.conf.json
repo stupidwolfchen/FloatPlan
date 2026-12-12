@@ -48,7 +48,7 @@
         "label": "reminder-popup",
         "title": "微澜 · 提醒",
         "width": 348,
-        "height": 124,
+        "height": 54,
         "visible": false,
         "transparent": true,
         "decorations": false,

@@ -12,6 +12,7 @@ import {
   ListPlus,
   Paperclip,
   Pause,
+  Pencil,
   Play,
   Plus,
   SlidersHorizontal,
@@ -127,6 +128,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
   const [completing, setCompleting] = useState(false);
+  const [collapsing, setCollapsing] = useState(false);
   const [cardBlooming, setCardBlooming] = useState(false);
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
   const [justDoneSubId, setJustDoneSubId] = useState<string | null>(null);
@@ -140,7 +142,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const [renameDraft, setRenameDraft] = useState(task.title);
   const subtaskInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
-  const titleClickTimerRef = useRef<number | null>(null);
+  const collapseTimerRef = useRef<number | null>(null);
+  const completeCommitTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!isRenamingTitle) {
@@ -159,8 +162,11 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
   useEffect(() => {
     return () => {
-      if (titleClickTimerRef.current) {
-        window.clearTimeout(titleClickTimerRef.current);
+      if (collapseTimerRef.current) {
+        window.clearTimeout(collapseTimerRef.current);
+      }
+      if (completeCommitTimerRef.current) {
+        window.clearTimeout(completeCommitTimerRef.current);
       }
     };
   }, []);
@@ -224,9 +230,12 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const handleCompleteClick = () => {
     if (completing) return;
     setCompleting(true);
-    window.setTimeout(() => {
-      onToggleComplete(task);
+    collapseTimerRef.current = window.setTimeout(() => {
+      setCollapsing(true);
     }, 220);
+    completeCommitTimerRef.current = window.setTimeout(() => {
+      onToggleComplete(task);
+    }, 380);
   };
 
   const handleSubtaskClick = (subId: string, currentlyCompleted: boolean) => {
@@ -294,6 +303,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const ringOffset = ringCircumference * (1 - (completing ? 1 : subRatio));
 
   return (
+    <div className="fp-card-collapse-wrap" data-collapsing={collapsing ? 'true' : 'false'}>
+    <div>
     <div
       draggable={sortMode === 'manual'}
       onDragStart={onDragStart}
@@ -333,14 +344,18 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         style={{ backgroundColor: PRIORITY_BAR_COLOR[task.priority] }}
       />
 
-      {/* Soft Background Progress Wash (only when subtasks exist) */}
+      {/* Soft Background Progress Wash (collapses to crisp 2px top bar when subtasks expanded) */}
       {totalSubs > 0 && subRatio > 0 && (
         <span
-          className="pointer-events-none absolute inset-y-0 left-0 rounded-2xl transition-all duration-500"
+          className={`pointer-events-none absolute left-0 transition-all duration-300 ${
+            isSubtasksExpanded
+              ? 'top-0 h-[2px] rounded-tl-2xl rounded-tr-full'
+              : 'inset-y-0 rounded-2xl'
+          }`}
           style={{
             width: `${Math.round(subRatio * 100)}%`,
-            backgroundColor: 'var(--fp-emerald-soft)',
-            opacity: 0.45,
+            backgroundColor: isSubtasksExpanded ? 'var(--fp-emerald)' : 'var(--fp-emerald-soft)',
+            opacity: isSubtasksExpanded ? 0.85 : 0.45,
           }}
         />
       )}
@@ -427,22 +442,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               <span
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (titleClickTimerRef.current) {
-                    window.clearTimeout(titleClickTimerRef.current);
-                  }
-                  titleClickTimerRef.current = window.setTimeout(() => {
-                    titleClickTimerRef.current = null;
-                    onToggleSubtaskDrawer(task.id);
-                  }, 210);
-                }}
-                onDoubleClick={(e) => {
-                  e.stopPropagation();
-                  if (titleClickTimerRef.current) {
-                    window.clearTimeout(titleClickTimerRef.current);
-                    titleClickTimerRef.current = null;
-                  }
-                  setRenameDraft(task.title);
-                  setIsRenamingTitle(true);
+                  onToggleSubtaskDrawer(task.id);
                 }}
                 className={`text-[13px] font-medium ${
                   isSubtasksExpanded ? 'line-clamp-none' : 'line-clamp-2'
@@ -453,9 +453,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 title={
                   isZh
                     ? `${task.title}
-单击展开完整标题与步骤 · 双击编辑标题`
+单击展开完整标题与步骤 · 右键重命名`
                     : `${task.title}
-Click to expand full title & steps · Double-click to rename`
+Click to expand full title & steps · Right-click to rename`
                 }
               >
                 {task.title}
@@ -619,14 +619,23 @@ Click to expand full title & steps · Double-click to rename`
         </div>
       </div>
 
-      {/* Slim 2-Icon Hover Action Dock (Schedule/Priority + Defer Tomorrow; Delete safely tucked in Drawer & Context Menu) */}
+      {/* Slim Hover Action Dock with dynamic focus offset & soft left gradient feather */}
       <div
-        className="opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-all duration-150 flex items-center gap-0.5 absolute right-[68px] top-2 z-10 rounded-xl px-1 py-0.5 shadow-md backdrop-blur-md"
+        className={`opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-all duration-150 flex items-center gap-0.5 absolute ${
+          task.isFocused ? 'right-[40px]' : 'right-[68px]'
+        } top-2 z-10 rounded-xl px-1 py-0.5 shadow-md backdrop-blur-md`}
         style={{
           backgroundColor: 'var(--fp-card-hover)',
           border: '1px solid var(--fp-border-strong)',
         }}
       >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-7 inset-y-0 w-7"
+          style={{
+            background: 'linear-gradient(90deg, transparent 0%, var(--fp-card-hover) 92%)',
+          }}
+        />
         <button
           type="button"
           onClick={() => onMoveTomorrow(task.id)}
@@ -685,6 +694,19 @@ Click to expand full title & steps · Double-click to rename`
           >
             <ListPlus className="w-3 h-3" />
             <span>{isZh ? '拆解步骤' : 'Break into steps'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setContextMenuOpen(false);
+              setRenameDraft(task.title);
+              setIsRenamingTitle(true);
+            }}
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text-2)' }}
+          >
+            <Pencil className="w-3 h-3" />
+            <span>{isZh ? '重命名' : 'Rename'}</span>
           </button>
           <button
             type="button"
@@ -1181,6 +1203,8 @@ Click to expand full title & steps · Double-click to rename`
           </div>
         </div>
       </div>
+    </div>
+    </div>
     </div>
   );
 };

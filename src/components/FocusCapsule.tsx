@@ -32,7 +32,7 @@ import type {
 import { api, isTauriEnv } from '../lib/api';
 import { loadAppearancePrefs, shouldShowFocusState, subscribeAppearance } from '../lib/appearance';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
-import { isTaskOverdue } from '../lib/sorting';
+import { isTaskOverdue, sortTasks } from '../lib/sorting';
 import { LiveProgressBar } from './LiveTimerText';
 import {
   CompletionSparks,
@@ -81,6 +81,7 @@ function getCapsulePriorityPalette(priority: Task['priority']): CapsulePriorityP
 interface FocusCapsuleProps {
   focusedTasks: Task[];
   todayPendingTasks?: Task[];
+  todayCompletedCount?: number;
   todayFocusedSec: number;
   settings: Settings;
   locale: ResolvedLocale;
@@ -102,6 +103,7 @@ interface FocusCapsuleProps {
   onUpdateEstimate?: (taskId: string, nextMin: number) => void;
   onSetFocusState: (id: string, state: FocusState) => void;
   onJumpToSource: (id: string) => void;
+  onQuickCreateAndFocus?: (rawInput: string) => Promise<void>;
 }
 
 const CAPSULE_SIZE_MAP: Record<
@@ -140,6 +142,7 @@ const CAPSULE_SIZE_MAP: Record<
 export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   focusedTasks,
   todayPendingTasks = [],
+  todayCompletedCount = 0,
   todayFocusedSec,
   settings,
   locale,
@@ -160,6 +163,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   onAddSubtask,
   onSetFocusState,
   onJumpToSource,
+  onQuickCreateAndFocus,
 }) => {
   const c = getMessages(locale).capsule;
   const isZh = locale === 'zh-CN';
@@ -185,16 +189,19 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [aiPulseActive, setAiPulseActive] = useState(false);
   const [celebrating, setCelebrating] = useState<{ taskId: string; title: string } | null>(null);
   const [spaceSyncTick, setSpaceSyncTick] = useState(0);
+  const [idleDrawerMode, setIdleDrawerMode] = useState<'none' | 'pick' | 'capture'>('none');
+  const [idleCaptureDraft, setIdleCaptureDraft] = useState('');
+  const [idleCaptureSubmitting, setIdleCaptureSubmitting] = useState(false);
 
   const enterTimerRef = useRef<number | null>(null);
   const leaveTimerRef = useRef<number | null>(null);
   const autoHideTimerRef = useRef<number | null>(null);
   const celebrateTimerRef = useRef<number | null>(null);
-  const titleClickTimerRef = useRef<number | null>(null);
   const undockAnimTimerRef = useRef<number | null>(null);
   const postUndockHoverTimerRef = useRef<number | null>(null);
   const dockOutTimerRef = useRef<number | null>(null);
   const spaceSyncTimerRef = useRef<number | null>(null);
+  const idleCaptureInputRef = useRef<HTMLInputElement>(null);
   const pointerInsideRef = useRef(false);
   const undockingInFlightRef = useRef(false);
   const collapsedRef = useRef(collapsed);
@@ -327,6 +334,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     collapsed,
     subtasksOpen,
     quickSwitchOpen,
+    idleDrawerMode,
     celebrating,
     activePeriodicReminder,
     activeTaskAlert,
@@ -345,7 +353,20 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     if (!primaryTask && subtasksOpen) {
       setSubtasksOpen(false);
     }
-  }, [primaryTask, subtasksOpen]);
+    if (primaryTask && idleDrawerMode !== 'none') {
+      setIdleDrawerMode('none');
+      setIdleCaptureDraft('');
+    }
+  }, [primaryTask, subtasksOpen, idleDrawerMode]);
+
+  useEffect(() => {
+    if (idleDrawerMode === 'capture') {
+      const id = window.setTimeout(() => {
+        idleCaptureInputRef.current?.focus();
+      }, 40);
+      return () => window.clearTimeout(id);
+    }
+  }, [idleDrawerMode]);
 
   const startUndockAnimation = () => {
     if (undockAnimTimerRef.current) {
@@ -369,6 +390,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     setHovered(false);
     setSubtasksOpen(false);
     setQuickSwitchOpen(false);
+    setIdleDrawerMode('none');
     setDockingOut(true);
     dockOutTimerRef.current = window.setTimeout(() => {
       dockOutTimerRef.current = null;
@@ -453,6 +475,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       !hovered &&
       !subtasksOpen &&
       !quickSwitchOpen &&
+      idleDrawerMode === 'none' &&
       !celebrating &&
       !activePeriodicReminder &&
       !activeTaskAlert
@@ -487,16 +510,23 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       return;
     }
 
-    const topExtra = primaryTask && hovered && !celebrating ? 38 : 0;
+    const topExtra = hovered && !celebrating && !activeTaskAlert ? 38 : 0;
     let bottomExtra = 0;
 
-    if (quickSwitchOpen && primaryTask) {
+    if (!primaryTask) {
+      if (idleDrawerMode === 'pick') {
+        const rows = Math.min(Math.max(todayPendingTasks.length, 1), 5);
+        bottomExtra = rows * 32 + 76;
+      } else if (idleDrawerMode === 'capture') {
+        bottomExtra = 86;
+      }
+    } else if (quickSwitchOpen) {
       const subRows = Math.min(primaryTask.subtasks.length, 3);
       const taskRows = Math.max(1, Math.min(quickSwitchCandidates.length, 5));
       bottomExtra = (subRows > 0 ? subRows * 26 + 26 : 0) + taskRows * 32 + 54;
     } else if (showSwitcherList) {
       bottomExtra = Math.min(visibleFocused.length, 4) * 34 + 16;
-    } else if (subtasksOpen && primaryTask) {
+    } else if (subtasksOpen) {
       const rows = Math.min(Math.max(primaryTask.subtasks.length, 1), 4);
       const allDone =
         primaryTask.subtasks.length > 0 && primaryTask.subtasks.every((s) => s.completed);
@@ -517,6 +547,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     subtasksOpen,
     quickSwitchOpen,
     quickSwitchCandidates.length,
+    idleDrawerMode,
+    todayPendingTasks.length,
     sizeSpec.width,
     visibleFocused.length,
     primaryTask?.subtasks.length,
@@ -593,24 +625,13 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const handlePillTitleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (pointerDragRef.current?.dragged) return;
-    if (titleClickTimerRef.current) {
-      window.clearTimeout(titleClickTimerRef.current);
-      titleClickTimerRef.current = null;
-    }
-    titleClickTimerRef.current = window.setTimeout(() => {
-      titleClickTimerRef.current = null;
-      setSubtasksOpen(false);
-      setQuickSwitchOpen((o) => !o);
-    }, 240);
+    setSubtasksOpen(false);
+    setQuickSwitchOpen((o) => !o);
   };
 
   const handlePillTitleDoubleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     clearEnterTimer();
-    if (titleClickTimerRef.current) {
-      window.clearTimeout(titleClickTimerRef.current);
-      titleClickTimerRef.current = null;
-    }
     setQuickSwitchOpen(false);
     onExpandPanel();
   };
@@ -640,7 +661,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       if (enterTimerRef.current) window.clearTimeout(enterTimerRef.current);
       if (leaveTimerRef.current) window.clearTimeout(leaveTimerRef.current);
       if (autoHideTimerRef.current) window.clearTimeout(autoHideTimerRef.current);
-      if (titleClickTimerRef.current) window.clearTimeout(titleClickTimerRef.current);
       if (undockAnimTimerRef.current) window.clearTimeout(undockAnimTimerRef.current);
       if (postUndockHoverTimerRef.current) window.clearTimeout(postUndockHoverTimerRef.current);
       if (dockOutTimerRef.current) window.clearTimeout(dockOutTimerRef.current);
@@ -884,46 +904,391 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     );
   }
 
-  // ==================== IDLE / NO FOCUSED TASKS ====================
+  // ==================== IDLE / NO FOCUSED TASKS (3-STATE GUIDANCE) ====================
   if (!primaryTask) {
+    const sortedPending = sortTasks(todayPendingTasks, settings.sortMode);
+    const hasPending = sortedPending.length > 0;
+    const allDoneToday = !hasPending && todayCompletedCount > 0;
+    const topPending = sortedPending[0] ?? null;
+
+    const handleIdleCaptureSubmit = async (e: React.FormEvent) => {
+      e.preventDefault();
+      const trimmed = idleCaptureDraft.trim();
+      if (!trimmed || idleCaptureSubmitting) return;
+      setIdleCaptureSubmitting(true);
+      try {
+        if (onQuickCreateAndFocus) {
+          await onQuickCreateAndFocus(trimmed);
+        }
+        setIdleCaptureDraft('');
+        setIdleDrawerMode('none');
+      } finally {
+        setIdleCaptureSubmitting(false);
+      }
+    };
+
+    const idleHoverToolbar = hovered ? (
+      <div
+        className={`h-[38px] w-full flex justify-center ${
+          toolbarPlacement === 'top' ? 'items-end pb-[6px]' : 'items-start pt-[6px]'
+        }`}
+      >
+        <div className="h-[30px] rounded-full glass-capsule glass-capsule-hovered px-2 flex items-center gap-1 shadow-lg fp-spring-enter">
+          <span
+            className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-mono tabular-nums font-medium shrink-0"
+            style={{
+              backgroundColor: allDoneToday ? 'var(--fp-emerald-soft)' : 'var(--fp-accent-soft)',
+              color: allDoneToday ? 'var(--fp-emerald)' : 'var(--fp-accent)',
+            }}
+            title={
+              isZh
+                ? `今日已专注 ${formatFocusedDuration(todayFocusedSec, locale)}`
+                : `Focused ${formatFocusedDuration(todayFocusedSec, locale)} today`
+            }
+          >
+            <span
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ backgroundColor: allDoneToday ? 'var(--fp-emerald)' : 'var(--fp-accent)' }}
+            />
+            <span>{isZh ? '今日' : 'Today'}</span>
+            <span>{formatFocusedDuration(todayFocusedSec, locale)}</span>
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setIdleDrawerMode((m) => (m === 'capture' ? 'none' : 'capture'))}
+            className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium hover:bg-[var(--fp-card-subtle)] transition-colors"
+            style={{
+              color: idleDrawerMode === 'capture' ? 'var(--fp-accent)' : 'var(--fp-text)',
+            }}
+            title={isZh ? '新建任务并立即专注' : 'New task & start focus'}
+          >
+            <Plus className="w-3 h-3" />
+            <span>{isZh ? '新建' : 'New'}</span>
+          </button>
+
+          {dockEdge !== 'none' && (
+            <button
+              type="button"
+              onClick={() => setPinned((p) => !p)}
+              className="p-1 rounded-full hover:bg-[var(--fp-card-subtle)]"
+              style={{ color: pinned ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
+              title={pinned ? c.unpinCapsuleTitle : c.pinCapsuleTitle}
+            >
+              {pinned ? <PinOff className="w-3 h-3" /> : <Pin className="w-3 h-3" />}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={triggerDockCollapse}
+            className="p-1 rounded-full hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text-2)' }}
+            title={c.collapseEdgeTitle}
+          >
+            <PanelLeftClose className="w-3 h-3" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onExpandPanel}
+            className="p-1 rounded-full hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text)' }}
+            title={c.expandPanelTitle}
+          >
+            <Maximize2 className="w-3 h-3" />
+          </button>
+        </div>
+      </div>
+    ) : null;
+
+    const handleIdleBodyClick = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (pointerDragRef.current?.dragged) return;
+      if (hasPending) {
+        setIdleDrawerMode((m) => (m === 'pick' ? 'none' : 'pick'));
+      } else {
+        setIdleDrawerMode((m) => (m === 'capture' ? 'none' : 'capture'));
+      }
+    };
+
+    const idlePill = (
+      <div
+        data-dock-edge={dockEdge}
+        onPointerDown={handlePillPointerDown}
+        onPointerMove={handlePillPointerMove}
+        onPointerUp={handlePillPointerUp}
+        onPointerCancel={handlePillPointerUp}
+        className={`relative overflow-hidden ${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${
+          hovered ? 'glass-capsule-hovered' : ''
+        } ${sizeSpec.pxClass} flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing ${
+          dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : 'fp-surface-enter'
+        } ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''}`}
+        style={
+          allDoneToday
+            ? {
+                borderColor: 'var(--fp-emerald-border)',
+                backgroundImage:
+                  'linear-gradient(96deg, var(--fp-emerald-soft) 0%, transparent 62%)',
+              }
+            : hasPending && topPending
+              ? {
+                  borderColor: getCapsulePriorityPalette(topPending.priority).border,
+                  backgroundImage: `linear-gradient(96deg, ${getCapsulePriorityPalette(topPending.priority).soft} 0%, transparent 56%)`,
+                }
+              : undefined
+        }
+      >
+        <div
+          onClick={handleIdleBodyClick}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            clearEnterTimer();
+            setIdleDrawerMode('none');
+            onExpandPanel();
+          }}
+          className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer group/idletitle"
+          title={
+            hasPending
+              ? isZh
+                ? `待开始 · ${topPending?.title ?? ''}｜单击选择待办 · 双击展开主面板`
+                : `Up next · ${topPending?.title ?? ''} · Click to pick · Double-click to expand`
+              : allDoneToday
+                ? isZh
+                  ? `今日已点亮 ${todayCompletedCount} 颗嫩芽 · 点击新建下一件或双击展开主面板`
+                  : `${todayCompletedCount} completed today · Click to add next or double-click to expand`
+                : isZh
+                  ? '点击记下今日第一件小事 · 双击展开主面板'
+                  : 'Click to capture your first task · Double-click to expand'
+          }
+        >
+          {hasPending ? (
+            <>
+              <span
+                className="w-2 h-2 rounded-full shrink-0 fp-idle-breathe"
+                style={{
+                  backgroundColor: topPending
+                    ? getCapsulePriorityPalette(topPending.priority).color
+                    : 'var(--fp-accent)',
+                }}
+              />
+              <span
+                className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/idletitle:text-[var(--fp-accent)]`}
+                style={{ color: 'var(--fp-text)' }}
+              >
+                <span className="opacity-65 mr-1">{isZh ? '待开始 ·' : 'Next ·'}</span>
+                {topPending?.title}
+              </span>
+            </>
+          ) : allDoneToday ? (
+            <>
+              <SproutBadge size={17} />
+              <span
+                className={`${sizeSpec.titleClass} font-medium truncate`}
+                style={{ color: 'var(--fp-emerald)' }}
+              >
+                {isZh
+                  ? `今日已点亮 ${todayCompletedCount} 颗嫩芽 · 歇一会儿`
+                  : `${todayCompletedCount} ${todayCompletedCount === 1 ? 'sprout' : 'sprouts'} lit today · Take a breather`}
+              </span>
+            </>
+          ) : (
+            <>
+              <SproutBadge size={16} />
+              <span
+                className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/idletitle:text-[var(--fp-accent)]`}
+                style={{ color: 'var(--fp-text-2)' }}
+              >
+                {isZh ? '记下今日第一件小事' : 'Capture your first task today'}
+              </span>
+            </>
+          )}
+        </div>
+
+        {/* Right Quick Action Button */}
+        <div className="flex items-center gap-1 shrink-0">
+          {hasPending && topPending ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIdleDrawerMode('none');
+                onToggleFocus(topPending.id);
+              }}
+              className="w-6 h-6 rounded-full flex items-center justify-center transition-transform hover:scale-105 active:scale-95"
+              style={{
+                backgroundColor: 'var(--fp-accent-soft)',
+                border: '1px solid var(--fp-accent-border)',
+                color: 'var(--fp-accent)',
+              }}
+              title={isZh ? `一键开始专注：${topPending.title}` : `Start focusing: ${topPending.title}`}
+              aria-label={isZh ? '一键开始专注' : 'Start focus'}
+            >
+              <Play className="w-2.5 h-2.5 ml-[1px]" />
+            </button>
+          ) : !allDoneToday ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIdleDrawerMode((m) => (m === 'capture' ? 'none' : 'capture'));
+              }}
+              className="w-6 h-6 rounded-full flex items-center justify-center transition-transform hover:scale-105 active:scale-95"
+              style={{
+                backgroundColor: 'var(--fp-accent-soft)',
+                border: '1px solid var(--fp-accent-border)',
+                color: 'var(--fp-accent)',
+              }}
+              title={isZh ? '快速新建并开始专注' : 'Quick add & focus'}
+              aria-label={isZh ? '新建任务' : 'New task'}
+            >
+              <Plus className="w-3 h-3" />
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
+
     return (
       <div
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        className="h-full w-full p-[1px] bg-transparent select-none"
+        className="h-full w-full p-[1px] bg-transparent flex flex-col select-none"
       >
-        <div
-          data-dock-edge={dockEdge}
-          onPointerDown={handleDragStart}
-          className={`${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${sizeSpec.pxClass} flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing ${
-            dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : 'fp-surface-enter'} ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <SproutBadge size={17} />
-            <span
-              className={`${sizeSpec.titleClass} font-medium truncate`}
-              style={{ color: 'var(--fp-text-2)' }}
+        {toolbarPlacement === 'top' && idleHoverToolbar}
+        {idlePill}
+        {toolbarPlacement === 'bottom' && idleHoverToolbar}
+
+        {idleDrawerMode === 'pick' && (
+          <div className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
+            <div
+              className="flex items-center justify-between text-[10px] px-1"
+              style={{ color: 'var(--fp-text-3)' }}
             >
-              {hovered
-                ? `${isZh ? '今日专注' : 'Focused'} ${formatFocusedDuration(todayFocusedSec, locale)}`
-                : c.noFocus}
-            </span>
+              <span>{isZh ? '选择今日待办立即专注' : 'Pick a task to focus'}</span>
+              <button
+                type="button"
+                onClick={() => setIdleDrawerMode('none')}
+                className="p-0.5 rounded hover:bg-[var(--fp-card-subtle)]"
+                style={{ color: 'var(--fp-text-3)' }}
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+            <div className="space-y-0.5 max-h-[164px] overflow-y-auto fp-scroll">
+              {sortedPending.slice(0, 5).map((cand) => {
+                const pal = getCapsulePriorityPalette(cand.priority);
+                return (
+                  <button
+                    key={cand.id}
+                    type="button"
+                    onClick={() => {
+                      setIdleDrawerMode('none');
+                      onToggleFocus(cand.id);
+                    }}
+                    className="w-full flex items-center justify-between gap-2 rounded-xl px-2 py-1 text-[11px] text-left hover:bg-[var(--fp-accent-soft)] transition-colors"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: pal.color }}
+                      />
+                      <span
+                        className="truncate font-medium"
+                        style={{ color: 'var(--fp-text)' }}
+                        title={cand.title}
+                      >
+                        {cand.title}
+                      </span>
+                    </div>
+                    <span
+                      className="shrink-0 inline-flex items-center gap-0.5 text-[9.5px] font-medium"
+                      style={{ color: 'var(--fp-accent)' }}
+                    >
+                      <Play className="w-2.5 h-2.5" />
+                      {isZh ? '开跑' : 'Start'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-1.5 pt-0.5">
+              <button
+                type="button"
+                onClick={() => setIdleDrawerMode('capture')}
+                className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl py-1 text-[10.5px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                style={{ color: 'var(--fp-accent)' }}
+              >
+                <Plus className="w-2.5 h-2.5" />
+                <span>{isZh ? '新建任务' : 'New Task'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIdleDrawerMode('none');
+                  onExpandPanel();
+                }}
+                className="inline-flex items-center justify-center gap-1 rounded-xl px-2.5 py-1 text-[10.5px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-card-hover)]"
+                style={{ color: 'var(--fp-text-2)' }}
+              >
+                <Maximize2 className="w-2.5 h-2.5" />
+                <span>{isZh ? '主面板' : 'Panel'}</span>
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={onExpandPanel}
-            className="shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-90"
-            style={{
-              backgroundColor: 'var(--fp-accent-soft)',
-              border: '1px solid var(--fp-accent-border)',
-              color: 'var(--fp-accent)',
-            }}
-          >
-            <Maximize2 className="w-2.5 h-2.5" />
-            {c.expand}
-          </button>
-        </div>
+        )}
+
+        {idleDrawerMode === 'capture' && (
+          <div className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
+            <div
+              className="flex items-center justify-between text-[10px] px-0.5"
+              style={{ color: 'var(--fp-text-3)' }}
+            >
+              <span>{isZh ? '输入后回车即创建并专注' : 'Press Enter to create & focus'}</span>
+              <button
+                type="button"
+                onClick={() => setIdleDrawerMode('none')}
+                className="p-0.5 rounded hover:bg-[var(--fp-card-subtle)]"
+                style={{ color: 'var(--fp-text-3)' }}
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+            <form onSubmit={(e) => void handleIdleCaptureSubmit(e)} className="flex items-center gap-1.5">
+              <input
+                ref={idleCaptureInputRef}
+                type="text"
+                value={idleCaptureDraft}
+                onChange={(e) => setIdleCaptureDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setIdleDrawerMode('none');
+                  }
+                }}
+                placeholder={isZh ? '例如：必做 写周报 30m…' : 'e.g. Must draft report 30m…'}
+                className="flex-1 min-w-0 rounded-xl px-2.5 py-1 text-[11.5px] focus:outline-none"
+                style={{
+                  backgroundColor: 'var(--fp-input-bg)',
+                  border: '1px solid var(--fp-accent-border)',
+                  color: 'var(--fp-text)',
+                }}
+              />
+              <button
+                type="submit"
+                disabled={!idleCaptureDraft.trim() || idleCaptureSubmitting}
+                className="shrink-0 rounded-xl px-2 py-1 text-[10.5px] font-medium disabled:opacity-40 transition-opacity"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  border: '1px solid var(--fp-accent-border)',
+                  color: 'var(--fp-accent)',
+                }}
+              >
+                {isZh ? '开跑' : 'Go'}
+              </button>
+            </form>
+          </div>
+        )}
       </div>
     );
   }
