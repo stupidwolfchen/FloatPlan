@@ -168,6 +168,43 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const c = getMessages(locale).capsule;
   const isZh = locale === 'zh-CN';
   const [subtasksOpen, setSubtasksOpen] = useState(false);
+  const [subtasksClosing, setSubtasksClosing] = useState(false);
+  const subtasksCloseTimerRef = useRef<number | null>(null);
+
+  const openSubtasks = () => {
+    if (subtasksCloseTimerRef.current) {
+      window.clearTimeout(subtasksCloseTimerRef.current);
+      subtasksCloseTimerRef.current = null;
+    }
+    setSubtasksClosing(false);
+    setSubtasksOpen(true);
+  };
+
+  const closeSubtasks = (immediate = false) => {
+    if (subtasksCloseTimerRef.current) {
+      window.clearTimeout(subtasksCloseTimerRef.current);
+      subtasksCloseTimerRef.current = null;
+    }
+    if (immediate || !subtasksOpen) {
+      setSubtasksClosing(false);
+      setSubtasksOpen(false);
+      return;
+    }
+    setSubtasksClosing(true);
+    subtasksCloseTimerRef.current = window.setTimeout(() => {
+      setSubtasksOpen(false);
+      setSubtasksClosing(false);
+      subtasksCloseTimerRef.current = null;
+    }, 175);
+  };
+
+  const toggleSubtasks = () => {
+    if (subtasksOpen && !subtasksClosing) {
+      closeSubtasks(false);
+    } else {
+      openSubtasks();
+    }
+  };
   const [quickSwitchOpen, setQuickSwitchOpen] = useState(false);
   const [subtaskDraft, setSubtaskDraft] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -351,7 +388,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
   useEffect(() => {
     if (!primaryTask && subtasksOpen) {
-      setSubtasksOpen(false);
+      closeSubtasks(true);
     }
     if (primaryTask && idleDrawerMode !== 'none') {
       setIdleDrawerMode('none');
@@ -388,7 +425,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       window.clearTimeout(dockOutTimerRef.current);
     }
     setHovered(false);
-    setSubtasksOpen(false);
+    closeSubtasks(true);
     setQuickSwitchOpen(false);
     setIdleDrawerMode('none');
     setDockingOut(true);
@@ -625,7 +662,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const handlePillTitleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (pointerDragRef.current?.dragged) return;
-    setSubtasksOpen(false);
+    closeSubtasks(true);
     setQuickSwitchOpen((o) => !o);
   };
 
@@ -647,7 +684,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     if (celebrateTimerRef.current) {
       window.clearTimeout(celebrateTimerRef.current);
     }
-    setSubtasksOpen(false);
+    closeSubtasks(true);
     setCelebrating({ taskId: task.id, title: task.title });
     onToggleComplete(task.id);
     celebrateTimerRef.current = window.setTimeout(() => {
@@ -1404,7 +1441,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         {totalSubs > 0 && (
           <button
             type="button"
-            onClick={() => setSubtasksOpen((o) => !o)}
+            onClick={toggleSubtasks}
             className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] transition-colors"
             style={{
               backgroundColor: subtasksOpen ? 'var(--fp-accent-soft)' : 'transparent',
@@ -1546,7 +1583,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       onContextMenu={(e) => {
         e.preventDefault();
         setQuickSwitchOpen(false);
-        setSubtasksOpen((o) => !o);
+        toggleSubtasks();
       }}
       onWheel={(e) => {
         if (visibleFocused.length > 1) {
@@ -1558,7 +1595,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         const target = e.target as HTMLElement;
         if (target.closest('button') || target.closest('input')) return;
         if (subtasksOpen) {
-          setSubtasksOpen(false);
+          closeSubtasks(false);
         }
       }}
       className={`relative overflow-hidden ${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${
@@ -1643,7 +1680,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         ) : totalSubs > 0 ? (
           <button
             type="button"
-            onClick={() => setSubtasksOpen((o) => !o)}
+            onClick={toggleSubtasks}
             className={`rounded-full px-1.5 py-0.5 ${sizeSpec.metaClass} font-mono tabular-nums transition-colors`}
             style={{
               backgroundColor: 'var(--fp-card-subtle)',
@@ -1684,7 +1721,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                   type="button"
                   onClick={() => {
                     setQuickSwitchOpen(false);
-                    setSubtasksOpen(true);
+                    openSubtasks();
                   }}
                   className="hover:underline"
                   style={{ color: 'var(--fp-accent)' }}
@@ -1884,7 +1921,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       )}
 
       {subtasksOpen && !showSwitcherList && (
-        <div className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
+        <div
+          className={`mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 ${
+            subtasksClosing ? 'fp-capsule-popover-exit' : 'fp-capsule-popover-enter'
+          }`}
+        >
           <div
             className="flex items-center justify-between text-[10.5px] px-0.5"
             style={{ color: 'var(--fp-text-2)' }}
@@ -1892,7 +1933,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             <span>{c.subtaskProgressTitle(doneSubs, totalSubs)}</span>
             <button
               type="button"
-              onClick={() => setSubtasksOpen(false)}
+              onClick={() => closeSubtasks(false)}
               className="p-0.5 rounded hover:bg-[var(--fp-card-subtle)]"
               style={{ color: 'var(--fp-text-3)' }}
               title={c.collapseSubtasksTitle}

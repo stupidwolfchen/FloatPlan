@@ -462,6 +462,45 @@ body,
     }
   }
 
+  .fp-capsule-popover-enter {
+    transform-origin: top center;
+    will-change: transform, opacity;
+    animation: fp-capsule-popover-in 300ms cubic-bezier(0.22, 1.15, 0.36, 1) both;
+  }
+
+  .fp-capsule-popover-exit {
+    transform-origin: top center;
+    will-change: transform, opacity;
+    animation: fp-capsule-popover-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+    pointer-events: none;
+  }
+
+  @keyframes fp-capsule-popover-in {
+    0% {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.84);
+    }
+    65% {
+      opacity: 1;
+      transform: translateY(1px) scale(1.015);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes fp-capsule-popover-out {
+    0% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.86);
+    }
+  }
+
   .fp-edge-glow {
     animation: edge-breathe 2.6s ease-in-out infinite;
   }

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, Copy, Flame, Sparkles } from 'lucide-react';
 import type { AiActivityEvent, Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
-import { formatPriorityBadge, loadAppearancePrefs, subscribeAppearance, type PriorityDisplayStyle } from '../../lib/appearance';
+import { formatPriorityBadge } from '../../lib/appearance';
 import { getTaskElapsedSec } from '../../lib/sorting';
 import { formatFocusedDuration, QuietPondIllustration, RippleEchoIllustration, SproutBadge } from '../VisualFeedback';
 
@@ -69,8 +69,6 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
 }) => {
   const isZh = locale === 'zh-CN';
   const [rangeDays, setRangeDays] = useState<7 | 30>(7);
-  const [priorityStyle, setPriorityStyle] = useState<PriorityDisplayStyle>(() => loadAppearancePrefs().priorityDisplayStyle ?? 'calm');
-  React.useEffect(() => subscribeAppearance((prefs) => setPriorityStyle(prefs.priorityDisplayStyle ?? 'calm')), []);
   const [selectedDate, setSelectedDate] = useState<string>(logicalToday);
   const [copiedDigest, setCopiedDigest] = useState(false);
 
@@ -637,13 +635,11 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                         {task.title}
                       </span>
                       {(() => {
-                        const badge = formatPriorityBadge(task.priority, priorityStyle, locale);
+                        const badge = formatPriorityBadge(task.priority, 'code', locale);
                         if (!badge || task.priority === 'P3') return null;
                         return (
                           <span
-                            className={`shrink-0 rounded px-1 py-[1px] text-[9px] font-medium ${
-                              priorityStyle === 'code' ? 'font-mono' : ''
-                            }`}
+                            className="shrink-0 rounded px-1 py-[1px] text-[9px] font-mono font-medium"
                             style={{
                               backgroundColor:
                                 task.priority === 'P0'

@@ -625,14 +625,12 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| format!("tray item: {e}"))?;
     let mode_item = MenuItem::with_id(app, "toggle_mode", "切换胶囊 / 面板", true, None::<&str>)
         .map_err(|e| format!("tray item: {e}"))?;
-    let unlock_item = MenuItem::with_id(app, "unlock_click", "解除穿透锁定 (Alt+L)", true, None::<&str>)
-        .map_err(|e| format!("tray item: {e}"))?;
     let quit_item = MenuItem::with_id(app, "quit", "退出微澜 RippleDesk", true, None::<&str>)
         .map_err(|e| format!("tray item: {e}"))?;
 
     let menu = Menu::with_items(
         app,
-        &[&show_item, &capture_item, &mode_item, &unlock_item, &quit_item],
+        &[&show_item, &capture_item, &mode_item, &quit_item],
     )
     .map_err(|e| format!("tray menu: {e}"))?;
 
@@ -671,9 +669,6 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
                         }
                     }
                 }
-            }
-            "unlock_click" => {
-                let _ = set_click_through_mode(app, false);
             }
             "quit" => {
                 if let (Some(win), Some(db_state)) = (

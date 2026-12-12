@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { getPriorityOptions, isPrioritySelected, loadAppearancePrefs, subscribeAppearance, type PriorityDisplayStyle } from '../lib/appearance';
+import { getPriorityOptions, isPrioritySelected } from '../lib/appearance';
 import { CornerDownLeft, Flame, Sparkles, X } from 'lucide-react';
 import type { Priority } from '../types';
 import type { ResolvedLocale } from '../lib/i18n';
-import { parseQuickCaptureInput } from '../lib/nlp';
+import { parseQuickCaptureInput, replacePriorityTokenInInput } from '../lib/nlp';
 import { formatShortcutDisplay, isMacPlatform } from '../lib/shortcuts';
 import { SproutBadge } from './VisualFeedback';
 
@@ -53,8 +53,6 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   const isZh = locale === 'zh-CN';
   const [raw, setRaw] = useState('');
   const [priority, setPriority] = useState<Priority | null>(null);
-  const [priorityStyle, setPriorityStyle] = useState<PriorityDisplayStyle>(() => loadAppearancePrefs().priorityDisplayStyle ?? 'calm');
-  useEffect(() => subscribeAppearance((prefs) => setPriorityStyle(prefs.priorityDisplayStyle ?? 'calm')), []);
   const [dayChoice, setDayChoice] = useState<'today' | 'tomorrow'>('today');
   const [focusNow, setFocusNow] = useState(false);
   const [batchCount, setBatchCount] = useState(0);
@@ -126,7 +124,16 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
             ref={inputRef}
             type="text"
             value={raw}
-            onChange={(e) => setRaw(e.target.value)}
+            onChange={(e) => {
+              const nextVal = e.target.value;
+              const nextParsed = parseQuickCaptureInput(nextVal, new Date(), rolloverHour, locale);
+              const prevHasPri = parsed.tokens.some((tok) => tok.kind === 'priority');
+              const nextHasPri = nextParsed.tokens.some((tok) => tok.kind === 'priority');
+              setRaw(nextVal);
+              if (!nextVal.trim() || nextHasPri || prevHasPri) {
+                setPriority(null);
+              }
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.preventDefault();
@@ -139,7 +146,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
                 void submit(false);
               }
             }}
-            placeholder={isZh ? '快速录入一件事项...' : 'Quick capture a task...'}
+            placeholder={isZh ? '快速录入…（支持 P0-P3 / 18:00 / 30m）' : 'Quick capture… (try P0-P3 / 18:00 / 30m)'}
             className="flex-1 bg-transparent text-[13.5px] font-medium focus:outline-none"
             style={{ color: 'var(--fp-text)' }}
           />
@@ -200,20 +207,28 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
         {/* Always-Visible Controls Below Input */}
         <div className="flex items-center justify-between gap-1.5 flex-wrap pt-1.5" style={{ borderTop: '1px solid var(--fp-border)' }}>
           <div className="flex items-center gap-1 flex-wrap">
-            {getPriorityOptions(priorityStyle, locale).map((opt) => (
+            {getPriorityOptions('code', locale).map((opt) => (
               <button
                 key={opt.value}
                 type="button"
-                onClick={() => setPriority(priority === opt.value ? null : opt.value)}
-                className={`rounded-md border px-1.5 py-0.5 text-[10px] transition-colors ${
-                  priorityStyle === 'code' ? 'font-mono' : 'font-medium'
-                } ${
-                  isPrioritySelected(effectivePriority, opt.value, priorityStyle)
+                onClick={() => {
+                  const synced = replacePriorityTokenInInput(raw, opt.value);
+                  if (synced.replaced) {
+                    setRaw(synced.text);
+                    setPriority(null);
+                  } else {
+                    setPriority(opt.value);
+                  }
+                  inputRef.current?.focus();
+                }}
+                className={`rounded-md border px-1.5 py-0.5 text-[10px] font-mono transition-colors ${
+                  isPrioritySelected(effectivePriority, opt.value, 'code')
                     ? PRIORITY_STYLE[opt.value]
                     : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-3)]'
                 }`}
+                title={opt.label}
               >
-                {opt.label}
+                {opt.short}
               </button>
             ))}
 
