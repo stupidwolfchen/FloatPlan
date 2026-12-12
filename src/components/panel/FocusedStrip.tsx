@@ -4,7 +4,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Minimize2,
   Pause,
   Play,
   Plus,
@@ -23,7 +22,6 @@ interface FocusedStripProps {
   showFocusStateBadges?: boolean;
   highlightedTaskIds?: Set<string>;
   onToggleCollapse: () => void;
-  onCollapseCapsule: () => void;
   onToggleFocus: (taskId: string) => void;
   onToggleComplete: (task: Task) => void;
   onStopFocus: (taskId: string) => void;
@@ -46,7 +44,6 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   showFocusStateBadges = false,
   highlightedTaskIds,
   onToggleCollapse,
-  onCollapseCapsule,
   onToggleFocus,
   onToggleComplete,
   onStopFocus,
@@ -92,19 +89,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
             </span>
           )}
         </button>
-        <button
-          type="button"
-          onClick={onCollapseCapsule}
-          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-90 whitespace-nowrap"
-          style={{
-            backgroundColor: 'var(--fp-card)',
-            border: '1px solid var(--fp-accent-border)',
-            color: 'var(--fp-accent)',
-          }}
-        >
-          <Minimize2 className="w-3 h-3" />
-          {t.collapseToCapsuleBtn}
-        </button>
+
       </div>
 
       {!collapsed && (

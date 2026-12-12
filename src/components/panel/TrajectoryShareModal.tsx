@@ -1,0 +1,353 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Download,
+  EyeOff,
+  Image as ImageIcon,
+  Share2,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { api } from '../../lib/api';
+import {
+  buildSocialCaption,
+  canvasToPngBlob,
+  renderTrajectoryShareCard,
+  SHARE_CARD_THEMES,
+  type ShareCaptionStyle,
+  type ShareCardThemeId,
+  type TrajectoryShareData,
+} from '../../lib/trajectoryShareCard';
+
+interface TrajectoryShareModalProps {
+  data: TrajectoryShareData;
+  onClose: () => void;
+}
+
+const CAPTION_TABS: Array<{ id: ShareCaptionStyle; labelZh: string; labelEn: string }> = [
+  { id: 'moments', labelZh: '朋友圈 / 即刻', labelEn: 'Moments' },
+  { id: 'xiaohongshu', labelZh: '小红书', labelEn: 'RedNote' },
+  { id: 'minimal', labelZh: '极简留白', labelEn: 'Minimal' },
+];
+
+export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data, onClose }) => {
+  const isZh = data.locale === 'zh-CN';
+  const [theme, setTheme] = useState<ShareCardThemeId>('morning-dew');
+  const [hideTaskTitles, setHideTaskTitles] = useState(false);
+  const [captionStyle, setCaptionStyle] = useState<ShareCaptionStyle>('moments');
+  const [previewUrl, setPreviewUrl] = useState<string>('');
+  const [savingImage, setSavingImage] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [copiedImage, setCopiedImage] = useState(false);
+  const [copiedCaption, setCopiedCaption] = useState(false);
+  const [imageCopyError, setImageCopyError] = useState(false);
+
+  const captionText = useMemo(
+    () => buildSocialCaption(data, captionStyle, hideTaskTitles),
+    [data, captionStyle, hideTaskTitles],
+  );
+
+  // Render live 3:4 high-DPI poster preview whenever options or data change
+  useEffect(() => {
+    const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles });
+    setPreviewUrl(canvas.toDataURL('image/png'));
+  }, [data, theme, hideTaskTitles]);
+
+  // Close on Escape
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const handleSaveImage = async () => {
+    if (savingImage) return;
+    setSavingImage(true);
+    try {
+      const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles });
+      const blob = await canvasToPngBlob(canvas);
+      const fileName = isZh
+        ? `微澜回声-${data.rangeDays}天-${data.logicalToday}.png`
+        : `RippleDesk-Echo-${data.rangeDays}d-${data.logicalToday}.png`;
+      const saved = await api.saveShareImage(blob, fileName);
+      if (saved) {
+        setSavedNotice(isZh ? '已保存分享图' : 'Saved PNG');
+        window.setTimeout(() => setSavedNotice(null), 2200);
+      }
+    } finally {
+      setSavingImage(false);
+    }
+  };
+
+  const handleCopyImage = async () => {
+    setImageCopyError(false);
+    try {
+      const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles });
+      const blob = await canvasToPngBlob(canvas);
+      if (typeof ClipboardItem !== 'undefined' && navigator?.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        setCopiedImage(true);
+        window.setTimeout(() => setCopiedImage(false), 1800);
+        return;
+      }
+      setImageCopyError(true);
+      window.setTimeout(() => setImageCopyError(false), 2200);
+    } catch {
+      setImageCopyError(true);
+      window.setTimeout(() => setImageCopyError(false), 2200);
+    }
+  };
+
+  const handleCopyCaption = async () => {
+    try {
+      await navigator.clipboard.writeText(captionText);
+      setCopiedCaption(true);
+      window.setTimeout(() => setCopiedCaption(false), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5"
+      style={{
+        backgroundColor: 'rgba(10, 18, 22, 0.48)',
+        backdropFilter: 'blur(6px)',
+        WebkitBackdropFilter: 'blur(6px)',
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={isZh ? '轨迹图文分享' : 'Share Trajectory Card'}
+    >
+      <div
+        className="w-full max-w-[392px] max-h-[92vh] rounded-2xl flex flex-col overflow-hidden shadow-2xl fp-surface-enter"
+        style={{
+          backgroundColor: 'var(--fp-panel-solid, var(--fp-card))',
+          border: '1px solid var(--fp-border-strong)',
+          color: 'var(--fp-text)',
+        }}
+      >
+        {/* Modal Header */}
+        <div
+          className="flex items-center justify-between px-3.5 py-2.5 shrink-0"
+          style={{ borderBottom: '1px solid var(--fp-border)' }}
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Share2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-accent)' }} />
+            <span className="text-[12.5px] font-semibold truncate">
+              {isZh ? '微澜回声 · 图文分享' : 'Ripple Echo · Visual Share'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded-lg transition-colors hover:opacity-80"
+            style={{ color: 'var(--fp-text-3)', backgroundColor: 'var(--fp-card-subtle)' }}
+            aria-label={isZh ? '关闭' : 'Close'}
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto fp-scroll p-3 space-y-2.5">
+          {/* Style Picker + Privacy Toggle */}
+          <div className="flex items-center justify-between gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1">
+              {SHARE_CARD_THEMES.map((t) => {
+                const active = theme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTheme(t.id)}
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-all"
+                    style={{
+                      backgroundColor: active ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+                      border: `1px solid ${active ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
+                      color: active ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                    }}
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: t.swatch,
+                        border: `1.5px solid ${t.swatchAccent}`,
+                      }}
+                    />
+                    <span>{isZh ? t.nameZh : t.nameEn}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setHideTaskTitles((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-all"
+              style={{
+                backgroundColor: hideTaskTitles ? 'var(--fp-emerald-soft)' : 'var(--fp-card-subtle)',
+                border: `1px solid ${hideTaskTitles ? 'var(--fp-emerald-border)' : 'var(--fp-border)'}`,
+                color: hideTaskTitles ? 'var(--fp-emerald)' : 'var(--fp-text-3)',
+              }}
+              title={
+                isZh
+                  ? '隐藏具体任务标题，仅展示专注时长与节律，保护工作隐私'
+                  : 'Hide specific task titles to protect work privacy'
+              }
+            >
+              <EyeOff className="w-3 h-3" />
+              <span>{isZh ? '隐藏任务名' : 'Private'}</span>
+            </button>
+          </div>
+
+          {/* Live 3:4 Share Card Preview */}
+          <div
+            className="rounded-xl p-2 flex items-center justify-center"
+            style={{
+              backgroundColor: 'var(--fp-card-subtle)',
+              border: '1px solid var(--fp-border)',
+            }}
+          >
+            {previewUrl ? (
+              <img
+                src={previewUrl}
+                alt={isZh ? '微澜回声分享卡片预览' : 'Ripple Echo share card preview'}
+                className="w-full max-w-[272px] rounded-xl shadow-md block select-none"
+                style={{ aspectRatio: '3 / 4' }}
+              />
+            ) : (
+              <div
+                className="w-full max-w-[272px] rounded-xl flex items-center justify-center text-[11px]"
+                style={{ aspectRatio: '3 / 4', color: 'var(--fp-text-3)' }}
+              >
+                {isZh ? '正在生成分享图…' : 'Rendering card…'}
+              </div>
+            )}
+          </div>
+
+          {/* Image Action Row */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => void handleSaveImage()}
+              disabled={savingImage}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[11.5px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-60"
+              style={{
+                backgroundColor: savedNotice ? 'var(--fp-emerald)' : 'var(--fp-accent)',
+                color: '#ffffff',
+              }}
+            >
+              {savedNotice ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
+              <span>
+                {savedNotice ?? (isZh ? '保存分享图 (PNG)' : 'Save PNG')}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleCopyImage()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[11.5px] font-medium transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: copiedImage ? 'var(--fp-emerald-soft)' : 'var(--fp-card-subtle)',
+                border: `1px solid ${copiedImage ? 'var(--fp-emerald-border)' : 'var(--fp-border-strong)'}`,
+                color: copiedImage ? 'var(--fp-emerald)' : 'var(--fp-text)',
+              }}
+            >
+              {copiedImage ? <Check className="w-3.5 h-3.5" /> : <ImageIcon className="w-3.5 h-3.5" />}
+              <span>
+                {copiedImage
+                  ? isZh
+                    ? '已复制图片'
+                    : 'Image Copied'
+                  : imageCopyError
+                    ? isZh
+                      ? '请点击左侧保存'
+                      : 'Use Save PNG'
+                    : isZh
+                      ? '复制图片'
+                      : 'Copy Image'}
+              </span>
+            </button>
+          </div>
+
+          {/* Matching Social Copy Card */}
+          <div
+            className="rounded-xl p-2.5 space-y-2"
+            style={{
+              backgroundColor: 'var(--fp-card-subtle)',
+              border: '1px solid var(--fp-border)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1 text-[11px] font-medium" style={{ color: 'var(--fp-text)' }}>
+                <Sparkles className="w-3 h-3" style={{ color: 'var(--fp-accent)' }} />
+                <span>{isZh ? '配套情绪配文' : 'Ready-to-Post Caption'}</span>
+              </div>
+              <div className="flex items-center gap-1">
+                {CAPTION_TABS.map((tab) => {
+                  const active = captionStyle === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setCaptionStyle(tab.id)}
+                      className="rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors"
+                      style={{
+                        backgroundColor: active ? 'var(--fp-card)' : 'transparent',
+                        color: active ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                        border: active ? '1px solid var(--fp-accent-border)' : '1px solid transparent',
+                      }}
+                    >
+                      {isZh ? tab.labelZh : tab.labelEn}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div
+              className="rounded-lg p-2 text-[10.5px] leading-relaxed whitespace-pre-wrap select-text max-h-[116px] overflow-y-auto fp-scroll"
+              style={{
+                backgroundColor: 'var(--fp-card)',
+                border: '1px solid var(--fp-border)',
+                color: 'var(--fp-text-2)',
+              }}
+            >
+              {captionText}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void handleCopyCaption()}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: copiedCaption ? 'var(--fp-emerald-soft)' : 'var(--fp-accent-soft)',
+                border: `1px solid ${copiedCaption ? 'var(--fp-emerald-border)' : 'var(--fp-accent-border)'}`,
+                color: copiedCaption ? 'var(--fp-emerald)' : 'var(--fp-accent)',
+              }}
+            >
+              {copiedCaption ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              <span>
+                {copiedCaption
+                  ? isZh
+                    ? '已复制配文，去发一条吧'
+                    : 'Caption Copied'
+                  : isZh
+                    ? '一键复制配文'
+                    : 'Copy Caption'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
