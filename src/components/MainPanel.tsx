@@ -13,9 +13,7 @@ import {
   ListTodo,
   Lock,
   Minimize2,
-  BookOpen,
   Headphones,
-  MonitorOff,
   Moon,
   Repeat,
   Play,
@@ -394,7 +392,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const handleHeaderDrag = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
-    if (target.closest('button')) return;
+    if (target.closest('button, input, textarea, select, [data-no-drag="true"]')) return;
     void api.startWindowDrag();
   };
 
@@ -973,75 +971,37 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 </div>
               )}
             </div>
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowAmbientPopover((v) => !v)}
-                className="relative p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)]"
-                style={{
-                  backgroundColor:
-                    showAmbientPopover || ambientState.kind !== 'off'
-                      ? 'var(--fp-emerald-soft)'
-                      : 'transparent',
-                  color:
-                    ambientState.kind !== 'off'
-                      ? 'var(--fp-emerald)'
-                      : 'var(--fp-text-2)',
-                }}
-                title={isZh ? '微澜环境音（微雨 / 溪流 / 林风）' : 'Ripple Ambient Sound'}
-                aria-label={isZh ? '微澜环境音' : 'Ambient sound'}
-              >
-                <Headphones className="w-3.5 h-3.5" />
-                {ambientState.kind !== 'off' && !ambientState.mutedByDnd && (
-                  <span
-                    className="absolute right-1 bottom-1 w-1.5 h-1.5 rounded-full animate-pulse"
-                    style={{ backgroundColor: 'var(--fp-emerald)' }}
-                  />
-                )}
-              </button>
-              <AmbientSoundPopover
-                open={showAmbientPopover}
-                locale={locale}
-                state={ambientState}
-                onSelectKind={(k) => ambientSound.setKind(k)}
-                onChangeVolume={(v) => ambientSound.setVolume(v)}
-                onClose={() => setShowAmbientPopover(false)}
-              />
-            </div>
-            {onTogglePresentationDnd && (
-              <button
-                type="button"
-                onClick={onTogglePresentationDnd}
-                className="p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)]"
-                style={{
-                  backgroundColor: presentationDnd ? 'var(--fp-amber-soft)' : 'transparent',
-                  color: presentationDnd ? 'var(--fp-amber)' : 'var(--fp-text-2)',
-                }}
-                title={
-                  isZh
-                    ? presentationDnd
-                      ? '退出投屏免打扰'
-                      : '投屏免打扰（会议/演示时隐藏胶囊并静音提醒）'
-                    : presentationDnd
-                      ? 'Exit Presentation DND'
-                      : 'Presentation DND (hide capsule & mute alerts)'
-                }
-                aria-label={isZh ? '投屏免打扰' : 'Presentation DND'}
-              >
-                <MonitorOff className="w-3.5 h-3.5" />
-              </button>
-            )}
             <button
               type="button"
-              onClick={() => setShowQuickGuide(true)}
-              className="p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)]"
+              onClick={() => setShowAmbientPopover((v) => !v)}
+              className="relative p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)]"
               style={{
-                color: showQuickGuide ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                backgroundColor: presentationDnd
+                  ? 'var(--fp-amber-soft)'
+                  : showAmbientPopover || ambientState.kind !== 'off'
+                    ? 'var(--fp-emerald-soft)'
+                    : 'transparent',
+                color: presentationDnd
+                  ? 'var(--fp-amber)'
+                  : ambientState.kind !== 'off'
+                    ? 'var(--fp-emerald)'
+                    : 'var(--fp-text-2)',
               }}
-              title={isZh ? '30 秒上手速查卡' : '30-Second Quick Guide'}
-              aria-label={isZh ? '30 秒速查卡' : 'Quick Guide'}
+              title={isZh ? '微澜沉浸 · 环境音 / 投屏免打扰 / 速查卡' : 'Immersion · Ambient Sound / DND / Guide'}
+              aria-label={isZh ? '微澜沉浸' : 'Immersion'}
             >
-              <BookOpen className="w-3.5 h-3.5" />
+              <Headphones className="w-3.5 h-3.5" />
+              {presentationDnd ? (
+                <span
+                  className="absolute right-1 bottom-1 w-1.5 h-1.5 rounded-full"
+                  style={{ backgroundColor: 'var(--fp-amber)' }}
+                />
+              ) : ambientState.kind !== 'off' && !ambientState.mutedByDnd ? (
+                <span
+                  className="absolute right-1 bottom-1 w-1.5 h-1.5 rounded-full animate-pulse"
+                  style={{ backgroundColor: 'var(--fp-emerald)' }}
+                />
+              ) : null}
             </button>
             <button
               type="button"
@@ -2265,6 +2225,18 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           </>
         )}
       </div>
+
+      <AmbientSoundPopover
+        open={showAmbientPopover}
+        locale={locale}
+        state={ambientState}
+        presentationDnd={presentationDnd}
+        onSelectKind={(k) => ambientSound.setKind(k)}
+        onChangeVolume={(v) => ambientSound.setVolume(v)}
+        onTogglePresentationDnd={onTogglePresentationDnd}
+        onOpenQuickGuide={() => setShowQuickGuide(true)}
+        onClose={() => setShowAmbientPopover(false)}
+      />
 
       {showQuickGuide && (
         <React.Suspense fallback={null}>
