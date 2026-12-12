@@ -63,7 +63,7 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
     selectedId: string,
     onSelect: (id: T['id']) => void,
   ) => (
-    <div className="grid grid-cols-2 gap-1.5">
+    <div className="grid grid-cols-4 gap-1.5">
       {items.map((item) => {
         const active = selectedId === item.id;
         return (
@@ -71,26 +71,26 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
             key={item.id}
             type="button"
             onClick={() => onSelect(item.id)}
-            className="rounded-xl p-2 text-left transition-all flex items-center gap-2"
+            title={`${isZh ? item.nameZh : item.nameEn} · ${isZh ? item.descZh : item.descEn}`}
+            className="rounded-xl px-1.5 py-1.5 text-center transition-all flex flex-col items-center gap-1"
             style={{
               backgroundColor: active ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
               border: `1px solid ${active ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
             }}
           >
-            {/* Mini Bento Swatch */}
             <span
-              className="w-8 h-8 rounded-lg shrink-0 relative overflow-hidden flex items-center justify-center shadow-sm"
+              className="w-full h-5 rounded-md relative overflow-hidden flex items-center justify-center"
               style={{
                 backgroundColor: item.bg,
                 border: '1px solid rgba(128,128,128,0.22)',
               }}
             >
               <span
-                className="w-5 h-3.5 rounded-[4px] flex items-center justify-center"
+                className="w-6 h-2.5 rounded-[3px] flex items-center justify-center"
                 style={{ backgroundColor: item.card }}
               >
                 <span
-                  className="w-2.5 h-1 rounded-full"
+                  className="w-3 h-1 rounded-full"
                   style={{ backgroundColor: item.accent }}
                 />
               </span>
@@ -103,20 +103,12 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
                 </span>
               )}
             </span>
-            <div className="min-w-0 flex-1">
-              <div
-                className="text-[11px] font-medium truncate"
-                style={{ color: 'var(--fp-text)' }}
-              >
-                {isZh ? item.nameZh : item.nameEn}
-              </div>
-              <div
-                className="text-[9.5px] truncate"
-                style={{ color: 'var(--fp-text-3)' }}
-              >
-                {isZh ? item.descZh : item.descEn}
-              </div>
-            </div>
+            <span
+              className="text-[10px] font-medium truncate w-full leading-tight"
+              style={{ color: active ? 'var(--fp-accent)' : 'var(--fp-text)' }}
+            >
+              {isZh ? item.nameZh : item.nameEn}
+            </span>
           </button>
         );
       })}
@@ -124,48 +116,40 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
   );
 
   return (
-    <div className="space-y-3">
-      {/* Appearance Mode + Preferred Light / Dark Themes */}
-      <section className="space-y-3 rounded-2xl fp-bento-card p-3">
+    <div className="space-y-2">
+      {/* Compact Appearance Mode + 4-Column Light / Dark Themes */}
+      <section className="space-y-2 rounded-2xl fp-bento-card p-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="font-medium text-xs" style={{ color: 'var(--fp-text)' }}>
-              {isZh ? '外观模式与配色' : 'Appearance & Theme'}
-            </div>
-            <div className="text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
-              {isZh
-                ? '点选亮/暗主题将自动切换对应模式，也可随时切回「跟随系统」'
-                : 'Picking a light or dark theme switches mode automatically; System follows OS'}
-            </div>
+          <span className="font-medium text-xs shrink-0" style={{ color: 'var(--fp-text)' }}>
+            {isZh ? '主题配色' : 'Theme'}
+          </span>
+          <div
+            className="inline-flex items-center gap-0.5 rounded-lg p-0.5"
+            style={{
+              backgroundColor: 'var(--fp-card-subtle)',
+              border: '1px solid var(--fp-border)',
+            }}
+          >
+            {modes.map((m) => {
+              const active = prefs.mode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => update({ mode: m.id })}
+                  className="inline-flex items-center justify-center gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-all"
+                  style={{
+                    backgroundColor: active ? 'var(--fp-card)' : 'transparent',
+                    color: active ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                    boxShadow: active ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                  }}
+                >
+                  {m.icon}
+                  <span>{m.label}</span>
+                </button>
+              );
+            })}
           </div>
-        </div>
-
-        <div
-          className="grid grid-cols-3 gap-1 rounded-xl p-1"
-          style={{
-            backgroundColor: 'var(--fp-card-subtle)',
-            border: '1px solid var(--fp-border)',
-          }}
-        >
-          {modes.map((m) => {
-            const active = prefs.mode === m.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => update({ mode: m.id })}
-                className="inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-medium transition-all"
-                style={{
-                  backgroundColor: active ? 'var(--fp-card)' : 'transparent',
-                  color: active ? 'var(--fp-accent)' : 'var(--fp-text-2)',
-                  boxShadow: active ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
-                }}
-              >
-                {m.icon}
-                <span>{m.label}</span>
-              </button>
-            );
-          })}
         </div>
 
         {/* Preferred Light Theme (4 options) */}
@@ -200,7 +184,7 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
       </section>
 
       {/* Global Typography Section */}
-      <section className="space-y-2.5 rounded-2xl fp-bento-card p-3">
+      <section className="space-y-2 rounded-2xl fp-bento-card p-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5">
             <Type className="w-3.5 h-3.5" style={{ color: 'var(--fp-accent)' }} />

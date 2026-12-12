@@ -97,6 +97,8 @@ export interface Settings {
   capsuleSize: CapsuleSize;
   capsuleShowOverFullscreen: boolean;
   capsuleAutoHide?: boolean;
+  capsuleEdgePeek?: boolean;
+  capsuleEdgePeekIntervalMin?: number;
   capsuleDockEdge?: CapsuleDockEdge;
   reminderPosition: ReminderPosition;
   reminderX: number | null;

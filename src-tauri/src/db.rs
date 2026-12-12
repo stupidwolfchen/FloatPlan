@@ -196,6 +196,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_edge_peek_interval() -> u32 {
+    15
+}
+
 fn default_ai_api_port() -> u16 {
     21740
 }
@@ -255,6 +259,10 @@ pub struct Settings {
     pub capsule_show_over_fullscreen: bool,
     #[serde(default = "default_true")]
     pub capsule_auto_hide: bool,
+    #[serde(default = "default_true")]
+    pub capsule_edge_peek: bool,
+    #[serde(default = "default_edge_peek_interval")]
+    pub capsule_edge_peek_interval_min: u32,
     #[serde(default = "default_capsule_dock_edge")]
     pub capsule_dock_edge: String,
     #[serde(default = "default_reminder_position")]
@@ -300,6 +308,8 @@ impl Default for Settings {
             capsule_size: default_capsule_size(),
             capsule_show_over_fullscreen: true,
             capsule_auto_hide: true,
+            capsule_edge_peek: true,
+            capsule_edge_peek_interval_min: 15,
             capsule_dock_edge: default_capsule_dock_edge(),
             reminder_position: default_reminder_position(),
             reminder_x: None,

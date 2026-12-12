@@ -748,7 +748,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   };
 
   return (
-    <div className="relative h-full w-full p-1 bg-transparent">
+    <div className="relative h-full w-full min-w-[392px] min-h-[520px] p-1 bg-transparent">
       <div className="h-full w-full rounded-[22px] glass-surface p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter">
         {/* Draggable Header */}
         <header
@@ -2007,20 +2007,108 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
                   {queuedTasks.length === 0 ? (
                     focusedTasks.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-8 gap-2.5 fp-surface-enter">
-                        <SunriseEmptyIllustration />
-                        <span
-                          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium"
-                          style={{
-                            backgroundColor: 'var(--fp-emerald-soft)',
-                            border: '1px solid var(--fp-emerald-border)',
-                            color: 'var(--fp-emerald)',
-                          }}
-                        >
-                          <SproutBadge size={15} />
-                          {isZh ? '今日清空' : 'All Clear'}
-                        </span>
-                      </div>
+                      completedTasks.length > 0 ? (
+                        <div className="flex flex-col items-center justify-center py-8 gap-2.5 fp-surface-enter">
+                          <SunriseEmptyIllustration />
+                          <span
+                            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium"
+                            style={{
+                              backgroundColor: 'var(--fp-emerald-soft)',
+                              border: '1px solid var(--fp-emerald-border)',
+                              color: 'var(--fp-emerald)',
+                            }}
+                          >
+                            <SproutBadge size={15} />
+                            {isZh ? `今日清空 · 已完成 ${completedTasks.length} 项` : `All Clear · ${completedTasks.length} done`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveView('trajectory')}
+                            className="text-[11px] px-2.5 py-1 rounded-lg transition-opacity hover:opacity-85"
+                            style={{
+                              backgroundColor: 'var(--fp-accent-soft)',
+                              color: 'var(--fp-accent)',
+                            }}
+                          >
+                            {isZh ? '去「轨迹」看今日微澜回声 →' : 'View today in Trajectory →'}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center py-5 px-3 gap-3 fp-surface-enter">
+                          <div className="scale-90 -my-2">
+                            <SunriseEmptyIllustration />
+                          </div>
+                          <div className="text-center space-y-0.5">
+                            <div className="text-[12.5px] font-semibold" style={{ color: 'var(--fp-text)' }}>
+                              {isZh ? '轻记一件当下要做的事，开启今日微澜' : 'Jot down one thing to start your calm focus'}
+                            </div>
+                            <div className="text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+                              {isZh ? '点下方示例可直接试填，回车即可创建并自动识别时间与周期' : 'Tap an example below to try smart parsing right away'}
+                            </div>
+                          </div>
+                          <div className="w-full space-y-1.5 max-w-[328px]">
+                            {(isZh
+                              ? [
+                                  'P0 18:00 完成今日核心方案 1h',
+                                  '工作日 写工作日报 15m',
+                                  '明天9点 复盘本周进度',
+                                ]
+                              : [
+                                  'P0 18:00 Finish core proposal 1h',
+                                  'weekdays Daily standup notes 15m',
+                                  'tomorrow 9:00 Weekly review',
+                                ]
+                            ).map((sample) => (
+                              <button
+                                key={sample}
+                                type="button"
+                                onClick={() => {
+                                  setInlineInput(sample);
+                                  inlineInputRef.current?.focus();
+                                }}
+                                className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[11px] transition-colors hover:bg-[var(--fp-card-hover)]"
+                                style={{
+                                  backgroundColor: 'var(--fp-card-subtle)',
+                                  border: '1px solid var(--fp-border)',
+                                  color: 'var(--fp-text-2)',
+                                }}
+                              >
+                                <span className="truncate">{sample}</span>
+                                <span className="shrink-0 text-[10px]" style={{ color: 'var(--fp-accent)' }}>
+                                  {isZh ? '试填' : 'Try'}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex items-center gap-2 pt-0.5">
+                            {onReplayOnboardingTasks && (
+                              <button
+                                type="button"
+                                onClick={onReplayOnboardingTasks}
+                                className="rounded-lg px-2.5 py-1 text-[11px] font-medium transition-opacity hover:opacity-85"
+                                style={{
+                                  backgroundColor: 'var(--fp-emerald-soft)',
+                                  border: '1px solid var(--fp-emerald-border)',
+                                  color: 'var(--fp-emerald)',
+                                }}
+                              >
+                                {isZh ? '体验 3 条示范任务' : 'Load 3 Starter Tasks'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setShowQuickGuide(true)}
+                              className="rounded-lg px-2.5 py-1 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+                              style={{
+                                border: '1px solid var(--fp-border)',
+                                color: 'var(--fp-text-2)',
+                              }}
+                            >
+                              {isZh ? '30 秒速查卡' : '30s Quick Guide'}
+                            </button>
+                          </div>
+                        </div>
+                      )
                     ) : (
                       <div
                         className="rounded-2xl px-3 py-4 text-center text-[11px]"

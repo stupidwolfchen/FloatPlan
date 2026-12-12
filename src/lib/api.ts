@@ -51,6 +51,8 @@ const DEFAULT_SETTINGS: Settings = {
   capsuleSize: 'standard',
   capsuleShowOverFullscreen: true,
   capsuleAutoHide: true,
+  capsuleEdgePeek: true,
+  capsuleEdgePeekIntervalMin: 15,
   capsuleDockEdge: 'none',
   reminderPosition: 'top-right',
   reminderX: null,

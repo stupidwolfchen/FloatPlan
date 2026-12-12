@@ -238,6 +238,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const postUndockHoverTimerRef = useRef<number | null>(null);
   const dockOutTimerRef = useRef<number | null>(null);
   const spaceSyncTimerRef = useRef<number | null>(null);
+  const edgePeekHideTimerRef = useRef<number | null>(null);
   const idleCaptureInputRef = useRef<HTMLInputElement>(null);
   const pointerInsideRef = useRef(false);
   const undockingInFlightRef = useRef(false);
@@ -465,6 +466,53 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       });
     }
   };
+
+
+  // Periodic Edge Peek: when docked & collapsed with active tasks, briefly peek out every N minutes and auto-retract
+  useEffect(() => {
+    const edgePeekEnabled = settings.capsuleEdgePeek !== false;
+    const autoHideEnabled = settings.capsuleAutoHide !== false;
+    const intervalMin = Math.max(5, Math.min(60, settings.capsuleEdgePeekIntervalMin ?? 15));
+
+    if (!edgePeekEnabled || !autoHideEnabled || dockEdge === 'none' || !collapsed || visibleFocused.length === 0) {
+      return;
+    }
+
+    const timerId = window.setInterval(() => {
+      if (!collapsedRef.current || pointerInsideRef.current || undockingInFlightRef.current) {
+        return;
+      }
+      void triggerUndockExpand(false);
+      if (edgePeekHideTimerRef.current) {
+        window.clearTimeout(edgePeekHideTimerRef.current);
+      }
+      edgePeekHideTimerRef.current = window.setTimeout(() => {
+        edgePeekHideTimerRef.current = null;
+        if (!pointerInsideRef.current && !collapsedRef.current) {
+          triggerDockCollapse();
+        }
+      }, 5500);
+    }, intervalMin * 60_000);
+
+    return () => {
+      window.clearInterval(timerId);
+    };
+  }, [
+    settings.capsuleEdgePeek,
+    settings.capsuleAutoHide,
+    settings.capsuleEdgePeekIntervalMin,
+    dockEdge,
+    collapsed,
+    visibleFocused.length,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (edgePeekHideTimerRef.current) {
+        window.clearTimeout(edgePeekHideTimerRef.current);
+      }
+    };
+  }, []);
 
   // Re-sync native window frame after macOS Space switches so WKWebView never stays clipped
   useEffect(() => {

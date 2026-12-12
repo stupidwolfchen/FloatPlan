@@ -5,8 +5,8 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUr
 
 pub const PANEL_WIDTH: f64 = 420.0;
 pub const PANEL_HEIGHT: f64 = 660.0;
-pub const MIN_PANEL_WIDTH: f64 = 340.0;
-pub const MIN_PANEL_HEIGHT: f64 = 480.0;
+pub const MIN_PANEL_WIDTH: f64 = 400.0;
+pub const MIN_PANEL_HEIGHT: f64 = 540.0;
 pub const MAX_PANEL_WIDTH: f64 = 720.0;
 pub const MAX_PANEL_HEIGHT: f64 = 960.0;
 pub const CAPSULE_WIDTH: f64 = 264.0;
