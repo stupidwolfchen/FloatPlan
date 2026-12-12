@@ -219,6 +219,13 @@ body,
   background-color: rgba(var(--fp-capsule-rgb), var(--capsule-hover-opacity));
 }
 
+/* Windows transparent WebView2 optimization: cut heavy blur(26px) DWM compositing overhead */
+:root[data-platform='windows'] .glass-surface,
+:root[data-platform='windows'] .glass-capsule {
+  backdrop-filter: blur(10px) saturate(125%);
+  -webkit-backdrop-filter: blur(10px) saturate(125%);
+}
+
 /* Bento Card Surface */
 .fp-bento-card {
   background-color: var(--fp-card);

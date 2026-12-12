@@ -29,34 +29,6 @@
         "resizable": true,
         "skipTaskbar": false,
         "url": "index.html"
-      },
-      {
-        "label": "quick-capture",
-        "title": "微澜 · 快速记录",
-        "width": 520,
-        "height": 156,
-        "visible": false,
-        "transparent": true,
-        "decorations": false,
-        "alwaysOnTop": true,
-        "shadow": false,
-        "resizable": false,
-        "skipTaskbar": true,
-        "url": "index.html?view=quick-capture"
-      },
-      {
-        "label": "reminder-popup",
-        "title": "微澜 · 提醒",
-        "width": 348,
-        "height": 54,
-        "visible": false,
-        "transparent": true,
-        "decorations": false,
-        "alwaysOnTop": true,
-        "shadow": false,
-        "resizable": false,
-        "skipTaskbar": true,
-        "url": "index.html?view=reminder-popup"
       }
     ],
     "security": {

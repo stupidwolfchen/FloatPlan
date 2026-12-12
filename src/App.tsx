@@ -29,8 +29,12 @@ import {
 import { getTaskElapsedSec } from './lib/sorting';
 import { FocusCapsule } from './components/FocusCapsule';
 import { MainPanel } from './components/MainPanel';
-import { QuickCaptureWindow } from './components/QuickCaptureWindow';
-import { ReminderPopupWindow } from './components/ReminderPopupWindow';
+const QuickCaptureWindow = React.lazy(() =>
+  import('./components/QuickCaptureWindow').then((m) => ({ default: m.QuickCaptureWindow })),
+);
+const ReminderPopupWindow = React.lazy(() =>
+  import('./components/ReminderPopupWindow').then((m) => ({ default: m.ReminderPopupWindow })),
+);
 import { CompletionSparks, SproutBadge } from './components/VisualFeedback';
 
 
@@ -86,11 +90,19 @@ export const App: React.FC = () => {
   }, []);
 
   if (viewMode === 'quick-capture') {
-    return <QuickCaptureWindow />;
+    return (
+      <React.Suspense fallback={null}>
+        <QuickCaptureWindow />
+      </React.Suspense>
+    );
   }
 
   if (viewMode === 'reminder-popup') {
-    return <ReminderPopupWindow />;
+    return (
+      <React.Suspense fallback={null}>
+        <ReminderPopupWindow />
+      </React.Suspense>
+    );
   }
 
   return <MainAppView />;
