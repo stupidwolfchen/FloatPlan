@@ -1,5 +1,6 @@
 use crate::db::Database;
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
@@ -43,6 +44,15 @@ pub struct ReminderPopupActionEvent {
 pub struct ClickThroughState(pub Mutex<bool>);
 pub struct CapsuleLayoutState(pub Mutex<f64>);
 pub struct CapsuleCollapsedState(pub Mutex<bool>);
+
+/// Monotonic generation counter for the main window's frame updates.
+/// Prevents stale async `run_on_main_thread` closures (e.g., an in-flight capsule
+/// layout resize) from overwriting a newer panel expansion on macOS.
+static MAIN_WINDOW_FRAME_EPOCH: AtomicU64 = AtomicU64::new(0);
+
+fn next_main_window_frame_epoch() -> u64 {
+    MAIN_WINDOW_FRAME_EPOCH.fetch_add(1, Ordering::SeqCst) + 1
+}
 pub struct ReminderPopupState(pub Mutex<Option<ReminderPopupPayload>>);
 
 pub const EDGE_DOCK_THRESHOLD: f64 = 24.0;
@@ -218,11 +228,23 @@ pub fn apply_macos_fullscreen_overlay(win: &WebviewWindow, enabled: bool) {
 pub fn apply_macos_fullscreen_overlay(_win: &WebviewWindow, _enabled: bool) {}
 
 #[cfg(target_os = "macos")]
-fn refresh_macos_window_frame(win: &WebviewWindow, w: f64, h: f64, cx: f64, cy: f64) {
+fn refresh_macos_window_frame(
+    win: &WebviewWindow,
+    w: f64,
+    h: f64,
+    cx: f64,
+    cy: f64,
+    epoch: Option<u64>,
+) {
     use objc2_app_kit::NSWindow;
 
     let win_clone = win.clone();
     let _ = win.run_on_main_thread(move || {
+        if let Some(expected) = epoch {
+            if MAIN_WINDOW_FRAME_EPOCH.load(Ordering::SeqCst) != expected {
+                return;
+            }
+        }
         let _ = win_clone.set_size(LogicalSize::new(w, h));
         let _ = win_clone.set_position(LogicalPosition::new(cx, cy));
         if let Ok(raw_ptr) = win_clone.ns_window() {
@@ -242,7 +264,14 @@ fn refresh_macos_window_frame(win: &WebviewWindow, w: f64, h: f64, cx: f64, cy: 
 }
 
 #[cfg(not(target_os = "macos"))]
-fn refresh_macos_window_frame(_win: &WebviewWindow, _w: f64, _h: f64, _cx: f64, _cy: f64) {}
+fn refresh_macos_window_frame(
+    _win: &WebviewWindow,
+    _w: f64,
+    _h: f64,
+    _cx: f64,
+    _cy: f64,
+    _epoch: Option<u64>,
+) {}
 
 fn primary_logical_bounds(win: &WebviewWindow) -> (f64, f64, f64, f64) {
     if let Ok(Some(monitor)) = win.current_monitor().or_else(|_| win.primary_monitor()) {
@@ -302,10 +331,16 @@ pub fn save_current_window_geometry(
             ((pos.y as f64 / scale) + top_extra).round() as i32,
         )
     });
-    let size_opt = win.inner_size().ok().map(|sz| {
-        let lw = (sz.width as f64 / scale).round().clamp(MIN_PANEL_WIDTH, MAX_PANEL_WIDTH) as u32;
-        let lh = (sz.height as f64 / scale).round().clamp(MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT) as u32;
-        (lw, lh)
+    let size_opt = win.inner_size().ok().and_then(|sz| {
+        let raw_w = (sz.width as f64 / scale).round();
+        let raw_h = (sz.height as f64 / scale).round();
+        // Guard against persisting a transient capsule-sized frame as panel geometry
+        if raw_w < MIN_PANEL_WIDTH - 20.0 || raw_h < MIN_PANEL_HEIGHT - 20.0 {
+            return None;
+        }
+        let lw = raw_w.clamp(MIN_PANEL_WIDTH, MAX_PANEL_WIDTH) as u32;
+        let lh = raw_h.clamp(MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT) as u32;
+        Some((lw, lh))
     });
 
     if let Ok(mut settings) = db.get_settings() {
@@ -405,6 +440,7 @@ pub fn apply_window_mode(
         (pw, ph)
     };
 
+    let frame_epoch = next_main_window_frame_epoch();
     win.set_size(LogicalSize::new(w, h))
         .map_err(|e| format!("set_size: {e}"))?;
 
@@ -434,7 +470,7 @@ pub fn apply_window_mode(
     // when fullscreen overlay is enabled, and re-assert size/position on the main thread
     // after collectionBehavior/styleMask updates so macOS Space switches never clip the panel.
     apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
-    refresh_macos_window_frame(&win, w, h, cx, cy);
+    refresh_macos_window_frame(&win, w, h, cx, cy, Some(frame_epoch));
     let _ = app.emit("window-mode-changed", &target_mode);
 
     Ok(target_mode)
@@ -564,10 +600,11 @@ pub fn set_capsule_collapsed_window(
             ),
         };
 
+        let frame_epoch = next_main_window_frame_epoch();
         win.set_size(LogicalSize::new(cw, ch))
             .map_err(|e| format!("set collapsed size: {e}"))?;
         let _ = win.set_position(LogicalPosition::new(cx, cy));
-        refresh_macos_window_frame(&win, cw, ch, cx, cy);
+        refresh_macos_window_frame(&win, cw, ch, cx, cy, Some(frame_epoch));
         let _ = app.emit("capsule-collapsed-changed", true);
         Ok(true)
     } else {
@@ -594,10 +631,11 @@ pub fn set_capsule_collapsed_window(
             _ => clamp_to_bounds(raw_x, raw_y, base_w, base_h, bounds),
         };
 
+        let frame_epoch = next_main_window_frame_epoch();
         win.set_size(LogicalSize::new(base_w, base_h))
             .map_err(|e| format!("restore capsule size: {e}"))?;
         let _ = win.set_position(LogicalPosition::new(cx, cy));
-        refresh_macos_window_frame(&win, base_w, base_h, cx, cy);
+        refresh_macos_window_frame(&win, base_w, base_h, cx, cy, Some(frame_epoch));
         let _ = app.emit("capsule-collapsed-changed", false);
         Ok(false)
     }
@@ -623,6 +661,10 @@ pub fn set_capsule_layout_window(
         .ok_or_else(|| "main window not found".to_string())?;
 
     let settings = db.get_settings().unwrap_or_default();
+    // Critical guard: ignore stale/in-flight capsule layout IPC once the window has switched to panel mode
+    if settings.window_mode != "capsule" {
+        return Ok("top".to_string());
+    }
     let (base_w, base_h) = capsule_dimensions(&settings.capsule_size);
     let clamped_w = width
         .unwrap_or(base_w)
@@ -666,10 +708,11 @@ pub fn set_capsule_layout_window(
     let win_h = base_h + t_extra + b_extra;
     let (cx, cy) = clamp_to_bounds(pill_x, raw_win_y, clamped_w, win_h, bounds);
 
+    let frame_epoch = next_main_window_frame_epoch();
     win.set_size(LogicalSize::new(clamped_w, win_h))
         .map_err(|e| format!("set_capsule_layout size: {e}"))?;
     let _ = win.set_position(LogicalPosition::new(cx, cy));
-    refresh_macos_window_frame(&win, clamped_w, win_h, cx, cy);
+    refresh_macos_window_frame(&win, clamped_w, win_h, cx, cy, Some(frame_epoch));
 
     if let Some(layout_state) = app.try_state::<CapsuleLayoutState>() {
         if let Ok(mut lock) = layout_state.0.lock() {
@@ -881,7 +924,7 @@ pub fn show_reminder_popup_window(
     let _ = win.set_position(LogicalPosition::new(x, y));
     let _ = win.show();
     apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
-    refresh_macos_window_frame(&win, REMINDER_POPUP_WIDTH, REMINDER_POPUP_HEIGHT, x, y);
+    refresh_macos_window_frame(&win, REMINDER_POPUP_WIDTH, REMINDER_POPUP_HEIGHT, x, y, None);
     let _ = win.emit("reminder-popup-data", &payload);
     let _ = app.emit("reminder-popup-data", &payload);
     Ok(())

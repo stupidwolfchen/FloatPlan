@@ -324,6 +324,23 @@ const MainAppView: React.FC = () => {
     }
   }, [rolloverHour, showError]);
 
+  const windowModeSwitchInFlightRef = useRef<Promise<void> | null>(null);
+  const handleSwitchWindowMode = useCallback(
+    (targetMode: 'panel' | 'capsule') => {
+      if (windowModeSwitchInFlightRef.current) return;
+      const task = (async () => {
+        try {
+          await api.setWindowMode(targetMode);
+          await refresh();
+        } finally {
+          windowModeSwitchInFlightRef.current = null;
+        }
+      })();
+      windowModeSwitchInFlightRef.current = task;
+    },
+    [refresh],
+  );
+
   useEffect(() => {
     void refresh();
     return () => {
@@ -1338,7 +1355,7 @@ const MainAppView: React.FC = () => {
           onDismissTaskAlert={() => setActiveTaskAlert(null)}
           onFocusAlertTask={(id) => void handleFocusAlertTask(id)}
           onDeferAlertTask={(id) => void handleDeferAlertTask(id)}
-          onExpandPanel={() => void api.setWindowMode('panel').then(refresh)}
+          onExpandPanel={() => handleSwitchWindowMode('panel')}
           onToggleFocus={(id) => void handleToggleFocus(id)}
           onStopFocus={(id) => void handleStopFocus(id)}
           onToggleComplete={(id) => {
@@ -1382,7 +1399,7 @@ const MainAppView: React.FC = () => {
           onSnoozePeriodic={handleSnoozePeriodic}
           onRefresh={refresh}
           onSaveSettings={handleSaveSettings}
-          onCollapseCapsule={() => void api.setWindowMode('capsule').then(refresh)}
+          onCollapseCapsule={() => handleSwitchWindowMode('capsule')}
           onToggleCompleteWithUndo={handleToggleCompleteWithUndo}
           presentationDnd={presentationDnd}
           onTogglePresentationDnd={() => void handleTogglePresentationDnd()}
