@@ -3,6 +3,22 @@ import type { ResolvedLocale } from './i18n';
 
 export const RECURRENCE_OPTIONS: RecurrenceRule[] = ['daily', 'weekdays', 'weekly'];
 
+export interface WeekdayOption {
+  value: number; // 0 = Sun, 1 = Mon, ..., 6 = Sat
+  zh: string;
+  en: string;
+}
+
+export const WEEKDAY_OPTIONS: WeekdayOption[] = [
+  { value: 1, zh: '一', en: 'Mon' },
+  { value: 2, zh: '二', en: 'Tue' },
+  { value: 3, zh: '三', en: 'Wed' },
+  { value: 4, zh: '四', en: 'Thu' },
+  { value: 5, zh: '五', en: 'Fri' },
+  { value: 6, zh: '六', en: 'Sat' },
+  { value: 0, zh: '日', en: 'Sun' },
+];
+
 export function normalizeRecurrence(value?: string | null): RecurrenceRule | null {
   if (!value) return null;
   const v = value.trim().toLowerCase();
@@ -20,6 +36,24 @@ function formatYmd(date: Date): string {
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+export function getWeekdayIndex(ymd: string): number {
+  return parseYmd(ymd).getDay();
+}
+
+/**
+ * Given an anchor date (YYYY-MM-DD) and a target JS weekday (0=Sun..6=Sat),
+ * returns `anchorDate` if it already falls on `targetWeekday`, otherwise the
+ * nearest upcoming date with that weekday (1..6 days ahead).
+ */
+export function resolveDateForWeekday(anchorDate: string, targetWeekday: number): string {
+  const d = parseYmd(anchorDate);
+  const current = d.getDay();
+  const normalizedTarget = ((targetWeekday % 7) + 7) % 7;
+  const delta = (normalizedTarget - current + 7) % 7;
+  d.setDate(d.getDate() + delta);
+  return formatYmd(d);
 }
 
 function extractTaskLocalDate(iso: string | null | undefined): string | null {
@@ -165,6 +199,22 @@ export function formatRecurrenceLabel(
   if (rule === 'daily') return '每日';
   if (rule === 'weekdays') return '工作日';
   return '每周';
+}
+
+export function formatRecurrenceWithWeekday(
+  rule: RecurrenceRule | null | undefined,
+  scheduledDate?: string | null,
+  locale: ResolvedLocale = 'zh-CN',
+): string {
+  if (!rule) return '';
+  if (rule === 'weekly' && scheduledDate) {
+    const wd = getWeekdayIndex(scheduledDate);
+    const opt = WEEKDAY_OPTIONS.find((o) => o.value === wd);
+    if (opt) {
+      return locale === 'en' ? `Weekly · ${opt.en}` : `每周${opt.zh}`;
+    }
+  }
+  return formatRecurrenceLabel(rule, locale);
 }
 
 export function formatNextDateFriendly(

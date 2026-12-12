@@ -4,6 +4,9 @@ import {
   dateMatchesRecurrence,
   formatNextDateFriendly,
   formatRecurrenceLabel,
+  formatRecurrenceWithWeekday,
+  getWeekdayIndex,
+  resolveDateForWeekday,
   getProjectedRecurringTasksForDate,
   shiftIsoTimestampToDate,
 } from '../recurrence';
@@ -95,6 +98,17 @@ describe('recurrence helpers', () => {
     // Next Friday 2026-12-18: daily + weekdays + weekly all project
     const nextFri = getProjectedRecurringTasksForDate(tasks, '2026-12-18');
     expect(nextFri.map((t) => t.title)).toEqual(['每日复盘', '站会同步', '周报总结']);
+  });
+
+  it('resolves weekly reminder weekday dates and formats localized weekday badges', () => {
+    // 2026-12-12 is Saturday (weekday 6)
+    expect(getWeekdayIndex('2026-12-12')).toBe(6);
+    expect(resolveDateForWeekday('2026-12-12', 6)).toBe('2026-12-12'); // same day
+    expect(resolveDateForWeekday('2026-12-12', 1)).toBe('2026-12-14'); // next Monday
+    expect(resolveDateForWeekday('2026-12-12', 5)).toBe('2026-12-18'); // next Friday
+    expect(formatRecurrenceWithWeekday('weekly', '2026-12-18', 'zh-CN')).toBe('每周五');
+    expect(formatRecurrenceWithWeekday('weekly', '2026-12-18', 'en')).toBe('Weekly · Fri');
+    expect(formatRecurrenceWithWeekday('daily', '2026-12-18', 'zh-CN')).toBe('每日');
   });
 
   it('shifts ISO timestamps onto target date while preserving local HH:mm', () => {

@@ -39,8 +39,11 @@ import {
 } from '../lib/appearance';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import {
-  formatRecurrenceLabel,
+  formatRecurrenceWithWeekday,
+  getWeekdayIndex,
   RECURRENCE_OPTIONS,
+  resolveDateForWeekday,
+  WEEKDAY_OPTIONS,
 } from '../lib/recurrence';
 import { ambientSound, type AmbientSoundState } from '../lib/ambientSound';
 import { hasPendingOnboardingTasks } from '../lib/onboarding';
@@ -607,6 +610,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       estimatedMin: editDraft.estMin,
       startAt: nextStartAt,
       dueAt: nextDueAt,
+      scheduledDate: editDraft.startDate || task.scheduledDate,
+      recurrence: editDraft.recurrence,
     });
     setEditingTaskId(null);
     await onRefresh();
@@ -1903,9 +1908,13 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         onClick={() => {
                           const cur = draftRecurrence ?? inlineParsed.recurrence;
                           const idx = cur ? RECURRENCE_OPTIONS.indexOf(cur) : -1;
-                          setDraftRecurrence(
-                            idx === RECURRENCE_OPTIONS.length - 1 ? null : RECURRENCE_OPTIONS[idx + 1],
-                          );
+                          const nextRule =
+                            idx === RECURRENCE_OPTIONS.length - 1 ? null : RECURRENCE_OPTIONS[idx + 1];
+                          setDraftRecurrence(nextRule);
+                          if (nextRule && !draftStartTime && !draftDueTime) {
+                            setDraftStartTime('09:30');
+                            if (!draftStartDate) setDraftStartDate(logicalToday);
+                          }
                         }}
                         className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] transition-colors"
                         style={
@@ -1927,7 +1936,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         <Repeat className="w-2.5 h-2.5" />
                         <span>
                           {(draftRecurrence ?? inlineParsed.recurrence)
-                            ? formatRecurrenceLabel(draftRecurrence ?? inlineParsed.recurrence, locale)
+                            ? formatRecurrenceWithWeekday(
+                                draftRecurrence ?? inlineParsed.recurrence,
+                                draftStartDate || logicalToday,
+                                locale,
+                              )
                             : isZh
                               ? '重复'
                               : 'Repeat'}
@@ -1960,6 +1973,94 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       ↵ {isZh ? '回车添加' : 'Enter'}
                     </span>
                   </div>
+
+                  {(draftRecurrence ?? inlineParsed.recurrence) && (
+                    <div
+                      className="rounded-xl px-2.5 py-1.5 space-y-1.5"
+                      style={{
+                        backgroundColor: 'var(--fp-amber-soft)',
+                        border: '1px solid var(--fp-amber-border)',
+                      }}
+                    >
+                      {(draftRecurrence ?? inlineParsed.recurrence) === 'weekly' && (
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-[10px] font-medium shrink-0" style={{ color: 'var(--fp-text-2)' }}>
+                            {isZh ? '每周提醒日' : 'Weekly day'}
+                          </span>
+                          <div className="inline-flex items-center gap-0.5">
+                            {WEEKDAY_OPTIONS.map((wd) => {
+                              const active =
+                                getWeekdayIndex(draftStartDate || logicalToday) === wd.value;
+                              return (
+                                <button
+                                  key={wd.value}
+                                  type="button"
+                                  onClick={() => {
+                                    const nextDate = resolveDateForWeekday(logicalToday, wd.value);
+                                    setDraftStartDate(nextDate);
+                                    if (draftDueTime) setDraftDueDate(nextDate);
+                                  }}
+                                  className="w-5 h-5 rounded-md text-[10px] font-medium transition-colors"
+                                  style={
+                                    active
+                                      ? {
+                                          backgroundColor: 'var(--fp-amber)',
+                                          color: '#ffffff',
+                                        }
+                                      : {
+                                          backgroundColor: 'var(--fp-card)',
+                                          color: 'var(--fp-text-2)',
+                                        }
+                                  }
+                                >
+                                  {isZh ? wd.zh : wd.en.slice(0, 2)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[10px] font-medium shrink-0" style={{ color: 'var(--fp-text-2)' }}>
+                          {isZh ? '提醒时间' : 'Reminder'}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {(['09:00', '14:00', '18:00'] as const).map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => {
+                                setDraftStartTime(preset);
+                                if (!draftStartDate) setDraftStartDate(logicalToday);
+                              }}
+                              className="rounded-md px-1.5 py-0.5 font-mono text-[9.5px] transition-colors"
+                              style={{
+                                backgroundColor:
+                                  draftStartTime === preset ? 'var(--fp-amber)' : 'var(--fp-card)',
+                                color: draftStartTime === preset ? '#ffffff' : 'var(--fp-text-2)',
+                              }}
+                            >
+                              {preset}
+                            </button>
+                          ))}
+                          <input
+                            type="time"
+                            value={draftStartTime}
+                            onChange={(e) => {
+                              setDraftStartTime(e.target.value);
+                              if (!draftStartDate) setDraftStartDate(logicalToday);
+                            }}
+                            className="rounded-md px-1.5 py-0.5 font-mono text-[10px] focus:outline-none"
+                            style={{
+                              backgroundColor: 'var(--fp-card)',
+                              border: '1px solid var(--fp-border-strong)',
+                              color: 'var(--fp-text)',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {showRangeOptions && (
                     <div
@@ -1995,7 +2096,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 </form>
 
                 {/* Scrollable Queued Task List (Next — zero duplication with FocusedStrip) + Collapsible Completed */}
-                <div className="flex-1 min-h-0 overflow-y-auto fp-scroll space-y-1.5 pr-0.5">
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden fp-scroll space-y-1.5 pr-0.5">
                   {focusedTasks.length > 0 && queuedTasks.length > 0 && (
                     <div
                       className="flex items-center justify-between px-1 pt-0.5 text-[10.5px] font-medium"

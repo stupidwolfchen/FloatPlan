@@ -3,7 +3,7 @@ import { Check, ChevronLeft, ChevronRight, Pause, Play, Plus, Repeat } from 'luc
 import type { Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
 import {
-  formatRecurrenceLabel,
+  formatRecurrenceWithWeekday,
   getProjectedRecurringTasksForDate,
 } from '../../lib/recurrence';
 import { FocusStatusGlyph } from '../VisualFeedback';
@@ -184,7 +184,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               }}
             >
               <Repeat className="w-2.5 h-2.5" />
-              {formatRecurrenceLabel(task.recurrence, locale)}
+              {formatRecurrenceWithWeekday(task.recurrence, task.scheduledDate, locale)}
             </span>
           )}
         </div>
@@ -258,7 +258,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           color: 'var(--fp-amber)',
         }}
       >
-        {formatRecurrenceLabel(task.recurrence, locale)}
+        {formatRecurrenceWithWeekday(task.recurrence, task.scheduledDate, locale)}
       </span>
     </div>
   );
