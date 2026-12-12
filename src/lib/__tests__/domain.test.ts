@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PeriodicReminder, Settings, Task } from '../../types';
 import { resolveLocale } from '../i18n';
-import { detectClipboardSnippet, getLogicalDateString, parseQuickCaptureInput } from '../nlp';
+import { detectClipboardSnippet, getLogicalDateString, parseQuickCaptureInput, removeTimeTokensFromInput, replacePriorityTokenInInput } from '../nlp';
 import {
   evaluatePeriodicReminders,
   isWithinActiveWindow,
@@ -123,6 +123,43 @@ describe('NLP quick capture parser', () => {
     expect(detectClipboardSnippet('https://github.com/stupidwolfchen/FloatPlan/issues/12')?.kind).toBe('url');
     expect(detectClipboardSnippet('TypeError: Cannot read properties of undefined\n  at App.tsx:12')?.kind).toBe('error');
     expect(detectClipboardSnippet('hi')).toBeNull();
+  });
+
+  it('parses bare P0-P3 tokens and syncs priority/time tokens bidirectionally', () => {
+    const now = new Date(2026, 11, 6, 10, 0, 0);
+
+    const p2Space = parseQuickCaptureInput('P2 hhe', now, 4);
+    expect(p2Space.priority).toBe('P2');
+    expect(p2Space.title).toBe('hhe');
+    expect(p2Space.tokens.some((t) => t.kind === 'priority' && t.label === 'P2')).toBe(true);
+
+    const p2Cjk = parseQuickCaptureInput('P2 验证', now, 4);
+    expect(p2Cjk.priority).toBe('P2');
+    expect(p2Cjk.title).toBe('验证');
+
+    const p1Adjacent = parseQuickCaptureInput('P1整理周报 18:00 30m', now, 4);
+    expect(p1Adjacent.priority).toBe('P1');
+    expect(p1Adjacent.title).toBe('整理周报');
+    expect(p1Adjacent.timeLabel).toBe('18:00');
+    expect(p1Adjacent.estimatedMin).toBe(30);
+
+    // Must not falsely match MP3 or p2p inside Latin words
+    const mp3 = parseQuickCaptureInput('修复 MP3 播放与 p2p 传输', now, 4);
+    expect(mp3.title).toBe('修复 MP3 播放与 p2p 传输');
+    expect(mp3.tokens.some((t) => t.kind === 'priority')).toBe(false);
+
+    // Bidirectional priority replacement in raw input
+    const synced = replacePriorityTokenInInput('P2 验证', 'P0');
+    expect(synced.replaced).toBe(true);
+    expect(synced.text).toBe('P0 验证');
+
+    const noToken = replacePriorityTokenInInput('写周报', 'P1');
+    expect(noToken.replaced).toBe(false);
+    expect(noToken.text).toBe('写周报');
+
+    // Time token removal for quick-tag toggle sync
+    expect(removeTimeTokensFromInput('写周报 18:00')).toBe('写周报');
+    expect(removeTimeTokensFromInput('接口联调 14:00-16:00')).toBe('接口联调');
   });
 
   it('respects 04:00 logical rollover boundary', () => {

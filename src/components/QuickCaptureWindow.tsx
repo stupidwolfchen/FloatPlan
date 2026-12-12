@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { getPriorityOptions, isPrioritySelected, loadAppearancePrefs, type PriorityDisplayStyle } from '../lib/appearance';
+import { getPriorityOptions, isPrioritySelected } from '../lib/appearance';
 import {
   AlertTriangle,
   CalendarClock,
@@ -17,6 +17,8 @@ import {
   detectClipboardSnippet,
   getLogicalDateString,
   parseQuickCaptureInput,
+  removeTimeTokensFromInput,
+  replacePriorityTokenInInput,
   type ClipboardSnippet,
   type ParsedToken,
 } from '../lib/nlp';
@@ -35,8 +37,6 @@ const PRIORITY_STYLE: Record<Priority, string> = {
 export const QuickCaptureWindow: React.FC = () => {
   const [raw, setRaw] = useState('');
   const [overridePriority, setOverridePriority] = useState<Priority | null>(null);
-  const [priorityStyle, setPriorityStyle] = useState<PriorityDisplayStyle>(() => loadAppearancePrefs().priorityDisplayStyle ?? 'calm');
-  useEffect(() => subscribeAppearance((prefs) => setPriorityStyle(prefs.priorityDisplayStyle ?? 'calm')), []);
   const [useTomorrowDue, setUseTomorrowDue] = useState(false);
   const [focusAfterCreate, setFocusAfterCreate] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
@@ -315,12 +315,30 @@ export const QuickCaptureWindow: React.FC = () => {
             type="text"
             value={raw}
             onChange={(e) => {
-              setRaw(e.target.value);
+              const nextVal = e.target.value;
+              const nextParsed = parseQuickCaptureInput(
+                nextVal,
+                new Date(),
+                rolloverHour,
+                locale,
+                ignoredTokens,
+              );
+              const prevHasPri = parsed.tokens.some((tok) => tok.kind === 'priority');
+              const nextHasPri = nextParsed.tokens.some((tok) => tok.kind === 'priority');
+              const nextHasTime = nextParsed.tokens.some((tok) => tok.kind === 'timeRange');
+              setRaw(nextVal);
+              if (!nextVal.trim() || nextHasPri || prevHasPri) {
+                setOverridePriority(null);
+              }
+              if (nextHasTime) {
+                setManualStartTime('');
+                setManualDueTime('');
+              }
               setUseTomorrowDue(false);
               setStatusMsg(null);
             }}
             onKeyDown={handleKeyDown}
-            placeholder={isZh ? '记下一件要做的事...' : 'Capture a task...'}
+            placeholder={isZh ? '记下一件要做的事…（支持 P0-P3 / 18:00 / 30m）' : 'Capture a task… (try P0-P3 / 18:00 / 30m)'}
             className="w-full bg-transparent text-[15px] font-medium focus:outline-none"
             style={{ color: 'var(--fp-text)' }}
           />
@@ -441,34 +459,81 @@ export const QuickCaptureWindow: React.FC = () => {
           style={{ borderTop: '1px solid var(--fp-border)' }}
         >
           <div className="flex items-center gap-1 flex-wrap">
-            {getPriorityOptions(priorityStyle, locale).map((opt) => {
-              const active = isPrioritySelected(effectivePriority, opt.value, priorityStyle);
+            {getPriorityOptions('code', locale).map((opt) => {
+              const active = isPrioritySelected(effectivePriority, opt.value, 'code');
               return (
                 <button
                   key={opt.value}
                   type="button"
-                  onClick={() => setOverridePriority(overridePriority === opt.value ? null : opt.value)}
-                  className={`rounded-md border px-1.5 py-0.5 text-[10.5px] transition-colors ${
-                    priorityStyle === 'code' ? 'font-mono' : 'font-medium'
-                  } ${
+                  onClick={() => {
+                    const synced = replacePriorityTokenInInput(raw, opt.value);
+                    if (synced.replaced) {
+                      setRaw(synced.text);
+                      setOverridePriority(null);
+                    } else {
+                      setOverridePriority(opt.value);
+                    }
+                    inputRef.current?.focus();
+                  }}
+                  className={`rounded-md border px-1.5 py-0.5 text-[10.5px] font-mono transition-colors ${
                     active
                       ? PRIORITY_STYLE[opt.value]
                       : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-3)]'
                   }`}
+                  title={opt.label}
                 >
-                  {opt.label}
+                  {opt.short}
                 </button>
               );
             })}
 
-            <button
-              type="button"
-              onClick={() => appendQuickSyntax('18:00')}
-              className="rounded-md px-1.5 py-0.5 text-[10.5px] font-mono bg-[var(--fp-card-subtle)]"
-              style={{ color: 'var(--fp-text-2)' }}
-            >
-              18:00
-            </button>
+            {(() => {
+              const has1800 =
+                manualDueTime === '18:00' ||
+                (!manualDueTime &&
+                  parsed.tokens.some(
+                    (tok) => tok.kind === 'timeRange' && tok.label.includes('18:00'),
+                  ));
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const hasInlineTime = parsed.tokens.some((tok) => tok.kind === 'timeRange');
+                    if (has1800) {
+                      setManualDueTime('');
+                      if (hasInlineTime) setRaw(removeTimeTokensFromInput(raw));
+                    } else {
+                      if (hasInlineTime) {
+                        const stripped = removeTimeTokensFromInput(raw);
+                        setRaw(stripped ? `${stripped} 18:00` : '18:00');
+                      } else {
+                        appendQuickSyntax('18:00');
+                      }
+                      setManualStartTime('');
+                      setManualDueTime('');
+                    }
+                    inputRef.current?.focus();
+                  }}
+                  className="rounded-md border px-1.5 py-0.5 text-[10.5px] font-mono transition-colors"
+                  style={
+                    has1800
+                      ? {
+                          backgroundColor: 'var(--fp-accent-soft)',
+                          borderColor: 'var(--fp-accent-border)',
+                          color: 'var(--fp-accent)',
+                          fontWeight: 500,
+                        }
+                      : {
+                          backgroundColor: 'var(--fp-card-subtle)',
+                          borderColor: 'transparent',
+                          color: 'var(--fp-text-2)',
+                        }
+                  }
+                >
+                  18:00
+                </button>
+              );
+            })()}
 
             <button
               type="button"

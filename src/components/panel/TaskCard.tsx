@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { formatPriorityBadge, getPriorityOptions, isPrioritySelected, loadAppearancePrefs, subscribeAppearance, type PriorityDisplayStyle } from '../../lib/appearance';
+import { formatPriorityBadge, getPriorityOptions, isPrioritySelected } from '../../lib/appearance';
 import {
   ArrowDown,
   ArrowUp,
@@ -181,8 +181,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     }
   };
 
-  const [priorityStyle, setPriorityStyle] = useState<PriorityDisplayStyle>(() => loadAppearancePrefs().priorityDisplayStyle ?? 'calm');
-  useEffect(() => subscribeAppearance((prefs) => setPriorityStyle(prefs.priorityDisplayStyle ?? 'calm')), []);
 
   const overdue = isTaskOverdue(task);
   const startLabel = formatDateTimeShort(task.startAt, logicalToday);
@@ -462,16 +460,10 @@ Click to expand full title & steps · Right-click to rename`
               </span>
             )}
             {(() => {
-              const priBadge = formatPriorityBadge(task.priority, priorityStyle, locale);
-              const showBadge =
-                priBadge &&
-                (task.priority === 'P0' || (priorityStyle === 'code' && task.priority === 'P1'));
-              if (!showBadge) return null;
+              const priBadge = formatPriorityBadge(task.priority, 'code', locale);
               return (
                 <span
-                  className={`shrink-0 mt-[2px] rounded-md border px-1 py-[0.5px] text-[9.5px] leading-tight ${
-                    priorityStyle === 'code' ? 'font-mono' : 'font-medium'
-                  } ${PRIORITY_BADGE[task.priority]}`}
+                  className={`shrink-0 mt-[2px] rounded-md border px-1 py-[0.5px] text-[9.5px] leading-tight font-mono ${PRIORITY_BADGE[task.priority]}`}
                 >
                   {priBadge}
                 </span>
@@ -761,16 +753,14 @@ Click to expand full title & steps · Right-click to rename`
               <span style={{ color: 'var(--fp-text-3)' }} className="text-[10.5px]">
                 {t.priorityLabel}
               </span>
-              {getPriorityOptions(priorityStyle, locale).map((opt) => {
-                const selected = isPrioritySelected(editDraft.priority, opt.value, priorityStyle);
+              {getPriorityOptions('code', locale).map((opt) => {
+                const selected = isPrioritySelected(editDraft.priority, opt.value, 'code');
                 return (
                   <button
                     key={opt.value}
                     type="button"
                     onClick={() => onChangeEditDraft((prev) => ({ ...prev, priority: opt.value }))}
-                    className={`rounded-md border px-1.5 py-0.5 text-[10.5px] transition-colors ${
-                      priorityStyle === 'code' ? 'font-mono' : 'font-medium'
-                    } ${
+                    className={`rounded-md border px-1.5 py-0.5 text-[10.5px] font-mono transition-colors ${
                       selected
                         ? PRIORITY_BADGE[opt.value]
                         : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)]'

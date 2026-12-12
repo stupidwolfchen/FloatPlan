@@ -34,10 +34,13 @@ import {
   type AppearanceMode,
   getPriorityOptions,
   isPrioritySelected,
-  type PriorityDisplayStyle,
 } from '../lib/appearance';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
-import { parseQuickCaptureInput } from '../lib/nlp';
+import {
+  parseQuickCaptureInput,
+  removeTimeTokensFromInput,
+  replacePriorityTokenInInput,
+} from '../lib/nlp';
 import { isRemindersMuted } from '../lib/reminders';
 import { formatShortcutDisplay, isMacPlatform } from '../lib/shortcuts';
 import {
@@ -168,9 +171,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
     () => loadAppearancePrefs().showFocusStateBadges,
   );
-  const [priorityStyle, setPriorityStyle] = useState<PriorityDisplayStyle>(
-    () => loadAppearancePrefs().priorityDisplayStyle ?? 'calm',
-  );
   const [showAiLog, setShowAiLog] = useState(false);
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   const [activeView, setActiveView] = useState<'today' | 'calendar' | 'trajectory'>('today');
@@ -222,7 +222,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setIsDarkTheme(resolved.isDark);
       setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
-      setPriorityStyle(prefs.priorityDisplayStyle ?? 'calm');
     });
   }, []);
 
@@ -369,7 +368,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   );
   const hasInlinePriorityToken = inlineParsed.tokens.some((tok) => tok.kind === 'priority');
   const effectiveDraftPriority: Priority =
-    draftPriority ?? (hasInlinePriorityToken ? inlineParsed.priority : 'P3');
+    draftPriority ?? (hasInlinePriorityToken ? inlineParsed.priority : 'P2');
 
 
   const inlineScheduleSummary = useMemo(() => {
@@ -389,14 +388,27 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     (!draftDueTime && inlineParsed.tokens.some((tok) => tok.kind === 'timeRange' && tok.label.includes('18:00')));
 
   const handleSelectDraftPriority = (target: Priority) => {
-    setDraftPriority(target);
+    const synced = replacePriorityTokenInInput(inlineInput, target);
+    if (synced.replaced) {
+      setInlineInput(synced.text);
+      setDraftPriority(null);
+    } else {
+      setDraftPriority(target);
+    }
     inlineInputRef.current?.focus();
   };
 
   const handleToggle1800 = () => {
-    if (draftDueTime === '18:00') {
+    const hasInlineTime = inlineParsed.tokens.some((tok) => tok.kind === 'timeRange');
+    if (is1800Active) {
       setDraftDueTime('');
+      if (hasInlineTime) {
+        setInlineInput(removeTimeTokensFromInput(inlineInput));
+      }
     } else {
+      if (hasInlineTime) {
+        setInlineInput(removeTimeTokensFromInput(inlineInput));
+      }
       setDraftDueTime('18:00');
       if (!draftDueDate) setDraftDueDate(draftStartDate || logicalToday);
     }
@@ -409,7 +421,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     if (!parsed.title.trim()) return;
 
     const parsedHasPriority = parsed.tokens.some((tok) => tok.kind === 'priority');
-    const effectivePriority = draftPriority ?? (parsedHasPriority ? parsed.priority : 'P3');
+    const effectivePriority = draftPriority ?? (parsedHasPriority ? parsed.priority : 'P2');
     const manualStartAt =
       draftStartTime.trim() !== ''
         ? buildIsoFromLocalDateTime(draftStartDate || logicalToday, draftStartTime)
@@ -1625,8 +1637,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           effectiveDraftPriority === 'P0'
                             ? 'var(--fp-rose-border)'
                             : effectiveDraftPriority === 'P1'
-                              ? 'var(--fp-accent-border)'
-                              : 'var(--fp-border-strong)'
+                              ? 'var(--fp-amber-border)'
+                              : effectiveDraftPriority === 'P2'
+                                ? 'var(--fp-accent-border)'
+                                : 'var(--fp-border-strong)'
                         }`,
                       }}
                     >
@@ -1636,10 +1650,28 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         value={inlineInput}
                         onChange={(e) => {
                           const nextVal = e.target.value;
+                          const nextParsed = parseQuickCaptureInput(
+                            nextVal,
+                            new Date(),
+                            settings.rolloverHour,
+                            locale,
+                          );
+                          const nextHasPriority = nextParsed.tokens.some(
+                            (tok) => tok.kind === 'priority',
+                          );
+                          const nextHasTime = nextParsed.tokens.some(
+                            (tok) => tok.kind === 'timeRange',
+                          );
                           setInlineInput(nextVal);
-                          if (!nextVal.trim()) setDraftPriority(null);
+                          if (!nextVal.trim() || nextHasPriority || hasInlinePriorityToken) {
+                            setDraftPriority(null);
+                          }
+                          if (nextHasTime) {
+                            setDraftStartTime('');
+                            setDraftDueTime('');
+                          }
                         }}
-                        placeholder={isZh ? '记下一件要做的事…（支持 必做 / 18:00 / 30m）' : 'Add a task… (try Must / 18:00 / 30m)'}
+                        placeholder={isZh ? '记下一件要做的事…（支持 P0-P3 / 18:00 / 30m）' : 'Add a task… (try P0-P3 / 18:00 / 30m)'}
                         className="flex-1 min-w-0 bg-transparent py-0.5 text-xs focus:outline-none"
                         style={{ color: 'var(--fp-text)' }}
                       />
@@ -1682,11 +1714,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         role="radiogroup"
                         aria-label={isZh ? '任务优先级' : 'Task priority'}
                       >
-                        {getPriorityOptions(priorityStyle, locale).map((opt) => {
+                        {getPriorityOptions('code', locale).map((opt) => {
                           const active = isPrioritySelected(
                             effectiveDraftPriority,
                             opt.value,
-                            priorityStyle,
+                            'code',
                           );
                           return (
                             <button
@@ -1695,9 +1727,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               role="radio"
                               aria-checked={active}
                               onClick={() => handleSelectDraftPriority(opt.value)}
-                              className={`rounded-md border px-1.5 py-0.5 text-[10px] transition-all ${
-                                priorityStyle === 'code' ? 'font-mono' : 'font-medium'
-                              } ${
+                              className={`rounded-md border px-1.5 py-0.5 text-[10px] font-mono transition-all ${
                                 active
                                   ? PRIORITY_BADGE[opt.value]
                                   : 'border-transparent text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
@@ -1775,6 +1805,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         dueTime={draftDueTime}
                         estimatedMin={null}
                         onChangeRange={(next) => {
+                          if (
+                            (next.startTime || next.dueTime) &&
+                            inlineParsed.tokens.some((tok) => tok.kind === 'timeRange')
+                          ) {
+                            setInlineInput(removeTimeTokensFromInput(inlineInput));
+                          }
                           setDraftStartDate(next.startDate);
                           setDraftStartTime(next.startTime);
                           setDraftDueDate(next.dueDate);

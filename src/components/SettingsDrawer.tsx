@@ -41,7 +41,6 @@ import {
   loadAppearancePrefs,
   saveAppearancePrefs,
   subscribeAppearance,
-  type PriorityDisplayStyle,
 } from '../lib/appearance';
 import {
   DEFAULT_SHORTCUTS,
@@ -205,16 +204,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [aiAmbientFeedback, setAiAmbientFeedback] = useState<boolean>(
     () => loadAppearancePrefs().aiAmbientFeedback,
   );
-  const [priorityDisplayStyle, setPriorityDisplayStyle] = useState<PriorityDisplayStyle>(
-    () => loadAppearancePrefs().priorityDisplayStyle ?? 'calm',
-  );
 
   useEffect(() => {
     return subscribeAppearance((prefs) => {
       setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
       setAiAmbientFeedback(prefs.aiAmbientFeedback !== false);
-      setPriorityDisplayStyle(prefs.priorityDisplayStyle ?? 'calm');
     });
   }, []);
 
@@ -1111,58 +1106,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   checked={settings.autostartEnabled}
                   onChange={(v) => updateField('autostartEnabled', v)}
                 />
-              </div>
-
-              <div className="pt-2 border-t border-[var(--fp-border)] space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[var(--fp-text)]">
-                      {isZh ? '任务优先级风格' : 'Priority Label Style'}
-                    </div>
-                    <div className="text-[10.5px] text-[var(--fp-text-3)]">
-                      {priorityDisplayStyle === 'calm'
-                        ? isZh
-                          ? '默认极简三档（必做 · 常规 · 稍后），减少分级纠结'
-                          : 'Calm 3-tier labels (Must-do · Normal · Later)'
-                        : isZh
-                          ? '专业 P0–P3 编码并附中文提示，适合研发与 AI 协同'
-                          : 'Developer P0–P3 codes with hints for AI & CLI workflows'}
-                    </div>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(
-                    [
-                      {
-                        value: 'calm' as const,
-                        label: isZh ? '极简三档（默认）' : 'Calm 3-Tier (Default)',
-                      },
-                      {
-                        value: 'code' as const,
-                        label: isZh ? 'P0–P3 专业标' : 'P0–P3 Pro Codes',
-                      },
-                    ] as const
-                  ).map((opt) => {
-                    const active = priorityDisplayStyle === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => {
-                          setPriorityDisplayStyle(opt.value);
-                          saveAppearancePrefs({ priorityDisplayStyle: opt.value });
-                        }}
-                        className={`rounded-lg border px-2 py-1.5 text-[10.5px] transition-colors ${
-                          active
-                            ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] font-medium'
-                            : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
 
               <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
