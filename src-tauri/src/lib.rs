@@ -352,6 +352,19 @@ fn finish_capsule_drag(app: AppHandle, state: State<DbState>) -> Result<Settings
 }
 
 #[tauri::command]
+fn quit_app(app: AppHandle, state: State<DbState>) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("main") {
+        if let Ok(db) = state.0.lock() {
+            if let Ok(settings) = db.get_settings() {
+                save_current_window_geometry(&app, &win, &db, &settings.window_mode);
+            }
+        }
+    }
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
 fn read_clipboard_text() -> Result<String, String> {
     #[cfg(target_os = "macos")]
     {
@@ -1038,6 +1051,7 @@ pub fn run() {
             handle_reminder_popup_action,
             set_click_through,
             set_presentation_dnd,
+            quit_app,
             reset_panel_size,
             update_shortcuts,
             export_to_file,

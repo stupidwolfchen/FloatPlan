@@ -821,6 +821,14 @@ export const api = {
     window.open(url, '_blank', 'noopener,noreferrer');
   },
 
+  async quitApp(): Promise<void> {
+    if (isTauriEnv()) {
+      await invokeTauri<void>('quit_app');
+      return;
+    }
+    window.close();
+  },
+
   getDefaultLogicalToday(): string {
     return getLogicalDateString(new Date(), 4);
   },

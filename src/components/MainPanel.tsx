@@ -18,6 +18,7 @@ import {
   Repeat,
   Play,
   Plus,
+  Power,
   RotateCcw,
   Settings as SettingsIcon,
   Sparkles,
@@ -70,6 +71,9 @@ const SettingsDrawer = React.lazy(() =>
 );
 const QuickGuideModal = React.lazy(() =>
   import('./QuickGuideModal').then((m) => ({ default: m.QuickGuideModal })),
+);
+const ExitRitualModal = React.lazy(() =>
+  import('./ExitRitualModal').then((m) => ({ default: m.ExitRitualModal })),
 );
 import {
   buildIsoFromLocalDateTime,
@@ -192,6 +196,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const isZh = locale === 'zh-CN';
   const [showSettings, setShowSettings] = useState(false);
   const [showQuickGuide, setShowQuickGuide] = useState(false);
+  const [showExitRitual, setShowExitRitual] = useState(false);
   const [showAmbientPopover, setShowAmbientPopover] = useState(false);
   const [ambientState, setAmbientState] = useState<AmbientSoundState>(() => ambientSound.getState());
   useEffect(() => ambientSound.subscribe(setAmbientState), []);
@@ -1063,6 +1068,19 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             >
               <Minimize2 className="w-3 h-3" />
               {t.collapseCapsule}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowExitRitual(true)}
+              className="p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)]"
+              style={{
+                backgroundColor: showExitRitual ? 'var(--fp-rose-soft)' : 'transparent',
+                color: showExitRitual ? 'var(--fp-rose)' : 'var(--fp-text-3)',
+              }}
+              title={isZh ? '今日收工 / 退出微澜' : 'Wrap up & Quit'}
+              aria-label={isZh ? '今日收工 / 退出微澜' : 'Wrap up & Quit'}
+            >
+              <Power className="w-3.5 h-3.5" />
             </button>
           </div>
         </header>
@@ -2426,6 +2444,35 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         onOpenQuickGuide={() => setShowQuickGuide(true)}
         onClose={() => setShowAmbientPopover(false)}
       />
+
+      {showExitRitual && (
+        <React.Suspense fallback={null}>
+          <ExitRitualModal
+            locale={locale}
+            completedCount={completedTasks.length}
+            pendingCount={pendingTasks.length}
+            todayFocusedSec={todayFocusedSec}
+            hasRunningFocus={focusedTasks.some((t) => t.focusStartedAt !== null)}
+            onStay={() => setShowExitRitual(false)}
+            onSwitchToCapsule={() => {
+              setShowExitRitual(false);
+              onCollapseCapsule();
+            }}
+            onConfirmQuit={async () => {
+              ambientSound.setKind('off');
+              const running = focusedTasks.filter((t) => t.focusStartedAt !== null);
+              for (const rt of running) {
+                try {
+                  await api.toggleFocus(rt.id);
+                } catch {
+                  // Ignore if already stopped
+                }
+              }
+              await api.quitApp();
+            }}
+          />
+        </React.Suspense>
+      )}
 
       {showQuickGuide && (
         <React.Suspense fallback={null}>
