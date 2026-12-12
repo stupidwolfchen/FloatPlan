@@ -10,6 +10,7 @@ import {
   ExternalLink,
   GripVertical,
   ListPlus,
+  Repeat,
   Paperclip,
   Pause,
   Pencil,
@@ -20,7 +21,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { Priority, SortMode, Task } from '../../types';
+import type { Priority, RecurrenceRule, SortMode, Task } from '../../types';
+import {
+  formatRecurrenceLabel,
+  formatRecurrenceWithWeekday,
+  getWeekdayIndex,
+  RECURRENCE_OPTIONS,
+  resolveDateForWeekday,
+  WEEKDAY_OPTIONS,
+} from '../../lib/recurrence';
 import { api } from '../../lib/api';
 import type { ResolvedLocale } from '../../lib/i18n';
 import { getMessages } from '../../lib/i18n';
@@ -55,6 +64,7 @@ export interface TaskEditDraft {
   startTime: string;
   dueDate: string;
   dueTime: string;
+  recurrence: RecurrenceRule | null;
 }
 
 interface TaskCardProps {
@@ -320,7 +330,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         setContextMenuOpen((v) => !v);
       }}
       id={`task-card-${task.id}`}
-      className={`group relative overflow-visible rounded-2xl fp-bento-card pl-3 pr-2.5 py-2.5 ${
+      className={`group relative w-full max-w-full min-w-0 overflow-visible rounded-2xl fp-bento-card pl-3 pr-2.5 py-2.5 ${
         completing ? 'fp-complete-flash' : ''
       } ${cardBlooming ? 'fp-card-bloom' : ''} ${aiHighlighted || landingHighlighted ? 'fp-ai-ripple' : ''}`}
       style={{
@@ -358,7 +368,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         />
       )}
 
-      <div className="relative flex items-start gap-2.5">
+      <div className="relative flex items-start gap-2.5 min-w-0">
         {sortMode === 'manual' && (
           <GripVertical
             className="w-3.5 h-3.5 mt-0.5 cursor-grab shrink-0"
@@ -469,7 +479,7 @@ Click to expand full title & steps · Right-click to rename`
                 </span>
               );
             })()}
-            {(aiHighlighted || Boolean(task.sourceApp)) && (
+            {(aiHighlighted || (Boolean(task.sourceApp) && task.sourceApp !== 'onboarding')) && (
               <span
                 className="shrink-0 mt-[2px] inline-flex items-center gap-0.5 rounded-full px-1.5 py-[1px] text-[9px] font-medium"
                 style={{
@@ -494,7 +504,7 @@ Click to expand full title & steps · Right-click to rename`
           </div>
 
           {/* Calm Metadata Row: Start / Due / Subtasks (Zero Duration/Timer Text; Subtask badge only when totalSubs > 0) */}
-          {(startLabel || dueLabel || totalSubs > 0) && (
+          {(startLabel || dueLabel || task.recurrence || totalSubs > 0) && (
             <div
               className="mt-1 flex items-center gap-2 flex-wrap text-[10.5px] font-mono tabular-nums"
               style={{ color: 'var(--fp-text-3)' }}
@@ -524,6 +534,22 @@ Click to expand full title & steps · Right-click to rename`
                   {overdue ? t.overdueSuffix : ''}
                 </button>
               )}
+              {task.recurrence && (
+                <button
+                  type="button"
+                  onClick={() => onOpenEditor(task)}
+                  className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-md px-1 py-0.5 hover:opacity-90 transition-opacity"
+                  style={{
+                    backgroundColor: 'var(--fp-amber-soft)',
+                    color: 'var(--fp-amber)',
+                    fontFamily: 'inherit',
+                  }}
+                  title={isZh ? '重复周期（完成后自动排入下一期）' : 'Recurring schedule'}
+                >
+                  <Repeat className="w-2.5 h-2.5" />
+                  <span>{formatRecurrenceWithWeekday(task.recurrence, task.scheduledDate, locale)}</span>
+                </button>
+              )}
               {totalSubs > 0 && (
                 <button
                   type="button"
@@ -542,10 +568,10 @@ Click to expand full title & steps · Right-click to rename`
 
           {task.notes && (
             <div
-              className="mt-1 flex items-center gap-1.5 text-[10.5px] min-w-0"
+              className="mt-1 flex items-start gap-1.5 text-[10.5px] min-w-0"
               style={{ color: 'var(--fp-text-3)' }}
             >
-              <Paperclip className="w-3 h-3 shrink-0 opacity-75" />
+              <Paperclip className="w-3 h-3 mt-[2px] shrink-0 opacity-75" />
               {/^https?:\/\/\S+$/i.test(task.notes.trim()) ? (
                 <button
                   type="button"
@@ -558,7 +584,12 @@ Click to expand full title & steps · Right-click to rename`
                   <ExternalLink className="w-2.5 h-2.5 shrink-0" />
                 </button>
               ) : (
-                <span className="truncate select-text cursor-text" title={task.notes}>
+                <span
+                  className={`min-w-0 break-words leading-relaxed select-text cursor-text ${
+                    task.sourceApp === 'onboarding' ? '' : 'line-clamp-2'
+                  }`}
+                  title={task.notes}
+                >
                   {task.notes}
                 </span>
               )}
@@ -817,6 +848,173 @@ Click to expand full title & steps · Right-click to rename`
               }));
             }}
           />
+
+          {/* Recurrence Rule + Weekly Weekday & Reminder Time Selector */}
+          <div className="space-y-1.5 px-0.5">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+                <Repeat className="w-3 h-3" />
+                {isZh ? '重复周期' : 'Repeat'}
+              </span>
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onChangeEditDraft((prev) => ({ ...prev, recurrence: null }))}
+                  className="rounded-md px-1.5 py-0.5 text-[10px] border transition-colors"
+                  style={
+                    !editDraft.recurrence
+                      ? {
+                          backgroundColor: 'var(--fp-accent-soft)',
+                          borderColor: 'var(--fp-accent-border)',
+                          color: 'var(--fp-accent)',
+                          fontWeight: 500,
+                        }
+                      : {
+                          backgroundColor: 'var(--fp-card-subtle)',
+                          borderColor: 'transparent',
+                          color: 'var(--fp-text-3)',
+                        }
+                  }
+                >
+                  {isZh ? '不重复' : 'None'}
+                </button>
+                {RECURRENCE_OPTIONS.map((rule) => {
+                  const active = editDraft.recurrence === rule;
+                  return (
+                    <button
+                      key={rule}
+                      type="button"
+                      onClick={() =>
+                        onChangeEditDraft((prev) => ({
+                          ...prev,
+                          recurrence: rule,
+                          startDate: prev.startDate || task.scheduledDate || logicalToday,
+                          startTime: prev.startTime || prev.dueTime || '09:30',
+                        }))
+                      }
+                      className="rounded-md px-1.5 py-0.5 text-[10px] border transition-colors"
+                      style={
+                        active
+                          ? {
+                              backgroundColor: 'var(--fp-amber-soft)',
+                              borderColor: 'var(--fp-amber-border)',
+                              color: 'var(--fp-amber)',
+                              fontWeight: 500,
+                            }
+                          : {
+                              backgroundColor: 'var(--fp-card-subtle)',
+                              borderColor: 'transparent',
+                              color: 'var(--fp-text-3)',
+                            }
+                      }
+                    >
+                      {formatRecurrenceLabel(rule, locale)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {editDraft.recurrence && (
+              <div
+                className="rounded-xl p-2 space-y-1.5"
+                style={{
+                  backgroundColor: 'var(--fp-amber-soft)',
+                  border: '1px solid var(--fp-amber-border)',
+                }}
+              >
+                {editDraft.recurrence === 'weekly' && (
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[10px] shrink-0" style={{ color: 'var(--fp-text-2)' }}>
+                      {isZh ? '每周提醒日' : 'Weekday'}
+                    </span>
+                    <div className="inline-flex items-center gap-0.5">
+                      {WEEKDAY_OPTIONS.map((wd) => {
+                        const currentWd = getWeekdayIndex(
+                          editDraft.startDate || task.scheduledDate || logicalToday,
+                        );
+                        const active = currentWd === wd.value;
+                        return (
+                          <button
+                            key={wd.value}
+                            type="button"
+                            onClick={() => {
+                              const nextDate = resolveDateForWeekday(logicalToday, wd.value);
+                              onChangeEditDraft((prev) => ({
+                                ...prev,
+                                startDate: nextDate,
+                                dueDate: prev.dueTime ? nextDate : prev.dueDate,
+                              }));
+                            }}
+                            className="w-5 h-5 rounded-md text-[10px] font-medium transition-colors"
+                            style={
+                              active
+                                ? {
+                                    backgroundColor: 'var(--fp-amber)',
+                                    color: '#ffffff',
+                                  }
+                                : {
+                                    backgroundColor: 'var(--fp-card)',
+                                    color: 'var(--fp-text-2)',
+                                  }
+                            }
+                          >
+                            {isZh ? wd.zh : wd.en.slice(0, 2)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] shrink-0" style={{ color: 'var(--fp-text-2)' }}>
+                    {isZh ? '提醒时间' : 'Reminder time'}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {(['09:00', '14:00', '18:00'] as const).map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() =>
+                          onChangeEditDraft((prev) => ({
+                            ...prev,
+                            startDate: prev.startDate || task.scheduledDate || logicalToday,
+                            startTime: preset,
+                          }))
+                        }
+                        className="rounded-md px-1.5 py-0.5 font-mono text-[9.5px] transition-colors"
+                        style={{
+                          backgroundColor:
+                            editDraft.startTime === preset ? 'var(--fp-amber)' : 'var(--fp-card)',
+                          color: editDraft.startTime === preset ? '#ffffff' : 'var(--fp-text-2)',
+                        }}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                    <input
+                      type="time"
+                      value={editDraft.startTime}
+                      onChange={(e) =>
+                        onChangeEditDraft((prev) => ({
+                          ...prev,
+                          startDate: prev.startDate || task.scheduledDate || logicalToday,
+                          startTime: e.target.value,
+                        }))
+                      }
+                      className="rounded-md px-1.5 py-0.5 font-mono text-[10px] focus:outline-none"
+                      style={{
+                        backgroundColor: 'var(--fp-card)',
+                        border: '1px solid var(--fp-border-strong)',
+                        color: 'var(--fp-text)',
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Built-in Lightweight "+ 拆解步骤" Input inside Editor */}
           <div

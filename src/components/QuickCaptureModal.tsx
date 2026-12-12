@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getPriorityOptions, isPrioritySelected } from '../lib/appearance';
-import { CornerDownLeft, Flame, Sparkles, X } from 'lucide-react';
-import type { Priority } from '../types';
+import { CornerDownLeft, Flame, Repeat, Sparkles, X } from 'lucide-react';
+import type { Priority, RecurrenceRule } from '../types';
+import { formatRecurrenceLabel, RECURRENCE_OPTIONS } from '../lib/recurrence';
 import type { ResolvedLocale } from '../lib/i18n';
 import { parseQuickCaptureInput, replacePriorityTokenInInput } from '../lib/nlp';
 import { formatShortcutDisplay, isMacPlatform } from '../lib/shortcuts';
@@ -20,6 +21,7 @@ interface QuickCaptureModalProps {
     startAt: string | null;
     dueAt: string | null;
     scheduledDate: string;
+    recurrence?: RecurrenceRule | null;
     focusImmediately: boolean;
   }) => Promise<void>;
 }
@@ -53,6 +55,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   const isZh = locale === 'zh-CN';
   const [raw, setRaw] = useState('');
   const [priority, setPriority] = useState<Priority | null>(null);
+  const [recurrence, setRecurrence] = useState<RecurrenceRule | null>(null);
   const [dayChoice, setDayChoice] = useState<'today' | 'tomorrow'>('today');
   const [focusNow, setFocusNow] = useState(false);
   const [batchCount, setBatchCount] = useState(0);
@@ -74,6 +77,11 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   if (!open) return null;
 
   const effectivePriority = priority ?? parsed.priority;
+  const effectiveRecurrence = recurrence ?? parsed.recurrence;
+  const cycleRecurrence = () => {
+    const idx = effectiveRecurrence ? RECURRENCE_OPTIONS.indexOf(effectiveRecurrence) : -1;
+    setRecurrence(idx === RECURRENCE_OPTIONS.length - 1 ? null : RECURRENCE_OPTIONS[idx + 1]);
+  };
 
   const submit = async (keepOpen: boolean) => {
     const title = parsed.title.trim();
@@ -87,11 +95,13 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
       startAt: parsed.startAt,
       dueAt: parsed.dueAt,
       scheduledDate,
+      recurrence: effectiveRecurrence,
       focusImmediately: focusNow,
     });
 
     setRaw('');
     setPriority(null);
+    setRecurrence(null);
 
     if (keepOpen) {
       setBatchCount((n) => n + 1);
@@ -251,6 +261,29 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
                   : 'Tomorrow'}
             </button>
 
+            <button
+              type="button"
+              onClick={cycleRecurrence}
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] transition-colors"
+              style={
+                effectiveRecurrence
+                  ? {
+                      backgroundColor: 'var(--fp-amber-soft)',
+                      borderColor: 'var(--fp-amber-border)',
+                      color: 'var(--fp-amber)',
+                      fontWeight: 500,
+                    }
+                  : {
+                      backgroundColor: 'var(--fp-card-subtle)',
+                      borderColor: 'var(--fp-border)',
+                      color: 'var(--fp-text-2)',
+                    }
+              }
+              title={isZh ? '点击切换重复周期（每日 / 工作日 / 每周）' : 'Cycle repeat schedule'}
+            >
+              <Repeat className="w-3 h-3" />
+              <span>{effectiveRecurrence ? formatRecurrenceLabel(effectiveRecurrence, locale) : isZh ? '重复' : 'Repeat'}</span>
+            </button>
             <button
               type="button"
               onClick={() => setFocusNow((v) => !v)}

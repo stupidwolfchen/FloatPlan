@@ -59,6 +59,7 @@ interface SettingsDrawerProps {
   onPreviewPeriodic: () => void;
   onPreviewTaskAlert: () => void;
   onSimulateAiActivity?: () => void;
+  onOpenQuickGuide?: () => void;
 }
 
 type SettingsTab = 'appearance' | 'reminders' | 'shortcuts' | 'general';
@@ -175,6 +176,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onPreviewPeriodic,
   onPreviewTaskAlert,
   onSimulateAiActivity,
+  onOpenQuickGuide,
 }) => {
   const s = getMessages(locale).settings;
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
@@ -508,6 +510,22 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               title={isZh ? `当前版本 v${pkg.version}` : `Version v${pkg.version}`}
             >
               v{pkg.version}
+              {onOpenQuickGuide && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenQuickGuide();
+                  }}
+                  className="ml-2 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-85"
+                  style={{
+                    backgroundColor: 'var(--fp-accent-soft)',
+                    color: 'var(--fp-accent)',
+                  }}
+                >
+                  {locale === 'zh-CN' ? '30 秒速查卡' : 'Quick Guide'}
+                </button>
+              )}
             </span>
           </div>
           <span className="text-[10.5px] font-mono text-[var(--fp-text-3)]">
@@ -549,55 +567,54 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           <>
             <ThemeTypographySection locale={locale} />
 
-            <section className="space-y-3 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-[var(--fp-text)]">{s.panelOpacity}</span>
-                  <div className="flex items-center gap-2">
-                    {(Math.abs(settings.opacity - 0.92) > 0.005 || Math.abs(capsuleOpacity - 0.84) > 0.005) && (
-                      <button
-                        type="button"
-                        onClick={() => void onSaveSettings({ ...settings, opacity: 0.92, capsuleOpacity: 0.84 })}
-                        className="text-[10px] text-[var(--fp-text-3)] hover:text-[var(--fp-accent)] transition-colors"
-                      >
-                        {isZh ? '恢复默认' : 'Reset'}
-                      </button>
-                    )}
+            <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-[var(--fp-text)]">{isZh ? '窗口通透度' : 'Window Opacity'}</span>
+                {(Math.abs(settings.opacity - 0.92) > 0.005 || Math.abs(capsuleOpacity - 0.84) > 0.005) && (
+                  <button
+                    type="button"
+                    onClick={() => void onSaveSettings({ ...settings, opacity: 0.92, capsuleOpacity: 0.84 })}
+                    className="text-[10px] text-[var(--fp-text-3)] hover:text-[var(--fp-accent)] transition-colors"
+                  >
+                    {isZh ? '恢复默认' : 'Reset'}
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1 text-[11px]">
+                    <span className="text-[var(--fp-text-2)]">{isZh ? '主面板' : 'Panel'}</span>
                     <span className="font-mono tabular-nums text-[var(--fp-accent)]">
                       {Math.round(settings.opacity * 100)}%
                     </span>
                   </div>
+                  <input
+                    type="range"
+                    min={0.35}
+                    max={1}
+                    step={0.01}
+                    value={settings.opacity}
+                    onChange={(e) => updateField('opacity', parseFloat(e.target.value))}
+                    className="w-full fp-range"
+                  />
                 </div>
-                <input
-                  type="range"
-                  min={0.35}
-                  max={1}
-                  step={0.01}
-                  value={settings.opacity}
-                  onChange={(e) => updateField('opacity', parseFloat(e.target.value))}
-                  className="w-full fp-range"
-                />
-              </div>
-
-              <div className="pt-2 border-t border-[var(--fp-border)]">
-                <div className="flex justify-between mb-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[var(--fp-text)]">{s.capsuleOpacity}</span>
-                    <span className="text-[10px] text-[var(--fp-text-3)]">{s.capsuleHoverHint}</span>
+                <div>
+                  <div className="flex items-center justify-between mb-1 text-[11px]">
+                    <span className="text-[var(--fp-text-2)]">{isZh ? '时间胶囊' : 'Capsule'}</span>
+                    <span className="font-mono tabular-nums text-[var(--fp-accent)]">
+                      {Math.round(capsuleOpacity * 100)}%
+                    </span>
                   </div>
-                  <span className="font-mono tabular-nums text-[var(--fp-accent)]">
-                    {Math.round(capsuleOpacity * 100)}%
-                  </span>
+                  <input
+                    type="range"
+                    min={0.2}
+                    max={1}
+                    step={0.01}
+                    value={capsuleOpacity}
+                    onChange={(e) => updateField('capsuleOpacity', parseFloat(e.target.value))}
+                    className="w-full fp-range"
+                  />
                 </div>
-                <input
-                  type="range"
-                  min={0.2}
-                  max={1}
-                  step={0.01}
-                  value={capsuleOpacity}
-                  onChange={(e) => updateField('capsuleOpacity', parseFloat(e.target.value))}
-                  className="w-full fp-range"
-                />
               </div>
 
               <div className="pt-2 border-t border-[var(--fp-border)] space-y-2.5">
@@ -632,7 +649,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
                 {/* Interactive 1:1 Theme-Aware Capsule Live Preview */}
                 <div
-                  className="rounded-xl px-2.5 py-3 overflow-x-auto fp-scroll transition-colors"
+                  className="rounded-xl px-2.5 py-2 overflow-x-auto fp-scroll transition-colors"
                   style={{
                     border: '1px solid var(--fp-border)',
                     backgroundColor: 'var(--fp-card-subtle)',
@@ -723,7 +740,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
             </section>
 
-            <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
+            <section className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-[var(--fp-text)]">{s.capsuleAutoHideLabel}</div>
@@ -734,6 +751,53 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   onChange={(v) => updateField('capsuleAutoHide', v)}
                 />
               </div>
+
+              {settings.capsuleAutoHide !== false && (
+                <div className="pt-2 border-t border-[var(--fp-border)] space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[var(--fp-text)]">
+                        {isZh ? '贴边定时轻探（默认开启）' : 'Periodic Edge Peek'}
+                      </div>
+                      <div className="text-[10.5px] text-[var(--fp-text-3)]">
+                        {isZh
+                          ? '贴边后定时弹出 5 秒展示进行中任务，随后自动收起'
+                          : 'Briefly peek out from screen edge to show active focus task, then auto-hide'}
+                      </div>
+                    </div>
+                    <GlassToggle
+                      checked={settings.capsuleEdgePeek !== false}
+                      onChange={(v) => updateField('capsuleEdgePeek', v)}
+                    />
+                  </div>
+                  {settings.capsuleEdgePeek !== false && (
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <span className="text-[10.5px] text-[var(--fp-text-3)]">
+                        {isZh ? '轻探间隔' : 'Peek interval'}
+                      </span>
+                      <div className="inline-flex items-center gap-1 rounded-lg bg-[var(--fp-card-subtle)] p-0.5 border border-[var(--fp-border)]">
+                        {[10, 15, 30].map((mins) => {
+                          const active = (settings.capsuleEdgePeekIntervalMin ?? 15) === mins;
+                          return (
+                            <button
+                              key={mins}
+                              type="button"
+                              onClick={() => updateField('capsuleEdgePeekIntervalMin', mins)}
+                              className={`rounded-md px-2 py-0.5 text-[10.5px] font-mono transition-colors ${
+                                active
+                                  ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] font-medium'
+                                  : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
+                              }`}
+                            >
+                              {isZh ? `${mins}分钟` : `${mins}m`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {IS_MAC_PLATFORM && (
                 <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">

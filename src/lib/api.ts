@@ -11,6 +11,7 @@ import type {
   WindowMode,
 } from '../types';
 import { getLogicalDateString } from './nlp';
+import { computeNextOccurrenceDate, normalizeRecurrence, shiftIsoTimestampToDate } from './recurrence';
 
 const STORAGE_KEY_TASKS = 'floatplan_dev_tasks';
 const STORAGE_KEY_SETTINGS = 'floatplan_dev_settings';
@@ -50,6 +51,8 @@ const DEFAULT_SETTINGS: Settings = {
   capsuleSize: 'standard',
   capsuleShowOverFullscreen: true,
   capsuleAutoHide: true,
+  capsuleEdgePeek: true,
+  capsuleEdgePeekIntervalMin: 15,
   capsuleDockEdge: 'none',
   reminderPosition: 'top-right',
   reminderX: null,
@@ -186,12 +189,13 @@ export const api = {
       dueAt: input.dueAt ?? null,
       notes: input.notes ?? null,
       scheduledDate: input.scheduledDate,
+      recurrence: normalizeRecurrence(input.recurrence),
       status: 'pending',
       isFocused: false,
       focusStartedAt: null,
       focusState: 'focusing',
       attentionMessage: null,
-      sourceApp: null,
+      sourceApp: input.sourceApp ?? null,
       sourceBundleId: null,
       sourceWindowTitle: null,
       sourcePid: null,
@@ -225,6 +229,7 @@ export const api = {
       dueAt: input.dueAt !== undefined ? input.dueAt : tasks[idx].dueAt,
       notes: input.notes !== undefined ? input.notes : tasks[idx].notes,
       scheduledDate: input.scheduledDate ?? tasks[idx].scheduledDate,
+      recurrence: input.recurrence !== undefined ? normalizeRecurrence(input.recurrence) : tasks[idx].recurrence ?? null,
       updatedAt: new Date().toISOString(),
     };
     tasks[idx] = updated;
@@ -256,8 +261,58 @@ export const api = {
       updatedAt: now.toISOString(),
     };
     tasks[idx] = updated;
+    const rule = normalizeRecurrence(updated.recurrence);
+    if (nextStatus === 'completed' && rule) {
+      const todayYmd = getLogicalDateString(now, loadDevSettings().rolloverHour);
+      const nextDate = computeNextOccurrenceDate(updated.scheduledDate, rule, todayYmd);
+      const alreadyExists = tasks.some(
+        (item) =>
+          !item.deletedAt &&
+          item.status === 'pending' &&
+          item.title === updated.title &&
+          item.scheduledDate === nextDate &&
+          normalizeRecurrence(item.recurrence) === rule,
+      );
+      if (!alreadyExists) {
+        const nextId = crypto.randomUUID();
+        const nextOrder = tasks.reduce((max, item) => Math.max(max, item.manualOrder), -1) + 1;
+        const nowIso = now.toISOString();
+        tasks.push({
+          ...updated,
+          id: nextId,
+          scheduledDate: nextDate,
+          startAt: shiftIsoTimestampToDate(updated.startAt, nextDate),
+          dueAt: shiftIsoTimestampToDate(updated.dueAt, nextDate),
+          status: 'pending',
+          isFocused: false,
+          focusStartedAt: null,
+          focusState: 'focusing',
+          attentionMessage: null,
+          actualSec: 0,
+          manualOrder: nextOrder,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          completedAt: null,
+          deletedAt: null,
+          subtasks: updated.subtasks.map((st, sIdx) => ({
+            id: crypto.randomUUID(),
+            taskId: nextId,
+            title: st.title,
+            completed: false,
+            sortOrder: sIdx,
+            createdAt: nowIso,
+          })),
+        });
+      }
+    }
     saveDevTasks(tasks);
     return updated;
+  },
+
+  async setPresentationDnd(enabled: boolean): Promise<void> {
+    if (isTauriEnv()) {
+      await invokeTauri<void>('set_presentation_dnd', { enabled });
+    }
   },
 
   async toggleFocus(id: string): Promise<Task> {
@@ -764,6 +819,14 @@ export const api = {
       return invokeTauri<void>('open_external_url', { url });
     }
     window.open(url, '_blank', 'noopener,noreferrer');
+  },
+
+  async quitApp(): Promise<void> {
+    if (isTauriEnv()) {
+      await invokeTauri<void>('quit_app');
+      return;
+    }
+    window.close();
   },
 
   getDefaultLogicalToday(): string {

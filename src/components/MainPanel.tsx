@@ -13,9 +13,12 @@ import {
   ListTodo,
   Lock,
   Minimize2,
+  Headphones,
   Moon,
+  Repeat,
   Play,
   Plus,
+  Power,
   RotateCcw,
   Settings as SettingsIcon,
   Sparkles,
@@ -24,7 +27,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import type { AiActivityEvent, AppSnapshot, FocusState, InlineTaskAlert, PeriodicReminder, Priority, Settings, Task } from '../types';
+import type { AiActivityEvent, AppSnapshot, FocusState, InlineTaskAlert, PeriodicReminder, Priority, RecurrenceRule, Settings, Task } from '../types';
 import { api } from '../lib/api';
 import {
   loadAppearancePrefs,
@@ -36,6 +39,16 @@ import {
   isPrioritySelected,
 } from '../lib/appearance';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
+import {
+  formatRecurrenceWithWeekday,
+  getWeekdayIndex,
+  RECURRENCE_OPTIONS,
+  resolveDateForWeekday,
+  WEEKDAY_OPTIONS,
+} from '../lib/recurrence';
+import { ambientSound, type AmbientSoundState } from '../lib/ambientSound';
+import { hasPendingOnboardingTasks } from '../lib/onboarding';
+import { AmbientSoundPopover } from './AmbientSoundPopover';
 import {
   parseQuickCaptureInput,
   removeTimeTokensFromInput,
@@ -55,6 +68,12 @@ const QuickCaptureModal = React.lazy(() =>
 );
 const SettingsDrawer = React.lazy(() =>
   import('./SettingsDrawer').then((m) => ({ default: m.SettingsDrawer })),
+);
+const QuickGuideModal = React.lazy(() =>
+  import('./QuickGuideModal').then((m) => ({ default: m.QuickGuideModal })),
+);
+const ExitRitualModal = React.lazy(() =>
+  import('./ExitRitualModal').then((m) => ({ default: m.ExitRitualModal })),
 );
 import {
   buildIsoFromLocalDateTime,
@@ -114,6 +133,10 @@ interface MainPanelProps {
   onUpdateEstimate: (taskId: string, nextMin: number) => void;
   onSetFocusState: (taskId: string, state: FocusState) => Promise<void>;
   onJumpToSource: (taskId: string) => Promise<void>;
+  presentationDnd?: boolean;
+  onTogglePresentationDnd?: () => void;
+  onClearOnboardingTasks?: () => void;
+  onReplayOnboardingTasks?: () => void;
 }
 
 
@@ -125,6 +148,7 @@ const EMPTY_EDIT_DRAFT: TaskEditDraft = {
   startTime: '',
   dueDate: '',
   dueTime: '',
+  recurrence: null,
 };
 
 export const MainPanel: React.FC<MainPanelProps> = ({
@@ -163,10 +187,20 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   onUpdateEstimate,
   onSetFocusState,
   onJumpToSource,
+  presentationDnd = false,
+  onTogglePresentationDnd,
+  onClearOnboardingTasks,
+  onReplayOnboardingTasks,
 }) => {
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
   const [showSettings, setShowSettings] = useState(false);
+  const [showQuickGuide, setShowQuickGuide] = useState(false);
+  const [showExitRitual, setShowExitRitual] = useState(false);
+  const [showAmbientPopover, setShowAmbientPopover] = useState(false);
+  const [ambientState, setAmbientState] = useState<AmbientSoundState>(() => ambientSound.getState());
+  useEffect(() => ambientSound.subscribe(setAmbientState), []);
+  const [draftRecurrence, setDraftRecurrence] = useState<RecurrenceRule | null>(null);
   const [appearanceMode, setAppearanceMode] = useState<AppearanceMode>(
     () => loadAppearancePrefs().mode,
   );
@@ -366,7 +400,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const handleHeaderDrag = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
-    if (target.closest('button')) return;
+    if (target.closest('button, input, textarea, select, [data-no-drag="true"]')) return;
     void api.startWindowDrag();
   };
 
@@ -453,12 +487,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       startAt: effectiveStartAt,
       dueAt: effectiveDueAt,
       scheduledDate: effectiveScheduled,
+      recurrence: draftRecurrence ?? parsed.recurrence,
     });
     if (created.scheduledDate !== logicalToday) {
       setExtraCalendarTasks((prev) => [...prev.filter((x) => x.id !== created.id), created]);
     }
     setInlineInput('');
     setDraftPriority(null);
+    setDraftRecurrence(null);
     setDraftStartDate('');
     setDraftStartTime('');
     setDraftDueDate('');
@@ -553,6 +589,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       startTime,
       dueDate,
       dueTime,
+      recurrence: task.recurrence ?? null,
     });
   };
 
@@ -578,6 +615,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       estimatedMin: editDraft.estMin,
       startAt: nextStartAt,
       dueAt: nextDueAt,
+      scheduledDate: editDraft.startDate || task.scheduledDate,
+      recurrence: editDraft.recurrence,
     });
     setEditingTaskId(null);
     await onRefresh();
@@ -719,7 +758,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   };
 
   return (
-    <div className="relative h-full w-full p-1 bg-transparent">
+    <div className="relative h-full w-full min-w-[392px] min-h-[520px] p-1 bg-transparent">
       <div className="h-full w-full rounded-[22px] glass-surface p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter">
         {/* Draggable Header */}
         <header
@@ -944,6 +983,38 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             </div>
             <button
               type="button"
+              onClick={() => setShowAmbientPopover((v) => !v)}
+              className="relative p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)]"
+              style={{
+                backgroundColor: presentationDnd
+                  ? 'var(--fp-amber-soft)'
+                  : showAmbientPopover || ambientState.kind !== 'off'
+                    ? 'var(--fp-emerald-soft)'
+                    : 'transparent',
+                color: presentationDnd
+                  ? 'var(--fp-amber)'
+                  : ambientState.kind !== 'off'
+                    ? 'var(--fp-emerald)'
+                    : 'var(--fp-text-2)',
+              }}
+              title={isZh ? '微澜沉浸 · 环境音 / 投屏免打扰 / 速查卡' : 'Immersion · Ambient Sound / DND / Guide'}
+              aria-label={isZh ? '微澜沉浸' : 'Immersion'}
+            >
+              <Headphones className="w-3.5 h-3.5" />
+              {presentationDnd ? (
+                <span
+                  className="absolute right-1 bottom-1 w-1.5 h-1.5 rounded-full"
+                  style={{ backgroundColor: 'var(--fp-amber)' }}
+                />
+              ) : ambientState.kind !== 'off' && !ambientState.mutedByDnd ? (
+                <span
+                  className="absolute right-1 bottom-1 w-1.5 h-1.5 rounded-full animate-pulse"
+                  style={{ backgroundColor: 'var(--fp-emerald)' }}
+                />
+              ) : null}
+            </button>
+            <button
+              type="button"
               onClick={handleQuickToggleTheme}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -998,6 +1069,19 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               <Minimize2 className="w-3 h-3" />
               {t.collapseCapsule}
             </button>
+            <button
+              type="button"
+              onClick={() => setShowExitRitual(true)}
+              className="p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)]"
+              style={{
+                backgroundColor: showExitRitual ? 'var(--fp-rose-soft)' : 'transparent',
+                color: showExitRitual ? 'var(--fp-rose)' : 'var(--fp-text-3)',
+              }}
+              title={isZh ? '今日收工 / 退出微澜' : 'Wrap up & Quit'}
+              aria-label={isZh ? '今日收工 / 退出微澜' : 'Wrap up & Quit'}
+            >
+              <Power className="w-3.5 h-3.5" />
+            </button>
           </div>
         </header>
 
@@ -1016,6 +1100,31 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           </div>
         )}
 
+        {presentationDnd && (
+          <div
+            className="rounded-xl px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-2 shrink-0"
+            style={{
+              backgroundColor: 'var(--fp-amber-soft)',
+              border: '1px solid var(--fp-amber-border)',
+              color: 'var(--fp-amber)',
+            }}
+          >
+            <span className="truncate font-medium">
+              {isZh ? '投屏免打扰已开启 · 已静音提醒与环境音' : 'Presentation DND active · Alerts & audio muted'}
+            </span>
+            {onTogglePresentationDnd && (
+              <button
+                type="button"
+                onClick={onTogglePresentationDnd}
+                className="shrink-0 rounded-md px-2 py-0.5 text-[10.5px] font-medium"
+                style={{ backgroundColor: 'var(--fp-card)', color: 'var(--fp-amber)' }}
+              >
+                {isZh ? '退出' : 'Exit'}
+              </button>
+            )}
+          </div>
+        )}
+
         {showSettings ? (
           <React.Suspense fallback={null}>
             <SettingsDrawer
@@ -1029,6 +1138,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               onPreviewPeriodic={onPreviewPeriodic}
               onPreviewTaskAlert={onPreviewTaskAlert}
               onSimulateAiActivity={onSimulateAiActivity}
+              onOpenQuickGuide={() => setShowQuickGuide(true)}
             />
           </React.Suspense>
         ) : (
@@ -1482,6 +1592,43 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </div>
             )}
 
+            {activeView === 'today' && hasPendingOnboardingTasks(todayTasks) && (
+              <div
+                className="rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0"
+                style={{
+                  backgroundColor: 'var(--fp-emerald-soft)',
+                  border: '1px solid var(--fp-emerald-border)',
+                }}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-emerald)' }} />
+                  <span className="text-[11px] truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+                    {isZh ? '新手体验 · 勾掉示范任务即可熟悉核心玩法' : 'Starter guide · Check off the sample tasks to explore'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickGuide(true)}
+                    className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium"
+                    style={{ backgroundColor: 'var(--fp-card)', color: 'var(--fp-emerald)' }}
+                  >
+                    {isZh ? '速查卡' : 'Guide'}
+                  </button>
+                  {onClearOnboardingTasks && (
+                    <button
+                      type="button"
+                      onClick={onClearOnboardingTasks}
+                      className="rounded-md px-1.5 py-0.5 text-[10.5px]"
+                      style={{ color: 'var(--fp-text-3)' }}
+                    >
+                      {isZh ? '清空示例' : 'Clear'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {activeView === 'calendar' ? (
               <React.Suspense fallback={null}>
                 <CalendarView
@@ -1776,6 +1923,49 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       </button>
                       <button
                         type="button"
+                        onClick={() => {
+                          const cur = draftRecurrence ?? inlineParsed.recurrence;
+                          const idx = cur ? RECURRENCE_OPTIONS.indexOf(cur) : -1;
+                          const nextRule =
+                            idx === RECURRENCE_OPTIONS.length - 1 ? null : RECURRENCE_OPTIONS[idx + 1];
+                          setDraftRecurrence(nextRule);
+                          if (nextRule && !draftStartTime && !draftDueTime) {
+                            setDraftStartTime('09:30');
+                            if (!draftStartDate) setDraftStartDate(logicalToday);
+                          }
+                        }}
+                        className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] transition-colors"
+                        style={
+                          (draftRecurrence ?? inlineParsed.recurrence)
+                            ? {
+                                backgroundColor: 'var(--fp-amber-soft)',
+                                borderColor: 'var(--fp-amber-border)',
+                                color: 'var(--fp-amber)',
+                                fontWeight: 500,
+                              }
+                            : {
+                                backgroundColor: 'var(--fp-card-subtle)',
+                                borderColor: 'transparent',
+                                color: 'var(--fp-text-3)',
+                              }
+                        }
+                        title={isZh ? '点击切换重复周期（每日 / 工作日 / 每周）' : 'Cycle repeat (Daily / Weekdays / Weekly)'}
+                      >
+                        <Repeat className="w-2.5 h-2.5" />
+                        <span>
+                          {(draftRecurrence ?? inlineParsed.recurrence)
+                            ? formatRecurrenceWithWeekday(
+                                draftRecurrence ?? inlineParsed.recurrence,
+                                draftStartDate || logicalToday,
+                                locale,
+                              )
+                            : isZh
+                              ? '重复'
+                              : 'Repeat'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setShowRangeOptions((v) => !v)}
                         className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] transition-colors"
                         style={
@@ -1801,6 +1991,94 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       ↵ {isZh ? '回车添加' : 'Enter'}
                     </span>
                   </div>
+
+                  {(draftRecurrence ?? inlineParsed.recurrence) && (
+                    <div
+                      className="rounded-xl px-2.5 py-1.5 space-y-1.5"
+                      style={{
+                        backgroundColor: 'var(--fp-amber-soft)',
+                        border: '1px solid var(--fp-amber-border)',
+                      }}
+                    >
+                      {(draftRecurrence ?? inlineParsed.recurrence) === 'weekly' && (
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-[10px] font-medium shrink-0" style={{ color: 'var(--fp-text-2)' }}>
+                            {isZh ? '每周提醒日' : 'Weekly day'}
+                          </span>
+                          <div className="inline-flex items-center gap-0.5">
+                            {WEEKDAY_OPTIONS.map((wd) => {
+                              const active =
+                                getWeekdayIndex(draftStartDate || logicalToday) === wd.value;
+                              return (
+                                <button
+                                  key={wd.value}
+                                  type="button"
+                                  onClick={() => {
+                                    const nextDate = resolveDateForWeekday(logicalToday, wd.value);
+                                    setDraftStartDate(nextDate);
+                                    if (draftDueTime) setDraftDueDate(nextDate);
+                                  }}
+                                  className="w-5 h-5 rounded-md text-[10px] font-medium transition-colors"
+                                  style={
+                                    active
+                                      ? {
+                                          backgroundColor: 'var(--fp-amber)',
+                                          color: '#ffffff',
+                                        }
+                                      : {
+                                          backgroundColor: 'var(--fp-card)',
+                                          color: 'var(--fp-text-2)',
+                                        }
+                                  }
+                                >
+                                  {isZh ? wd.zh : wd.en.slice(0, 2)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[10px] font-medium shrink-0" style={{ color: 'var(--fp-text-2)' }}>
+                          {isZh ? '提醒时间' : 'Reminder'}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {(['09:00', '14:00', '18:00'] as const).map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => {
+                                setDraftStartTime(preset);
+                                if (!draftStartDate) setDraftStartDate(logicalToday);
+                              }}
+                              className="rounded-md px-1.5 py-0.5 font-mono text-[9.5px] transition-colors"
+                              style={{
+                                backgroundColor:
+                                  draftStartTime === preset ? 'var(--fp-amber)' : 'var(--fp-card)',
+                                color: draftStartTime === preset ? '#ffffff' : 'var(--fp-text-2)',
+                              }}
+                            >
+                              {preset}
+                            </button>
+                          ))}
+                          <input
+                            type="time"
+                            value={draftStartTime}
+                            onChange={(e) => {
+                              setDraftStartTime(e.target.value);
+                              if (!draftStartDate) setDraftStartDate(logicalToday);
+                            }}
+                            className="rounded-md px-1.5 py-0.5 font-mono text-[10px] focus:outline-none"
+                            style={{
+                              backgroundColor: 'var(--fp-card)',
+                              border: '1px solid var(--fp-border-strong)',
+                              color: 'var(--fp-text)',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {showRangeOptions && (
                     <div
@@ -1836,7 +2114,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 </form>
 
                 {/* Scrollable Queued Task List (Next — zero duplication with FocusedStrip) + Collapsible Completed */}
-                <div className="flex-1 min-h-0 overflow-y-auto fp-scroll space-y-1.5 pr-0.5">
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden fp-scroll space-y-1.5 pr-0.5">
                   {focusedTasks.length > 0 && queuedTasks.length > 0 && (
                     <div
                       className="flex items-center justify-between px-1 pt-0.5 text-[10.5px] font-medium"
@@ -1848,20 +2126,108 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
                   {queuedTasks.length === 0 ? (
                     focusedTasks.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-8 gap-2.5 fp-surface-enter">
-                        <SunriseEmptyIllustration />
-                        <span
-                          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium"
-                          style={{
-                            backgroundColor: 'var(--fp-emerald-soft)',
-                            border: '1px solid var(--fp-emerald-border)',
-                            color: 'var(--fp-emerald)',
-                          }}
-                        >
-                          <SproutBadge size={15} />
-                          {isZh ? '今日清空' : 'All Clear'}
-                        </span>
-                      </div>
+                      completedTasks.length > 0 ? (
+                        <div className="flex flex-col items-center justify-center py-8 gap-2.5 fp-surface-enter">
+                          <SunriseEmptyIllustration />
+                          <span
+                            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium"
+                            style={{
+                              backgroundColor: 'var(--fp-emerald-soft)',
+                              border: '1px solid var(--fp-emerald-border)',
+                              color: 'var(--fp-emerald)',
+                            }}
+                          >
+                            <SproutBadge size={15} />
+                            {isZh ? `今日清空 · 已完成 ${completedTasks.length} 项` : `All Clear · ${completedTasks.length} done`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveView('trajectory')}
+                            className="text-[11px] px-2.5 py-1 rounded-lg transition-opacity hover:opacity-85"
+                            style={{
+                              backgroundColor: 'var(--fp-accent-soft)',
+                              color: 'var(--fp-accent)',
+                            }}
+                          >
+                            {isZh ? '去「轨迹」看今日微澜回声 →' : 'View today in Trajectory →'}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center py-5 px-3 gap-3 fp-surface-enter">
+                          <div className="scale-90 -my-2">
+                            <SunriseEmptyIllustration />
+                          </div>
+                          <div className="text-center space-y-0.5">
+                            <div className="text-[12.5px] font-semibold" style={{ color: 'var(--fp-text)' }}>
+                              {isZh ? '轻记一件当下要做的事，开启今日微澜' : 'Jot down one thing to start your calm focus'}
+                            </div>
+                            <div className="text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+                              {isZh ? '点下方示例可直接试填，回车即可创建并自动识别时间与周期' : 'Tap an example below to try smart parsing right away'}
+                            </div>
+                          </div>
+                          <div className="w-full space-y-1.5 max-w-[328px]">
+                            {(isZh
+                              ? [
+                                  'P0 18:00 完成今日核心方案 1h',
+                                  '工作日 写工作日报 15m',
+                                  '明天9点 复盘本周进度',
+                                ]
+                              : [
+                                  'P0 18:00 Finish core proposal 1h',
+                                  'weekdays Daily standup notes 15m',
+                                  'tomorrow 9:00 Weekly review',
+                                ]
+                            ).map((sample) => (
+                              <button
+                                key={sample}
+                                type="button"
+                                onClick={() => {
+                                  setInlineInput(sample);
+                                  inlineInputRef.current?.focus();
+                                }}
+                                className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[11px] transition-colors hover:bg-[var(--fp-card-hover)]"
+                                style={{
+                                  backgroundColor: 'var(--fp-card-subtle)',
+                                  border: '1px solid var(--fp-border)',
+                                  color: 'var(--fp-text-2)',
+                                }}
+                              >
+                                <span className="truncate">{sample}</span>
+                                <span className="shrink-0 text-[10px]" style={{ color: 'var(--fp-accent)' }}>
+                                  {isZh ? '试填' : 'Try'}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex items-center gap-2 pt-0.5">
+                            {onReplayOnboardingTasks && (
+                              <button
+                                type="button"
+                                onClick={onReplayOnboardingTasks}
+                                className="rounded-lg px-2.5 py-1 text-[11px] font-medium transition-opacity hover:opacity-85"
+                                style={{
+                                  backgroundColor: 'var(--fp-emerald-soft)',
+                                  border: '1px solid var(--fp-emerald-border)',
+                                  color: 'var(--fp-emerald)',
+                                }}
+                              >
+                                {isZh ? '体验 3 条示范任务' : 'Load 3 Starter Tasks'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setShowQuickGuide(true)}
+                              className="rounded-lg px-2.5 py-1 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+                              style={{
+                                border: '1px solid var(--fp-border)',
+                                color: 'var(--fp-text-2)',
+                              }}
+                            >
+                              {isZh ? '30 秒速查卡' : '30s Quick Guide'}
+                            </button>
+                          </div>
+                        </div>
+                      )
                     ) : (
                       <div
                         className="rounded-2xl px-3 py-4 text-center text-[11px]"
@@ -2067,6 +2433,60 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         )}
       </div>
 
+      <AmbientSoundPopover
+        open={showAmbientPopover}
+        locale={locale}
+        state={ambientState}
+        presentationDnd={presentationDnd}
+        onSelectKind={(k) => ambientSound.setKind(k)}
+        onChangeVolume={(v) => ambientSound.setVolume(v)}
+        onTogglePresentationDnd={onTogglePresentationDnd}
+        onOpenQuickGuide={() => setShowQuickGuide(true)}
+        onClose={() => setShowAmbientPopover(false)}
+      />
+
+      {showExitRitual && (
+        <React.Suspense fallback={null}>
+          <ExitRitualModal
+            locale={locale}
+            completedCount={completedTasks.length}
+            pendingCount={pendingTasks.length}
+            todayFocusedSec={todayFocusedSec}
+            hasRunningFocus={focusedTasks.some((t) => t.focusStartedAt !== null)}
+            onStay={() => setShowExitRitual(false)}
+            onSwitchToCapsule={() => {
+              setShowExitRitual(false);
+              onCollapseCapsule();
+            }}
+            onConfirmQuit={async () => {
+              ambientSound.setKind('off');
+              const running = focusedTasks.filter((t) => t.focusStartedAt !== null);
+              for (const rt of running) {
+                try {
+                  await api.toggleFocus(rt.id);
+                } catch {
+                  // Ignore if already stopped
+                }
+              }
+              await api.quitApp();
+            }}
+          />
+        </React.Suspense>
+      )}
+
+      {showQuickGuide && (
+        <React.Suspense fallback={null}>
+          <QuickGuideModal
+            open={showQuickGuide}
+            locale={locale}
+            shortcutQuickCapture={settings.shortcutQuickCapture}
+            shortcutToggleMode={settings.shortcutToggleMode}
+            onClose={() => setShowQuickGuide(false)}
+            onReplayOnboarding={onReplayOnboardingTasks}
+          />
+        </React.Suspense>
+      )}
+
       {/* In-Panel Spotlight Quick Capture Modal (⌘K / Ctrl+K) */}
       {quickCaptureOpen && (
         <React.Suspense fallback={null}>
@@ -2084,6 +2504,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             startAt: payload.startAt,
             dueAt: payload.dueAt,
             scheduledDate: payload.scheduledDate,
+            recurrence: payload.recurrence ?? null,
           });
           if (created.scheduledDate !== logicalToday) {
             setExtraCalendarTasks((prev) => [...prev.filter((x) => x.id !== created.id), created]);

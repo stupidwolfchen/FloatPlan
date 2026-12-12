@@ -238,9 +238,41 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const postUndockHoverTimerRef = useRef<number | null>(null);
   const dockOutTimerRef = useRef<number | null>(null);
   const spaceSyncTimerRef = useRef<number | null>(null);
+  const edgePeekHideTimerRef = useRef<number | null>(null);
   const idleCaptureInputRef = useRef<HTMLInputElement>(null);
   const pointerInsideRef = useRef(false);
   const undockingInFlightRef = useRef(false);
+  const expandingToPanelRef = useRef(false);
+
+  const handleExpandToPanel = () => {
+    if (expandingToPanelRef.current) return;
+    expandingToPanelRef.current = true;
+    if (enterTimerRef.current) {
+      window.clearTimeout(enterTimerRef.current);
+      enterTimerRef.current = null;
+    }
+    if (leaveTimerRef.current) {
+      window.clearTimeout(leaveTimerRef.current);
+      leaveTimerRef.current = null;
+    }
+    if (autoHideTimerRef.current) {
+      window.clearTimeout(autoHideTimerRef.current);
+      autoHideTimerRef.current = null;
+    }
+    if (spaceSyncTimerRef.current) {
+      window.clearTimeout(spaceSyncTimerRef.current);
+      spaceSyncTimerRef.current = null;
+    }
+    if (dockOutTimerRef.current) {
+      window.clearTimeout(dockOutTimerRef.current);
+      dockOutTimerRef.current = null;
+    }
+    if (edgePeekHideTimerRef.current) {
+      window.clearTimeout(edgePeekHideTimerRef.current);
+      edgePeekHideTimerRef.current = null;
+    }
+    onExpandPanel();
+  };
   const collapsedRef = useRef(collapsed);
   collapsedRef.current = collapsed;
   const pointerDragRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
@@ -466,6 +498,53 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }
   };
 
+
+  // Periodic Edge Peek: when docked & collapsed with active tasks, briefly peek out every N minutes and auto-retract
+  useEffect(() => {
+    const edgePeekEnabled = settings.capsuleEdgePeek !== false;
+    const autoHideEnabled = settings.capsuleAutoHide !== false;
+    const intervalMin = Math.max(5, Math.min(60, settings.capsuleEdgePeekIntervalMin ?? 15));
+
+    if (!edgePeekEnabled || !autoHideEnabled || dockEdge === 'none' || !collapsed || visibleFocused.length === 0) {
+      return;
+    }
+
+    const timerId = window.setInterval(() => {
+      if (!collapsedRef.current || pointerInsideRef.current || undockingInFlightRef.current) {
+        return;
+      }
+      void triggerUndockExpand(false);
+      if (edgePeekHideTimerRef.current) {
+        window.clearTimeout(edgePeekHideTimerRef.current);
+      }
+      edgePeekHideTimerRef.current = window.setTimeout(() => {
+        edgePeekHideTimerRef.current = null;
+        if (!pointerInsideRef.current && !collapsedRef.current) {
+          triggerDockCollapse();
+        }
+      }, 5500);
+    }, intervalMin * 60_000);
+
+    return () => {
+      window.clearInterval(timerId);
+    };
+  }, [
+    settings.capsuleEdgePeek,
+    settings.capsuleAutoHide,
+    settings.capsuleEdgePeekIntervalMin,
+    dockEdge,
+    collapsed,
+    visibleFocused.length,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (edgePeekHideTimerRef.current) {
+        window.clearTimeout(edgePeekHideTimerRef.current);
+      }
+    };
+  }, []);
+
   // Re-sync native window frame after macOS Space switches so WKWebView never stays clipped
   useEffect(() => {
     if (!isTauriEnv()) return;
@@ -475,6 +554,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       }
       spaceSyncTimerRef.current = window.setTimeout(() => {
         spaceSyncTimerRef.current = null;
+        if (expandingToPanelRef.current) return;
         if (collapsedRef.current) {
           void api.setCapsuleCollapsed(true);
         } else {
@@ -494,6 +574,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', scheduleSpaceSync);
       window.removeEventListener('pageshow', scheduleSpaceSync);
+      if (spaceSyncTimerRef.current) {
+        window.clearTimeout(spaceSyncTimerRef.current);
+        spaceSyncTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -541,7 +625,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   ]);
 
   useEffect(() => {
-    if (collapsed) return;
+    if (collapsed || expandingToPanelRef.current) return;
     if (activePeriodicReminder) {
       void api.setCapsuleLayout(0, 4, 296).then(setToolbarPlacement);
       return;
@@ -668,9 +752,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
   const handlePillTitleDoubleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    clearEnterTimer();
-    setQuickSwitchOpen(false);
-    onExpandPanel();
+    handleExpandToPanel();
   };
 
   const handleDragStart = (e: React.PointerEvent) => {
@@ -1028,7 +1110,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
           <button
             type="button"
-            onClick={onExpandPanel}
+            onClick={handleExpandToPanel}
             className="p-1 rounded-full hover:bg-[var(--fp-card-subtle)]"
             style={{ color: 'var(--fp-text)' }}
             title={c.expandPanelTitle}
@@ -1082,7 +1164,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             e.stopPropagation();
             clearEnterTimer();
             setIdleDrawerMode('none');
-            onExpandPanel();
+            handleExpandToPanel();
           }}
           className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer group/idletitle"
           title={
@@ -1263,7 +1345,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 type="button"
                 onClick={() => {
                   setIdleDrawerMode('none');
-                  onExpandPanel();
+                  handleExpandToPanel();
                 }}
                 className="inline-flex items-center justify-center gap-1 rounded-xl px-2.5 py-1 text-[10.5px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-card-hover)]"
                 style={{ color: 'var(--fp-text-2)' }}
@@ -1541,7 +1623,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
         <button
           type="button"
-          onClick={onExpandPanel}
+          onClick={handleExpandToPanel}
           className="p-1 rounded-full hover:bg-[var(--fp-card-subtle)]"
           style={{ color: 'var(--fp-text)' }}
           title={c.expandPanelTitle}
@@ -1821,7 +1903,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             type="button"
             onClick={() => {
               setQuickSwitchOpen(false);
-              onExpandPanel();
+              handleExpandToPanel();
             }}
             className="mt-0.5 w-full inline-flex items-center justify-center gap-1 rounded-xl py-1 text-[10.5px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
             style={{ color: 'var(--fp-accent)' }}

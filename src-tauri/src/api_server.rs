@@ -651,6 +651,8 @@ fn dispatch_route(
             due_at: req.due_at,
             notes: req.notes,
             scheduled_date,
+            recurrence: None,
+            source_app: None,
         };
         return match db.create_task_with_subtasks(input, &req.subtasks) {
             Ok(task) => ok_response(201, json!(task), true),
@@ -706,7 +708,9 @@ fn dispatch_route(
                 due_at: item.due_at,
                 notes: item.notes,
                 scheduled_date,
-            };
+            recurrence: None,
+            source_app: None,
+        };
             match db.create_task_with_subtasks(input, &item.subtasks) {
                 Ok(t) => created.push(t),
                 Err(e) => return map_db_error(&e),
@@ -741,6 +745,7 @@ fn dispatch_route(
                     due_at: patch.due_at,
                     notes: patch.notes,
                     scheduled_date: patch.scheduled_date,
+                recurrence: None,
                 };
                 return match db.update_task(input) {
                     Ok(task) => ok_response(200, json!(task), true),

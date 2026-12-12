@@ -1,5 +1,5 @@
 use crate::source_window::SourceWindowMeta;
-use chrono::{DateTime, Duration, Local, Utc};
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Utc, Weekday};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -16,6 +16,50 @@ pub struct Subtask {
     pub completed: bool,
     pub sort_order: i64,
     pub created_at: String,
+}
+
+
+fn normalize_recurrence(raw: Option<&str>) -> Option<String> {
+    match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some("daily") => Some("daily".to_string()),
+        Some("weekdays") => Some("weekdays".to_string()),
+        Some("weekly") => Some("weekly".to_string()),
+        _ => None,
+    }
+}
+
+fn next_recurrence_date(scheduled_date: &str, rule: &str, today_date: &str) -> Option<String> {
+    let base_str = if today_date > scheduled_date {
+        today_date
+    } else {
+        scheduled_date
+    };
+    let mut date = NaiveDate::parse_from_str(base_str, "%Y-%m-%d").ok()?;
+    match rule {
+        "daily" => {
+            date += Duration::days(1);
+        }
+        "weekdays" => {
+            date += Duration::days(1);
+            while matches!(date.weekday(), Weekday::Sat | Weekday::Sun) {
+                date += Duration::days(1);
+            }
+        }
+        "weekly" => {
+            date += Duration::days(7);
+        }
+        _ => return None,
+    }
+    Some(date.format("%Y-%m-%d").to_string())
+}
+
+fn shift_rfc3339_to_date(ts: Option<&str>, target_date: &str) -> Option<String> {
+    let raw = ts?;
+    let parsed = DateTime::parse_from_rfc3339(raw).ok()?;
+    let target = NaiveDate::parse_from_str(target_date, "%Y-%m-%d").ok()?;
+    let orig_local = parsed.with_timezone(&Local);
+    let delta_days = (target - orig_local.date_naive()).num_days();
+    Some((parsed + Duration::days(delta_days)).to_rfc3339())
 }
 
 fn default_focus_state() -> String {
@@ -35,6 +79,8 @@ pub struct Task {
     #[serde(default)]
     pub notes: Option<String>,
     pub scheduled_date: String,
+    #[serde(default)]
+    pub recurrence: Option<String>,
     pub status: String,
     pub is_focused: bool,
     pub focus_started_at: Option<String>,
@@ -61,7 +107,7 @@ pub struct Task {
     pub subtasks: Vec<Subtask>,
 }
 
-const TASK_SELECT_COLS: &str = "id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date, status, is_focused, focus_started_at, COALESCE(focus_state, 'focusing'), attention_message, source_app, source_bundle_id, source_window_title, source_pid, source_cwd, actual_sec, manual_order, created_at, updated_at, completed_at, deleted_at";
+const TASK_SELECT_COLS: &str = "id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date, status, is_focused, focus_started_at, COALESCE(focus_state, 'focusing'), attention_message, source_app, source_bundle_id, source_window_title, source_pid, source_cwd, actual_sec, manual_order, created_at, updated_at, completed_at, deleted_at, recurrence";
 
 fn task_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Task> {
     Ok(Task {
@@ -89,6 +135,7 @@ fn task_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Task> {
         updated_at: row.get(21)?,
         completed_at: row.get(22)?,
         deleted_at: row.get(23)?,
+        recurrence: row.get(24)?,
         subtasks: Vec::new(),
     })
 }
@@ -147,6 +194,10 @@ fn default_language() -> String {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_edge_peek_interval() -> u32 {
+    15
 }
 
 fn default_ai_api_port() -> u16 {
@@ -208,6 +259,10 @@ pub struct Settings {
     pub capsule_show_over_fullscreen: bool,
     #[serde(default = "default_true")]
     pub capsule_auto_hide: bool,
+    #[serde(default = "default_true")]
+    pub capsule_edge_peek: bool,
+    #[serde(default = "default_edge_peek_interval")]
+    pub capsule_edge_peek_interval_min: u32,
     #[serde(default = "default_capsule_dock_edge")]
     pub capsule_dock_edge: String,
     #[serde(default = "default_reminder_position")]
@@ -253,6 +308,8 @@ impl Default for Settings {
             capsule_size: default_capsule_size(),
             capsule_show_over_fullscreen: true,
             capsule_auto_hide: true,
+            capsule_edge_peek: true,
+            capsule_edge_peek_interval_min: 15,
             capsule_dock_edge: default_capsule_dock_edge(),
             reminder_position: default_reminder_position(),
             reminder_x: None,
@@ -307,6 +364,10 @@ pub struct CreateTaskInput {
     #[serde(default)]
     pub notes: Option<String>,
     pub scheduled_date: String,
+    #[serde(default)]
+    pub recurrence: Option<String>,
+    #[serde(default)]
+    pub source_app: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -324,6 +385,8 @@ pub struct UpdateTaskInput {
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub notes: Option<Option<String>>,
     pub scheduled_date: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub recurrence: Option<Option<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -436,6 +499,7 @@ impl Database {
         self.ensure_task_column("source_window_title", "TEXT")?;
         self.ensure_task_column("source_pid", "INTEGER")?;
         self.ensure_task_column("source_cwd", "TEXT")?;
+        self.ensure_task_column("recurrence", "TEXT")?;
 
         Ok(())
     }
@@ -780,9 +844,9 @@ impl Database {
                 "
                 INSERT INTO tasks (
                     id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date,
-                    status, is_focused, focus_started_at, actual_sec, manual_order,
+                    recurrence, source_app, status, is_focused, focus_started_at, actual_sec, manual_order,
                     created_at, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', 0, NULL, 0, ?9, ?10, ?10)
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'pending', 0, NULL, 0, ?11, ?12, ?12)
                 ",
                 params![
                     id,
@@ -793,6 +857,8 @@ impl Database {
                     input.due_at,
                     input.notes,
                     input.scheduled_date,
+                    normalize_recurrence(input.recurrence.as_deref()),
+                    input.source_app,
                     next_order,
                     now
                 ],
@@ -838,9 +904,9 @@ impl Database {
             "
             INSERT INTO tasks (
                 id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date,
-                status, is_focused, focus_started_at, actual_sec, manual_order,
+                recurrence, source_app, status, is_focused, focus_started_at, actual_sec, manual_order,
                 created_at, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', 0, NULL, 0, ?9, ?10, ?10)
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'pending', 0, NULL, 0, ?11, ?12, ?12)
             ",
             params![
                 id,
@@ -851,6 +917,8 @@ impl Database {
                 input.due_at,
                 input.notes,
                 input.scheduled_date,
+                normalize_recurrence(input.recurrence.as_deref()),
+                input.source_app,
                 next_order,
                 now
             ],
@@ -892,6 +960,10 @@ impl Database {
         let due_at = input.due_at.unwrap_or(existing.due_at);
         let notes = input.notes.unwrap_or(existing.notes);
         let scheduled_date = input.scheduled_date.unwrap_or(existing.scheduled_date);
+        let recurrence = match input.recurrence {
+            Some(opt) => normalize_recurrence(opt.as_deref()),
+            None => existing.recurrence,
+        };
         let now = Utc::now().to_rfc3339();
 
         self.conn
@@ -899,8 +971,8 @@ impl Database {
                 "
                 UPDATE tasks
                 SET title = ?1, priority = ?2, estimated_min = ?3, start_at = ?4, due_at = ?5,
-                    notes = ?6, scheduled_date = ?7, updated_at = ?8
-                WHERE id = ?9
+                    notes = ?6, scheduled_date = ?7, recurrence = ?8, updated_at = ?9
+                WHERE id = ?10
                 ",
                 params![
                     title,
@@ -910,6 +982,7 @@ impl Database {
                     due_at,
                     notes,
                     scheduled_date,
+                    recurrence,
                     now,
                     input.id
                 ],
@@ -959,6 +1032,63 @@ impl Database {
                     params![total_sec, now, id],
                 )
                 .map_err(|e| format!("complete task: {e}"))?;
+
+            if let Some(rule) = normalize_recurrence(existing.recurrence.as_deref()) {
+                let today_str = Local::now().format("%Y-%m-%d").to_string();
+                if let Some(next_date) = next_recurrence_date(&existing.scheduled_date, &rule, &today_str) {
+                    let exists_count: i64 = self
+                        .conn
+                        .query_row(
+                            "SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL AND status = 'pending' AND title = ?1 AND scheduled_date = ?2 AND recurrence = ?3",
+                            params![existing.title, next_date, rule],
+                            |row| row.get(0),
+                        )
+                        .unwrap_or(0);
+                    if exists_count == 0 {
+                        let next_id = Uuid::new_v4().to_string();
+                        let next_order: i64 = self
+                            .conn
+                            .query_row(
+                                "SELECT COALESCE(MAX(manual_order), -1) + 1 FROM tasks WHERE deleted_at IS NULL",
+                                [],
+                                |row| row.get(0),
+                            )
+                            .unwrap_or(0);
+                        let next_start = shift_rfc3339_to_date(existing.start_at.as_deref(), &next_date);
+                        let next_due = shift_rfc3339_to_date(existing.due_at.as_deref(), &next_date);
+                        let _ = self.conn.execute(
+                            "
+                            INSERT INTO tasks (
+                                id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date,
+                                recurrence, source_app, status, is_focused, focus_started_at, actual_sec, manual_order,
+                                created_at, updated_at
+                            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'pending', 0, NULL, 0, ?11, ?12, ?12)
+                            ",
+                            params![
+                                next_id,
+                                existing.title,
+                                existing.priority,
+                                existing.estimated_min,
+                                next_start,
+                                next_due,
+                                existing.notes,
+                                next_date,
+                                rule,
+                                existing.source_app,
+                                next_order,
+                                now
+                            ],
+                        );
+                        for (s_idx, sub) in existing.subtasks.iter().enumerate() {
+                            let sub_id = Uuid::new_v4().to_string();
+                            let _ = self.conn.execute(
+                                "INSERT INTO subtasks (id, task_id, title, completed, sort_order, created_at) VALUES (?1, ?2, ?3, 0, ?4, ?5)",
+                                params![sub_id, next_id, sub.title, s_idx as i64, now],
+                            );
+                        }
+                    }
+                }
+            }
         }
 
         self.get_task_by_id(id)
@@ -1632,10 +1762,10 @@ impl Database {
             tx.execute(
                 "
                 INSERT INTO tasks (
-                    id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date, status,
+                    id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date, recurrence, status,
                     is_focused, focus_started_at, actual_sec, manual_order,
                     created_at, updated_at, completed_at, deleted_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, NULL, ?10, ?11, ?12, ?13, ?14, ?15)
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, NULL, ?11, ?12, ?13, ?14, ?15, ?16)
                 ON CONFLICT(id) DO UPDATE SET
                     title = excluded.title,
                     priority = excluded.priority,
@@ -1644,6 +1774,7 @@ impl Database {
                     due_at = excluded.due_at,
                     notes = excluded.notes,
                     scheduled_date = excluded.scheduled_date,
+                    recurrence = excluded.recurrence,
                     status = excluded.status,
                     actual_sec = excluded.actual_sec,
                     manual_order = excluded.manual_order,
@@ -1660,6 +1791,7 @@ impl Database {
                     task.due_at,
                     task.notes,
                     task.scheduled_date,
+                    normalize_recurrence(task.recurrence.as_deref()),
                     task.status,
                     task.actual_sec,
                     task.manual_order,
@@ -1722,6 +1854,8 @@ mod tests {
                 due_at: None,
                 notes: None,
                 scheduled_date: "2026-12-06".to_string(),
+            recurrence: None,
+            source_app: None,
             })
             .expect("create task");
 
@@ -1755,6 +1889,8 @@ mod tests {
                 due_at: None,
                 notes: None,
                 scheduled_date: "2026-12-06".to_string(),
+            recurrence: None,
+            source_app: None,
             })
             .unwrap();
         let t2 = db
@@ -1766,6 +1902,8 @@ mod tests {
                 due_at: None,
                 notes: None,
                 scheduled_date: "2026-12-06".to_string(),
+            recurrence: None,
+            source_app: None,
             })
             .unwrap();
 
@@ -1801,6 +1939,8 @@ mod tests {
                 due_at: None,
                 notes: None,
                 scheduled_date: "2026-12-05".to_string(),
+            recurrence: None,
+            source_app: None,
             })
             .unwrap();
         db.add_subtask(&old.id, "收尾").unwrap();
@@ -1889,7 +2029,10 @@ mod tests {
         for idx in 0..5 {
             let task = db
                 .create_task(CreateTaskInput {
-                    title: format!("任务 {idx}"),
+                    title: format!("任务 {idx,
+            recurrence: None,
+            source_app: None,
+        }"),
                     priority: Some("P2".to_string()),
                     estimated_min: Some(30),
                     start_at: None,
@@ -1924,6 +2067,8 @@ mod tests {
                 due_at: Some("2026-12-07T18:00:00Z".to_string()),
                 notes: None,
                 scheduled_date: "2026-12-07".to_string(),
+            recurrence: None,
+            source_app: None,
             })
             .unwrap();
 
@@ -1960,6 +2105,8 @@ mod tests {
                 due_at: Some("2026-12-09T18:00:00+08:00".to_string()),
                 notes: None,
                 scheduled_date: "2026-12-06".to_string(),
+            recurrence: None,
+            source_app: None,
             })
             .unwrap();
 
@@ -1994,6 +2141,8 @@ mod tests {
                     due_at: None,
                     notes: None,
                     scheduled_date: "2026-12-08".to_string(),
+            recurrence: None,
+            source_app: None,
                 },
                 &["整理演示".to_string(), "  ".to_string(), "发送议程".to_string()],
             )
@@ -2046,6 +2195,8 @@ mod tests {
                 due_at: None,
                 notes: None,
                 scheduled_date: "2026-12-09".to_string(),
+            recurrence: None,
+            source_app: None,
             })
             .unwrap();
 
