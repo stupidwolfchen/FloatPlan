@@ -29,6 +29,8 @@ pub struct ReminderPopupPayload {
     pub subtitle: String,
     pub task_id: Option<String>,
     pub is_preview: bool,
+    #[serde(default)]
+    pub dock_edge: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -145,6 +147,63 @@ pub fn resolve_reminder_popup_position(
         REMINDER_POPUP_HEIGHT,
         bounds,
     )
+}
+
+pub fn resolve_reminder_preview_position(
+    settings: &crate::db::Settings,
+    bounds: (f64, f64, f64, f64),
+) -> (f64, f64, String) {
+    let (bx, by, bw, bh) = bounds;
+    let (cap_w, cap_h) = capsule_dimensions(&settings.capsule_size);
+    let default_x = settings
+        .capsule_x
+        .map(|v| v as f64)
+        .unwrap_or(bx + bw - cap_w - 24.0);
+    let default_y = settings
+        .capsule_y
+        .map(|v| v as f64)
+        .unwrap_or(by + 48.0);
+    let (cx, cy) = clamp_to_bounds(default_x, default_y, cap_w, cap_h, bounds);
+    let centered_x = cx + (cap_w - REMINDER_POPUP_WIDTH) / 2.0;
+    let centered_y = cy + (cap_h - REMINDER_POPUP_HEIGHT) / 2.0;
+
+    let edge = if matches!(settings.capsule_dock_edge.as_str(), "left" | "right" | "top") {
+        settings.capsule_dock_edge.clone()
+    } else {
+        "none".to_string()
+    };
+
+    let (x, y) = match edge.as_str() {
+        "right" => (
+            (bx + bw - REMINDER_POPUP_WIDTH - 2.0).max(bx + 2.0),
+            centered_y.clamp(
+                by + 28.0,
+                (by + bh - REMINDER_POPUP_HEIGHT - 12.0).max(by + 28.0),
+            ),
+        ),
+        "left" => (
+            bx + 2.0,
+            centered_y.clamp(
+                by + 28.0,
+                (by + bh - REMINDER_POPUP_HEIGHT - 12.0).max(by + 28.0),
+            ),
+        ),
+        "top" => (
+            centered_x.clamp(
+                bx + 12.0,
+                (bx + bw - REMINDER_POPUP_WIDTH - 12.0).max(bx + 12.0),
+            ),
+            by + 28.0,
+        ),
+        _ => clamp_to_bounds(
+            centered_x,
+            centered_y,
+            REMINDER_POPUP_WIDTH,
+            REMINDER_POPUP_HEIGHT,
+            bounds,
+        ),
+    };
+    (x, y, edge)
 }
 
 #[cfg(target_os = "macos")]
@@ -867,6 +926,7 @@ fn ensure_reminder_popup_window(app: &AppHandle) -> Result<WebviewWindow, String
     .title("微澜 · 提醒")
     .inner_size(REMINDER_POPUP_WIDTH, REMINDER_POPUP_HEIGHT)
     .visible(false)
+    .focused(false)
     .transparent(true)
     .decorations(false)
     .always_on_top(true)
@@ -879,6 +939,13 @@ fn ensure_reminder_popup_window(app: &AppHandle) -> Result<WebviewWindow, String
     let app_handle = app.clone();
     win.on_window_event(move |event| {
         if let WindowEvent::Moved(_) = event {
+            let is_preview = app_handle
+                .try_state::<ReminderPopupState>()
+                .and_then(|s| s.0.lock().ok().and_then(|g| g.as_ref().map(|p| p.is_preview)))
+                .unwrap_or(false);
+            if is_preview {
+                return;
+            }
             if let (Some(w), Some(db_state)) = (
                 app_handle.get_webview_window("reminder-popup"),
                 app_handle.try_state::<crate::DbState>(),
@@ -939,6 +1006,7 @@ pub fn hide_quick_capture_window(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+#[allow(dead_code)]
 fn avoid_main_panel_overlap(
     app: &AppHandle,
     default_x: f64,
@@ -988,40 +1056,46 @@ fn avoid_main_panel_overlap(
 pub fn show_reminder_popup_window(
     app: &AppHandle,
     db: &Database,
-    payload: ReminderPopupPayload,
+    mut payload: ReminderPopupPayload,
 ) -> Result<(), String> {
+    let win = ensure_reminder_popup_window(app)?;
+
+    let settings = db.get_settings().unwrap_or_default();
+    let bounds = primary_logical_bounds(&win);
+    let (x, y) = if payload.is_preview {
+        let (px, py, edge) = resolve_reminder_preview_position(&settings, bounds);
+        payload.dock_edge = Some(edge);
+        (px, py)
+    } else {
+        payload.dock_edge = None;
+        resolve_reminder_popup_position(&settings, bounds)
+    };
+
     if let Some(state) = app.try_state::<ReminderPopupState>() {
         if let Ok(mut lock) = state.0.lock() {
             *lock = Some(payload.clone());
         }
     }
 
-    let win = ensure_reminder_popup_window(app)?;
-
-    let settings = db.get_settings().unwrap_or_default();
-    let bounds = primary_logical_bounds(&win);
-    let (base_x, base_y) = resolve_reminder_popup_position(&settings, bounds);
-    let (x, y) = if payload.is_preview {
-        avoid_main_panel_overlap(
-            app,
-            base_x,
-            base_y,
-            REMINDER_POPUP_WIDTH,
-            REMINDER_POPUP_HEIGHT,
-            bounds,
-        )
-    } else {
-        (base_x, base_y)
-    };
-
     let _ = win.set_always_on_top(true);
+    if payload.is_preview {
+        let _ = win.set_focusable(false);
+        let _ = win.set_ignore_cursor_events(true);
+    } else {
+        let _ = win.set_focusable(true);
+        let _ = win.set_ignore_cursor_events(false);
+    }
     apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
     let _ = win.set_size(LogicalSize::new(
         REMINDER_POPUP_WIDTH,
         REMINDER_POPUP_HEIGHT,
     ));
     let _ = win.set_position(LogicalPosition::new(x, y));
-    let _ = win.show();
+    if payload.is_preview {
+        show_non_activating_window(&win);
+    } else {
+        let _ = win.show();
+    }
     apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
     refresh_macos_window_frame(&win, REMINDER_POPUP_WIDTH, REMINDER_POPUP_HEIGHT, x, y, None);
     let _ = win.emit("reminder-popup-data", &payload);
@@ -1044,6 +1118,13 @@ pub fn save_reminder_popup_position_window(
     app: &AppHandle,
     db: &Database,
 ) -> Result<crate::db::Settings, String> {
+    let is_preview = app
+        .try_state::<ReminderPopupState>()
+        .and_then(|s| s.0.lock().ok().and_then(|g| g.as_ref().map(|p| p.is_preview)))
+        .unwrap_or(false);
+    if is_preview {
+        return db.get_settings();
+    }
     let win = app
         .get_webview_window("reminder-popup")
         .ok_or_else(|| "reminder-popup window not found".to_string())?;

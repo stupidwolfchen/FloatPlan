@@ -144,6 +144,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     null,
   );
   const capsulePreviewStatusTimerRef = useRef<number | null>(null);
+  const [reminderPreviewStatus, setReminderPreviewStatus] = useState<'periodic' | 'task' | null>(
+    null,
+  );
+  const reminderPreviewStatusTimerRef = useRef<number | null>(null);
 
   const [recordingSlot, setRecordingSlot] = useState<ShortcutSlot | null>(null);
   const [shortcutFeedback, setShortcutFeedback] = useState<{
@@ -211,11 +215,33 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       });
   };
 
+  const triggerReminderPreview = (kind: 'periodic' | 'task') => {
+    if (reminderPreviewStatusTimerRef.current) {
+      window.clearTimeout(reminderPreviewStatusTimerRef.current);
+      reminderPreviewStatusTimerRef.current = null;
+    }
+    setReminderPreviewStatus(kind);
+    reminderPreviewStatusTimerRef.current = window.setTimeout(() => {
+      setReminderPreviewStatus(null);
+      reminderPreviewStatusTimerRef.current = null;
+    }, 5200);
+    if (kind === 'periodic') {
+      onPreviewPeriodic();
+    } else {
+      onPreviewTaskAlert();
+    }
+  };
+
   useEffect(() => {
     return () => {
       if (capsulePreviewStatusTimerRef.current) {
         window.clearTimeout(capsulePreviewStatusTimerRef.current);
         capsulePreviewStatusTimerRef.current = null;
+      }
+      if (reminderPreviewStatusTimerRef.current) {
+        window.clearTimeout(reminderPreviewStatusTimerRef.current);
+        reminderPreviewStatusTimerRef.current = null;
+        void api.hideReminderPopup();
       }
       void api.hideCapsulePreview();
     };
@@ -913,23 +939,52 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-[var(--fp-border)]">
-                <button
-                  type="button"
-                  onClick={onPreviewPeriodic}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] py-1.5 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90"
-                >
-                  <Eye className="w-3 h-3" />
-                  {s.previewPeriodicBtn}
-                </button>
-                <button
-                  type="button"
-                  onClick={onPreviewTaskAlert}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--fp-rose-border)] bg-[var(--fp-rose-soft)] py-1.5 text-[11px] font-medium text-[var(--fp-rose)] hover:opacity-90"
-                >
-                  <Eye className="w-3 h-3" />
-                  {s.previewTaskBtn}
-                </button>
+              <div className="space-y-1.5 pt-1.5 border-t border-[var(--fp-border)]">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => triggerReminderPreview('periodic')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] py-1.5 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90"
+                    title={
+                      isZh
+                        ? '在时间胶囊位置演示 5 秒定期休息提醒'
+                        : 'Preview 5s rest reminder at capsule position'
+                    }
+                  >
+                    <Eye className="w-3 h-3" />
+                    {s.previewPeriodicBtn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => triggerReminderPreview('task')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--fp-rose-border)] bg-[var(--fp-rose-soft)] py-1.5 text-[11px] font-medium text-[var(--fp-rose)] hover:opacity-90"
+                    title={
+                      isZh
+                        ? '在时间胶囊位置演示 5 秒任务提醒'
+                        : 'Preview 5s task alert at capsule position'
+                    }
+                  >
+                    <Eye className="w-3 h-3" />
+                    {s.previewTaskBtn}
+                  </button>
+                </div>
+                {reminderPreviewStatus && (
+                  <div
+                    className={`text-[10px] ${
+                      reminderPreviewStatus === 'task'
+                        ? 'text-[var(--fp-rose)]'
+                        : 'text-[var(--fp-accent)]'
+                    }`}
+                  >
+                    {reminderPreviewStatus === 'task'
+                      ? isZh
+                        ? '已在时间胶囊位置演示 5 秒任务提醒（不抢焦点、鼠标穿透）'
+                        : 'Previewing 5s task alert at capsule position (click-through, no focus steal)'
+                      : isZh
+                        ? '已在时间胶囊位置演示 5 秒定期休息提醒（不抢焦点、鼠标穿透）'
+                        : 'Previewing 5s rest reminder at capsule position (click-through, no focus steal)'}
+                  </div>
+                )}
               </div>
             </section>
 

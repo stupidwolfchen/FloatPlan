@@ -1391,6 +1391,7 @@ mod tests {
             subtitle: "10 min left".to_string(),
             task_id: Some("t1".to_string()),
             is_preview: true,
+            dock_edge: Some("right".to_string()),
         };
         let json = serde_json::to_string(&payload).expect("serialize payload");
         assert!(json.contains("\"taskId\":\"t1\""));
@@ -1420,6 +1421,36 @@ mod tests {
         s.reminder_x = Some(400);
         s.reminder_y = Some(250);
         assert_eq!(resolve_reminder_popup_position(&s, bounds), (400.0, 250.0));
+
+        // Reminder preview follows real time capsule screen position & dock edge
+        use crate::window::resolve_reminder_preview_position;
+        let mut cap = Settings::default();
+        cap.capsule_size = "standard".to_string(); // 280x34
+        cap.capsule_x = Some(500);
+        cap.capsule_y = Some(300);
+        cap.capsule_dock_edge = "none".to_string();
+        let (px, py, edge) = resolve_reminder_preview_position(&cap, bounds);
+        assert_eq!(edge, "none");
+        assert_eq!(px, 466.0); // 500 + (280 - 348)/2
+        assert_eq!(py, 290.0); // 300 + (34 - 54)/2
+
+        cap.capsule_dock_edge = "right".to_string();
+        let (rx, ry, redge) = resolve_reminder_preview_position(&cap, bounds);
+        assert_eq!(redge, "right");
+        assert_eq!(rx, 1440.0 - 348.0 - 2.0);
+        assert_eq!(ry, 290.0);
+
+        cap.capsule_dock_edge = "left".to_string();
+        let (lx, ly, ledge) = resolve_reminder_preview_position(&cap, bounds);
+        assert_eq!(ledge, "left");
+        assert_eq!(lx, 2.0);
+        assert_eq!(ly, 290.0);
+
+        cap.capsule_dock_edge = "top".to_string();
+        let (tx, ty, tedge) = resolve_reminder_preview_position(&cap, bounds);
+        assert_eq!(tedge, "top");
+        assert_eq!(tx, 466.0);
+        assert_eq!(ty, 28.0);
 
         let legacy: Settings = serde_json::from_str(
             r#"{"opacity":0.8,"dailyCapacityMin":480,"rolloverHour":4,"sortMode":"smart","showCapsuleTimer":false,"soundEnabled":true,"autostartEnabled":false,"windowMode":"panel"}"#,

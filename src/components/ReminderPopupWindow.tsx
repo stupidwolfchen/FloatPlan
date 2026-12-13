@@ -5,7 +5,7 @@ import { api, isTauriEnv } from '../lib/api';
 import { subscribeAppearance } from '../lib/appearance';
 import { getMessages, resolveLocale, type ResolvedLocale } from '../lib/i18n';
 
-const PREVIEW_DURATION_MS = 6000;
+const PREVIEW_DURATION_MS = 5000;
 const MIN_RESUME_BUFFER_MS = 1800;
 const EXIT_ANIM_MS = 180;
 
@@ -85,7 +85,7 @@ export const ReminderPopupWindow: React.FC = () => {
   const applyPayload = useCallback(
     (next: ReminderPopupPayload | null) => {
       if (!next) return;
-      const sig = `${next.kind}|${next.id}|${next.title}|${next.subtitle}|${next.isPreview}`;
+      const sig = `${next.kind}|${next.id}|${next.title}|${next.subtitle}|${next.isPreview}|${next.dockEdge ?? 'none'}`;
       const now = Date.now();
       if (lastAppliedRef.current && lastAppliedRef.current.sig === sig && now - lastAppliedRef.current.at < 150) {
         return;
@@ -198,7 +198,7 @@ export const ReminderPopupWindow: React.FC = () => {
   };
 
   const handleDragStart = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
+    if (payloadRef.current?.isPreview || e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest('button')) return;
     void api.startWindowDrag().then(() => api.saveReminderPopupPosition());
@@ -211,18 +211,28 @@ export const ReminderPopupWindow: React.FC = () => {
   const isZh = locale === 'zh-CN';
   const c = getMessages(locale).capsule;
   const isTask = payload.kind === 'task';
+  const isPreview = Boolean(payload.isPreview);
+  const dockEdge = payload.dockEdge ?? 'none';
+  const enterAnimClass =
+    isPreview && (dockEdge === 'left' || dockEdge === 'right' || dockEdge === 'top')
+      ? 'fp-undock-spring'
+      : 'fp-surface-enter';
 
   return (
     <div
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      className="h-full w-full px-1.5 py-[7px] bg-transparent flex items-center select-none"
+      onMouseEnter={isPreview ? undefined : handleMouseEnter}
+      onMouseLeave={isPreview ? undefined : handleMouseLeave}
+      className={`h-full w-full px-1.5 py-[7px] bg-transparent flex items-center select-none ${
+        isPreview ? 'pointer-events-none' : ''
+      }`}
     >
       <div
-        onPointerDown={handleDragStart}
-        className={`relative overflow-hidden h-[40px] w-full rounded-full glass-capsule px-3 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing ${
-          exiting ? 'fp-preview-exit' : 'fp-surface-enter'
-        }`}
+        key={isPreview ? `preview-${payload.kind}-${railKey}` : `live-${payload.kind}-${payload.id}`}
+        data-dock-edge={dockEdge}
+        onPointerDown={isPreview ? undefined : handleDragStart}
+        className={`relative overflow-hidden h-[40px] w-full rounded-full glass-capsule px-3 flex items-center justify-between gap-2 ${
+          isPreview ? '' : 'cursor-grab active:cursor-grabbing'
+        } ${exiting ? 'fp-preview-exit' : enterAnimClass}`}
         style={
           isTask
             ? {
@@ -265,7 +275,7 @@ export const ReminderPopupWindow: React.FC = () => {
           )}
 
           <span
-            className="text-[11.5px] font-medium truncate select-text"
+            className={`text-[11.5px] font-medium truncate ${isPreview ? 'select-none' : 'select-text'}`}
             style={{ color: 'var(--fp-text)' }}
           >
             {payload.title}

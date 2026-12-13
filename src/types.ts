@@ -177,6 +177,7 @@ export interface ReminderPopupPayload {
   subtitle: string;
   taskId: string | null;
   isPreview: boolean;
+  dockEdge?: CapsuleDockEdge;
 }
 
 export interface ReminderPopupActionEvent {
