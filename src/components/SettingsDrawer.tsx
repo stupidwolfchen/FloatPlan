@@ -181,6 +181,46 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const s = getMessages(locale).settings;
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
   const [notice, setNotice] = useState<string | null>(null);
+  const [edgePeekPreviewOpen, setEdgePeekPreviewOpen] = useState(false);
+  const [edgePeekPhase, setEdgePeekPhase] = useState<'docked' | 'peeking' | 'done'>('docked');
+  const [edgePeekRunId, setEdgePeekRunId] = useState(0);
+  const edgePeekTimersRef = useRef<number[]>([]);
+
+  const clearEdgePeekTimers = () => {
+    for (const id of edgePeekTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    edgePeekTimersRef.current = [];
+  };
+
+  const triggerEdgePeekPreview = () => {
+    clearEdgePeekTimers();
+    setEdgePeekPreviewOpen(true);
+    setEdgePeekPhase('docked');
+    setEdgePeekRunId((n) => n + 1);
+    const t1 = window.setTimeout(() => {
+      setEdgePeekPhase('peeking');
+    }, 550);
+    const t2 = window.setTimeout(() => {
+      setEdgePeekPhase('done');
+    }, 5550);
+    edgePeekTimersRef.current = [t1, t2];
+  };
+
+  const closeEdgePeekPreview = () => {
+    clearEdgePeekTimers();
+    setEdgePeekPreviewOpen(false);
+    setEdgePeekPhase('docked');
+  };
+
+  useEffect(() => {
+    return () => {
+      for (const id of edgePeekTimersRef.current) {
+        window.clearTimeout(id);
+      }
+      edgePeekTimersRef.current = [];
+    };
+  }, []);
   const [recordingSlot, setRecordingSlot] = useState<ShortcutSlot | null>(null);
   const [shortcutFeedback, setShortcutFeedback] = useState<{
     ok: boolean;
@@ -771,29 +811,144 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     />
                   </div>
                   {settings.capsuleEdgePeek !== false && (
-                    <div className="flex items-center justify-between gap-2 pt-0.5">
-                      <span className="text-[10.5px] text-[var(--fp-text-3)]">
-                        {isZh ? '轻探间隔' : 'Peek interval'}
-                      </span>
-                      <div className="inline-flex items-center gap-1 rounded-lg bg-[var(--fp-card-subtle)] p-0.5 border border-[var(--fp-border)]">
-                        {[10, 15, 30].map((mins) => {
-                          const active = (settings.capsuleEdgePeekIntervalMin ?? 15) === mins;
-                          return (
-                            <button
-                              key={mins}
-                              type="button"
-                              onClick={() => updateField('capsuleEdgePeekIntervalMin', mins)}
-                              className={`rounded-md px-2 py-0.5 text-[10.5px] font-mono transition-colors ${
-                                active
-                                  ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] font-medium'
-                                  : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
-                              }`}
-                            >
-                              {isZh ? `${mins}分钟` : `${mins}m`}
-                            </button>
-                          );
-                        })}
+                    <div className="space-y-2 pt-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] text-[var(--fp-text-3)]">
+                          {isZh ? '轻探间隔' : 'Peek interval'}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <div className="inline-flex items-center gap-1 rounded-lg bg-[var(--fp-card-subtle)] p-0.5 border border-[var(--fp-border)]">
+                            {[10, 15, 30].map((mins) => {
+                              const active = (settings.capsuleEdgePeekIntervalMin ?? 15) === mins;
+                              return (
+                                <button
+                                  key={mins}
+                                  type="button"
+                                  onClick={() => updateField('capsuleEdgePeekIntervalMin', mins)}
+                                  className={`rounded-md px-2 py-0.5 text-[10.5px] font-mono transition-colors ${
+                                    active
+                                      ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] font-medium'
+                                      : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
+                                  }`}
+                                >
+                                  {isZh ? `${mins}分钟` : `${mins}m`}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={triggerEdgePeekPreview}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-1 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90 shrink-0"
+                            title={isZh ? '预览贴边定时轻探动画效果' : 'Preview periodic edge peek'}
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>
+                              {edgePeekPreviewOpen
+                                ? isZh
+                                  ? '重播'
+                                  : 'Replay'
+                                : isZh
+                                  ? '预览'
+                                  : 'Preview'}
+                            </span>
+                          </button>
+                        </div>
                       </div>
+
+                      {edgePeekPreviewOpen && (
+                        <div className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-2.5 space-y-2 fp-surface-enter">
+                          <div className="flex items-center justify-between gap-2 text-[10px]">
+                            <span
+                              className="inline-flex items-center gap-1.5 font-medium"
+                              style={{
+                                color:
+                                  edgePeekPhase === 'peeking'
+                                    ? 'var(--fp-accent)'
+                                    : 'var(--fp-text-2)',
+                              }}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  edgePeekPhase === 'peeking' ? 'animate-pulse' : ''
+                                }`}
+                                style={{
+                                  backgroundColor:
+                                    edgePeekPhase === 'peeking'
+                                      ? 'var(--fp-accent)'
+                                      : 'var(--fp-text-3)',
+                                }}
+                              />
+                              {edgePeekPhase === 'docked'
+                                ? isZh
+                                  ? '已贴边待机，准备轻探…'
+                                  : 'Docked at screen edge…'
+                                : edgePeekPhase === 'peeking'
+                                  ? isZh
+                                    ? '轻探弹出中 · 5 秒后自动收回'
+                                    : 'Peeking out · auto-hides in 5s'
+                                  : isZh
+                                    ? `已自动贴边收回（每 ${settings.capsuleEdgePeekIntervalMin ?? 15} 分钟重复）`
+                                    : `Auto-retracted (repeats every ${settings.capsuleEdgePeekIntervalMin ?? 15}m)`}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={closeEdgePeekPreview}
+                              className="text-[var(--fp-text-3)] hover:text-[var(--fp-text)] transition-colors"
+                            >
+                              {isZh ? '收起' : 'Close'}
+                            </button>
+                          </div>
+
+                          <div
+                            className="relative h-[52px] rounded-lg border border-[var(--fp-border)] overflow-hidden flex items-center justify-end pr-0"
+                            style={{ backgroundColor: 'var(--fp-card)' }}
+                          >
+                            {/* Subtle mock desktop content lines on the left */}
+                            <div className="absolute left-3 inset-y-2.5 flex flex-col justify-center gap-1.5 opacity-25 pointer-events-none">
+                              <div className="w-16 h-1.5 rounded-full bg-[var(--fp-text-3)]" />
+                              <div className="w-24 h-1.5 rounded-full bg-[var(--fp-text-3)]" />
+                            </div>
+
+                            {edgePeekPhase === 'peeking' ? (
+                              <div
+                                key={`peek-${edgePeekRunId}`}
+                                className="relative overflow-hidden mr-1.5 h-[30px] max-w-[210px] rounded-full glass-capsule px-2.5 flex items-center gap-2 fp-undock-spring shadow-sm"
+                                style={{
+                                  borderColor: 'var(--fp-accent-border)',
+                                  backgroundImage:
+                                    'linear-gradient(96deg, var(--fp-accent-soft) 0%, transparent 62%)',
+                                }}
+                              >
+                                <span className="inline-flex items-end gap-[2px] h-3 shrink-0">
+                                  <span className="fp-eq-bar fp-eq-1" />
+                                  <span className="fp-eq-bar fp-eq-2" />
+                                  <span className="fp-eq-bar fp-eq-3" />
+                                </span>
+                                <span
+                                  className="text-[11px] font-medium truncate"
+                                  style={{ color: 'var(--fp-text)' }}
+                                >
+                                  {isZh ? '专注中 · 完成今日核心事项' : 'Focusing · Finish key task'}
+                                </span>
+                                <span
+                                  className="pointer-events-none absolute bottom-0 left-2 right-2 h-[2px] rounded-full fp-edge-peek-bar"
+                                  style={{ backgroundColor: 'var(--fp-accent)' }}
+                                />
+                              </div>
+                            ) : (
+                              <div
+                                className="w-[6px] h-[30px] rounded-l-full transition-all duration-300"
+                                style={{
+                                  backgroundColor: 'var(--fp-accent)',
+                                  boxShadow: '0 0 8px var(--fp-accent-soft)',
+                                }}
+                                title={isZh ? '屏幕右边缘贴边手柄' : 'Edge-docked handle'}
+                              />
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

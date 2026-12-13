@@ -1092,13 +1092,28 @@ svg.lucide {
   }
 }
 
+.fp-edge-peek-bar {
+  animation: fp-edge-peek-countdown 5s linear forwards;
+  transform-origin: left center;
+}
+
+@keyframes fp-edge-peek-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fp-view-switch,
   .fp-mode-exit-to-capsule,
   .fp-mode-exit-to-panel,
   .fp-backdrop-enter,
   .fp-backdrop-exit,
-  .fp-modal-exit {
+  .fp-modal-exit,
+  .fp-edge-peek-bar {
     animation: none !important;
   }
 }
