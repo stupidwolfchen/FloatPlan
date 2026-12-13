@@ -916,17 +916,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 </button>
               );
             })()}
-            <button
-              type="button"
-              onClick={toggleSortMode}
-              className="p-1.5 rounded-lg transition-colors bg-[var(--fp-card-subtle)]"
-              style={{
-                color: settings.sortMode === 'smart' ? 'var(--fp-accent)' : 'var(--fp-text-2)',
-              }}
-              title={t.sortTitle}
-            >
-              <ArrowDownUp className="w-3.5 h-3.5" />
-            </button>
             {(enableClickThroughLock || clickThrough) && (
               <button
                 type="button"
@@ -1095,6 +1084,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               <Minimize2 className="w-3 h-3" />
               {t.collapseCapsule}
             </button>
+            <span
+              aria-hidden="true"
+              className="w-px h-3.5 mx-0.5 shrink-0"
+              style={{ backgroundColor: 'var(--fp-border-strong)' }}
+            />
             <button
               type="button"
               onClick={() => setShowExitRitual(true)}
@@ -1171,6 +1165,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           <>
             {/* Navigation & Pure-Graphic Focus Rhythm Trigger Row */}
             <div className="flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 min-w-0">
               {/* Today / Calendar / Trajectory Segmented Switch with Sliding Pill */}
               <div
                 className="relative inline-flex items-center rounded-xl p-0.5"
@@ -1234,6 +1229,39 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   <Compass className="w-3 h-3" />
                   <span>{isZh ? '轨迹' : 'Journey'}</span>
                 </button>
+              </div>
+              {activeView === 'today' && (
+                <button
+                  type="button"
+                  onClick={toggleSortMode}
+                  className="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-[10.5px] font-medium transition-colors shrink-0 hover:bg-[var(--fp-accent-soft)]"
+                  style={{
+                    backgroundColor:
+                      settings.sortMode === 'smart'
+                        ? 'var(--fp-accent-soft)'
+                        : 'var(--fp-card-subtle)',
+                    border: `1px solid ${
+                      settings.sortMode === 'smart'
+                        ? 'var(--fp-accent-border)'
+                        : 'var(--fp-border)'
+                    }`,
+                    color: settings.sortMode === 'smart' ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                  }}
+                  title={t.sortTitle}
+                  aria-label={t.sortTitle}
+                >
+                  <ArrowDownUp className="w-3 h-3" />
+                  <span>
+                    {settings.sortMode === 'smart'
+                      ? isZh
+                        ? '智能'
+                        : 'Smart'
+                      : isZh
+                        ? '手动'
+                        : 'Manual'}
+                  </span>
+                </button>
+              )}
               </div>
 
               {/* Interactive Pure-Graphic Dual Trigger: Focus Ring + Wave | Completed Gems */}

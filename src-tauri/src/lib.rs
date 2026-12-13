@@ -22,7 +22,7 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use window::{
-    apply_macos_fullscreen_overlay, apply_window_mode, finish_capsule_drag_window,
+    apply_macos_fullscreen_overlay_mode, apply_window_mode, finish_capsule_drag_window,
     get_reminder_popup_data, hide_quick_capture_window, hide_reminder_popup_window,
     reposition_reminder_popup_if_visible, reset_panel_size_window, save_current_window_geometry,
     save_reminder_popup_position_window, set_capsule_collapsed_window, set_capsule_layout_window,
@@ -306,7 +306,7 @@ fn save_settings(
         let _ = autolaunch.disable();
     }
     if let Some(main_win) = app.get_webview_window("main") {
-        apply_macos_fullscreen_overlay(&main_win, saved.capsule_show_over_fullscreen);
+        apply_macos_fullscreen_overlay_mode(&main_win, saved.capsule_show_over_fullscreen, saved.window_mode == "capsule");
     }
     reposition_reminder_popup_if_visible(&app, &saved);
     let _ = app.emit("settings-updated", &saved);
@@ -1101,9 +1101,9 @@ mod tests {
 
     #[test]
     fn computes_capsule_dimensions_and_reminder_positions() {
-        assert_eq!(capsule_dimensions("compact"), (224.0, 30.0));
-        assert_eq!(capsule_dimensions("standard"), (264.0, 34.0));
-        assert_eq!(capsule_dimensions("large"), (328.0, 40.0));
+        assert_eq!(capsule_dimensions("compact"), (240.0, 30.0));
+        assert_eq!(capsule_dimensions("standard"), (280.0, 34.0));
+        assert_eq!(capsule_dimensions("large"), (340.0, 40.0));
 
         let bounds = (0.0, 0.0, 1440.0, 900.0);
         let mut s = Settings::default();
