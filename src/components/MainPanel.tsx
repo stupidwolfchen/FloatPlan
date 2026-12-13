@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import type { AiActivityEvent, AppSnapshot, FocusState, InlineTaskAlert, PeriodicReminder, Priority, RecurrenceRule, Settings, Task } from '../types';
 import { api } from '../lib/api';
+import { useAnimatedPresence } from '../lib/useAnimatedPresence';
 import {
   loadAppearancePrefs,
   resolveActiveTheme,
@@ -220,6 +221,31 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [rhythmOpen, setRhythmOpen] = useState(false);
   const [inspectedCompletedId, setInspectedCompletedId] = useState<string | null>(null);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const exitRitualPresence = useAnimatedPresence(showExitRitual, 165);
+  const quickGuidePresence = useAnimatedPresence(showQuickGuide, 165);
+  const quickCapturePresence = useAnimatedPresence(quickCaptureOpen, 165);
+
+  // Warm lazy chunks during idle time so first-click switching to Calendar, Trajectory, or modals has zero white flash
+  useEffect(() => {
+    const warmChunks = () => {
+      void import('./panel/CalendarView');
+      void import('./panel/TrajectoryView');
+      void import('./SettingsDrawer');
+      void import('./QuickGuideModal');
+      void import('./ExitRitualModal');
+      void import('./QuickCaptureModal');
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(warmChunks, { timeout: 1200 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const tid = window.setTimeout(warmChunks, 650);
+    return () => window.clearTimeout(tid);
+  }, []);
   const [extraCalendarTasks, setExtraCalendarTasks] = useState<Task[]>([]);
 
   const [inlineInput, setInlineInput] = useState('');
@@ -1630,28 +1656,32 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             )}
 
             {activeView === 'calendar' ? (
-              <React.Suspense fallback={null}>
-                <CalendarView
-                  tasks={calendarTasks}
-                  logicalToday={logicalToday}
-                  locale={locale}
-                  onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
-                  onToggleFocus={(id) => void onToggleFocus(id)}
-                  onQuickAddForDate={handleCalendarQuickAdd}
-                />
-              </React.Suspense>
+              <div key="view-calendar" className="flex-1 min-h-0 flex flex-col fp-view-switch">
+                <React.Suspense fallback={null}>
+                  <CalendarView
+                    tasks={calendarTasks}
+                    logicalToday={logicalToday}
+                    locale={locale}
+                    onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
+                    onToggleFocus={(id) => void onToggleFocus(id)}
+                    onQuickAddForDate={handleCalendarQuickAdd}
+                  />
+                </React.Suspense>
+              </div>
             ) : activeView === 'trajectory' ? (
-              <React.Suspense fallback={null}>
-                <TrajectoryView
-                  tasks={trajectoryTasks}
-                  logicalToday={logicalToday}
-                  locale={locale}
-                  aiActivityCount={aiActivities.length}
-                  aiActivities={aiActivities}
-                />
-              </React.Suspense>
+              <div key="view-trajectory" className="flex-1 min-h-0 flex flex-col fp-view-switch">
+                <React.Suspense fallback={null}>
+                  <TrajectoryView
+                    tasks={trajectoryTasks}
+                    logicalToday={logicalToday}
+                    locale={locale}
+                    aiActivityCount={aiActivities.length}
+                    aiActivities={aiActivities}
+                  />
+                </React.Suspense>
+              </div>
             ) : (
-              <>
+              <div key="view-today" className="flex-1 min-h-0 flex flex-col gap-2 fp-view-switch">
                 {urgentAlertTask && !activeTaskAlert && (
                   <div
                     className="rounded-2xl px-3 py-2 flex items-center justify-between gap-2 shrink-0"
@@ -2427,7 +2457,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     </div>
                   )}
                 </div>
-              </>
+              </div>
             )}
           </>
         )}
@@ -2445,9 +2475,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         onClose={() => setShowAmbientPopover(false)}
       />
 
-      {showExitRitual && (
+      {exitRitualPresence.mounted && (
         <React.Suspense fallback={null}>
           <ExitRitualModal
+            exiting={exitRitualPresence.exiting}
             locale={locale}
             completedCount={completedTasks.length}
             pendingCount={pendingTasks.length}
@@ -2474,10 +2505,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         </React.Suspense>
       )}
 
-      {showQuickGuide && (
+      {quickGuidePresence.mounted && (
         <React.Suspense fallback={null}>
           <QuickGuideModal
-            open={showQuickGuide}
+            open={quickGuidePresence.mounted}
+            exiting={quickGuidePresence.exiting}
             locale={locale}
             shortcutQuickCapture={settings.shortcutQuickCapture}
             shortcutToggleMode={settings.shortcutToggleMode}
@@ -2488,10 +2520,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       )}
 
       {/* In-Panel Spotlight Quick Capture Modal (⌘K / Ctrl+K) */}
-      {quickCaptureOpen && (
+      {quickCapturePresence.mounted && (
         <React.Suspense fallback={null}>
           <QuickCaptureModal
-            open={quickCaptureOpen}
+            open={quickCapturePresence.mounted}
+            exiting={quickCapturePresence.exiting}
         locale={locale}
         rolloverHour={settings.rolloverHour}
         logicalToday={logicalToday}

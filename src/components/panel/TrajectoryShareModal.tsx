@@ -27,6 +27,7 @@ import {
 
 interface TrajectoryShareModalProps {
   data: TrajectoryShareData;
+  exiting?: boolean;
   onClose: () => void;
 }
 
@@ -36,7 +37,7 @@ const CAPTION_TABS: Array<{ id: ShareCaptionStyle; labelZh: string; labelEn: str
   { id: 'minimal', labelZh: '极简留白', labelEn: 'Minimal' },
 ];
 
-export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data, onClose }) => {
+export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data, exiting = false, onClose }) => {
   const isZh = data.locale === 'zh-CN';
   const [layout, setLayout] = useState<ShareCardLayout>('mobile');
   const [theme, setTheme] = useState<ShareCardThemeId>('morning-dew');
@@ -126,7 +127,9 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5"
+      className={`fixed inset-0 z-50 flex items-center justify-center p-2.5 ${
+        exiting ? 'fp-backdrop-exit' : 'fp-backdrop-enter'
+      }`}
       style={{
         backgroundColor: 'rgba(10, 18, 22, 0.48)',
         backdropFilter: 'blur(6px)',
@@ -140,7 +143,9 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
       aria-label={isZh ? '轨迹图文分享' : 'Share Trajectory Card'}
     >
       <div
-        className={`w-full ${layout === 'desktop' ? 'max-w-[440px]' : 'max-w-[392px]'} max-h-[92vh] rounded-2xl flex flex-col overflow-hidden shadow-2xl fp-surface-enter transition-[max-width] duration-200`}
+        className={`w-full ${layout === 'desktop' ? 'max-w-[440px]' : 'max-w-[392px]'} max-h-[92vh] rounded-2xl flex flex-col overflow-hidden shadow-2xl ${
+          exiting ? 'fp-modal-exit' : 'fp-surface-enter'
+        } transition-[max-width] duration-200`}
         style={{
           backgroundColor: 'var(--fp-panel-solid, var(--fp-card))',
           border: '1px solid var(--fp-border-strong)',

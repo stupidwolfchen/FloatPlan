@@ -1001,3 +1001,107 @@ svg.lucide {
     transition: opacity 140ms ease;
   }
 }
+
+/* ==================== SMOOTH VIEW SWITCH, MODE TRANSITION & MODAL EXIT ==================== */
+.fp-view-switch {
+  animation: fp-view-switch-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes fp-view-switch-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fp-mode-exit-to-capsule {
+  animation: fp-mode-exit-to-capsule 115ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  transform-origin: center top;
+  pointer-events: none;
+}
+
+@keyframes fp-mode-exit-to-capsule {
+  from {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.955) translateY(-6px);
+  }
+}
+
+.fp-mode-exit-to-panel {
+  animation: fp-mode-exit-to-panel 100ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  transform-origin: center center;
+  pointer-events: none;
+}
+
+@keyframes fp-mode-exit-to-panel {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+}
+
+.fp-backdrop-enter {
+  animation: fp-backdrop-in 160ms ease-out both;
+}
+
+.fp-backdrop-exit {
+  animation: fp-backdrop-out 160ms ease-in forwards;
+  pointer-events: none;
+}
+
+@keyframes fp-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fp-backdrop-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.fp-modal-exit {
+  animation: fp-modal-out 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes fp-modal-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-view-switch,
+  .fp-mode-exit-to-capsule,
+  .fp-mode-exit-to-panel,
+  .fp-backdrop-enter,
+  .fp-backdrop-exit,
+  .fp-modal-exit {
+    animation: none !important;
+  }
+}

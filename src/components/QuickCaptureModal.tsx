@@ -10,6 +10,7 @@ import { SproutBadge } from './VisualFeedback';
 
 interface QuickCaptureModalProps {
   open: boolean;
+  exiting?: boolean;
   locale: ResolvedLocale;
   rolloverHour: number;
   logicalToday: string;
@@ -45,6 +46,7 @@ function addDaysYmd(ymd: string, delta: number): string {
 
 export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   open,
+  exiting = false,
   locale,
   rolloverHour,
   logicalToday,
@@ -117,16 +119,18 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-40 flex items-start justify-center pt-12 px-3 backdrop-blur-sm"
+      className={`absolute inset-0 z-40 flex items-start justify-center pt-12 px-3 backdrop-blur-sm ${
+        exiting ? 'fp-backdrop-exit' : 'fp-backdrop-enter'
+      }`}
       style={{ backgroundColor: 'rgba(0, 0, 0, 0.28)' }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className={`w-full max-w-[360px] rounded-2xl glass-surface p-3.5 space-y-2.5 shadow-2xl fp-spring-enter ${
-          blooming ? 'fp-card-bloom' : ''
-        }`}
+        className={`w-full max-w-[360px] rounded-2xl glass-surface p-3.5 space-y-2.5 shadow-2xl ${
+          exiting ? 'fp-modal-exit' : 'fp-spring-enter'
+        } ${blooming ? 'fp-card-bloom' : ''}`}
       >
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-accent)' }} />
