@@ -9,6 +9,7 @@ import {
   resolveDateForWeekday,
   getProjectedRecurringTasksForDate,
   shiftIsoTimestampToDate,
+  shiftTaskTimestampsToDate,
 } from '../recurrence';
 import { parseQuickCaptureInput } from '../nlp';
 import { getOnboardingSeeds } from '../onboarding';
@@ -121,6 +122,21 @@ describe('recurrence helpers', () => {
     expect(d.getDate()).toBe(14);
     expect(d.getHours()).toBe(14);
     expect(d.getMinutes()).toBe(30);
+  });
+
+  it('preserves cross-midnight span when shifting recurring task timestamps', () => {
+    const startOrig = new Date(2026, 11, 11, 22, 0, 0, 0).toISOString();
+    const dueOrig = new Date(2026, 11, 12, 1, 0, 0, 0).toISOString();
+    const shifted = shiftTaskTimestampsToDate(startOrig, dueOrig, '2026-12-11', '2026-12-12');
+    expect(shifted.startAt).not.toBeNull();
+    expect(shifted.dueAt).not.toBeNull();
+    const s = new Date(shifted.startAt!);
+    const e = new Date(shifted.dueAt!);
+    expect(s.getDate()).toBe(12);
+    expect(s.getHours()).toBe(22);
+    expect(e.getDate()).toBe(13);
+    expect(e.getHours()).toBe(1);
+    expect(e.getTime() - s.getTime()).toBe(3 * 3600 * 1000);
   });
 
   it('formats localized labels and next-date hints', () => {

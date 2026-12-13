@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Pause, Play, Plus, Repeat } from 'lucide-react';
 import type { Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
+import { useImeGuard } from '../../lib/ime';
 import {
   formatRecurrenceWithWeekday,
   getProjectedRecurringTasksForDate,
@@ -57,6 +58,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [selectedDate, setSelectedDate] = useState(logicalToday);
   const [draftTitle, setDraftTitle] = useState('');
   const [draftKind, setDraftKind] = useState<'start' | 'due'>('start');
+  const { imeInputProps, isImeEvent } = useImeGuard();
 
   // Map date -> { startTasks, dueTasks }
   const dateIndex = useMemo(() => {
@@ -349,7 +351,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       ? 'var(--fp-accent-soft)'
                       : 'transparent',
                   color: isSelected
-                    ? '#ffffff'
+                    ? 'var(--fp-on-accent)'
                     : isToday
                       ? 'var(--fp-accent)'
                       : 'var(--fp-text)',
@@ -362,19 +364,19 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     {hasStart && (
                       <span
                         className="w-1 h-1 rounded-full"
-                        style={{ backgroundColor: isSelected ? '#ffffff' : 'var(--fp-accent)' }}
+                        style={{ backgroundColor: isSelected ? 'var(--fp-on-accent)' : 'var(--fp-accent)' }}
                       />
                     )}
                     {hasDue && (
                       <span
                         className="w-1 h-1 rounded-full"
-                        style={{ backgroundColor: isSelected ? '#fecdd3' : 'var(--fp-rose)' }}
+                        style={{ backgroundColor: isSelected ? 'var(--fp-on-accent)' : 'var(--fp-rose)' }}
                       />
                     )}
                     {hasRecurring && (
                       <span
                         className="w-1 h-1 rounded-full"
-                        style={{ backgroundColor: isSelected ? '#fde68a' : 'var(--fp-amber)' }}
+                        style={{ backgroundColor: isSelected ? 'var(--fp-on-accent)' : 'var(--fp-amber)' }}
                       />
                     )}
                   </span>
@@ -408,7 +410,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       </div>
 
       {/* Inline Add for Selected Date */}
-      <form onSubmit={handleAdd} className="flex items-center gap-1.5 shrink-0">
+      <form
+        onSubmit={(e) => {
+          if (isImeEvent()) {
+            e.preventDefault();
+            return;
+          }
+          void handleAdd(e);
+        }}
+        className="flex items-center gap-1.5 shrink-0"
+      >
         <div
           className="flex-1 flex items-center gap-1.5 rounded-xl px-2.5 py-1.5"
           style={{
@@ -439,6 +450,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             type="text"
             value={draftTitle}
             onChange={(e) => setDraftTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && isImeEvent(e)) {
+                e.preventDefault();
+              }
+            }}
+            {...imeInputProps}
             placeholder={
               isZh ? `为 ${selectedDate.slice(5)} 添加事项...` : `Add task for ${selectedDate.slice(5)}...`
             }

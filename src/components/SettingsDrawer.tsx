@@ -104,14 +104,16 @@ const GlassToggle: React.FC<{ checked: boolean; onChange: (next: boolean) => voi
   </button>
 );
 
-const GlassCheckbox: React.FC<{ checked: boolean; onChange: (next: boolean) => void }> = ({
+const GlassCheckbox: React.FC<{ checked: boolean; onChange: (next: boolean) => void; label?: string }> = ({
   checked,
   onChange,
+  label,
 }) => (
   <button
     type="button"
     role="checkbox"
     aria-checked={checked}
+    aria-label={label}
     onClick={() => onChange(!checked)}
     className="w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-colors"
     style={{
@@ -1091,19 +1093,21 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           />
                         </div>
 
-                        <button
-                          type="button"
+                        <div
                           onClick={() =>
                             updateReminder(rule.id, { weekdaysOnly: !rule.weekdaysOnly })
                           }
-                          className="inline-flex items-center gap-1.5 font-sans text-[var(--fp-text)]"
+                          className="inline-flex items-center gap-1.5 font-sans text-[var(--fp-text)] cursor-pointer select-none"
                         >
-                          <GlassCheckbox
-                            checked={rule.weekdaysOnly}
-                            onChange={(v) => updateReminder(rule.id, { weekdaysOnly: v })}
-                          />
+                          <span onClick={(e) => e.stopPropagation()} className="inline-flex">
+                            <GlassCheckbox
+                              checked={rule.weekdaysOnly}
+                              onChange={(v) => updateReminder(rule.id, { weekdaysOnly: v })}
+                              label={s.weekdaysLabel}
+                            />
+                          </span>
                           <span>{s.weekdaysLabel}</span>
-                        </button>
+                        </div>
                       </div>
                     </div>
                   ))}

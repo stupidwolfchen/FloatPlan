@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import type { AiActivityEvent, AppSnapshot, FocusState, InlineTaskAlert, PeriodicReminder, Priority, RecurrenceRule, Settings, Task } from '../types';
 import { api } from '../lib/api';
+import { useImeGuard } from '../lib/ime';
 import { useAnimatedPresence } from '../lib/useAnimatedPresence';
 import {
   loadAppearancePrefs,
@@ -270,6 +271,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [draggedId, setDraggedId] = useState<string | null>(null);
 
   const inlineInputRef = useRef<HTMLInputElement>(null);
+  const { imeInputProps, isImeEvent } = useImeGuard();
   const aiLogRef = useRef<HTMLDivElement>(null);
   const muteMenuRef = useRef<HTMLDivElement>(null);
   const viewTabRefs = useRef<Record<'today' | 'calendar' | 'trajectory', HTMLButtonElement | null>>({
@@ -372,7 +374,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     if (activeView !== 'trajectory' && activeView !== 'calendar') return;
     let cancelled = false;
     void api.getHistoryTasks(30).then((items) => {
-      if (!cancelled) setHistoryTasks(items);
+      if (cancelled) return;
+      setHistoryTasks(items);
+      const itemIds = new Set(items.map((tk) => tk.id));
+      setExtraCalendarTasks((prev) => prev.filter((tk) => !itemIds.has(tk.id)));
     });
     return () => {
       cancelled = true;
@@ -389,8 +394,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   const calendarTasks = useMemo(() => {
     const byId = new Map<string, Task>();
-    for (const tk of historyTasks) byId.set(tk.id, tk);
     for (const tk of extraCalendarTasks) byId.set(tk.id, tk);
+    for (const tk of historyTasks) byId.set(tk.id, tk);
     for (const tk of rolloverTasks) byId.set(tk.id, tk);
     for (const tk of todayTasks) byId.set(tk.id, tk);
     return Array.from(byId.values());
@@ -485,6 +490,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   const handleInlineSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isImeEvent()) return;
     const parsed = parseQuickCaptureInput(inlineInput, new Date(), settings.rolloverHour, locale);
     if (!parsed.title.trim()) return;
 
@@ -785,7 +791,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   return (
     <div className="relative h-full w-full min-w-[392px] min-h-[520px] p-1 bg-transparent">
-      <div className="h-full w-full rounded-[22px] glass-surface p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter">
+      <div
+        id="fp-main-panel-card"
+        className="relative h-full w-full rounded-[22px] glass-surface p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter"
+      >
         {/* Draggable Header */}
         <header
           onPointerDown={handleHeaderDrag}
@@ -1702,6 +1711,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   <TrajectoryView
                     tasks={trajectoryTasks}
                     logicalToday={logicalToday}
+                    rolloverHour={settings.rolloverHour}
                     locale={locale}
                     aiActivityCount={aiActivities.length}
                     aiActivities={aiActivities}
@@ -1890,6 +1900,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                             setDraftDueTime('');
                           }
                         }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && isImeEvent(e)) {
+                            e.preventDefault();
+                          }
+                        }}
+                        {...imeInputProps}
                         placeholder={isZh ? '记下一件要做的事…（支持 P0-P3 / 18:00 / 30m）' : 'Add a task… (try P0-P3 / 18:00 / 30m)'}
                         className="flex-1 min-w-0 bg-transparent py-0.5 text-xs focus:outline-none"
                         style={{ color: 'var(--fp-text)' }}
@@ -1987,9 +2003,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           const nextRule =
                             idx === RECURRENCE_OPTIONS.length - 1 ? null : RECURRENCE_OPTIONS[idx + 1];
                           setDraftRecurrence(nextRule);
-                          if (nextRule && !draftStartTime && !draftDueTime) {
+                          if (nextRule && !draftStartTime && !draftDueTime && !inlineParsed.startAt && !inlineParsed.dueAt) {
                             setDraftStartTime('09:30');
-                            if (!draftStartDate) setDraftStartDate(logicalToday);
+                            if (!draftStartDate) setDraftStartDate(inlineParsed.scheduledDate || logicalToday);
                           }
                         }}
                         className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] transition-colors"
@@ -2014,7 +2030,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           {(draftRecurrence ?? inlineParsed.recurrence)
                             ? formatRecurrenceWithWeekday(
                                 draftRecurrence ?? inlineParsed.recurrence,
-                                draftStartDate || logicalToday,
+                                draftStartDate || inlineParsed.scheduledDate || logicalToday,
                                 locale,
                               )
                             : isZh
@@ -2066,7 +2082,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           <div className="inline-flex items-center gap-0.5">
                             {WEEKDAY_OPTIONS.map((wd) => {
                               const active =
-                                getWeekdayIndex(draftStartDate || logicalToday) === wd.value;
+                                getWeekdayIndex(draftStartDate || inlineParsed.scheduledDate || logicalToday) === wd.value;
                               return (
                                 <button
                                   key={wd.value}
@@ -2081,7 +2097,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                     active
                                       ? {
                                           backgroundColor: 'var(--fp-amber)',
-                                          color: '#ffffff',
+                                          color: 'var(--fp-on-amber)',
                                         }
                                       : {
                                           backgroundColor: 'var(--fp-card)',
@@ -2113,7 +2129,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               style={{
                                 backgroundColor:
                                   draftStartTime === preset ? 'var(--fp-amber)' : 'var(--fp-card)',
-                                color: draftStartTime === preset ? '#ffffff' : 'var(--fp-text-2)',
+                                color: draftStartTime === preset ? 'var(--fp-on-amber)' : 'var(--fp-text-2)',
                               }}
                             >
                               {preset}
@@ -2562,6 +2578,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           const created = await api.createTask({
             title: payload.title,
             priority: payload.priority,
+            estimatedMin: payload.estimatedMin,
             startAt: payload.startAt,
             dueAt: payload.dueAt,
             scheduledDate: payload.scheduledDate,

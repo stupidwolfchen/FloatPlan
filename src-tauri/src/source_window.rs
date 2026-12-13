@@ -199,46 +199,54 @@ pub fn activate_source_window(meta: &SourceWindowMeta) -> Result<String, String>
 
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
         use std::process::Command;
 
-        let title_filter = meta
-            .source_window_title
-            .as_deref()
-            .unwrap_or("")
-            .replace('\'', "''");
-        let app_filter = meta
-            .source_app
-            .as_deref()
-            .unwrap_or("")
-            .replace('\'', "''");
-        let pid_val = meta.source_pid.unwrap_or(0);
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let title_filter = meta.source_window_title.as_deref().unwrap_or("");
+        let app_filter = meta.source_app.as_deref().unwrap_or("");
+        let pid_val = meta.source_pid.unwrap_or(0).to_string();
 
-        let ps = format!(
-            r#"
+        let ps = r#"
 $sig = '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);'
 $w32 = Add-Type -MemberDefinition $sig -Name Win32Focus -Namespace FloatPlan -PassThru
 $target = $null
-if ({pid_val} -gt 0) {{
-  $p = Get-Process -Id {pid_val} -ErrorAction SilentlyContinue
-  if ($p -and $p.MainWindowHandle -ne [IntPtr]::Zero) {{ $target = $p }}
-}}
-if (-not $target -and '{title_filter}' -ne '') {{
-  $target = Get-Process | Where-Object {{ $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -like '*{title_filter}*' }} | Select-Object -First 1
-}}
-if (-not $target -and '{app_filter}' -ne '') {{
-  $target = Get-Process | Where-Object {{ $_.MainWindowHandle -ne [IntPtr]::Zero -and ($_.ProcessName -like '*{app_filter}*' -or $_.MainWindowTitle -like '*{app_filter}*') }} | Select-Object -First 1
-}}
-if ($target) {{
+$pidNum = 0
+[void][int]::TryParse($env:FP_TARGET_PID, [ref]$pidNum)
+if ($pidNum -gt 0) {
+  $p = Get-Process -Id $pidNum -ErrorAction SilentlyContinue
+  if ($p -and $p.MainWindowHandle -ne [IntPtr]::Zero) { $target = $p }
+}
+$titleNeedle = $env:FP_TARGET_TITLE
+if (-not $target -and -not [string]::IsNullOrEmpty($titleNeedle)) {
+  $target = Get-Process | Where-Object {
+    $_.MainWindowHandle -ne [IntPtr]::Zero -and
+    $_.MainWindowTitle.IndexOf($titleNeedle, [StringComparison]::OrdinalIgnoreCase) -ge 0
+  } | Select-Object -First 1
+}
+$appNeedle = $env:FP_TARGET_APP
+if (-not $target -and -not [string]::IsNullOrEmpty($appNeedle)) {
+  $target = Get-Process | Where-Object {
+    $_.MainWindowHandle -ne [IntPtr]::Zero -and (
+      $_.ProcessName.IndexOf($appNeedle, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+      $_.MainWindowTitle.IndexOf($appNeedle, [StringComparison]::OrdinalIgnoreCase) -ge 0
+    )
+  } | Select-Object -First 1
+}
+if ($target) {
   $w32::ShowWindow($target.MainWindowHandle, 9) | Out-Null
   $w32::SetForegroundWindow($target.MainWindowHandle) | Out-Null
   exit 0
-}}
+}
 exit 1
-"#
-        );
+"#;
 
         let status = Command::new("powershell")
-            .args(["-NoProfile", "-Command", &ps])
+            .args(["-NoProfile", "-Command", ps])
+            .env("FP_TARGET_PID", &pid_val)
+            .env("FP_TARGET_TITLE", title_filter)
+            .env("FP_TARGET_APP", app_filter)
+            .creation_flags(CREATE_NO_WINDOW)
             .status()
             .map_err(|e| format!("powershell switch failed: {e}"))?;
         if status.success() {

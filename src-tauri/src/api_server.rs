@@ -355,34 +355,73 @@ fn handle_connection(
         if status < 300 {
             if let Ok(guard) = on_activity.lock() {
                 if let Some(cb) = guard.as_ref() {
-                    let focus_state = payload["data"]["focusState"].as_str();
-                    let task_status = payload["data"]["status"].as_str();
-                    let kind = if focus_state == Some("needs_attention") {
-                        "needs_attention"
-                    } else if focus_state == Some("waiting") {
-                        "waiting"
-                    } else if raw_path.contains("/subtasks") {
-                        "subtask_added"
-                    } else if raw_path.ends_with("/complete")
-                        || raw_path.ends_with("/complete/")
-                        || task_status == Some("completed")
+                    if req.method == "POST"
+                        && (raw_path == "/api/v1/tasks/batch" || raw_path == "/api/v1/tasks/batch/")
                     {
-                        "completed"
+                        if let Some(items) = payload["data"].as_array() {
+                            for item in items {
+                                if let Some(title) = item["title"].as_str() {
+                                    cb(json!({
+                                        "kind": "created",
+                                        "taskId": item["id"],
+                                        "title": title,
+                                        "sourceApp": item["sourceApp"],
+                                        "detail": Value::Null,
+                                    }));
+                                }
+                            }
+                        }
+                    } else if raw_path.starts_with("/api/v1/subtasks/") {
+                        if let Some(title) = payload["data"]["title"].as_str() {
+                            cb(json!({
+                                "kind": "updated",
+                                "taskId": payload["data"]["taskId"],
+                                "title": title,
+                                "sourceApp": Value::Null,
+                                "detail": Value::Null,
+                            }));
+                        }
                     } else if req.method == "POST"
-                        && (raw_path == "/v1/tasks" || raw_path == "/v1/tasks/")
+                        && raw_path.starts_with("/api/v1/tasks/")
+                        && (raw_path.ends_with("/subtasks") || raw_path.ends_with("/subtasks/"))
                     {
-                        "created"
+                        if let Some(title) = payload["data"]["title"].as_str() {
+                            cb(json!({
+                                "kind": "subtask_added",
+                                "taskId": payload["data"]["taskId"],
+                                "title": title,
+                                "sourceApp": Value::Null,
+                                "detail": Value::Null,
+                            }));
+                        }
                     } else {
-                        "updated"
-                    };
-                    if let Some(title) = payload["data"]["title"].as_str() {
-                        cb(json!({
-                            "kind": kind,
-                            "taskId": payload["data"]["id"],
-                            "title": title,
-                            "sourceApp": payload["data"]["sourceApp"],
-                            "detail": Value::Null,
-                        }));
+                        let focus_state = payload["data"]["focusState"].as_str();
+                        let task_status = payload["data"]["status"].as_str();
+                        let kind = if focus_state == Some("needs_attention") {
+                            "needs_attention"
+                        } else if focus_state == Some("waiting") {
+                            "waiting"
+                        } else if raw_path.ends_with("/complete")
+                            || raw_path.ends_with("/complete/")
+                            || task_status == Some("completed")
+                        {
+                            "completed"
+                        } else if req.method == "POST"
+                            && (raw_path == "/api/v1/tasks" || raw_path == "/api/v1/tasks/")
+                        {
+                            "created"
+                        } else {
+                            "updated"
+                        };
+                        if let Some(title) = payload["data"]["title"].as_str() {
+                            cb(json!({
+                                "kind": kind,
+                                "taskId": payload["data"]["id"],
+                                "title": title,
+                                "sourceApp": payload["data"]["sourceApp"],
+                                "detail": Value::Null,
+                            }));
+                        }
                     }
                 }
             }
@@ -1149,6 +1188,11 @@ mod tests {
         harness.server.set_attention_handler(Arc::new(move |ev| {
             pulses_cb.lock().unwrap().push(ev);
         }));
+        let activities = Arc::new(Mutex::new(Vec::<Value>::new()));
+        let activities_cb = Arc::clone(&activities);
+        harness.server.set_activity_handler(Arc::new(move |ev| {
+            activities_cb.lock().unwrap().push(ev);
+        }));
 
         let c = &harness.client;
         let created = c
@@ -1208,5 +1252,10 @@ mod tests {
         assert_eq!(recorded.len(), 1);
         assert_eq!(recorded[0]["taskId"], task_id);
         assert_eq!(recorded[0]["message"], "Approval required");
+
+        let recorded_act = activities.lock().unwrap();
+        assert!(!recorded_act.is_empty());
+        assert_eq!(recorded_act[0]["kind"], "created");
+        assert_eq!(recorded_act[0]["taskId"], task_id);
     }
 }

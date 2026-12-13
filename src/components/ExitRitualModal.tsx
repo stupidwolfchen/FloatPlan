@@ -267,7 +267,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
             className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
             style={{
               backgroundColor: 'var(--fp-accent)',
-              color: '#ffffff',
+              color: 'var(--fp-on-accent)',
             }}
           >
             <Power className="w-3.5 h-3.5" />

@@ -352,8 +352,64 @@ fn show_non_activating_window(win: &WebviewWindow) {
     });
 }
 
+#[cfg(target_os = "windows")]
+fn apply_windows_nonactivating_style(win: &WebviewWindow, non_activating: bool) {
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_NOACTIVATE: isize = 0x0800_0000;
+    const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_FRAMECHANGED: u32 = 0x0020;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetWindowLongPtrW(hWnd: isize, nIndex: i32) -> isize;
+        fn SetWindowLongPtrW(hWnd: isize, nIndex: i32, dwNewLong: isize) -> isize;
+        fn SetWindowPos(
+            hWnd: isize,
+            hWndInsertAfter: isize,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            uFlags: u32,
+        ) -> i32;
+    }
+
+    let _ = win.set_skip_taskbar(non_activating);
+    if let Ok(hwnd) = win.hwnd() {
+        let hwnd_val = hwnd.0 as isize;
+        unsafe {
+            let cur = GetWindowLongPtrW(hwnd_val, GWL_EXSTYLE);
+            let next = if non_activating {
+                cur | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+            } else {
+                cur & !(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
+            };
+            if next != cur {
+                let _ = SetWindowLongPtrW(hwnd_val, GWL_EXSTYLE, next);
+                let _ = SetWindowPos(
+                    hwnd_val,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                );
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_windows_nonactivating_style(_win: &WebviewWindow, _non_activating: bool) {}
+
 #[cfg(not(target_os = "macos"))]
 fn show_non_activating_window(win: &WebviewWindow) {
+    apply_windows_nonactivating_style(win, true);
     let _ = win.set_focusable(false);
     let _ = win.show();
 }
@@ -424,15 +480,32 @@ fn refresh_macos_window_frame(
 ) {}
 
 fn primary_logical_bounds(win: &WebviewWindow) -> (f64, f64, f64, f64) {
-    if let Ok(Some(monitor)) = win.current_monitor().or_else(|_| win.primary_monitor()) {
+    let monitor = win
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| win.primary_monitor().ok().flatten());
+    if let Some(monitor) = monitor {
         let scale = monitor.scale_factor();
+        let area = monitor.work_area();
+        let w = area.size.width as f64 / scale;
+        let h = area.size.height as f64 / scale;
+        if w > 0.0 && h > 0.0 {
+            return (
+                area.position.x as f64 / scale,
+                area.position.y as f64 / scale,
+                w,
+                h,
+            );
+        }
         let pos = monitor.position();
         let size = monitor.size();
-        let x = pos.x as f64 / scale;
-        let y = pos.y as f64 / scale;
-        let w = size.width as f64 / scale;
-        let h = size.height as f64 / scale;
-        return (x, y, w, h);
+        return (
+            pos.x as f64 / scale,
+            pos.y as f64 / scale,
+            size.width as f64 / scale,
+            size.height as f64 / scale,
+        );
     }
     (0.0, 0.0, 1440.0, 900.0)
 }
@@ -621,6 +694,7 @@ pub fn apply_window_mode(
     // when fullscreen overlay is enabled, and re-assert size/position on the main thread
     // after collectionBehavior/styleMask updates so macOS Space switches never clip the panel.
     apply_macos_fullscreen_overlay_mode(&win, settings.capsule_show_over_fullscreen, target_mode == "capsule");
+    apply_windows_nonactivating_style(&win, target_mode == "capsule");
     refresh_macos_window_frame(&win, w, h, cx, cy, Some(frame_epoch));
     let _ = app.emit("window-mode-changed", &target_mode);
 
@@ -864,7 +938,13 @@ pub fn set_capsule_layout_window(
     };
 
     let win_h = base_h + t_extra + b_extra;
-    let (cx, cy) = clamp_to_bounds(pill_x, raw_win_y, clamped_w, win_h, bounds);
+    let (clamped_x, clamped_y) = clamp_to_bounds(pill_x, raw_win_y, clamped_w, win_h, bounds);
+    let (cx, cy) = match settings.capsule_dock_edge.as_str() {
+        "left" => (bx + 2.0, clamped_y),
+        "right" => ((bx + bw - clamped_w - 2.0).max(bx + 2.0), clamped_y),
+        "top" => (clamped_x, by + 28.0),
+        _ => (clamped_x, clamped_y),
+    };
 
     let frame_epoch = next_main_window_frame_epoch();
     win.set_size(LogicalSize::new(clamped_w, win_h))
@@ -1061,7 +1141,8 @@ pub fn show_reminder_popup_window(
     let win = ensure_reminder_popup_window(app)?;
 
     let settings = db.get_settings().unwrap_or_default();
-    let bounds = primary_logical_bounds(&win);
+    let bounds_win = app.get_webview_window("main").unwrap_or_else(|| win.clone());
+    let bounds = primary_logical_bounds(&bounds_win);
     let (x, y) = if payload.is_preview {
         let (px, py, edge) = resolve_reminder_preview_position(&settings, bounds);
         payload.dock_edge = Some(edge);
@@ -1272,7 +1353,8 @@ pub fn show_capsule_preview_window(
 ) -> Result<CapsulePreviewPayload, String> {
     let win = ensure_capsule_preview_window(app)?;
     let settings = db.get_settings().unwrap_or_default();
-    let bounds = primary_logical_bounds(&win);
+    let bounds_win = app.get_webview_window("main").unwrap_or_else(|| win.clone());
+    let bounds = primary_logical_bounds(&bounds_win);
     let (x, y, w, h, resolved_edge) =
         resolve_capsule_preview_frame(&settings, &payload.capsule_size, &payload.kind, bounds);
     payload.dock_edge = resolved_edge;

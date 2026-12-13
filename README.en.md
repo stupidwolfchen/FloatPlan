@@ -135,7 +135,7 @@ RippleDesk ships with a local **MCP Server**, **CLI**, and **HTTP REST API** so 
 
 Enable **Settings → General → AI Tool Integration** while RippleDesk is running (all channels communicate with the running desktop service; no offline SQLite writes).
 
-- **MCP Server** (`floatplan mcp` — 12 built-in tools; 1-click full-path JSON copy in Settings):
+- **MCP Server** (`floatplan mcp` — 13 built-in tools; 1-click full-path JSON copy in Settings):
   ```json
   {
     "mcpServers": {

@@ -13,6 +13,7 @@ import type { Priority } from '../types';
 import { api, isTauriEnv } from '../lib/api';
 import { subscribeAppearance } from '../lib/appearance';
 import { getMessages, resolveLocale, type ResolvedLocale } from '../lib/i18n';
+import { useImeGuard } from '../lib/ime';
 import {
   detectClipboardSnippet,
   getLogicalDateString,
@@ -23,7 +24,7 @@ import {
   type ParsedToken,
 } from '../lib/nlp';
 import { DEFAULT_SHORTCUTS, formatShortcutDisplay } from '../lib/shortcuts';
-import { buildIsoFromLocalDateTime, TimeRangePicker } from './TimeRangePicker';
+import { buildIsoFromLocalDateTime, TimeRangePicker, toLocalDateStr } from './TimeRangePicker';
 import { SproutBadge } from './VisualFeedback';
 
 
@@ -56,6 +57,7 @@ export const QuickCaptureWindow: React.FC = () => {
   const [attachedNote, setAttachedNote] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastSubmitRef = useRef<{ title: string; at: number } | null>(null);
+  const { imeInputProps, isImeEvent } = useImeGuard();
 
   const isZh = locale === 'zh-CN';
 
@@ -199,7 +201,7 @@ export const QuickCaptureWindow: React.FC = () => {
     const scheduledDate = hasManualRange
       ? manualStartDate || manualDueDate || logicalToday
       : useTomorrowDue && parsed.suggestedTomorrowDueAt
-        ? parsed.suggestedTomorrowDueAt.slice(0, 10)
+        ? toLocalDateStr(new Date(parsed.suggestedTomorrowDueAt))
         : parsed.scheduledDate;
 
     const created = await api.createTask({
@@ -246,6 +248,7 @@ export const QuickCaptureWindow: React.FC = () => {
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    if (isImeEvent()) return;
     await submitTask(focusAfterCreate, false);
   };
 
@@ -263,6 +266,7 @@ export const QuickCaptureWindow: React.FC = () => {
   };
 
   const handleKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (isImeEvent(e)) return;
     if (e.key === 'Tab' && clipboardSnippet && !attachedNote) {
       e.preventDefault();
       setAttachedNote(clipboardSnippet.content);
@@ -338,6 +342,7 @@ export const QuickCaptureWindow: React.FC = () => {
               setStatusMsg(null);
             }}
             onKeyDown={handleKeyDown}
+            {...imeInputProps}
             placeholder={isZh ? '记下一件要做的事…（支持 P0-P3 / 18:00 / 30m）' : 'Capture a task… (try P0-P3 / 18:00 / 30m)'}
             className="w-full bg-transparent text-[15px] font-medium focus:outline-none"
             style={{ color: 'var(--fp-text)' }}

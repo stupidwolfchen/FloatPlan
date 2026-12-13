@@ -135,7 +135,7 @@
 
 保持桌面端运行并在 **「设置 → 通用 → AI 工具接入」** 开启开关即可（均经由运行中的桌面服务通信，不离线直写 SQLite）。
 
-- **MCP Server**（`floatplan mcp`，内置 12 个工具；设置页支持一键复制带完整路径的配置 JSON）：
+- **MCP Server**（`floatplan mcp`，内置 13 个工具；设置页支持一键复制带完整路径的配置 JSON）：
   ```json
   {
     "mcpServers": {

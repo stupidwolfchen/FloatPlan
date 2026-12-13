@@ -133,6 +133,8 @@ const MainAppView: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [clickThrough, setClickThrough] = useState(false);
   const [presentationDnd, setPresentationDnd] = useState(false);
+  const presentationDndRef = useRef(false);
+  presentationDndRef.current = presentationDnd;
   const [modeTransition, setModeTransition] = useState<'to-capsule' | 'to-panel' | null>(null);
   const onboardingCheckedRef = useRef(false);
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null);
@@ -155,7 +157,8 @@ const MainAppView: React.FC = () => {
       const cutoff = Date.now() - RECENT_DELETED_TTL_MS;
       setRecentDeleted((prev) => {
         const next = prev.filter((item) => item.deletedAt > cutoff);
-        if (next.length !== prev.length) saveRecentDeleted(next);
+        if (next.length === prev.length) return prev;
+        saveRecentDeleted(next);
         return next;
       });
     }, 30_000);
@@ -424,7 +427,7 @@ const MainAppView: React.FC = () => {
         listen('focus-attention-pulse', () => {
           void refresh();
           const curSettings = latestSettingsRef.current;
-          if (curSettings?.soundEnabled && !isRemindersMuted(curSettings)) {
+          if (!presentationDndRef.current && curSettings?.soundEnabled && !isRemindersMuted(curSettings)) {
             playSoftChime();
           }
         }).then((u) => unlisteners.push(u));
@@ -468,7 +471,7 @@ const MainAppView: React.FC = () => {
         return;
       }
 
-      if (isRemindersMuted(snapshot.settings, now)) {
+      if (presentationDndRef.current || isRemindersMuted(snapshot.settings, now)) {
         return;
       }
 
@@ -582,15 +585,21 @@ const MainAppView: React.FC = () => {
   // Single-Active-Focus + Seamless 4-Slot Auto-Rotation when promoting from Next queue
   const handleToggleFocus = async (taskId: string) => {
     const prevSnapshot = snapshot;
-    const target = prevSnapshot?.todayTasks.find((t) => t.id === taskId);
+    const knownTasksMap = new Map<string, Task>();
+    if (prevSnapshot) {
+      for (const t of prevSnapshot.rolloverTasks) knownTasksMap.set(t.id, t);
+      for (const t of prevSnapshot.todayTasks) knownTasksMap.set(t.id, t);
+    }
+    const knownTasks = Array.from(knownTasksMap.values());
+    const target = knownTasksMap.get(taskId);
     const willBecomeRunning = target
       ? !target.isFocused || target.focusStartedAt === null
-      : false;
-    const existingFocused = prevSnapshot
-      ? prevSnapshot.todayTasks.filter((t) => t.status === 'pending' && t.isFocused)
-      : [];
+      : true;
+    const existingFocused = knownTasks.filter(
+      (t) => t.status === 'pending' && t.isFocused,
+    );
     const evictTarget =
-      target && !target.isFocused && existingFocused.length >= 4
+      (!target || !target.isFocused) && existingFocused.length >= 4
         ? ([...existingFocused]
             .sort((a, b) => {
               const aRun = a.focusStartedAt ? 1 : 0;
@@ -602,7 +611,7 @@ const MainAppView: React.FC = () => {
 
     const runningOthers =
       willBecomeRunning && prevSnapshot
-        ? prevSnapshot.todayTasks.filter(
+        ? knownTasks.filter(
             (t) =>
               t.id !== taskId &&
               t.id !== evictTarget?.id &&
@@ -683,6 +692,7 @@ const MainAppView: React.FC = () => {
       await refresh();
     } catch (err) {
       if (prevSnapshot) setSnapshot(prevSnapshot);
+      void refresh();
       const errMsg = err instanceof Error ? err.message : String(err);
       showError(errMsg);
     }
@@ -773,6 +783,7 @@ const MainAppView: React.FC = () => {
       await refresh();
     } catch (err) {
       if (prevSnapshot) setSnapshot(prevSnapshot);
+      void refresh();
       const errMsg = err instanceof Error ? err.message : String(err);
       showError(errMsg);
     }
@@ -798,7 +809,7 @@ const MainAppView: React.FC = () => {
         }),
       };
     });
-    if (becomingCompleted && prevSnapshot?.settings.soundEnabled) {
+    if (becomingCompleted && !presentationDndRef.current && prevSnapshot?.settings.soundEnabled) {
       playCompletionSound();
     }
     try {
@@ -806,6 +817,7 @@ const MainAppView: React.FC = () => {
       await refresh();
     } catch (err) {
       if (prevSnapshot) setSnapshot(prevSnapshot);
+      void refresh();
       const errMsg = err instanceof Error ? err.message : String(err);
       showError(errMsg);
     }
