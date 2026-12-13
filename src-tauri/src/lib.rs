@@ -730,7 +730,7 @@ async fn save_share_image(
 #[tauri::command]
 async fn import_from_file(app: AppHandle, state: State<'_, DbState>) -> Result<usize, String> {
     let app_clone = app.clone();
-    let json_opt = tauri::async_runtime::spawn_blocking(move || {
+    let json_opt = tauri::async_runtime::spawn_blocking(move || -> Result<Option<String>, String> {
         let mut dialog = app_clone.dialog().file().add_filter("JSON", &["json"]);
         if let Some(main_win) = app_clone.get_webview_window("main") {
             if main_win.is_visible().unwrap_or(false) {
