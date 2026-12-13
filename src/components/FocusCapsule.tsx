@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -105,6 +105,8 @@ interface FocusCapsuleProps {
   onJumpToSource: (id: string) => void;
   onQuickCreateAndFocus?: (rawInput: string) => Promise<void>;
 }
+
+const CAPSULE_FIRST_HINT_KEY = 'floatplan_capsule_first_hint_v1';
 
 const CAPSULE_SIZE_MAP: Record<
   CapsuleSize,
@@ -230,6 +232,23 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [idleCaptureDraft, setIdleCaptureDraft] = useState('');
   const [idleCaptureSubmitting, setIdleCaptureSubmitting] = useState(false);
 
+  const [showFirstHint, setShowFirstHint] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(CAPSULE_FIRST_HINT_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const dismissFirstHint = useCallback(() => {
+    setShowFirstHint(false);
+    try {
+      window.localStorage.setItem(CAPSULE_FIRST_HINT_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   const enterTimerRef = useRef<number | null>(null);
   const leaveTimerRef = useRef<number | null>(null);
   const autoHideTimerRef = useRef<number | null>(null);
@@ -239,14 +258,32 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const dockOutTimerRef = useRef<number | null>(null);
   const spaceSyncTimerRef = useRef<number | null>(null);
   const edgePeekHideTimerRef = useRef<number | null>(null);
+  const titleClickTimerRef = useRef<number | null>(null);
   const idleCaptureInputRef = useRef<HTMLInputElement>(null);
   const pointerInsideRef = useRef(false);
   const undockingInFlightRef = useRef(false);
   const expandingToPanelRef = useRef(false);
 
+  const clearTitleClickTimer = () => {
+    if (titleClickTimerRef.current) {
+      window.clearTimeout(titleClickTimerRef.current);
+      titleClickTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    if (!showFirstHint || collapsed || activePeriodicReminder || activeTaskAlert) return;
+    const timer = window.setTimeout(() => {
+      dismissFirstHint();
+    }, 5200);
+    return () => window.clearTimeout(timer);
+  }, [showFirstHint, collapsed, activePeriodicReminder, activeTaskAlert, dismissFirstHint]);
+
   const handleExpandToPanel = () => {
     if (expandingToPanelRef.current) return;
     expandingToPanelRef.current = true;
+    clearTitleClickTimer();
+    dismissFirstHint();
     if (enterTimerRef.current) {
       window.clearTimeout(enterTimerRef.current);
       enterTimerRef.current = null;
@@ -627,7 +664,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   useEffect(() => {
     if (collapsed || expandingToPanelRef.current) return;
     if (activePeriodicReminder) {
-      void api.setCapsuleLayout(0, 4, 296).then(setToolbarPlacement);
+      void api.setCapsuleLayout(0, 4, sizeSpec.width).then(setToolbarPlacement);
       return;
     }
 
@@ -654,6 +691,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       bottomExtra = rows * 28 + 42 + (allDone ? 34 : 0) + 12;
     }
 
+    if (bottomExtra === 0 && showFirstHint && !celebrating && !activeTaskAlert) {
+      bottomExtra = 34;
+    }
+
     void api
       .setCapsuleLayout(topExtra, bottomExtra, sizeSpec.width)
       .then(setToolbarPlacement);
@@ -675,6 +716,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     primaryTask?.subtasks.length,
     primaryTask?.subtasks.filter((s) => s.completed).length,
     spaceSyncTick,
+    showFirstHint,
   ]);
 
   const clearEnterTimer = () => {
@@ -745,13 +787,25 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
   const handlePillTitleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (pointerDragRef.current?.dragged) return;
-    closeSubtasks(true);
-    setQuickSwitchOpen((o) => !o);
+    if (pointerDragRef.current?.dragged || expandingToPanelRef.current) return;
+    if (e.detail >= 2) {
+      clearTitleClickTimer();
+      return;
+    }
+    clearTitleClickTimer();
+    titleClickTimerRef.current = window.setTimeout(() => {
+      titleClickTimerRef.current = null;
+      if (expandingToPanelRef.current) return;
+      dismissFirstHint();
+      closeSubtasks(true);
+      setQuickSwitchOpen((o) => !o);
+    }, 210);
   };
 
   const handlePillTitleDoubleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
+    clearTitleClickTimer();
+    setQuickSwitchOpen(false);
     handleExpandToPanel();
   };
 
@@ -784,6 +838,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       if (postUndockHoverTimerRef.current) window.clearTimeout(postUndockHoverTimerRef.current);
       if (dockOutTimerRef.current) window.clearTimeout(dockOutTimerRef.current);
       if (spaceSyncTimerRef.current) window.clearTimeout(spaceSyncTimerRef.current);
+      if (edgePeekHideTimerRef.current) window.clearTimeout(edgePeekHideTimerRef.current);
+      if (titleClickTimerRef.current) window.clearTimeout(titleClickTimerRef.current);
     };
   }, []);
 
@@ -1123,12 +1179,22 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
     const handleIdleBodyClick = (e: React.MouseEvent) => {
       e.stopPropagation();
-      if (pointerDragRef.current?.dragged) return;
-      if (hasPending) {
-        setIdleDrawerMode((m) => (m === 'pick' ? 'none' : 'pick'));
-      } else {
-        setIdleDrawerMode((m) => (m === 'capture' ? 'none' : 'capture'));
+      if (pointerDragRef.current?.dragged || expandingToPanelRef.current) return;
+      if (e.detail >= 2) {
+        clearTitleClickTimer();
+        return;
       }
+      clearTitleClickTimer();
+      titleClickTimerRef.current = window.setTimeout(() => {
+        titleClickTimerRef.current = null;
+        if (expandingToPanelRef.current) return;
+        dismissFirstHint();
+        if (hasPending) {
+          setIdleDrawerMode((m) => (m === 'pick' ? 'none' : 'pick'));
+        } else {
+          setIdleDrawerMode((m) => (m === 'capture' ? 'none' : 'capture'));
+        }
+      }, 210);
     };
 
     const idlePill = (
@@ -1162,6 +1228,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           onClick={handleIdleBodyClick}
           onDoubleClick={(e) => {
             e.stopPropagation();
+            clearTitleClickTimer();
             clearEnterTimer();
             setIdleDrawerMode('none');
             handleExpandToPanel();
@@ -1277,6 +1344,29 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         {toolbarPlacement === 'top' && idleHoverToolbar}
         {idlePill}
         {toolbarPlacement === 'bottom' && idleHoverToolbar}
+
+        {showFirstHint && idleDrawerMode === 'none' && !celebrating && !activeTaskAlert && (
+          <div
+            className="mt-1 rounded-full glass-capsule px-2.5 py-1 flex items-center justify-between gap-1.5 text-[10px] fp-spring-enter"
+            style={{ color: 'var(--fp-text-2)' }}
+          >
+            <span className="truncate">
+              {isZh ? '双击展开主面板 · 拖至边缘贴边' : 'Double-click to expand · Drag to edge'}
+            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                dismissFirstHint();
+              }}
+              className="shrink-0 p-0.5 rounded-full hover:bg-[var(--fp-card-subtle)]"
+              style={{ color: 'var(--fp-text-3)' }}
+              aria-label={isZh ? '关闭提示' : 'Dismiss tip'}
+            >
+              <X className="w-2.5 h-2.5" />
+            </button>
+          </div>
+        )}
 
         {idleDrawerMode === 'pick' && (
           <div className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
@@ -1789,6 +1879,29 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       {toolbarPlacement === 'top' && floatingToolbar}
       {pillBar}
       {toolbarPlacement === 'bottom' && floatingToolbar}
+
+      {showFirstHint && !quickSwitchOpen && !showSwitcherList && !subtasksOpen && !celebrating && !activeTaskAlert && (
+        <div
+          className="mt-1 rounded-full glass-capsule px-2.5 py-1 flex items-center justify-between gap-1.5 text-[10px] fp-spring-enter"
+          style={{ color: 'var(--fp-text-2)' }}
+        >
+          <span className="truncate">
+            {isZh ? '双击展开主面板 · 拖至边缘贴边' : 'Double-click to expand · Drag to edge'}
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              dismissFirstHint();
+            }}
+            className="shrink-0 p-0.5 rounded-full hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text-3)' }}
+            aria-label={isZh ? '关闭提示' : 'Dismiss tip'}
+          >
+            <X className="w-2.5 h-2.5" />
+          </button>
+        </div>
+      )}
 
       {quickSwitchOpen && (
         <div className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">

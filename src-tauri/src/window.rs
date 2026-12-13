@@ -10,7 +10,7 @@ pub const MIN_PANEL_WIDTH: f64 = 400.0;
 pub const MIN_PANEL_HEIGHT: f64 = 540.0;
 pub const MAX_PANEL_WIDTH: f64 = 720.0;
 pub const MAX_PANEL_HEIGHT: f64 = 960.0;
-pub const CAPSULE_WIDTH: f64 = 264.0;
+pub const CAPSULE_WIDTH: f64 = 280.0;
 pub const CAPSULE_HEIGHT: f64 = 34.0;
 pub const MIN_CAPSULE_WIDTH: f64 = 210.0;
 pub const MAX_CAPSULE_WIDTH: f64 = 360.0;
@@ -94,8 +94,8 @@ pub fn resolve_capsule_dock(
 
 pub fn capsule_dimensions(size: &str) -> (f64, f64) {
     match size {
-        "compact" => (224.0, 30.0),
-        "large" => (328.0, 40.0),
+        "compact" => (240.0, 30.0),
+        "large" => (340.0, 40.0),
         _ => (CAPSULE_WIDTH, CAPSULE_HEIGHT),
     }
 }
@@ -179,9 +179,13 @@ unsafe fn ensure_nspanel(ptr: *mut objc2_app_kit::NSWindow) {
 }
 
 #[cfg(target_os = "macos")]
-pub fn apply_macos_fullscreen_overlay(win: &WebviewWindow, enabled: bool) {
+pub fn apply_macos_fullscreen_overlay_mode(
+    win: &WebviewWindow,
+    enabled: bool,
+    non_activating: bool,
+) {
     use objc2_app_kit::{
-        NSFloatingWindowLevel, NSPopUpMenuWindowLevel, NSWindow, NSWindowCollectionBehavior,
+        NSFloatingWindowLevel, NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior,
         NSWindowStyleMask,
     };
 
@@ -194,25 +198,38 @@ pub fn apply_macos_fullscreen_overlay(win: &WebviewWindow, enabled: bool) {
                     ensure_nspanel(ptr);
                     let ns_win: &NSWindow = &*ptr;
                     let mut mask = ns_win.styleMask();
-                    if enabled {
+                    // Only use NonactivatingPanel for non-typing overlay surfaces (capsule / reminder).
+                    // Interactive text-input windows (panel / quick-capture) must remain activating key
+                    // windows and stay below NSPopUpMenuWindowLevel (101) so macOS IME candidate popups
+                    // always appear cleanly above the window.
+                    if enabled && non_activating {
                         mask.insert(NSWindowStyleMask::NonactivatingPanel);
-                        ns_win.setStyleMask(mask);
+                    } else {
+                        mask.remove(NSWindowStyleMask::NonactivatingPanel);
+                    }
+                    ns_win.setStyleMask(mask);
+
+                    if enabled {
                         ns_win.setCollectionBehavior(
                             NSWindowCollectionBehavior::CanJoinAllSpaces
                                 | NSWindowCollectionBehavior::FullScreenAuxiliary
                                 | NSWindowCollectionBehavior::Stationary
                                 | NSWindowCollectionBehavior::IgnoresCycle,
                         );
-                        ns_win.setLevel(NSPopUpMenuWindowLevel);
+                        // NSStatusWindowLevel (25) floats over full-screen Spaces while staying
+                        // strictly below InputMethodKit IME candidate windows (level 101).
+                        ns_win.setLevel(if non_activating {
+                            NSStatusWindowLevel
+                        } else {
+                            NSFloatingWindowLevel
+                        });
                         ns_win.setHidesOnDeactivate(false);
                         ns_win.invalidateShadow();
                         ns_win.displayIfNeeded();
-                        if win_clone.is_visible().unwrap_or(false) {
+                        if win_clone.is_visible().unwrap_or(false) && non_activating {
                             ns_win.orderFrontRegardless();
                         }
                     } else {
-                        mask.remove(NSWindowStyleMask::NonactivatingPanel);
-                        ns_win.setStyleMask(mask);
                         ns_win.setCollectionBehavior(NSWindowCollectionBehavior::MoveToActiveSpace);
                         ns_win.setLevel(NSFloatingWindowLevel);
                         ns_win.invalidateShadow();
@@ -225,7 +242,15 @@ pub fn apply_macos_fullscreen_overlay(win: &WebviewWindow, enabled: bool) {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn apply_macos_fullscreen_overlay(_win: &WebviewWindow, _enabled: bool) {}
+pub fn apply_macos_fullscreen_overlay_mode(
+    _win: &WebviewWindow,
+    _enabled: bool,
+    _non_activating: bool,
+) {}
+
+pub fn apply_macos_fullscreen_overlay(win: &WebviewWindow, enabled: bool) {
+    apply_macos_fullscreen_overlay_mode(win, enabled, true);
+}
 
 #[cfg(target_os = "macos")]
 fn refresh_macos_window_frame(
@@ -469,7 +494,7 @@ pub fn apply_window_mode(
     // Keep FullScreenAuxiliary + CanJoinAllSpaces in BOTH capsule and expanded panel modes
     // when fullscreen overlay is enabled, and re-assert size/position on the main thread
     // after collectionBehavior/styleMask updates so macOS Space switches never clip the panel.
-    apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
+    apply_macos_fullscreen_overlay_mode(&win, settings.capsule_show_over_fullscreen, target_mode == "capsule");
     refresh_macos_window_frame(&win, w, h, cx, cy, Some(frame_epoch));
     let _ = app.emit("window-mode-changed", &target_mode);
 
@@ -666,9 +691,10 @@ pub fn set_capsule_layout_window(
         return Ok("top".to_string());
     }
     let (base_w, base_h) = capsule_dimensions(&settings.capsule_size);
-    let clamped_w = width
-        .unwrap_or(base_w)
-        .clamp(MIN_CAPSULE_WIDTH, MAX_CAPSULE_WIDTH);
+    // Strictly lock capsule width to the canonical size preset so double-click, hover,
+    // or transient popovers never shrink or shift capsule width across platforms.
+    let _ = width;
+    let clamped_w = base_w.clamp(MIN_CAPSULE_WIDTH, MAX_CAPSULE_WIDTH);
     let t_extra = top_extra.clamp(0.0, 60.0);
     let b_extra = bottom_extra.clamp(0.0, 240.0);
 
@@ -816,7 +842,7 @@ pub fn toggle_quick_capture_window(app: &AppHandle) -> Result<(), String> {
         .unwrap_or(true);
     let _ = win.show();
     let _ = win.set_focus();
-    apply_macos_fullscreen_overlay(&win, show_over_fullscreen);
+    apply_macos_fullscreen_overlay_mode(&win, show_over_fullscreen, false);
     let _ = app.emit("quick-capture-opened", ());
     Ok(())
 }
