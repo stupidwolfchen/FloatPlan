@@ -139,7 +139,7 @@ export const CapsulePreviewWindow: React.FC = () => {
     return (
       <div
         onClick={dismissNow}
-        className={`h-screen w-screen bg-transparent flex ${alignClass} select-none cursor-pointer ${
+        className={`h-screen w-screen bg-transparent flex ${alignClass} select-none pointer-events-none ${
           exiting ? 'fp-preview-exit' : ''
         }`}
       >
@@ -163,7 +163,7 @@ export const CapsulePreviewWindow: React.FC = () => {
   return (
     <div
       onClick={dismissNow}
-      className={`h-screen w-screen bg-transparent p-[1px] flex items-center justify-center select-none cursor-pointer ${
+      className={`h-screen w-screen bg-transparent p-[1px] flex items-center justify-center select-none pointer-events-none ${
         exiting ? 'fp-preview-exit' : ''
       }`}
     >

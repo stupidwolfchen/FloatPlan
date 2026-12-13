@@ -689,7 +689,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 <div className="text-[10px] text-[var(--fp-text-3)]">
                   {capsulePreviewStatus === 'size'
                     ? isZh
-                      ? `已在桌面真实胶囊位置展示 1:1 尺寸（${activeSizeSpec.hint}px · 透明度 ${Math.round(capsuleOpacity * 100)}%），点击预览条可提前关闭`
+                      ? `已在桌面真实胶囊位置展示 1:1 尺寸（${activeSizeSpec.hint}px · 透明度 ${Math.round(capsuleOpacity * 100)}%），不抢焦点，3 秒后自动收回`
                       : `Showing 1:1 preview at real capsule position (${activeSizeSpec.hint}px)`
                     : isZh
                       ? '切换档位或点击预览，将在桌面真实时间胶囊位置弹出 1:1 预览'
@@ -768,8 +768,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       {capsulePreviewStatus === 'edge_peek' && (
                         <div className="text-[10px] text-[var(--fp-accent)]">
                           {isZh
-                            ? '已在屏幕真实贴边位置演示 5 秒轻探弹出与自动收回，点击预览条可提前关闭'
-                            : 'Previewing 5s edge peek at real screen edge (click preview to dismiss)'}
+                            ? '已在屏幕真实贴边位置演示 5 秒轻探弹出与自动收回（完全鼠标穿透、不抢焦点）'
+                            : 'Previewing 5s edge peek at real screen edge (click-through, no focus steal)'}
                         </div>
                       )}
                     </div>

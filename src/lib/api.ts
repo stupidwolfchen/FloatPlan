@@ -818,9 +818,9 @@ export const api = {
     return null;
   },
 
-  async setCapsuleCollapsed(collapsed: boolean): Promise<boolean> {
+  async setCapsuleCollapsed(collapsed: boolean, passivePeek = false): Promise<boolean> {
     if (isTauriEnv()) {
-      return invokeTauri<boolean>('set_capsule_collapsed', { collapsed });
+      return invokeTauri<boolean>('set_capsule_collapsed', { collapsed, passivePeek });
     }
     return collapsed;
   },

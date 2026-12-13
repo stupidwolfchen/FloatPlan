@@ -44,6 +44,7 @@ pub struct ReminderPopupActionEvent {
 pub struct ClickThroughState(pub Mutex<bool>);
 pub struct CapsuleLayoutState(pub Mutex<f64>);
 pub struct CapsuleCollapsedState(pub Mutex<bool>);
+pub struct PassiveEdgePeekState(pub Mutex<bool>);
 
 /// Monotonic generation counter for the main window's frame updates.
 /// Prevents stale async `run_on_main_thread` closures (e.g., an in-flight capsule
@@ -198,7 +199,7 @@ pub fn apply_macos_fullscreen_overlay_mode(
     non_activating: bool,
 ) {
     use objc2_app_kit::{
-        NSFloatingWindowLevel, NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior,
+        NSFloatingWindowLevel, NSPanel, NSStatusWindowLevel, NSWindow, NSWindowCollectionBehavior,
         NSWindowStyleMask,
     };
 
@@ -215,12 +216,14 @@ pub fn apply_macos_fullscreen_overlay_mode(
                     // Interactive text-input windows (panel / quick-capture) must remain activating key
                     // windows and stay below NSPopUpMenuWindowLevel (101) so macOS IME candidate popups
                     // always appear cleanly above the window.
-                    if enabled && non_activating {
+                    if non_activating {
                         mask.insert(NSWindowStyleMask::NonactivatingPanel);
                     } else {
                         mask.remove(NSWindowStyleMask::NonactivatingPanel);
                     }
                     ns_win.setStyleMask(mask);
+                    let panel: &NSPanel = &*(ptr as *const NSPanel);
+                    panel.setBecomesKeyOnlyIfNeeded(non_activating);
 
                     if enabled {
                         ns_win.setCollectionBehavior(
@@ -263,6 +266,56 @@ pub fn apply_macos_fullscreen_overlay_mode(
 
 pub fn apply_macos_fullscreen_overlay(win: &WebviewWindow, enabled: bool) {
     apply_macos_fullscreen_overlay_mode(win, enabled, true);
+}
+
+#[cfg(target_os = "macos")]
+fn show_non_activating_window(win: &WebviewWindow) {
+    use objc2_app_kit::{NSPanel, NSWindow, NSWindowStyleMask};
+
+    let win_clone = win.clone();
+    let _ = win.run_on_main_thread(move || {
+        if let Ok(raw_ptr) = win_clone.ns_window() {
+            let ptr = raw_ptr as *mut NSWindow;
+            if !ptr.is_null() {
+                unsafe {
+                    ensure_nspanel(ptr);
+                    let ns_win: &NSWindow = &*ptr;
+                    let mut mask = ns_win.styleMask();
+                    mask.insert(NSWindowStyleMask::NonactivatingPanel);
+                    ns_win.setStyleMask(mask);
+                    let panel: &NSPanel = &*(ptr as *const NSPanel);
+                    panel.setBecomesKeyOnlyIfNeeded(true);
+                    ns_win.setHidesOnDeactivate(false);
+                    ns_win.orderFrontRegardless();
+                }
+            }
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn show_non_activating_window(win: &WebviewWindow) {
+    let _ = win.set_focusable(false);
+    let _ = win.show();
+}
+
+fn apply_passive_peek_window_mode(app: &AppHandle, win: &WebviewWindow, active: bool) {
+    if let Some(state) = app.try_state::<PassiveEdgePeekState>() {
+        if let Ok(mut lock) = state.0.lock() {
+            *lock = active;
+        }
+    }
+    let user_click_through = app
+        .try_state::<ClickThroughState>()
+        .and_then(|s| s.0.lock().ok().map(|v| *v))
+        .unwrap_or(false);
+    if active {
+        let _ = win.set_focusable(false);
+        let _ = win.set_ignore_cursor_events(true);
+    } else {
+        let _ = win.set_focusable(true);
+        let _ = win.set_ignore_cursor_events(user_click_through);
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -453,6 +506,7 @@ pub fn apply_window_mode(
             *lock = false;
         }
     }
+    apply_passive_peek_window_mode(app, &win, false);
 
     let target_mode = if mode == "capsule" {
         "capsule".to_string()
@@ -545,6 +599,7 @@ pub fn set_capsule_collapsed_window(
     app: &AppHandle,
     db: &Database,
     collapsed: bool,
+    passive_peek: bool,
 ) -> Result<bool, String> {
     let win = app
         .get_webview_window("main")
@@ -638,6 +693,7 @@ pub fn set_capsule_collapsed_window(
             ),
         };
 
+        apply_passive_peek_window_mode(app, &win, false);
         let frame_epoch = next_main_window_frame_epoch();
         win.set_size(LogicalSize::new(cw, ch))
             .map_err(|e| format!("set collapsed size: {e}"))?;
@@ -650,6 +706,10 @@ pub fn set_capsule_collapsed_window(
             if let Ok(mut lock) = collapsed_state.0.lock() {
                 *lock = false;
             }
+        }
+        apply_passive_peek_window_mode(app, &win, passive_peek);
+        if passive_peek {
+            apply_macos_fullscreen_overlay_mode(&win, settings.capsule_show_over_fullscreen, true);
         }
         let raw_x = settings.capsule_x.map(|v| v as f64).unwrap_or(bx + 24.0);
         let raw_y = settings
@@ -1029,7 +1089,11 @@ pub fn set_click_through_mode(app: &AppHandle, enabled: bool) -> Result<bool, St
     let win = app
         .get_webview_window("main")
         .ok_or_else(|| "main window not found".to_string())?;
-    win.set_ignore_cursor_events(enabled)
+    let is_passive_peeking = app
+        .try_state::<PassiveEdgePeekState>()
+        .and_then(|s| s.0.lock().ok().map(|v| *v))
+        .unwrap_or(false);
+    win.set_ignore_cursor_events(enabled || is_passive_peeking)
         .map_err(|e| format!("set_ignore_cursor_events: {e}"))?;
 
     if let Some(state) = app.try_state::<ClickThroughState>() {
@@ -1104,6 +1168,7 @@ fn ensure_capsule_preview_window(app: &AppHandle) -> Result<WebviewWindow, Strin
     .title("微澜 · 胶囊预览")
     .inner_size(CAPSULE_WIDTH, CAPSULE_HEIGHT)
     .visible(false)
+    .focused(false)
     .transparent(true)
     .decorations(false)
     .always_on_top(true)
@@ -1112,6 +1177,9 @@ fn ensure_capsule_preview_window(app: &AppHandle) -> Result<WebviewWindow, Strin
     .skip_taskbar(true)
     .build()
     .map_err(|e| format!("create capsule-preview window: {e}"))?;
+
+    let _ = win.set_focusable(false);
+    let _ = win.set_ignore_cursor_events(true);
 
     Ok(win)
 }
@@ -1135,10 +1203,12 @@ pub fn show_capsule_preview_window(
     }
 
     let _ = win.set_always_on_top(true);
+    let _ = win.set_focusable(false);
+    let _ = win.set_ignore_cursor_events(true);
     apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
     let _ = win.set_size(LogicalSize::new(w, h));
     let _ = win.set_position(LogicalPosition::new(x, y));
-    let _ = win.show();
+    show_non_activating_window(&win);
     apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
     refresh_macos_window_frame(&win, w, h, x, y, None);
     let _ = win.emit("capsule-preview-data", &payload);

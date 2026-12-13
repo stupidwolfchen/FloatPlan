@@ -215,6 +215,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [toolbarPlacement, setToolbarPlacement] = useState<'top' | 'bottom'>('top');
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const [passivePeeking, setPassivePeeking] = useState(false);
   const [dockingOut, setDockingOut] = useState(false);
   const [undockingAnim, setUndockingAnim] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -316,6 +317,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   };
   const collapsedRef = useRef(collapsed);
   collapsedRef.current = collapsed;
+  const passivePeekingRef = useRef(passivePeeking);
+  passivePeekingRef.current = passivePeeking;
   const pointerDragRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
   const mountedAtRef = useRef<number>(Date.now());
   const lastSeenAiIdRef = useRef<string | null>(latestAiActivity?.id ?? null);
@@ -373,6 +376,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         if (ev.payload?.taskId) {
           setSelectedId(ev.payload.taskId);
         }
+        setPassivePeeking(false);
         setCollapsed(false);
         void api.setCapsuleCollapsed(false);
       }).then((fn) => unlisteners.push(fn));
@@ -497,6 +501,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     if (dockOutTimerRef.current) {
       window.clearTimeout(dockOutTimerRef.current);
     }
+    setPassivePeeking(false);
     setHovered(false);
     closeSubtasks(true);
     setQuickSwitchOpen(false);
@@ -510,26 +515,30 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }, 210);
   };
 
-  const triggerUndockExpand = async (expandHoverAfter = false) => {
+  const triggerUndockExpand = async (expandHoverAfter = false, passivePeek = false) => {
     if (undockingInFlightRef.current) return;
     undockingInFlightRef.current = true;
+    if (passivePeek) {
+      setHovered(false);
+    }
     try {
-      await api.setCapsuleCollapsed(false);
+      await api.setCapsuleCollapsed(false, passivePeek);
     } catch {
       // Fall back to UI expand even if window IPC reports an error
     } finally {
       window.requestAnimationFrame(() => {
         window.requestAnimationFrame(() => {
           undockingInFlightRef.current = false;
+          setPassivePeeking(passivePeek);
           setCollapsed(false);
           startUndockAnimation();
-          if (expandHoverAfter) {
+          if (expandHoverAfter && !passivePeek) {
             if (postUndockHoverTimerRef.current) {
               window.clearTimeout(postUndockHoverTimerRef.current);
             }
             postUndockHoverTimerRef.current = window.setTimeout(() => {
               postUndockHoverTimerRef.current = null;
-              if (pointerInsideRef.current && !collapsedRef.current) {
+              if (pointerInsideRef.current && !collapsedRef.current && !passivePeekingRef.current) {
                 setHovered(true);
               }
             }, 280);
@@ -554,13 +563,13 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       if (!collapsedRef.current || pointerInsideRef.current || undockingInFlightRef.current) {
         return;
       }
-      void triggerUndockExpand(false);
+      void triggerUndockExpand(false, true);
       if (edgePeekHideTimerRef.current) {
         window.clearTimeout(edgePeekHideTimerRef.current);
       }
       edgePeekHideTimerRef.current = window.setTimeout(() => {
         edgePeekHideTimerRef.current = null;
-        if (!pointerInsideRef.current && !collapsedRef.current) {
+        if (passivePeekingRef.current && !collapsedRef.current) {
           triggerDockCollapse();
         }
       }, 5500);
@@ -631,6 +640,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     const autoHideEnabled = settings.capsuleAutoHide !== false;
     if (
       !collapsed &&
+      !passivePeeking &&
       dockEdge !== 'none' &&
       autoHideEnabled &&
       !pinned &&
@@ -654,6 +664,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     };
   }, [
     collapsed,
+    passivePeeking,
     dockEdge,
     settings.capsuleAutoHide,
     pinned,
@@ -666,7 +677,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   ]);
 
   useEffect(() => {
-    if (collapsed || expandingToPanelRef.current) return;
+    if (collapsed || passivePeeking || expandingToPanelRef.current) return;
     if (activePeriodicReminder) {
       void api.setCapsuleLayout(0, 4, sizeSpec.width).then(setToolbarPlacement);
       return;
@@ -704,6 +715,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       .then(setToolbarPlacement);
   }, [
     collapsed,
+    passivePeeking,
     activePeriodicReminder,
     activeTaskAlert,
     primaryTask,
@@ -745,6 +757,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   }, []);
 
   const handleMouseEnter = () => {
+    if (passivePeekingRef.current) return;
     pointerInsideRef.current = true;
     lastPointerMoveAtRef.current = Date.now();
     if (leaveTimerRef.current) {
@@ -767,6 +780,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   };
 
   const handleMouseLeave = () => {
+    if (passivePeekingRef.current) return;
     pointerInsideRef.current = false;
     clearEnterTimer();
     if (postUndockHoverTimerRef.current) {

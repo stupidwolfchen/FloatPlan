@@ -31,7 +31,8 @@ use window::{
     set_capsule_collapsed_window, set_capsule_layout_window, set_click_through_mode,
     set_quick_capture_expanded_window, show_capsule_preview_window, show_reminder_popup_window,
     toggle_quick_capture_window, CapsuleCollapsedState, CapsuleLayoutState, CapsulePreviewPayload,
-    CapsulePreviewState, ClickThroughState, ReminderPopupActionEvent, ReminderPopupPayload,
+    CapsulePreviewState, ClickThroughState, PassiveEdgePeekState, ReminderPopupActionEvent,
+    ReminderPopupPayload,
     ReminderPopupState,
 };
 
@@ -364,9 +365,10 @@ fn set_capsule_collapsed(
     app: AppHandle,
     state: State<DbState>,
     collapsed: bool,
+    passive_peek: Option<bool>,
 ) -> Result<bool, String> {
     let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-    set_capsule_collapsed_window(&app, &db, collapsed)
+    set_capsule_collapsed_window(&app, &db, collapsed, passive_peek.unwrap_or(false))
 }
 
 #[tauri::command]
@@ -1221,6 +1223,7 @@ pub fn run() {
         .manage(TrayMenuState(Mutex::new(None)))
         .manage(CapsuleLayoutState(Mutex::new(0.0)))
         .manage(CapsuleCollapsedState(Mutex::new(false)))
+        .manage(PassiveEdgePeekState(Mutex::new(false)))
         .manage(ReminderPopupState(Mutex::new(None)))
         .manage(CapsulePreviewState(Mutex::new(None)))
         .manage(ShortcutStateStore(Mutex::new(ActiveShortcuts::default())))
