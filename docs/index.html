@@ -192,7 +192,63 @@
   .lp-gallery-sec { margin-top: 64px; padding-top: 40px; border-top: 1px solid var(--lp-border); }
   .lp-sec-h2 { font-family: "Noto Serif CJK SC", Georgia, serif; font-size: 26px; font-weight: 700; color: #0F172A; margin-bottom: 6px; }
   .lp-sec-sub { font-size: 14px; color: var(--lp-subtle); margin-bottom: 24px; }
-  .gif-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; }
+  .gif-featured {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 24px;
+      align-items: center;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 8px 28px rgba(15, 36, 28, 0.05);
+    }
+    .gif-featured-media {
+      border-radius: 14px;
+      overflow: hidden;
+      background: #edf3f0;
+      border: 1px solid var(--border);
+    }
+    .gif-featured-media img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .gif-featured-copy h3 {
+      margin: 10px 0 8px;
+      font-size: 20px;
+      line-height: 1.35;
+      color: var(--ink);
+    }
+    .gif-featured-copy p {
+      margin: 0 0 14px;
+      font-size: 14px;
+      line-height: 1.7;
+      color: var(--muted);
+    }
+    .gif-featured-steps {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 8px;
+      font-size: 13.5px;
+      color: var(--ink);
+    }
+    .gif-featured-steps li {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .gif-featured-steps strong {
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+    @media (max-width: 820px) {
+      .gif-featured { grid-template-columns: 1fr; }
+    }
+    .gif-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; }
   .gif-card { background: rgba(255,255,255,0.88); border: 1px solid var(--lp-border); border-radius: 20px; padding: 14px; box-shadow: 0 10px 26px rgba(15,23,42,0.05); }
   .gif-frame { border-radius: 14px; overflow: hidden; background: #EDF5F2; border: 1px solid rgba(148,163,184,0.18); aspect-ratio: 464 / 704; }
   .gif-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -470,10 +526,10 @@
       <div class="lp-release-banner">
         <span class="lp-rb-tag"><span class="lp-ver-pill-dot"></span>最新 <span data-release-ver>v0.1.5</span> · 值得立即升级</span>
         <div class="lp-rb-chips">
-          <span class="lp-rb-chip">3:4 &amp; 16:9 双版式水彩海报</span>
-          <span class="lp-rb-chip">真实位置 1:1 胶囊预览</span>
-          <span class="lp-rb-chip">丝滑动效 &amp; 精简托盘</span>
-          <span class="lp-rb-chip">胶囊交互 &amp; 多子任务精修</span>
+          <span class="lp-rb-chip">精简 4 标签设置页</span>
+          <span class="lp-rb-chip">提醒 &amp; 轻探同位非激活预览</span>
+          <span class="lp-rb-chip">3:4 &amp; 16:9 水彩复盘海报</span>
+          <span class="lp-rb-chip">三档悬停栏防换行精修</span>
           <span class="lp-rb-chip">macOS 导出卡死 &amp; 输入法根治</span>
         </div>
         <a class="lp-rb-link" href="#v015-upgrade">为什么升级 →</a>
@@ -591,41 +647,41 @@
     <div class="lp-upgrade-head">
       <div>
         <h2 class="lp-sec-h2">v0.1.5 焕新发布 · 为什么值得立刻升级？</h2>
-        <p class="lp-sec-sub" style="margin-bottom:0;">把日常高频交互打磨到极致：重绘双版式水彩轨迹分享海报、上线真实桌面位置 1:1 胶囊预览，全面提速动效与系统托盘体验，并彻底根治 macOS 导出卡死与输入法遮挡。</p>
+        <p class="lp-sec-sub" style="margin-bottom:0;">把高频交互打磨得更轻更稳：设置页精简为 4 大功能标签，胶囊尺寸、贴边轻探与提醒预览统一在真实胶囊位置非激活展示，双版式水彩海报焕新上线，并完成全链路体验审计修复。</p>
       </div>
       <span class="lp-ver-pill"><span class="lp-ver-pill-dot"></span>老版本数据 100% 无损继承</span>
     </div>
 
     <div class="lp-upgrade-grid">
       <div class="lp-up-card">
-        <span class="lp-up-tag lp-up-tag-rose">视觉焕新 · 轨迹分享</span>
-        <h3>水彩杂志风双版式分享海报</h3>
-        <p>轨迹分享海报全面重绘，支持「手机端 3:4（900×1200）」与「电脑端 16:9（1600×900）」自由切换；底部纯净留白无多余水印，导出更快更清晰。</p>
+        <span class="lp-up-tag lp-up-tag-sky">实景预览 · 零打扰</span>
+        <h3>胶囊尺寸、轻探与提醒同位非激活预览</h3>
+        <p>预览时间胶囊尺寸、贴边定时轻探或久坐/任务提醒时，统一跟随真实时间胶囊所在的桌面位置 1:1 弹出，且严格不抢焦点、支持鼠标穿透。</p>
       </div>
       <div class="lp-up-card">
-        <span class="lp-up-tag lp-up-tag-sky">新体验 · 实景预览</span>
-        <h3>真实桌面位置 1:1 胶囊预览</h3>
-        <p>在设置页切换「时间胶囊尺寸」或预览「贴边定时轻探」时，直接在真实时间胶囊所在的桌面位置弹出独立浮窗 1:1 实景演示，所见即所得。</p>
+        <span class="lp-up-tag">设置页精简重构</span>
+        <h3>4 大功能标签，一屏找齐常用项</h3>
+        <p>将设置项按使用场景精简为「外观 / 胶囊 / 提醒 / 通用」4 个标签，裁去冗长说明并把快捷键、备份与 AI 接入统一收口至通用页，清爽易懂。</p>
+      </div>
+      <div class="lp-up-card">
+        <span class="lp-up-tag lp-up-tag-rose">视觉焕新 · 轨迹分享</span>
+        <h3>水彩杂志风双版式分享海报</h3>
+        <p>轨迹分享海报全面重绘，支持「手机端 3:4（900×1200）」与「电脑端 16:9（1600×900）」一键切换，底部纯净留白无多余水印。</p>
+      </div>
+      <div class="lp-up-card">
+        <span class="lp-up-tag lp-up-tag-sky">胶囊交互深修</span>
+        <h3>三档悬停栏防换行 &amp; 多子任务防挤压</h3>
+        <p>锁定三档胶囊宽度（240/280/340）并修复悬停工具栏换行与滚动条；新增失焦/拖拽/看门狗自动收起，多子任务连续录入自动滚底不挤占顶栏。</p>
       </div>
       <div class="lp-up-card">
         <span class="lp-up-tag">动效与托盘精简</span>
         <h3>全链路丝滑过渡 &amp; 动态单态托盘</h3>
-        <p>主面板 ↔ 胶囊退场衔接更顺滑、空闲预取视图切换零卡顿；系统托盘精简为动态单态主动作与原生勾选态「投屏免打扰」，首次收起胶囊呈现 5 秒引导提示。</p>
+        <p>主面板 ↔ 胶囊退场衔接更顺滑、空闲预取视图切换零白屏；系统托盘精简为动态单态主动作与原生勾选态「投屏免打扰」，首次收起胶囊展示 5 秒引导提示。</p>
       </div>
       <div class="lp-up-card">
-        <span class="lp-up-tag lp-up-tag-sky">胶囊交互深修</span>
-        <h3>悬停栏自动收起 &amp; 多子任务防挤压</h3>
-        <p>锁定三档胶囊宽度（240/280/340）消除切换漂移；悬停工具栏新增失焦/拖拽/看门狗三层自动收起；子任务过多时顶部胶囊条不再挤压，连续录入自动滚底。</p>
-      </div>
-      <div class="lp-up-card">
-        <span class="lp-up-tag">macOS 稳定性根治</span>
-        <h3>导出分享 &amp; 备份导入彻底告别卡死</h3>
-        <p>文件保存/导入对话框与系统调用全量迁移至异步后台线程并采用紧凑 Base64 传输，彻底根治 macOS 导出轨迹 PNG 与备份时的主线程死锁。</p>
-      </div>
-      <div class="lp-up-card">
-        <span class="lp-up-tag lp-up-tag-rose">细节打磨</span>
-        <h3>macOS 输入法候选框完整可见</h3>
-        <p>优化主面板与极速录入窗口层级策略，彻底修复录入任务时中文输入法候选框被浮窗遮挡的问题；顶栏排序与退出入口重新分区，减少误触。</p>
+        <span class="lp-up-tag lp-up-tag-rose">全链路稳定性审计</span>
+        <h3>macOS 导出零死锁 &amp; 输入法完整可见</h3>
+        <p>文件对话框与系统调用全量异步化并改用 Base64 传输，根治 macOS 导出与备份卡死；修复中文输入法候选框遮挡，同步完成周期、NLP 与 Windows/AI 细节审计修复。</p>
       </div>
     </div>
 
@@ -639,7 +695,24 @@
 
   <section class="lp-gallery-sec" id="demo-gifs">
     <h2 class="lp-sec-h2">真实使用片段一览</h2>
-    <p class="lp-sec-sub">从桌面时间胶囊、一句话记录、露珠子步骤到日历排期、专注轨迹与护眼外观，全部录制自真实桌面界面。</p>
+    <p class="lp-sec-sub">从一句话速记、子步骤勾选、时间胶囊悬浮到日历排期、水彩复盘与 4 标签设置，全部录制自 v0.1.5 真实桌面界面。</p>
+    <div class="gif-featured">
+      <div class="gif-featured-media">
+        <img src="assets/floatplan-workflow-demo.gif" loading="lazy" decoding="async" alt="微澜 RippleDesk 主要功能连续操作完整演示" />
+      </div>
+      <div class="gif-featured-copy">
+        <span class="lp-up-tag">全流程一镜到底 · v0.1.5 实录</span>
+        <h3>15 秒看懂微澜的一天怎么用</h3>
+        <p>从闪现灵感速记、拆解子步骤、折叠贴边专注，到日历排期、水彩长图复盘与暗色护眼切换，全程无缝衔接。</p>
+        <ul class="gif-featured-steps">
+          <li><strong>01</strong><span>一句话录入自动解析时间、优先级与每周重复</span></li>
+          <li><strong>02</strong><span>展开子步骤列表，勾选触发轻柔微澜反馈</span></li>
+          <li><strong>03</strong><span>一键收成贴边悬浮时间胶囊，悬停即可操作</span></li>
+          <li><strong>04</strong><span>切到日历纵览排期，在轨迹页生成双版式水彩海报</span></li>
+          <li><strong>05</strong><span>精简 4 标签设置页一键切换护眼暗色主题</span></li>
+        </ul>
+      </div>
+    </div>
     <div class="gif-grid">
       <div class="gif-card">
         <div class="gif-frame"><img src="assets/demo_01_capsule_switch.gif" loading="lazy" decoding="async" alt="01 · 一收一放的时间胶囊" /></div>
@@ -696,12 +769,12 @@
           <h3 class="lp-tl-title">轨迹分享双版式水彩重绘、真实位置胶囊预览上线，全面根治 macOS 导出卡死与输入法遮挡</h3>
           <p class="lp-tl-lead">从设置页 1:1 真实屏幕位置预览、丝滑的面板与胶囊退场动效，到精简的系统托盘菜单与全量异步化文件对话框，让每一次切换、录入与分享都顺手且稳定。</p>
           <div class="lp-cl-highlights" aria-label="本次更新亮点">
+            <span class="lp-cl-hl-pill"><b>新</b> 提醒 / 轻探 / 尺寸同位非激活预览</span>
             <span class="lp-cl-hl-pill"><b>新</b> 手机 3:4 &amp; 电脑 16:9 双版式水彩海报</span>
-            <span class="lp-cl-hl-pill"><b>新</b> 真实桌面位置 1:1 胶囊尺寸/轻探预览</span>
-            <span class="lp-cl-hl-pill"><b class="tag-opt">优</b> 丝滑退场动效、视图预加载 &amp; 精简托盘</span>
-            <span class="lp-cl-hl-pill"><b class="tag-fix">修</b> macOS 导出 PNG / 备份主线程死锁</span>
-            <span class="lp-cl-hl-pill"><b class="tag-fix">修</b> macOS 输入法候选框遮挡</span>
-            <span class="lp-cl-hl-pill"><b class="tag-fix">修</b> 悬停栏常驻 &amp; 多子任务挤压胶囊</span>
+            <span class="lp-cl-hl-pill"><b class="tag-opt">优</b> 精简 4 标签设置页 &amp; 动态单态托盘</span>
+            <span class="lp-cl-hl-pill"><b class="tag-fix">修</b> 三档胶囊悬停栏防换行与滚动条</span>
+            <span class="lp-cl-hl-pill"><b class="tag-fix">修</b> macOS 导出 PNG / 备份死锁与输入法遮挡</span>
+            <span class="lp-cl-hl-pill"><b class="tag-fix">修</b> 周期、NLP 与 Windows/AI 全链路审计修复</span>
           </div>
           <div class="lp-cl-grid">
             <div class="lp-cl-group">
@@ -922,7 +995,7 @@
 })();
 
 (function hydrateLatestReleaseVersion() {
-  var BASE_VER = [0, 1, 3];
+  var BASE_VER = [0, 1, 5];
   function parseSemver(v) {
     var m = String(v || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)/);
     return m ? [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)] : null;

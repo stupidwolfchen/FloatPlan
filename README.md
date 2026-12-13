@@ -2,10 +2,10 @@
   <img src="src-tauri/icons/128x128.png" width="76" alt="微澜 RippleDesk" />
   <h1>微澜 · RippleDesk</h1>
   <p><strong>把今日浮在手边，让专注泛起微澜。</strong></p>
-  <p>面向高频用电脑人群的轻盈桌面悬浮专注伴侣（macOS &amp; Windows）。<br />纯本地运行、贴边定时轻探时间胶囊、离线环境音、全栈周期任务与 8 套护眼亮暗主题，并可选接入 MCP / CLI / 本地 API。</p>
+  <p>一款轻量、纯本地的桌面悬浮专注与待办伴侣（macOS &amp; Windows）。<br />贴边悬浮时间胶囊、一句话速记、周期任务与日历、离线白噪音、水彩复盘海报，可选接入 AI 工具。</p>
 
   <p>
-    <strong>简体中文</strong> | <a href="README.en.md">English</a> | <a href="https://stupidwolfchen.github.io/FloatPlan">在线体验</a> | <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">交互架构图</a> | <a href="CHANGELOG.md">更新日志</a>
+    <strong>简体中文</strong> | <a href="README.en.md">English</a> | <a href="https://stupidwolfchen.github.io/FloatPlan">在线体验</a> | <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">交互架构图</a> | <a href="CHANGELOG.md">完整日志</a>
   </p>
 
   <p>
@@ -26,40 +26,67 @@
     <a href="#ai-工具接入可选"><img src="https://img.shields.io/badge/AI--Ready-MCP%20%7C%20CLI%20%7C%20REST-6366F1?style=flat-square" alt="AI-Ready: MCP | CLI | REST" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-38BDF8?style=flat-square" alt="License: MIT" /></a>
   </p>
+
+  <br />
+  <img src="docs/assets/floatplan-workflow-demo.gif" alt="微澜 RippleDesk 主要功能连续操作演示" width="520" />
+  <p><sub>一句速记 → 子步骤勾选 → 悬浮时间胶囊 → 日历与水彩复盘长图 → 精简 4 标签设置与暗色切换</sub></p>
 </div>
 
-## v0.1.5 焕新亮点 · 为什么值得立即升级
+## 目录
 
-> 从 `v0.1.4` 或更早版本（含旧版 `FloatPlan`）覆盖安装即可升级，底层目录（`com.floatplan.desktop`）与本地 SQLite 数据库 **100% 无损继承**。
+- [功能介绍](#功能介绍)
+- [macOS 开发入门](#macos-开发入门)
+- [Windows 开发入门](#windows-开发入门)
+- [升级历史](#升级历史)
 
-| 升级维度 | v0.1.5 新能力与体验跃升 |
+---
+
+## 功能介绍
+
+### 核心体验
+
+- **悬浮时间胶囊 & 贴边定时轻探**：一键把主面板收成半透明胶囊贴在屏幕边缘，全屏工作区之上稳定悬浮不抢焦点；贴边隐藏后会按设定间隔自动轻探几秒再柔和收回，不打断打字。
+- **真实位置 1:1 预览**：在设置页调整胶囊尺寸、预览「贴边定时轻探」或「休息/任务提醒」时，直接在桌面真实胶囊位置弹出非激活、可鼠标穿透的实景预览，所见即所得。
+- **一句话极速录入（`Alt + Space`）**：像聊天一样输入 `每周五 17:00 同步发布日志 必做 30m`，自动识别优先级、时间、时长与重复周期；支持柔和 3 档标签（必做 / 常规 / 稍后）或 `P0–P3`。
+- **子步骤、日历与全栈周期任务**：任务可拆分子步骤并拖拽排序；支持每日、工作日（自动跳过周末）与每周指定日期+提醒时间，完成后自动续期并在日历视图展示未来排期。
+- **沉浸环境音 & 水彩复盘海报**：内置本地合成微雨 / 溪流 / 林风三款离线白噪音与一键「投屏免打扰」；「轨迹」页支持导出手机 `3:4` 与电脑 `16:9` 双版式水彩复盘长图，下班还有温暖的「今日收工」小结。
+- **精简 4 标签设置 & 纯本地隐私**：设置页按功能收口为「外观 / 胶囊 / 提醒 / 通用」4 个标签，内置 8 套亮暗护眼主题与 5 套字体；数据存于本地 SQLite 并自动保留 7 天快照，零账号、零云端、零遥测。
+
+### 常用快捷键
+
+均可在 **「设置 → 通用」** 中自定义：
+
+| 默认快捷键 | 说明 |
 | --- | --- |
-| **双版式水彩轨迹海报** | 轨迹分享海报全面重绘为水彩杂志风，支持 **手机端 `3:4` (`900×1200`)** 与 **电脑端 `16:9` (`1600×900`)** 双版式切换，纯净导出无多余水印。 |
-| **真实位置 1:1 胶囊预览** | 设置页切换「时间胶囊尺寸」或预览「贴边定时轻探」时，直接在**真实时间胶囊所在的桌面位置**弹出独立浮窗 1:1 实景演示，所见即所得。 |
-| **丝滑动效 & 精简托盘** | 主面板 ↔ 胶囊平滑退场衔接、视图空闲预取与统一弹窗淡出；系统托盘精简为动态单态主动作 + 原生勾选态「投屏免打扰」，首次收起胶囊展示 5 秒引导提示。 |
-| **胶囊交互深度精修** | 锁定三档胶囊宽度（`240 / 280 / 340`）消除切换漂移；悬停工具栏新增失焦/拖拽/看门狗三层自动收起；修复多子任务挤压顶部胶囊条并支持连续录入自动滚底。 |
-| **macOS 稳定性根治** | 文件保存/导入对话框与系统调用全量异步化（+ Base64 传输），彻底根治 macOS 导出分享海报与备份卡死；同步修复录入任务时 macOS 输入法候选框被遮挡。 |
+| `Alt + Space` | 呼出 / 隐藏一句话极速录入 |
+| `Alt + M` | 切换主面板 / 悬浮时间胶囊 |
+| `Alt + L` | 开关鼠标穿透锁定（按需启用） |
 
-## 系统架构与核心操作路径
+### 架构与更多实机演示
 
-> **推荐在线交互探索**：前往 **[交互式架构与操作路径图解](https://stupidwolfchen.github.io/FloatPlan/diagram.html)**，支持层级筛选、点击模块高亮上下游链路与一键导出纯矢量 SVG；或直接访问 **[在线桌面体验页](https://stupidwolfchen.github.io/FloatPlan)** 实时试玩。
+> 推荐打开 **[交互式架构与操作路径图解](https://stupidwolfchen.github.io/FloatPlan/diagram.html)** 点击模块查看完整链路，或前往 **[在线体验页](https://stupidwolfchen.github.io/FloatPlan)** 免安装试玩。
 
-### 1. 系统架构图
+<details>
+<summary><strong>展开查看：系统架构图 &amp; 核心操作路径图</strong></summary>
+
+<br />
 
 <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html?view=arch">
   <img src="docs/diagrams/arch-light.svg#gh-light-mode-only" alt="微澜 RippleDesk 系统架构图（浅色）" width="100%" />
   <img src="docs/diagrams/arch-dark.svg#gh-dark-mode-only" alt="微澜 RippleDesk 系统架构图（深色）" width="100%" />
 </a>
 
-### 2. 核心操作路径图
+<br />
 
 <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html?view=flow">
   <img src="docs/diagrams/flow-light.svg#gh-light-mode-only" alt="微澜 RippleDesk 核心操作路径图（浅色）" width="100%" />
   <img src="docs/diagrams/flow-dark.svg#gh-dark-mode-only" alt="微澜 RippleDesk 核心操作路径图（深色）" width="100%" />
 </a>
 
+</details>
+
 <details>
-<summary><strong>按需展开：查看实机操作 GIF 片段（6 组）</strong></summary>
+<summary><strong>展开查看：6 组单项功能 GIF 片段</strong></summary>
 
 <br />
 
@@ -71,7 +98,7 @@
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/demo_02_quick_capture_nlp.gif" alt="一句话快速记录" width="240" /><br />
-      <sub><strong>02 · 一句话速记</strong><br />自然语言与轻重/时间/周期标签双向联动</sub>
+      <sub><strong>02 · 一句话速记</strong><br />自然语言与标签双向实时联动</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/demo_03_subtask_ripple.gif" alt="子步骤拖拽与露珠反馈" width="240" /><br />
@@ -81,11 +108,11 @@
   <tr>
     <td align="center" width="33%">
       <img src="docs/assets/demo_05_calendar_view.gif" alt="日历跨天排期" width="240" /><br />
-      <sub><strong>04 · 日历与周期推演</strong><br />纵览每日排期、未来周期预计与温和顺延</sub>
+      <sub><strong>04 · 日历与周期推演</strong><br />纵览每日排期与未来周期预计</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/demo_04_trajectory_theme.gif" alt="专注轨迹与夜露暗色" width="240" /><br />
-      <sub><strong>05 · 轨迹复盘与隐私海报</strong><br />7/30 日节律洞察与 3:4 高清图文分享</sub>
+      <sub><strong>05 · 轨迹复盘与水彩海报</strong><br />7/30 日节律洞察与双版式图文分享</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/demo_06_rhythm_and_settings.gif" alt="今日专注看板与 8 套主题" width="240" /><br />
@@ -96,46 +123,14 @@
 
 </details>
 
-## 核心亮点
+<details id="ai-工具接入可选">
+<summary><strong>展开查看：AI 工具接入（MCP / CLI / 本地 API，可选）</strong></summary>
 
-- **悬浮时间胶囊 & 贴边定时轻探** — 一键贴边收成半透明胶囊，在 macOS 全屏工作区之上稳定悬浮不抢焦点；贴边隐藏后默认每 15 分钟轻探展示进行中任务 5.5 秒后柔和收回，支持自定义间隔、关闭及真实桌面位置 1:1 实景预览。
-- **一句话极速录入（`Alt + Space`）** — 直接输入自然语言（如 `每周五 17:00 写周报 必做 30m`），下方优先级、时间与重复周期实时联动；默认温和 3 档标签（必做 / 常规 / 稍后），可按需切换 `P0–P3`。
-- **全栈周期任务 & 日历联动** — 支持每日、工作日（自动跳过周末）与每周指定星期+具体提醒时间；勾选完成自动续期并重置子步骤，日历视图同步呈现未来「周期预计」排期。
-- **微澜沉浸感与情绪价值收尾** — 纯本地合成微雨 / 溪流 / 林风三款离线白噪音，开会共享屏幕一键「投屏免打扰」；「轨迹」支持手机 3:4 & 电脑 16:9 双版式水彩隐私海报，结束一天时还有温暖克制的「今日收工」退出仪式。
-- **8 套护眼主题 & 100% 纯本地存储** — 暖瓷白 / 夜露青黛等 8 套校准对比度的亮暗主题、5 套字体预设与中英双语；本地 SQLite 存储 + 7 天自动快照，零账号、零云端、零遥测。
+<br />
 
-## 下载与安装
+在 **「设置 → 通用 → AI 工具接入」** 开启开关即可，让 Claude Code、Cursor、Claude Desktop、Codex 或本地脚本直接读写当日任务并同步到桌面胶囊（全部经由运行中的桌面服务通信，不离线直写数据库）：
 
-前往 **[GitHub Releases](https://github.com/stupidwolfchen/FloatPlan/releases/latest)** 下载对应平台安装包：
-
-- **macOS（Apple Silicon & Intel 通用包）**：下载 `RippleDesk_*_universal.dmg`，拖入「应用程序」文件夹。
-- **Windows（x64）**：下载 `RippleDesk_*_x64-setup.exe` 或 `RippleDesk_*_x64_en-US.msi` 双击安装。
-
-> **首次启动与升级提示**：
-> - **macOS**：开源项目暂未公证，如遇「已损坏/无法验证开发者」提示，在终端运行 `xattr -cr /Applications/RippleDesk.app` 即可（或在「系统设置 → 隐私与安全性」点击「仍要打开」）。
-> - **Windows**：如遇 SmartScreen 提示，点击 **「更多信息」→「仍要运行」**。
-> - **旧版无缝升级**：底层应用标识（`com.floatplan.desktop`）不变，历史任务、专注记录、设置与 7 天备份自动保留。
-
-## 全局快捷键
-
-均可在 **「设置 → 快捷键」** 中自定义：
-
-| 默认快捷键 | 功能 |
-| --- | --- |
-| `Alt + Space` | 呼出 / 隐藏极速录入 |
-| `Alt + M` | 切换主面板 / 时间胶囊 |
-| `Alt + L` | 开关鼠标穿透锁定（按需启用） |
-
-## AI 工具接入（可选）
-
-内置本地 **MCP Server**、**CLI** 与 **HTTP REST API**，可让 Claude Code、Cursor、Claude Desktop、Codex 或本地脚本直接查询当日容量、拆解子任务并实时同步进度到桌面胶囊。
-
-<details>
-<summary><strong>展开查看 MCP / CLI / 本地 API 配置</strong></summary>
-
-保持桌面端运行并在 **「设置 → 通用 → AI 工具接入」** 开启开关即可（均经由运行中的桌面服务通信，不离线直写 SQLite）。
-
-- **MCP Server**（`floatplan mcp`，内置 13 个工具；设置页支持一键复制带完整路径的配置 JSON）：
+- **MCP Server**（`floatplan mcp`，内置 13 个工具；设置页可一键复制完整路径 JSON）：
   ```json
   {
     "mcpServers": {
@@ -146,27 +141,98 @@
     }
   }
   ```
-- **CLI**（全命令支持 `--json`）：
+- **CLI**（支持 `--json`）：
   ```bash
   floatplan cli summary --json
   floatplan cli add "重构鉴权流程" --subtask "更新 Token 解析" --subtask "补充测试" --json
   floatplan cli done <task_id> --json
   ```
 - **本地 HTTP API**：`http://127.0.0.1:21740/api/v1`（端口 `21740–21760`，Bearer Token 存于 `<app_data_dir>/api.json`）。
-- **现成 Agent Skill**：将 [`skills/floatplan/SKILL.md`](skills/floatplan/SKILL.md) 导入 AI 编程助手即可按容量规范协作。
+- **现成 Agent Skill**：将 [`skills/floatplan/SKILL.md`](skills/floatplan/SKILL.md) 导入 AI 编程助手即可使用。
 
 </details>
 
-## 本地开发与协议
+---
 
-基于 **Tauri v2**、**Rust**、**React 19**、**TypeScript** 与 **Tailwind CSS** 构建（需 Node.js 22+、Rust 与 `cargo-tauri` v2）。
+## macOS 开发入门
+
+> **只想直接使用？** 前往 [GitHub Releases](https://github.com/stupidwolfchen/FloatPlan/releases/latest) 下载 `RippleDesk_*_universal.dmg`（同时支持 Apple Silicon 与 Intel）拖入「应用程序」。开源应用暂未公证，如首次打开提示「已损坏/无法验证开发者」，终端执行 `xattr -cr /Applications/RippleDesk.app` 即可。
+
+### 1. 环境准备
+
+- **Xcode 命令行工具**：`xcode-select --install`
+- **Node.js 22+**：推荐使用 `brew install node@22` 或 `nvm`
+- **Rust 工具链**：`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
+- **Tauri CLI v2**：`cargo install tauri-cli --version "^2"`
+
+### 2. 克隆与启动
 
 ```bash
+git clone https://github.com/stupidwolfchen/FloatPlan.git
+cd FloatPlan
 npm install
-cargo tauri dev     # 启动开发模式
-npm test            # 前端测试（Rust：cargo test --manifest-path src-tauri/Cargo.toml）
-cargo tauri build   # 打包生产版本
+cargo tauri dev     # 启动桌面端热重载开发模式
 ```
 
-- **本地数据库**：macOS `~/Library/Application Support/com.floatplan.desktop/floatplan.db` · Windows `%APPDATA%\com.floatplan.desktop\floatplan.db`
-- **相关链接**：[在线体验](https://stupidwolfchen.github.io/FloatPlan) · [交互架构图](https://stupidwolfchen.github.io/FloatPlan/diagram.html) · [更新日志](CHANGELOG.md) · [反馈 Issue](https://github.com/stupidwolfchen/FloatPlan/issues) · [MIT 协议](LICENSE)
+### 3. 测试与打包
+
+```bash
+npm test                                        # 运行前端单元测试
+cargo test --manifest-path src-tauri/Cargo.toml # 运行 Rust 后端测试
+cargo tauri build                               # 构建当前架构 .app / .dmg
+cargo tauri build --target universal-apple-darwin # 构建 Apple Silicon + Intel 通用包
+```
+
+- **本地数据目录**：`~/Library/Application Support/com.floatplan.desktop/floatplan.db`
+
+---
+
+## Windows 开发入门
+
+> **只想直接使用？** 前往 [GitHub Releases](https://github.com/stupidwolfchen/FloatPlan/releases/latest) 下载 `RippleDesk_*_x64-setup.exe` 或 `RippleDesk_*_x64_en-US.msi` 双击安装。如遇 SmartScreen 提示，点击 **「更多信息」→「仍要运行」**。
+
+### 1. 环境准备
+
+- **Visual Studio C++ 构建工具**：安装 [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)，勾选 **「使用 C++ 的桌面开发」**
+- **WebView2 Runtime**：Windows 11 默认自带；Windows 10 如未安装可从微软官网安装 Evergreen Runtime
+- **Node.js 22+**：安装 [Node.js LTS](https://nodejs.org/)
+- **Rust 工具链**：运行 [rustup-init.exe](https://rustup.rs/)（选择 MSVC 工具链）
+- **Tauri CLI v2**：在 PowerShell 中执行 `cargo install tauri-cli --version "^2"`
+
+### 2. 克隆与启动
+
+```powershell
+git clone https://github.com/stupidwolfchen/FloatPlan.git
+cd FloatPlan
+npm install
+cargo tauri dev     # 启动桌面端热重载开发模式
+```
+
+### 3. 测试与打包
+
+```powershell
+npm test                                        # 运行前端单元测试
+cargo test --manifest-path src-tauri/Cargo.toml # 运行 Rust 后端测试
+cargo tauri build                               # 生成 .exe (NSIS) 与 .msi 安装包
+```
+
+- **本地数据目录**：`%APPDATA%\com.floatplan.desktop\floatplan.db`
+
+---
+
+## 升级历史
+
+> **无损升级说明**：从任意旧版本（包括早期 `FloatPlan`）覆盖安装升级，底层目录（`com.floatplan.desktop`）与本地 SQLite 数据库、7 天自动备份均 **100% 自动继承**。完整记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+| 版本 | 日期 | 核心更新摘要 |
+| --- | --- | --- |
+| **v0.1.5** | 2026-12-13 | 精简设置页为 4 大功能标签；胶囊尺寸、贴边轻探与休息/任务提醒预览统一在真实胶囊位置弹出且严格非激活/可穿透；轨迹海报重绘为手机 `3:4` + 电脑 `16:9` 水彩双版式；修复三档胶囊悬停工具栏换行与滚动条、macOS 导出/备份卡死及输入法候选框遮挡，完成全链路体验审计修复。 |
+| **v0.1.4** | 2026-12-12 | 新增可交互新手示范与 30 秒速查卡、全栈周期任务（每日/工作日/每周）与日历未来推演、离线白噪音（微雨/溪流/林风）、一键投屏免打扰、边缘贴边定时轻探与「今日收工」退出仪式；根治 macOS 胶囊快速展开裁切问题。 |
+| **v0.1.3** | 2026-12-11 | 品牌焕新为「微澜 RippleDesk」；Apple Bento 视觉重构与 8 套对比度校准主题、5 套字体；新增日历视图、轨迹复盘与水彩隐私分享海报、胶囊优先级配色联动、自然语言与标签双向同步及 1 小时最近删除撤回。 |
+| **v0.1.2** | 2026-12-09 | 发布跨平台桌面悬浮计划与 4 项并行专注工具（macOS Universal & Windows x64），支持 `Alt + Space` 速记、全屏悬浮时间胶囊、本地 SQLite 7 天备份及 MCP / CLI / 本地 REST API。 |
+
+---
+
+<div align="center">
+  <sub>基于 Tauri v2 · Rust · React 19 · TypeScript · Tailwind CSS 构建 · <a href="LICENSE">MIT License</a> · <a href="https://github.com/stupidwolfchen/FloatPlan/issues">问题反馈</a></sub>
+</div>

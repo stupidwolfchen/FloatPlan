@@ -2,7 +2,7 @@
   <img src="src-tauri/icons/128x128.png" width="76" alt="RippleDesk (微澜)" />
   <h1>RippleDesk · 微澜</h1>
   <p><strong>Keep today gently afloat. Turn focus into quiet ripples.</strong></p>
-  <p>A calm, local-first floating daily focus companion for macOS &amp; Windows.<br />Edge-peeking Focus Capsule, offline ambient soundscapes, recurring tasks, 8 eye-friendly themes, and optional MCP / CLI / Local API integration.</p>
+  <p>A lightweight, local-first floating focus &amp; daily task companion for macOS &amp; Windows.<br />Edge-peeking Focus Capsule, plain-language Quick Capture, recurring tasks &amp; Calendar, offline ambient soundscapes, watercolor recap posters, and optional AI integration.</p>
 
   <p>
     <a href="README.md">简体中文</a> | <strong>English</strong> | <a href="https://stupidwolfchen.github.io/FloatPlan">Live Demo</a> | <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">Interactive Diagram</a> | <a href="CHANGELOG.md">Changelog</a>
@@ -26,40 +26,67 @@
     <a href="#ai-tool-integration-optional"><img src="https://img.shields.io/badge/AI--Ready-MCP%20%7C%20CLI%20%7C%20REST-6366F1?style=flat-square" alt="AI-Ready: MCP | CLI | REST" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-38BDF8?style=flat-square" alt="License: MIT" /></a>
   </p>
+
+  <br />
+  <img src="docs/assets/en/floatplan-workflow-demo.gif" alt="RippleDesk end-to-end feature workflow demo" width="520" />
+  <p><sub>Quick Capture → Subtask Ripple → Floating Capsule → Calendar &amp; Watercolor Poster → 4-Tab Settings &amp; Dark Theme</sub></p>
 </div>
 
-## What's New in v0.1.5 · Why Upgrade Now
+## Contents
 
-> Upgrading from `v0.1.4` or earlier (including legacy `FloatPlan`) is **100% lossless** — the local SQLite database (`com.floatplan.desktop`) and 7-day automatic backups carry over seamlessly.
+- [Features](#features)
+- [macOS Quick Start &amp; Dev Guide](#macos-quick-start--dev-guide)
+- [Windows Quick Start &amp; Dev Guide](#windows-quick-start--dev-guide)
+- [Upgrade History](#upgrade-history)
 
-| Area | v0.1.5 Upgrade Highlights |
+---
+
+## Features
+
+### Core Experience
+
+- **Floating Focus Capsule & Edge Peek**: Collapse the panel into a translucent edge-docked capsule that floats cleanly above fullscreen Spaces without stealing focus. When tucked at the edge, it gently peeks on your schedule for a few seconds and slides back.
+- **Real-Position 1:1 Previews**: Previewing capsule size, periodic edge peek, or rest/task reminders renders a non-activating, click-through preview right at your capsule's real desktop screen position.
+- **Plain-Language Quick Capture (`Alt + Space`)**: Type naturally (`Every Fri 17:00 Sync release log P0 30m`) and watch priority, time, duration, and repeat tags sync live. Uses calm 3-tier labels (*Must-do / Regular / Later*) by default, with optional `P0–P3`.
+- **Subtasks, Calendar & Full-Stack Recurrence**: Break tasks into drag-sortable subtasks; set daily, weekday (auto-skipping weekends), or custom weekly schedules that auto-renew on completion and project onto the Calendar view.
+- **Offline Ambient Soundscapes & Watercolor Posters**: Built-in local Web Audio rain/stream/forest soundscapes and 1-click Screen-Share DND; export watermark-free **Mobile `3:4`** or **Desktop `16:9`** watercolor recap posters from Journey, and close your day with a calm "Wrap Up Today" summary.
+- **Streamlined 4-Tab Settings & Local-First Privacy**: Settings are grouped cleanly into **Look / Capsule / Alerts / General**, with 8 contrast-audited light & dark themes and 5 font presets. Everything stays in local SQLite with 7-day automatic backups — zero account, zero cloud, zero telemetry.
+
+### Global Shortcuts
+
+Customizable in **Settings → General**:
+
+| Default | Action |
 | --- | --- |
-| **Dual-Layout Watercolor Posters** | Redesigned Trajectory share posters in editorial watercolor style with **Mobile `3:4` (`900×1200`)** and **Desktop `16:9` (`1600×900`)** layouts and clean watermark-free exports. |
-| **Real-Position Capsule Previews** | Previewing **Capsule Size** or **Periodic Edge Peek** in Settings now renders a live 1:1 floating preview right at your capsule's real desktop screen position. |
-| **Fluid Motion & Cleaner Tray** | Smoother panel ↔ capsule exit transitions, idle view prefetching, unified modal exits, dynamic single-action system tray menu with native DND checkmark, and a 5s first-collapse hint. |
-| **Capsule Interaction Polish** | Locked 3-tier capsule widths (`240 / 280 / 340`) with click/double-click debounce, 3-layer hover toolbar auto-dismiss (blur, drag, watchdog), and scroll-safe multi-subtask entry. |
-| **macOS Stability & IME Fix** | Converted file dialogs and blocking commands to async `spawn_blocking` + Base64 transfer to eliminate macOS PNG export/backup freezes; restored macOS IME candidate visibility. |
+| `Alt + Space` | Open / hide Quick Capture |
+| `Alt + M` | Toggle Main Panel / Focus Capsule |
+| `Alt + L` | Toggle click-through lock (opt-in) |
 
-## Architecture & Core User Flow
+### Architecture & More Clips
 
-> **Explore interactively**: Open the **[Interactive Architecture & User Flow Diagram](https://stupidwolfchen.github.io/FloatPlan/diagram.html)** to filter layers, highlight node connections, and export light/dark vector SVGs — or try the **[Live Web Demo](https://stupidwolfchen.github.io/FloatPlan)**.
+> Open the **[Interactive Architecture & User Flow Diagram](https://stupidwolfchen.github.io/FloatPlan/diagram.html)** to explore modules and data flow, or try the **[Live Web Demo](https://stupidwolfchen.github.io/FloatPlan)** right in your browser.
 
-### 1. System Architecture
+<details>
+<summary><strong>Expand: System Architecture &amp; Core User Flow Diagrams</strong></summary>
+
+<br />
 
 <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html?view=arch">
   <img src="docs/diagrams/arch-light.svg#gh-light-mode-only" alt="RippleDesk System Architecture (Light)" width="100%" />
   <img src="docs/diagrams/arch-dark.svg#gh-dark-mode-only" alt="RippleDesk System Architecture (Dark)" width="100%" />
 </a>
 
-### 2. Core User Flow
+<br />
 
 <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html?view=flow">
   <img src="docs/diagrams/flow-light.svg#gh-light-mode-only" alt="RippleDesk Core User Flow (Light)" width="100%" />
   <img src="docs/diagrams/flow-dark.svg#gh-dark-mode-only" alt="RippleDesk Core User Flow (Dark)" width="100%" />
 </a>
 
+</details>
+
 <details>
-<summary><strong>Expand: Watch Recorded UI Clips (6 GIFs)</strong></summary>
+<summary><strong>Expand: 6 Focused UI Clips (GIFs)</strong></summary>
 
 <br />
 
@@ -71,11 +98,11 @@
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/en/demo_02_quick_capture_nlp.gif" alt="Quick Capture live NLP linkage" width="240" /><br />
-      <sub><strong>02 · Quick Capture</strong><br />Plain-language input synced with priority, time &amp; recurrence</sub>
+      <sub><strong>02 · Quick Capture</strong><br />Plain-language input synced with tags live</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/en/demo_03_subtask_ripple.gif" alt="Subtasks drag reorder and ripple feedback" width="240" /><br />
-      <sub><strong>03 · Subtasks &amp; Ripples</strong><br />Drag-to-reorder steps with gentle completion feedback</sub>
+      <sub><strong>03 · Subtasks &amp; Ripples</strong><br />Drag-to-reorder steps with gentle feedback</sub>
     </td>
   </tr>
   <tr>
@@ -85,7 +112,7 @@
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/en/demo_04_trajectory_theme.gif" alt="Trajectory review and dark theme" width="240" /><br />
-      <sub><strong>05 · Trajectory &amp; Privacy Poster</strong><br />7/30-day rhythm insights &amp; 3:4 shareable poster</sub>
+      <sub><strong>05 · Journey &amp; Watercolor Poster</strong><br />7/30-day rhythm insights &amp; dual-layout share card</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/en/demo_06_rhythm_and_settings.gif" alt="Today Focus Board and 8 themes" width="240" /><br />
@@ -96,44 +123,12 @@
 
 </details>
 
-## Highlights
+<details id="ai-tool-integration-optional">
+<summary><strong>Expand: AI Tool Integration (MCP / CLI / Local API, Optional)</strong></summary>
 
-- **Focus Capsule & Edge Peek** — Collapse into a translucent edge-docked capsule that floats above macOS fullscreen Spaces without stealing focus. Gently peeks every 15 minutes (configurable with live 1:1 real-position desktop preview) to keep your active task in sight.
-- **Instant Quick Capture (`Alt + Space`)** — Type naturally and watch priority, time, and recurrence chips sync live. Calm 3-tier labels (*Must-do / Regular / Later*) by default, with optional `P0–P3` mode.
-- **Full-Stack Recurrence & Calendar Projection** — Set daily, workday (auto-skipping weekends), or weekly reminders with custom weekdays and `HH:mm` times; completing a task auto-schedules the next cycle and projects future occurrences on Calendar.
-- **Offline Ambient Soundscapes & Warm Exit Ritual** — Built-in Web Audio rain/stream/forest white noise, 1-click Screen-Share DND, privacy-masked mobile 3:4 & desktop 16:9 watercolor Trajectory posters, and a calm "Wrap Up Today" exit summary.
-- **8 Eye-Friendly Themes & 100% Local-First** — 4 light + 4 dark contrast-audited themes, 5 font presets, Auto/EN/中文 UI, and local SQLite with 7-day automatic backups. Zero account, zero cloud, zero telemetry.
+<br />
 
-## Download & Install
-
-Grab the latest build from **[GitHub Releases](https://github.com/stupidwolfchen/FloatPlan/releases/latest)**:
-
-- **macOS (Universal — Apple Silicon & Intel)**: Download `RippleDesk_*_universal.dmg` and drag `RippleDesk.app` to **Applications**.
-- **Windows (x64)**: Download `RippleDesk_*_x64-setup.exe` or `RippleDesk_*_x64_en-US.msi` and run the installer.
-
-> **First-Launch & Upgrade Tip**:
-> - **macOS**: Because this open-source app is unsigned, run `xattr -cr /Applications/RippleDesk.app` in Terminal if Gatekeeper blocks first launch (or allow it in *System Settings → Privacy & Security*).
-> - **Windows**: Click **More info → Run anyway** if SmartScreen prompts.
-> - **Seamless Upgrade**: The app identifier (`com.floatplan.desktop`) and local SQLite path remain unchanged — your existing tasks, focus history, and backups carry over automatically.
-
-## Global Shortcuts
-
-Customizable in **Settings → Keys**:
-
-| Default | Action |
-| --- | --- |
-| `Alt + Space` | Open / hide Quick Capture |
-| `Alt + M` | Toggle Main Panel / Focus Capsule |
-| `Alt + L` | Toggle click-through lock (opt-in) |
-
-## AI Tool Integration (Optional)
-
-RippleDesk ships with a local **MCP Server**, **CLI**, and **HTTP REST API** so AI coding assistants (Claude Code, Cursor, Claude Desktop, Codex) or scripts can check daily capacity and update tasks live in your desktop capsule.
-
-<details>
-<summary><strong>Expand MCP / CLI / Local API setup</strong></summary>
-
-Enable **Settings → General → AI Tool Integration** while RippleDesk is running (all channels communicate with the running desktop service; no offline SQLite writes).
+Enable **Settings → General → AI Tool Integration** while RippleDesk is running so Claude Code, Cursor, Claude Desktop, Codex, or local scripts can read capacity and update tasks live in your desktop capsule (all channels talk to the running desktop service; no offline SQLite writes):
 
 - **MCP Server** (`floatplan mcp` — 13 built-in tools; 1-click full-path JSON copy in Settings):
   ```json
@@ -146,27 +141,98 @@ Enable **Settings → General → AI Tool Integration** while RippleDesk is runn
     }
   }
   ```
-- **CLI** (all commands support `--json`):
+- **CLI** (supports `--json`):
   ```bash
   floatplan cli summary --json
   floatplan cli add "Refactor auth" --subtask "Update parser" --subtask "Run tests" --json
   floatplan cli done <task_id> --json
   ```
 - **Local HTTP REST API**: `http://127.0.0.1:21740/api/v1` (ports `21740–21760`, Bearer token in `<app_data_dir>/api.json`).
-- **Agent Skill**: Drop [`skills/floatplan/SKILL.md`](skills/floatplan/SKILL.md) into your AI coding assistant for capacity-aware planning.
+- **Agent Skill**: Drop [`skills/floatplan/SKILL.md`](skills/floatplan/SKILL.md) into your AI coding assistant.
 
 </details>
 
-## Development & License
+---
 
-Built with **Tauri v2**, **Rust**, **React 19**, **TypeScript**, and **Tailwind CSS** (requires Node.js 22+, Rust, and `cargo-tauri` v2).
+## macOS Quick Start & Dev Guide
+
+> **Just want to install?** Download `RippleDesk_*_universal.dmg` (Apple Silicon & Intel) from [GitHub Releases](https://github.com/stupidwolfchen/FloatPlan/releases/latest) and drag `RippleDesk.app` to **Applications**. Because this open-source app is unsigned, run `xattr -cr /Applications/RippleDesk.app` in Terminal if Gatekeeper blocks first launch.
+
+### 1. Prerequisites
+
+- **Xcode Command Line Tools**: `xcode-select --install`
+- **Node.js 22+**: via `brew install node@22` or `nvm`
+- **Rust Toolchain**: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
+- **Tauri CLI v2**: `cargo install tauri-cli --version "^2"`
+
+### 2. Clone & Run
 
 ```bash
+git clone https://github.com/stupidwolfchen/FloatPlan.git
+cd FloatPlan
 npm install
-cargo tauri dev     # run in dev mode
-npm test            # frontend tests (Rust: cargo test --manifest-path src-tauri/Cargo.toml)
-cargo tauri build   # production bundle
+cargo tauri dev     # launch desktop app with hot reload
 ```
 
-- **Local DB**: macOS `~/Library/Application Support/com.floatplan.desktop/floatplan.db` · Windows `%APPDATA%\com.floatplan.desktop\floatplan.db`
-- **Links**: [Live Demo](https://stupidwolfchen.github.io/FloatPlan) · [Interactive Diagram](https://stupidwolfchen.github.io/FloatPlan/diagram.html) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/stupidwolfchen/FloatPlan/issues) · [MIT License](LICENSE)
+### 3. Test & Build
+
+```bash
+npm test                                          # frontend unit tests
+cargo test --manifest-path src-tauri/Cargo.toml   # Rust backend tests
+cargo tauri build                                 # build .app / .dmg for current arch
+cargo tauri build --target universal-apple-darwin # build Universal (Apple Silicon + Intel)
+```
+
+- **Local SQLite path**: `~/Library/Application Support/com.floatplan.desktop/floatplan.db`
+
+---
+
+## Windows Quick Start & Dev Guide
+
+> **Just want to install?** Download `RippleDesk_*_x64-setup.exe` or `RippleDesk_*_x64_en-US.msi` from [GitHub Releases](https://github.com/stupidwolfchen/FloatPlan/releases/latest) and run the installer. Click **More info → Run anyway** if SmartScreen prompts.
+
+### 1. Prerequisites
+
+- **Visual Studio C++ Build Tools**: Install [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with **Desktop development with C++**
+- **WebView2 Runtime**: Pre-installed on Windows 11; install Microsoft Evergreen WebView2 on Windows 10 if missing
+- **Node.js 22+**: Install [Node.js LTS](https://nodejs.org/)
+- **Rust Toolchain**: Run [rustup-init.exe](https://rustup.rs/) (MSVC target)
+- **Tauri CLI v2**: Run `cargo install tauri-cli --version "^2"` in PowerShell
+
+### 2. Clone & Run
+
+```powershell
+git clone https://github.com/stupidwolfchen/FloatPlan.git
+cd FloatPlan
+npm install
+cargo tauri dev     # launch desktop app with hot reload
+```
+
+### 3. Test & Build
+
+```powershell
+npm test                                        # frontend unit tests
+cargo test --manifest-path src-tauri/Cargo.toml # Rust backend tests
+cargo tauri build                               # build .exe (NSIS) & .msi installers
+```
+
+- **Local SQLite path**: `%APPDATA%\com.floatplan.desktop\floatplan.db`
+
+---
+
+## Upgrade History
+
+> **100% Lossless Upgrades**: Installing a new release over any older version (including legacy `FloatPlan`) automatically preserves your local SQLite database (`com.floatplan.desktop`) and 7-day automatic backups. See [CHANGELOG.md](CHANGELOG.md) for full details.
+
+| Version | Date | Highlights |
+| --- | --- | --- |
+| **v0.1.5** | 2026-12-13 | Streamlined Settings into 4 functional tabs; unified capsule size, edge-peek, and rest/task reminder previews to appear at the real capsule screen position with strictly non-activating click-through behavior; redesigned watercolor recap posters (`3:4` mobile & `16:9` desktop); fixed hover toolbar wrapping/scrollbars across all 3 sizes, macOS export/backup freezes, IME candidate visibility, and full v0.1.5 audit items. |
+| **v0.1.4** | 2026-12-12 | Added interactive onboarding tasks & 30s Quick Guide, full-stack recurring tasks (daily/weekdays/weekly) with Calendar projections, offline ambient soundscapes (rain/stream/forest), 1-click Screen-Share DND, periodic Edge Peek, and "Wrap Up Today" exit ritual; eliminated macOS rapid-expand capsule clipping. |
+| **v0.1.3** | 2026-12-11 | Rebranded to **RippleDesk (微澜)**; Apple Bento visual redesign with 8 contrast-audited themes & 5 font presets; added Calendar view, Journey insights & watercolor share posters, priority-tinted capsule accents, live NLP-to-tag sync, and 1-hour Recently Deleted restore. |
+| **v0.1.2** | 2026-12-09 | Initial cross-platform release (macOS Universal & Windows x64) with 4-task parallel focus, `Alt + Space` Quick Capture, fullscreen-safe Focus Capsule, local SQLite 7-day backups, and MCP / CLI / Local REST API. |
+
+---
+
+<div align="center">
+  <sub>Built with Tauri v2 · Rust · React 19 · TypeScript · Tailwind CSS · <a href="LICENSE">MIT License</a> · <a href="https://github.com/stupidwolfchen/FloatPlan/issues">Report an Issue</a></sub>
+</div>
