@@ -4,7 +4,7 @@ import { App } from './App';
 import { isTauriEnv } from './lib/api';
 import './styles/index.css';
 
-// Tag OS platform on <html> so CSS can optimize transparent WebView2 compositing on Windows
+// Tag OS platform, runtime, and reduced-effects mode on <html>
 (() => {
   const ua = typeof navigator !== 'undefined' ? `${navigator.userAgent} ${navigator.platform}` : '';
   if (/win/i.test(ua)) {
@@ -13,6 +13,16 @@ import './styles/index.css';
     document.documentElement.dataset.platform = 'macos';
   } else {
     document.documentElement.dataset.platform = 'other';
+  }
+
+  const inTauri = isTauriEnv();
+  document.documentElement.dataset.runtime = inTauri ? 'tauri' : 'browser';
+  const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  if (
+    !inTauri &&
+    ((typeof navigator !== 'undefined' && navigator.webdriver) || searchParams?.get('lite') === '1')
+  ) {
+    document.documentElement.dataset.reducedEffects = 'true';
   }
 })();
 
