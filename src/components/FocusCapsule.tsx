@@ -259,8 +259,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const spaceSyncTimerRef = useRef<number | null>(null);
   const edgePeekHideTimerRef = useRef<number | null>(null);
   const titleClickTimerRef = useRef<number | null>(null);
+  const capsuleRootRef = useRef<HTMLDivElement | null>(null);
   const idleCaptureInputRef = useRef<HTMLInputElement>(null);
   const pointerInsideRef = useRef(false);
+  const lastPointerMoveAtRef = useRef<number>(0);
   const undockingInFlightRef = useRef(false);
   const expandingToPanelRef = useRef(false);
 
@@ -726,8 +728,23 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }
   };
 
+  const forceDismissHover = useCallback(() => {
+    pointerInsideRef.current = false;
+    clearEnterTimer();
+    if (postUndockHoverTimerRef.current) {
+      window.clearTimeout(postUndockHoverTimerRef.current);
+      postUndockHoverTimerRef.current = null;
+    }
+    if (leaveTimerRef.current) {
+      window.clearTimeout(leaveTimerRef.current);
+      leaveTimerRef.current = null;
+    }
+    setHovered(false);
+  }, []);
+
   const handleMouseEnter = () => {
     pointerInsideRef.current = true;
+    lastPointerMoveAtRef.current = Date.now();
     if (leaveTimerRef.current) {
       window.clearTimeout(leaveTimerRef.current);
       leaveTimerRef.current = null;
@@ -737,9 +754,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     const delayMs = collapsed ? 260 : 240;
     enterTimerRef.current = window.setTimeout(() => {
       enterTimerRef.current = null;
+      if (!pointerInsideRef.current) return;
       if (collapsedRef.current) {
         void triggerUndockExpand(true);
       } else {
+        lastPointerMoveAtRef.current = Date.now();
         setHovered(true);
       }
     }, delayMs);
@@ -756,9 +775,65 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       window.clearTimeout(leaveTimerRef.current);
     }
     leaveTimerRef.current = window.setTimeout(() => {
-      setHovered(false);
+      leaveTimerRef.current = null;
+      if (!pointerInsideRef.current) {
+        setHovered(false);
+      }
     }, 340);
   };
+
+  // Fallback dismissal for non-activating floating windows where WKWebView/OS may drop DOM mouseleave
+  useEffect(() => {
+    const onWindowBlur = () => {
+      forceDismissHover();
+    };
+    const onDocumentMouseLeave = () => {
+      pointerInsideRef.current = false;
+      clearEnterTimer();
+      if (postUndockHoverTimerRef.current) {
+        window.clearTimeout(postUndockHoverTimerRef.current);
+        postUndockHoverTimerRef.current = null;
+      }
+      if (leaveTimerRef.current) {
+        window.clearTimeout(leaveTimerRef.current);
+      }
+      leaveTimerRef.current = window.setTimeout(() => {
+        leaveTimerRef.current = null;
+        if (!pointerInsideRef.current) {
+          setHovered(false);
+        }
+      }, 180);
+    };
+    window.addEventListener('blur', onWindowBlur);
+    document.addEventListener('mouseleave', onDocumentMouseLeave);
+    return () => {
+      window.removeEventListener('blur', onWindowBlur);
+      document.removeEventListener('mouseleave', onDocumentMouseLeave);
+    };
+  }, [forceDismissHover]);
+
+  // Watchdog while hover toolbar is open: if no pointer activity and :hover is no longer matched, auto-dismiss
+  useEffect(() => {
+    if (!hovered) return;
+    lastPointerMoveAtRef.current = Date.now();
+    const onPointerMove = () => {
+      lastPointerMoveAtRef.current = Date.now();
+    };
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    const watchdogId = window.setInterval(() => {
+      const idleMs = Date.now() - lastPointerMoveAtRef.current;
+      if (idleMs < 1400) return;
+      const rootEl = capsuleRootRef.current;
+      const stillHovered = rootEl ? rootEl.matches(':hover') : false;
+      if (!stillHovered) {
+        forceDismissHover();
+      }
+    }, 700);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.clearInterval(watchdogId);
+    };
+  }, [hovered, forceDismissHover]);
 
   const handlePillPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -776,7 +851,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }
     if (Math.hypot(e.clientX - st.x, e.clientY - st.y) >= 4) {
       st.dragged = true;
-      clearEnterTimer();
+      forceDismissHover();
       void api.startWindowDrag().then(() => api.finishCapsuleDrag());
     }
   };
@@ -813,6 +888,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest('button') || target.closest('input')) return;
+    forceDismissHover();
     void api.startWindowDrag().then(() => api.finishCapsuleDrag());
   };
 
@@ -1337,6 +1413,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
     return (
       <div
+        ref={capsuleRootRef}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         className="h-full w-full p-[1px] bg-transparent flex flex-col select-none"
@@ -1872,6 +1949,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
   return (
     <div
+      ref={capsuleRootRef}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       className="h-full w-full p-[1px] bg-transparent flex flex-col select-none"
