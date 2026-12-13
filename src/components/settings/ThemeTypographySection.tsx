@@ -93,7 +93,6 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
               border: `1px solid ${active ? 'var(--fp-accent-border)' : 'transparent'}`,
             }}
           >
-            {/* Circular dual-tone palette orb: base canvas + accent jewel */}
             <span
               className="relative w-7 h-7 rounded-full shrink-0 transition-transform group-hover:scale-105"
               style={{
@@ -103,7 +102,6 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
                   : 'inset 0 0 0 1px rgba(128,128,128,0.28), 0 1px 2px rgba(0,0,0,0.06)',
               }}
             >
-              {/* Subtle card-surface highlight dot */}
               <span
                 className="absolute left-1 top-1 w-2 h-2 rounded-full"
                 style={{
@@ -137,9 +135,9 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
   );
 
   return (
-    <div className="space-y-2">
-      {/* Compact Appearance Mode + Circular Dual-Tone Theme Swatches */}
-      <section className="space-y-2 rounded-2xl fp-bento-card p-2.5">
+    <div className="space-y-2.5">
+      {/* Appearance Mode + Circular Dual-Tone Theme Swatches */}
+      <section className="space-y-2 rounded-xl fp-bento-card p-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="font-medium text-xs shrink-0" style={{ color: 'var(--fp-text)' }}>
             {isZh ? '主题配色' : 'Theme'}
@@ -173,12 +171,11 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
           </div>
         </div>
 
-        {/* Preferred Light Theme (4 circular swatches) */}
         <div className="space-y-1 pt-0.5">
           <div className="flex items-center justify-between text-[10.5px] px-0.5">
             <span className="inline-flex items-center gap-1 font-medium" style={{ color: 'var(--fp-text-2)' }}>
               <Sun className="w-3 h-3" style={{ color: 'var(--fp-amber)' }} />
-              {isZh ? '亮色主题' : 'Light Themes'}
+              {isZh ? '亮色主题' : 'Light'}
             </span>
           </div>
           {renderSwatchGrid(
@@ -188,12 +185,11 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
           )}
         </div>
 
-        {/* Preferred Dark Theme (4 circular swatches) */}
         <div className="space-y-1 pt-1.5" style={{ borderTop: '1px solid var(--fp-border)' }}>
           <div className="flex items-center justify-between text-[10.5px] px-0.5">
             <span className="inline-flex items-center gap-1 font-medium" style={{ color: 'var(--fp-text-2)' }}>
               <Moon className="w-3 h-3" style={{ color: 'var(--fp-indigo)' }} />
-              {isZh ? '暗色主题' : 'Dark Themes'}
+              {isZh ? '暗色主题' : 'Dark'}
             </span>
           </div>
           {renderSwatchGrid(
@@ -204,8 +200,8 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
         </div>
       </section>
 
-      {/* Compact Global Typography Section */}
-      <section className="space-y-2 rounded-2xl fp-bento-card p-2.5">
+      {/* Global Typography */}
+      <section className="space-y-2 rounded-xl fp-bento-card p-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5">
             <Type className="w-3.5 h-3.5" style={{ color: 'var(--fp-accent)' }} />
@@ -221,7 +217,6 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
           </span>
         </div>
 
-        {/* 5 Compact Single-Row Font Preset Pills */}
         <div className="grid grid-cols-5 gap-1">
           {RECOMMENDED_FONTS.map((font) => {
             const active = prefs.fontPreset === font.id;
@@ -258,7 +253,6 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
           })}
         </div>
 
-        {/* Single-Row System Installed Font Selector */}
         <div
           className="pt-2 flex items-center gap-1.5"
           style={{ borderTop: '1px solid var(--fp-border)' }}
@@ -285,8 +279,8 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
           >
             <option value="">
               {isZh
-                ? `使用上方预设（检测到 ${systemFonts.length} 款）`
-                : `Use preset above (${systemFonts.length} found)`}
+                ? `使用上方预设（${systemFonts.length} 款）`
+                : `Use preset above (${systemFonts.length})`}
             </option>
             {systemFonts.map((f) => (
               <option key={f} value={f} style={{ fontFamily: `'${f}', sans-serif` }}>
@@ -302,44 +296,9 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
               color: 'var(--fp-text-2)',
               border: '1px solid var(--fp-border)',
             }}
-            title={isZh ? '重新扫描本机已安装字体' : 'Rescan installed system fonts'}
+            title={isZh ? '重新扫描本机字体' : 'Rescan system fonts'}
           >
             <RefreshCw className={`w-3 h-3 ${scanningFonts ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-
-        {/* Capsule Multi-Task Auto-Carousel Toggle */}
-        <div
-          className="pt-2 flex items-center justify-between gap-2"
-          style={{ borderTop: '1px solid var(--fp-border)' }}
-        >
-          <div>
-            <div className="text-[11px] font-medium" style={{ color: 'var(--fp-text)' }}>
-              {isZh ? '多专注任务自动轮播' : 'Capsule Auto-Carousel'}
-            </div>
-            <div className="text-[9.5px]" style={{ color: 'var(--fp-text-3)' }}>
-              {isZh
-                ? '悬浮胶囊每 6 秒柔和切换多个专注事项（悬停暂停）'
-                : 'Rotate multiple focused tasks every 6s (pauses on hover)'}
-            </div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={prefs.capsuleAutoCarousel}
-            onClick={() => update({ capsuleAutoCarousel: !prefs.capsuleAutoCarousel })}
-            className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-            style={{
-              backgroundColor: prefs.capsuleAutoCarousel
-                ? 'var(--fp-accent)'
-                : 'var(--fp-border-strong)',
-            }}
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform shadow-sm ${
-                prefs.capsuleAutoCarousel ? 'translate-x-[18px]' : 'translate-x-[3px]'
-              }`}
-            />
           </button>
         </div>
       </section>

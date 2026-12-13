@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   Keyboard,
+  Layers,
   Minus,
   Plus,
   RefreshCw,
@@ -59,7 +60,7 @@ interface SettingsDrawerProps {
   onOpenQuickGuide?: () => void;
 }
 
-type SettingsTab = 'appearance' | 'reminders' | 'shortcuts' | 'general';
+type SettingsTab = 'appearance' | 'capsule' | 'reminders' | 'general';
 type ShortcutSlot = 'quickCapture' | 'clickThrough' | 'toggleMode';
 
 const IS_MAC_PLATFORM =
@@ -70,50 +71,10 @@ const CAPSULE_SIZE_OPTIONS: Array<{
   value: CapsuleSize;
   label: string;
   hint: string;
-  width: number;
-  pillHeightClass: string;
-  pxClass: string;
-  dotClass: string;
-  statusClass: string;
-  titleClass: string;
-  metaClass: string;
 }> = [
-  {
-    value: 'compact',
-    label: 'compact',
-    hint: '224×30',
-    width: 224,
-    pillHeightClass: 'h-[28px]',
-    pxClass: 'px-2',
-    dotClass: 'w-1.5 h-1.5',
-    statusClass: 'text-[9.5px]',
-    titleClass: 'text-[11px]',
-    metaClass: 'text-[9.5px]',
-  },
-  {
-    value: 'standard',
-    label: 'standard',
-    hint: '264×34',
-    width: 264,
-    pillHeightClass: 'h-[32px]',
-    pxClass: 'px-2.5',
-    dotClass: 'w-2 h-2',
-    statusClass: 'text-[10.5px]',
-    titleClass: 'text-[12px]',
-    metaClass: 'text-[10px]',
-  },
-  {
-    value: 'large',
-    label: 'large',
-    hint: '328×40',
-    width: 328,
-    pillHeightClass: 'h-[38px]',
-    pxClass: 'px-3',
-    dotClass: 'w-2.5 h-2.5',
-    statusClass: 'text-[11px]',
-    titleClass: 'text-[13px]',
-    metaClass: 'text-[10.5px]',
-  },
+  { value: 'compact', label: 'compact', hint: '240×30' },
+  { value: 'standard', label: 'standard', hint: '280×34' },
+  { value: 'large', label: 'large', hint: '340×40' },
 ];
 
 const GlassToggle: React.FC<{ checked: boolean; onChange: (next: boolean) => void }> = ({
@@ -176,10 +137,49 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onOpenQuickGuide,
 }) => {
   const s = getMessages(locale).settings;
+  const isZh = locale === 'zh-CN';
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
   const [notice, setNotice] = useState<string | null>(null);
-  const [capsulePreviewStatus, setCapsulePreviewStatus] = useState<'size' | 'edge_peek' | null>(null);
+  const [capsulePreviewStatus, setCapsulePreviewStatus] = useState<'size' | 'edge_peek' | null>(
+    null,
+  );
   const capsulePreviewStatusTimerRef = useRef<number | null>(null);
+
+  const [recordingSlot, setRecordingSlot] = useState<ShortcutSlot | null>(null);
+  const [shortcutFeedback, setShortcutFeedback] = useState<{
+    ok: boolean;
+    msg: string;
+  } | null>(null);
+
+  const [aiInfo, setAiInfo] = useState<AiIntegrationInfo | null>(null);
+  const [showToken, setShowToken] = useState(false);
+  const [confirmRegen, setConfirmRegen] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<'token' | 'mcp' | 'cli' | 'curl' | null>(null);
+  const [aiFeedback, setAiFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  const [capsuleAutoCarousel, setCapsuleAutoCarousel] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleAutoCarousel,
+  );
+  const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
+    () => loadAppearancePrefs().enableClickThroughLock,
+  );
+  const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
+    () => loadAppearancePrefs().showFocusStateBadges,
+  );
+  const [aiAmbientFeedback, setAiAmbientFeedback] = useState<boolean>(
+    () => loadAppearancePrefs().aiAmbientFeedback,
+  );
+
+  useEffect(() => {
+    return subscribeAppearance((prefs) => {
+      setCapsuleAutoCarousel(prefs.capsuleAutoCarousel !== false);
+      setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
+      setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
+      setAiAmbientFeedback(prefs.aiAmbientFeedback !== false);
+    });
+  }, []);
 
   const triggerRealCapsulePreview = (kind: 'size' | 'edge_peek', overrideSize?: CapsuleSize) => {
     const targetSize = overrideSize ?? settings.capsuleSize;
@@ -189,10 +189,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       capsulePreviewStatusTimerRef.current = null;
     }
     setCapsulePreviewStatus(kind);
-    capsulePreviewStatusTimerRef.current = window.setTimeout(() => {
-      setCapsulePreviewStatus(null);
-      capsulePreviewStatusTimerRef.current = null;
-    }, kind === 'edge_peek' ? 6200 : 3400);
+    capsulePreviewStatusTimerRef.current = window.setTimeout(
+      () => {
+        setCapsulePreviewStatus(null);
+        capsulePreviewStatusTimerRef.current = null;
+      },
+      kind === 'edge_peek' ? 6200 : 3400,
+    );
 
     void api
       .showCapsulePreview({
@@ -217,42 +220,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       void api.hideCapsulePreview();
     };
   }, []);
-  const [recordingSlot, setRecordingSlot] = useState<ShortcutSlot | null>(null);
-  const [shortcutFeedback, setShortcutFeedback] = useState<{
-    ok: boolean;
-    msg: string;
-  } | null>(null);
-  const [aiInfo, setAiInfo] = useState<AiIntegrationInfo | null>(null);
-  const [showToken, setShowToken] = useState(false);
-  const [confirmRegen, setConfirmRegen] = useState(false);
-  const [regenerating, setRegenerating] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<'token' | 'mcp' | 'cli' | 'curl' | null>(null);
-  const [aiFeedback, setAiFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
-  const copyTimerRef = useRef<number | null>(null);
-  const isZh = locale === 'zh-CN';
-  const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
-    () => loadAppearancePrefs().enableClickThroughLock,
-  );
-  const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
-    () => loadAppearancePrefs().showFocusStateBadges,
-  );
-  const [aiAmbientFeedback, setAiAmbientFeedback] = useState<boolean>(
-    () => loadAppearancePrefs().aiAmbientFeedback,
-  );
-
-  useEffect(() => {
-    return subscribeAppearance((prefs) => {
-      setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
-      setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
-      setAiAmbientFeedback(prefs.aiAmbientFeedback !== false);
-    });
-  }, []);
-
 
   const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
     { id: 'appearance', label: s.tabs.appearance, icon: <Sparkles className="w-3 h-3" /> },
+    { id: 'capsule', label: isZh ? '胶囊' : 'Capsule', icon: <Layers className="w-3 h-3" /> },
     { id: 'reminders', label: s.tabs.reminders, icon: <BellRing className="w-3 h-3" /> },
-    { id: 'shortcuts', label: s.tabs.shortcuts, icon: <Keyboard className="w-3 h-3" /> },
     { id: 'general', label: s.tabs.general, icon: <Sliders className="w-3 h-3" /> },
   ];
 
@@ -503,7 +475,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const capsuleOpacity = settings.capsuleOpacity ?? 0.84;
   const activeSizeSpec =
     CAPSULE_SIZE_OPTIONS.find((o) => o.value === settings.capsuleSize) ?? CAPSULE_SIZE_OPTIONS[1];
-  const activeSizeHint = activeSizeSpec.hint;
 
   const aiEnabled = aiInfo?.enabled ?? settings.aiApiEnabled;
   const aiRunning = Boolean(aiInfo?.running);
@@ -516,45 +487,46 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       {/* Header + 4-Tab Bar */}
       <div className="space-y-2 pb-2.5 border-b border-[var(--fp-border)] shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-[var(--fp-card-subtle)] text-[var(--fp-text)] transition-colors"
+              className="p-1.5 rounded-lg hover:bg-[var(--fp-card-subtle)] text-[var(--fp-text)] transition-colors shrink-0"
               title={s.backTitle}
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
-            <h2 className="font-display text-sm font-semibold text-[var(--fp-text)]">{s.title}</h2>
+            <h2 className="font-display text-sm font-semibold text-[var(--fp-text)] shrink-0">
+              {s.title}
+            </h2>
             <span
-              className="rounded-md px-1.5 py-0.5 font-mono text-[10px] font-medium"
+              className="rounded-md px-1.5 py-0.5 font-mono text-[10px] font-medium shrink-0"
               style={{
                 backgroundColor: 'var(--fp-card-subtle)',
                 border: '1px solid var(--fp-border)',
                 color: 'var(--fp-text-2)',
               }}
-              title={isZh ? `当前版本 v${pkg.version}` : `Version v${pkg.version}`}
             >
               v{pkg.version}
-              {onOpenQuickGuide && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenQuickGuide();
-                  }}
-                  className="ml-2 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-85"
-                  style={{
-                    backgroundColor: 'var(--fp-accent-soft)',
-                    color: 'var(--fp-accent)',
-                  }}
-                >
-                  {locale === 'zh-CN' ? '30 秒速查卡' : 'Quick Guide'}
-                </button>
-              )}
             </span>
+            {onOpenQuickGuide && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenQuickGuide();
+                }}
+                className="rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-85 shrink-0"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  color: 'var(--fp-accent)',
+                }}
+              >
+                {isZh ? '30 秒速查卡' : 'Quick Guide'}
+              </button>
+            )}
           </div>
-          <span className="text-[10.5px] font-mono text-[var(--fp-text-3)]">
+          <span className="text-[10.5px] font-mono text-[var(--fp-text-3)] shrink-0">
             {backupStatus.dbOk ? s.dbOk : s.dbErr}
           </span>
         </div>
@@ -588,24 +560,31 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       </div>
 
       {/* Tab Content */}
-      <div className="flex-1 overflow-y-auto fp-scroll py-3 space-y-3 pr-1 text-xs">
+      <div className="flex-1 overflow-y-auto fp-scroll py-2.5 space-y-2.5 pr-1 text-xs">
+        {/* 1. 外观：主题、字体、窗口通透度与面板尺寸 */}
         {activeTab === 'appearance' && (
           <>
             <ThemeTypographySection locale={locale} />
 
             <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5">
               <div className="flex items-center justify-between">
-                <span className="font-medium text-[var(--fp-text)]">{isZh ? '窗口通透度' : 'Window Opacity'}</span>
-                {(Math.abs(settings.opacity - 0.92) > 0.005 || Math.abs(capsuleOpacity - 0.84) > 0.005) && (
+                <span className="font-medium text-[var(--fp-text)]">
+                  {isZh ? '窗口与通透度' : 'Window & Opacity'}
+                </span>
+                {(Math.abs(settings.opacity - 0.92) > 0.005 ||
+                  Math.abs(capsuleOpacity - 0.84) > 0.005) && (
                   <button
                     type="button"
-                    onClick={() => void onSaveSettings({ ...settings, opacity: 0.92, capsuleOpacity: 0.84 })}
+                    onClick={() =>
+                      void onSaveSettings({ ...settings, opacity: 0.92, capsuleOpacity: 0.84 })
+                    }
                     className="text-[10px] text-[var(--fp-text-3)] hover:text-[var(--fp-accent)] transition-colors"
                   >
                     {isZh ? '恢复默认' : 'Reset'}
                   </button>
                 )}
               </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <div className="flex items-center justify-between mb-1 text-[11px]">
@@ -643,15 +622,44 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-[var(--fp-border)] space-y-1.5">
+              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                <span className="text-[var(--fp-text)]" title={s.panelSizeHint}>
+                  {s.panelSizeLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleResetSize}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[11px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors shrink-0"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  {s.resetSizeBtn}
+                </button>
+              </div>
+            </section>
+
+            {notice && (
+              <div className="text-[11px] text-[var(--fp-accent)] px-1 break-all">{notice}</div>
+            )}
+          </>
+        )}
+
+        {/* 2. 胶囊：尺寸预览、轮播、贴边与轻探、置顶与穿透 */}
+        {activeTab === 'capsule' && (
+          <>
+            <section className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5">
+              <div className="font-medium text-[var(--fp-text)]">
+                {isZh ? '尺寸与行为' : 'Size & Behavior'}
+              </div>
+
+              <div className="pt-1.5 border-t border-[var(--fp-border)] space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <span className="text-[var(--fp-text)]">{s.capsuleSizeLabel}</span>
-                    <span className="ml-1.5 font-mono text-[10px] text-[var(--fp-accent)]">
-                      {activeSizeHint}
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[var(--fp-text)]">{isZh ? '胶囊尺寸' : 'Size'}</span>
+                    <span className="font-mono text-[10px] text-[var(--fp-accent)]">
+                      {activeSizeSpec.hint}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <div className="inline-flex items-center rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] p-0.5">
                       {CAPSULE_SIZE_OPTIONS.map((opt) => {
                         const active = settings.capsuleSize === opt.value;
@@ -679,31 +687,80 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       type="button"
                       onClick={() => triggerRealCapsulePreview('size')}
                       className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-1 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90 shrink-0"
-                      title={isZh ? '在桌面真实胶囊位置预览当前尺寸' : 'Preview capsule size at real screen position'}
+                      title={isZh ? '在真实位置预览当前尺寸' : 'Preview at real desktop position'}
                     >
                       <Eye className="w-3 h-3" />
                       <span>{isZh ? '预览' : 'Preview'}</span>
                     </button>
                   </div>
                 </div>
-                <div className="text-[10px] text-[var(--fp-text-3)]">
-                  {capsulePreviewStatus === 'size'
-                    ? isZh
-                      ? `已在桌面真实胶囊位置展示 1:1 尺寸（${activeSizeSpec.hint}px · 透明度 ${Math.round(capsuleOpacity * 100)}%），不抢焦点，3 秒后自动收回`
-                      : `Showing 1:1 preview at real capsule position (${activeSizeSpec.hint}px)`
-                    : isZh
-                      ? '切换档位或点击预览，将在桌面真实时间胶囊位置弹出 1:1 预览'
-                      : 'Switch size or click Preview to show 1:1 capsule at its real desktop position'}
+                {capsulePreviewStatus === 'size' && (
+                  <div className="text-[10px] text-[var(--fp-accent)]">
+                    {isZh
+                      ? `已在桌面真实位置预览（${activeSizeSpec.hint}px · ${Math.round(capsuleOpacity * 100)}%），3 秒后自动收回`
+                      : `Previewing at real position (${activeSizeSpec.hint}px · ${Math.round(capsuleOpacity * 100)}%)`}
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                <span
+                  className="text-[var(--fp-text)]"
+                  title={
+                    isZh
+                      ? '多个专注任务每 6 秒柔和轮播，悬停自动暂停'
+                      : 'Rotate multiple focused tasks every 6s (pauses on hover)'
+                  }
+                >
+                  {isZh ? '多任务自动轮播' : 'Multi-Task Auto-Carousel'}
+                </span>
+                <GlassToggle
+                  checked={capsuleAutoCarousel}
+                  onChange={(v) => {
+                    setCapsuleAutoCarousel(v);
+                    saveAppearancePrefs({ capsuleAutoCarousel: v });
+                  }}
+                />
+              </div>
+
+              {IS_MAC_PLATFORM && (
+                <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                  <span className="text-[var(--fp-text)]" title={s.fullscreenOverlayHint}>
+                    {s.fullscreenOverlayLabel}
+                  </span>
+                  <GlassToggle
+                    checked={settings.capsuleShowOverFullscreen}
+                    onChange={(v) => updateField('capsuleShowOverFullscreen', v)}
+                  />
                 </div>
+              )}
+
+              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                <span
+                  className="text-[var(--fp-text)]"
+                  title={
+                    isZh
+                      ? '开启后在顶栏显示鼠标穿透锁定按钮'
+                      : 'Show click-through lock icon in header'
+                  }
+                >
+                  {isZh ? '顶栏显示穿透锁定' : 'Show Click-Through Lock'}
+                </span>
+                <GlassToggle
+                  checked={enableClickThroughLock}
+                  onChange={(v) => {
+                    setEnableClickThroughLock(v);
+                    saveAppearancePrefs({ enableClickThroughLock: v });
+                  }}
+                />
               </div>
             </section>
 
             <section className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5">
               <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[var(--fp-text)]">{s.capsuleAutoHideLabel}</div>
-                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.capsuleAutoHideHint}</div>
-                </div>
+                <span className="font-medium text-[var(--fp-text)]" title={s.capsuleAutoHideHint}>
+                  {s.capsuleAutoHideLabel}
+                </span>
                 <GlassToggle
                   checked={settings.capsuleAutoHide !== false}
                   onChange={(v) => updateField('capsuleAutoHide', v)}
@@ -711,31 +768,32 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
 
               {settings.capsuleAutoHide !== false && (
-                <div className="pt-2 border-t border-[var(--fp-border)] space-y-1.5">
+                <div className="pt-2 border-t border-[var(--fp-border)] space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-[var(--fp-text)]">
-                        {isZh ? '贴边定时轻探（默认开启）' : 'Periodic Edge Peek'}
-                      </div>
-                      <div className="text-[10.5px] text-[var(--fp-text-3)]">
-                        {isZh
-                          ? '贴边后定时弹出 5 秒展示进行中任务，随后自动收起'
-                          : 'Briefly peek out from screen edge to show active focus task, then auto-hide'}
-                      </div>
-                    </div>
+                    <span
+                      className="text-[var(--fp-text)]"
+                      title={
+                        isZh
+                          ? '贴边后定时探出 5 秒展示进行中任务，不抢焦点、自动收回'
+                          : 'Briefly peek 5s from screen edge without stealing focus'
+                      }
+                    >
+                      {isZh ? '贴边定时轻探' : 'Periodic Edge Peek'}
+                    </span>
                     <GlassToggle
                       checked={settings.capsuleEdgePeek !== false}
                       onChange={(v) => updateField('capsuleEdgePeek', v)}
                     />
                   </div>
+
                   {settings.capsuleEdgePeek !== false && (
-                    <div className="space-y-1.5 pt-0.5">
+                    <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10.5px] text-[var(--fp-text-3)]">
-                          {isZh ? '轻探间隔' : 'Peek interval'}
+                        <span className="text-[11px] text-[var(--fp-text-2)]">
+                          {isZh ? '轻探间隔' : 'Interval'}
                         </span>
                         <div className="flex items-center gap-1.5">
-                          <div className="inline-flex items-center gap-1 rounded-lg bg-[var(--fp-card-subtle)] p-0.5 border border-[var(--fp-border)]">
+                          <div className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--fp-card-subtle)] p-0.5 border border-[var(--fp-border)]">
                             {[10, 15, 30].map((mins) => {
                               const active = (settings.capsuleEdgePeekIntervalMin ?? 15) === mins;
                               return (
@@ -758,7 +816,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                             type="button"
                             onClick={() => triggerRealCapsulePreview('edge_peek')}
                             className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-1 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90 shrink-0"
-                            title={isZh ? '在屏幕真实贴边位置演示 5 秒轻探' : 'Preview 5s edge peek at real docked edge'}
+                            title={
+                              isZh
+                                ? '在真实贴边位置演示 5 秒轻探'
+                                : 'Preview 5s edge peek at real screen edge'
+                            }
                           >
                             <Eye className="w-3 h-3" />
                             <span>{isZh ? '预览' : 'Preview'}</span>
@@ -768,55 +830,24 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       {capsulePreviewStatus === 'edge_peek' && (
                         <div className="text-[10px] text-[var(--fp-accent)]">
                           {isZh
-                            ? '已在屏幕真实贴边位置演示 5 秒轻探弹出与自动收回（完全鼠标穿透、不抢焦点）'
-                            : 'Previewing 5s edge peek at real screen edge (click-through, no focus steal)'}
+                            ? '已在屏幕贴边位置演示 5 秒轻探（不抢焦点、鼠标穿透）'
+                            : 'Previewing 5s edge peek (click-through, no focus steal)'}
                         </div>
                       )}
                     </div>
                   )}
                 </div>
               )}
-
-              {IS_MAC_PLATFORM && (
-                <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[var(--fp-text)]">{s.fullscreenOverlayLabel}</div>
-                    <div className="text-[10.5px] text-[var(--fp-text-3)]">
-                      {s.fullscreenOverlayHint}
-                    </div>
-                  </div>
-                  <GlassToggle
-                    checked={settings.capsuleShowOverFullscreen}
-                    onChange={(v) => updateField('capsuleShowOverFullscreen', v)}
-                  />
-                </div>
-              )}
-
-              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[var(--fp-text)]">{s.panelSizeLabel}</div>
-                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.panelSizeHint}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleResetSize}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[11px] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)] shrink-0"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  {s.resetSizeBtn}
-                </button>
-              </div>
             </section>
-
-            {notice && <div className="text-[11px] text-[var(--fp-accent)] px-1 break-all">{notice}</div>}
           </>
         )}
 
+        {/* 3. 提醒：静音控制、预览、定期休息规则 */}
         {activeTab === 'reminders' && (
           <>
-            <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
+            <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
                   <span className="text-[var(--fp-text)] font-medium">{s.remindersStatusTitle}</span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-mono ${
@@ -833,7 +864,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] text-[var(--fp-text-3)]">{s.soundLabel}</span>
+                  <span className="text-[11px] text-[var(--fp-text-2)]">{s.soundLabel}</span>
                   <GlassToggle
                     checked={settings.soundEnabled}
                     onChange={(v) => updateField('soundEnabled', v)}
@@ -841,13 +872,48 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </div>
               </div>
 
-              <p className="text-[10.5px] text-[var(--fp-text-3)] leading-relaxed pt-1.5 border-t border-[var(--fp-border)]">
-                {isZh
-                  ? '提醒到达时，时间胶囊会从贴边轻滑出并灵动展开提示；主面板模式下在顶部轻横幅展示，不弹出多余窗口。'
-                  : 'Alerts expand smoothly inside the Focus Capsule (or top banner in panel mode) with zero extra popup windows.'}
-              </p>
+              <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-[var(--fp-border)]">
+                <button
+                  type="button"
+                  onClick={() => applyMute('1h')}
+                  className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[10.5px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors"
+                >
+                  {s.mute1h}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyMute('2h')}
+                  className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[10.5px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors"
+                >
+                  {s.mute2h}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyMute('today')}
+                  className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[10.5px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors"
+                >
+                  {s.muteToday}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyMute('forever')}
+                  className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[10.5px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors"
+                >
+                  {s.muteForever}
+                </button>
+                {muted && (
+                  <button
+                    type="button"
+                    onClick={() => applyMute('off')}
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-1 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90"
+                  >
+                    <BellOff className="w-3 h-3" />
+                    {s.unmuteBtn}
+                  </button>
+                )}
+              </div>
 
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-[var(--fp-border)]">
                 <button
                   type="button"
                   onClick={onPreviewPeriodic}
@@ -865,57 +931,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   {s.previewTaskBtn}
                 </button>
               </div>
-
-              <div className="flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-[var(--fp-border)]">
-                <button
-                  type="button"
-                  onClick={() => applyMute('1h')}
-                  className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[10.5px] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)]"
-                >
-                  {s.mute1h}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyMute('2h')}
-                  className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[10.5px] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)]"
-                >
-                  {s.mute2h}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyMute('today')}
-                  className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[10.5px] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)]"
-                >
-                  {s.muteToday}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyMute('forever')}
-                  className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[10.5px] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)]"
-                >
-                  {s.muteForever}
-                </button>
-                {muted && (
-                  <button
-                    type="button"
-                    onClick={() => applyMute('off')}
-                    className="inline-flex items-center gap-1 rounded-md border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-1 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90"
-                  >
-                    <BellOff className="w-3 h-3" />
-                    {s.unmuteBtn}
-                  </button>
-                )}
-              </div>
             </section>
 
-            <section className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
+            <section className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5">
               <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-[var(--fp-text)] font-medium">{s.periodicSectionTitle}</span>
-                  <span className="ml-1.5 text-[10.5px] text-[var(--fp-text-3)]">
-                    {s.periodicSectionHint}
-                  </span>
-                </div>
+                <span className="text-[var(--fp-text)] font-medium">{s.periodicSectionTitle}</span>
                 <button
                   type="button"
                   onClick={handleAddReminder}
@@ -1038,68 +1058,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           </>
         )}
 
-        {activeTab === 'shortcuts' && (
-          <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="text-[var(--fp-text)] font-medium">{s.shortcutsTitle}</div>
-                <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.shortcutsHint}</div>
-              </div>
-              <button
-                type="button"
-                onClick={handleResetShortcuts}
-                className="shrink-0 inline-flex items-center gap-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-1.5 py-0.5 text-[10.5px] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)]"
-              >
-                <RotateCcw className="w-2.5 h-2.5" />
-                {s.resetShortcutsBtn}
-              </button>
-            </div>
-
-            <div className="space-y-2 pt-1 border-t border-[var(--fp-border)]">
-              {shortcutItems.map((item) => {
-                const isRecording = recordingSlot === item.slot;
-                return (
-                  <div key={item.slot} className="flex items-center justify-between gap-2">
-                    <span className="text-[var(--fp-text)]">{item.label}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShortcutFeedback(null);
-                        setRecordingSlot(isRecording ? null : item.slot);
-                      }}
-                      className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors ${
-                        isRecording
-                          ? 'border-[var(--fp-accent)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] motion-safe:animate-pulse'
-                          : 'border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] hover:bg-[var(--fp-accent-soft)]'
-                      }`}
-                    >
-                      {isRecording ? s.pressShortcutPrompt : formatShortcutDisplay(item.value)}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-
-            {shortcutFeedback && (
-              <div
-                className={`text-[11px] pt-0.5 ${
-                  shortcutFeedback.ok ? 'text-[var(--fp-accent)]' : 'text-[var(--fp-rose)]'
-                }`}
-              >
-                {shortcutFeedback.msg}
-              </div>
-            )}
-          </section>
-        )}
-
+        {/* 4. 通用：基础偏好、全局快捷键、AI 协作、本地数据与版本 */}
         {activeTab === 'general' && (
           <>
-            <section className="space-y-3 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
+            <section className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5">
               <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[var(--fp-text)]">{s.languageLabel}</div>
-                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.languageHint}</div>
-                </div>
+                <span className="text-[var(--fp-text)]">{s.languageLabel}</span>
                 <div className="inline-flex items-center rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] p-0.5">
                   {s.languageOptions.map((opt) => {
                     const active = (settings.language ?? 'auto') === opt.value;
@@ -1122,14 +1086,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
 
               <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[var(--fp-text)]">{s.rolloverHourLabel}</div>
-                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.rolloverHourHint}</div>
-                </div>
+                <span className="text-[var(--fp-text)]" title={s.rolloverHourHint}>
+                  {s.rolloverHourLabel}
+                </span>
                 <select
                   value={settings.rolloverHour}
                   onChange={(e) => updateField('rolloverHour', parseInt(e.target.value, 10))}
-                  className="rounded-lg bg-[var(--fp-input-bg)] border border-[var(--fp-border-strong)] px-2.5 py-1 text-[var(--fp-text)] font-mono focus:border-[var(--fp-accent-border)] focus:outline-none"
+                  className="rounded-lg bg-[var(--fp-input-bg)] border border-[var(--fp-border-strong)] px-2 py-0.5 text-[11px] text-[var(--fp-text)] font-mono focus:border-[var(--fp-accent-border)] focus:outline-none"
                 >
                   {[0, 1, 2, 3, 4, 5, 6].map((h) => (
                     <option key={h} value={h}>
@@ -1140,65 +1103,73 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
 
               <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[var(--fp-text)]">{s.autostartLabel}</div>
-                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.autostartHint}</div>
-                </div>
+                <span className="text-[var(--fp-text)]" title={s.autostartHint}>
+                  {s.autostartLabel}
+                </span>
                 <GlassToggle
                   checked={settings.autostartEnabled}
                   onChange={(v) => updateField('autostartEnabled', v)}
                 />
               </div>
-
-              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[var(--fp-text)]">
-                    {isZh ? '显示鼠标穿透锁定入口' : 'Show Click-Through Lock'}
-                  </div>
-                  <div className="text-[10.5px] text-[var(--fp-text-3)]">
-                    {isZh
-                      ? '默认隐藏；开启后在主面板顶部显示穿透锁定按钮'
-                      : 'Hidden by default; shows click-through lock icon in header'}
-                  </div>
-                </div>
-                <GlassToggle
-                  checked={enableClickThroughLock}
-                  onChange={(v) => {
-                    setEnableClickThroughLock(v);
-                    saveAppearancePrefs({ enableClickThroughLock: v });
-                  }}
-                />
-              </div>
-
-              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[var(--fp-text)]">
-                    {isZh ? '显示并行等待状态标签' : 'Show Parallel Waiting States'}
-                  </div>
-                  <div className="text-[10.5px] text-[var(--fp-text-3)]">
-                    {isZh
-                      ? '默认隐藏普通任务的状态切换；AI 协作或外部来源任务会自动显示'
-                      : 'Hidden for manual tasks by default; auto-shown for AI-managed tasks'}
-                  </div>
-                </div>
-                <GlassToggle
-                  checked={showFocusStateBadges}
-                  onChange={(v) => {
-                    setShowFocusStateBadges(v);
-                    saveAppearancePrefs({ showFocusStateBadges: v });
-                  }}
-                />
-              </div>
             </section>
 
-            <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
+            <section className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5">
               <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
-                    <Cpu className="w-3.5 h-3.5 text-[var(--fp-accent)] shrink-0" />
-                    <span>{s.aiTitle}</span>
-                  </div>
-                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.aiSubtitle}</div>
+                <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
+                  <Keyboard className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
+                  {s.shortcutsTitle}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleResetShortcuts}
+                  className="shrink-0 inline-flex items-center gap-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-1.5 py-0.5 text-[10.5px] text-[var(--fp-text-2)] hover:text-[var(--fp-text)] transition-colors"
+                >
+                  <RotateCcw className="w-2.5 h-2.5" />
+                  {s.resetShortcutsBtn}
+                </button>
+              </div>
+
+              <div className="space-y-1.5 pt-1.5 border-t border-[var(--fp-border)]">
+                {shortcutItems.map((item) => {
+                  const isRecording = recordingSlot === item.slot;
+                  return (
+                    <div key={item.slot} className="flex items-center justify-between gap-2">
+                      <span className="text-[var(--fp-text)]">{item.label}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShortcutFeedback(null);
+                          setRecordingSlot(isRecording ? null : item.slot);
+                        }}
+                        className={`rounded-lg border px-2.5 py-0.5 font-mono text-[11px] transition-colors ${
+                          isRecording
+                            ? 'border-[var(--fp-accent)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] motion-safe:animate-pulse'
+                            : 'border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] hover:bg-[var(--fp-accent-soft)]'
+                        }`}
+                      >
+                        {isRecording ? s.pressShortcutPrompt : formatShortcutDisplay(item.value)}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {shortcutFeedback && (
+                <div
+                  className={`text-[11px] ${
+                    shortcutFeedback.ok ? 'text-[var(--fp-accent)]' : 'text-[var(--fp-rose)]'
+                  }`}
+                >
+                  {shortcutFeedback.msg}
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium min-w-0">
+                  <Cpu className="w-3.5 h-3.5 text-[var(--fp-accent)] shrink-0" />
+                  <span>{s.aiTitle}</span>
                 </div>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-mono shrink-0 ${
@@ -1216,10 +1187,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
 
               <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[var(--fp-text)]">{s.aiEnableLabel}</div>
-                  <div className="text-[10.5px] text-[var(--fp-text-3)]">{s.aiEnableHint}</div>
-                </div>
+                <span className="text-[var(--fp-text)]" title={s.aiEnableHint}>
+                  {s.aiEnableLabel}
+                </span>
                 <GlassToggle
                   checked={settings.aiApiEnabled}
                   onChange={(v) => updateField('aiApiEnabled', v)}
@@ -1227,16 +1197,16 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
 
               <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[var(--fp-text)]">
-                    {isZh ? 'AI 操作轻感知提示' : 'Ambient AI Awareness'}
-                  </div>
-                  <div className="text-[10.5px] text-[var(--fp-text-3)]">
-                    {isZh
-                      ? 'AI 新增或修改任务时以微光条和卡片涟漪轻提示，不弹窗、不抢焦点'
-                      : 'Subtle top ribbon & card ripple when AI updates tasks; zero interruption'}
-                  </div>
-                </div>
+                <span
+                  className="text-[var(--fp-text)]"
+                  title={
+                    isZh
+                      ? 'AI 新增或修改任务时以微光条和卡片涟漪轻提示，不抢焦点'
+                      : 'Subtle top ribbon & card ripple when AI updates tasks'
+                  }
+                >
+                  {isZh ? '操作轻感知提示' : 'Ambient AI Awareness'}
+                </span>
                 <GlassToggle
                   checked={aiAmbientFeedback}
                   onChange={(v) => {
@@ -1246,35 +1216,39 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 />
               </div>
 
-              {onSimulateAiActivity && (
-                <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                  <span className="text-[10.5px] text-[var(--fp-text-3)]">
-                    {isZh ? '测试 AI 后台新增任务时的静默感知效果' : 'Preview non-intrusive AI sync feedback'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSimulateAiActivity();
-                      onClose();
-                    }}
-                    className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2.5 py-1 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    {isZh ? '模拟 AI 协作' : 'Simulate AI Sync'}
-                  </button>
-                </div>
-              )}
+              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                <span
+                  className="text-[var(--fp-text)]"
+                  title={
+                    isZh
+                      ? '为手动任务显示并行/等待状态切换（AI 任务默认自动显示）'
+                      : 'Show parallel/waiting state controls on manual tasks'
+                  }
+                >
+                  {isZh ? '显示等待状态标签' : 'Show Waiting States'}
+                </span>
+                <GlassToggle
+                  checked={showFocusStateBadges}
+                  onChange={(v) => {
+                    setShowFocusStateBadges(v);
+                    saveAppearancePrefs({ showFocusStateBadges: v });
+                  }}
+                />
+              </div>
 
               <div className="pt-2 border-t border-[var(--fp-border)] space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-[var(--fp-text-2)]">{s.aiTokenLabel}</span>
-                  <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] text-[var(--fp-text-2)] shrink-0">Token</span>
+                  <div className="flex-1 min-w-0 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-1 font-mono text-[10.5px] text-[var(--fp-text)] truncate select-all">
+                    {showToken ? effectiveToken : '••••••••••••••••'}
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() => setShowToken((v) => !v)}
                       title={showToken ? s.aiTokenHideTitle : s.aiTokenShowTitle}
                       aria-label={showToken ? s.aiTokenHideTitle : s.aiTokenShowTitle}
-                      className="p-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)] hover:text-[var(--fp-text)] transition-colors"
+                      className="p-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)] transition-colors"
                     >
                       {showToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                     </button>
@@ -1285,7 +1259,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       }
                       title={s.aiTokenCopyTitle}
                       aria-label={s.aiTokenCopyTitle}
-                      className="p-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)] hover:text-[var(--fp-accent)] transition-colors"
+                      className="p-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] transition-colors"
                     >
                       {copiedKey === 'token' ? (
                         <Check className="w-3 h-3 text-[var(--fp-accent)]" />
@@ -1301,7 +1275,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       className={`p-1 rounded-md border transition-colors ${
                         confirmRegen
                           ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
-                          : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)] hover:text-[var(--fp-text)]'
+                          : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
                       }`}
                     >
                       <RefreshCw className={`w-3 h-3 ${regenerating ? 'animate-spin' : ''}`} />
@@ -1309,12 +1283,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--fp-text)] truncate select-all">
-                  {showToken ? effectiveToken : '••••••••••••••••'}
-                </div>
-
                 {confirmRegen && (
-                  <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2.5 py-1.5">
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-1.5">
                     <span className="text-[10.5px] text-[var(--fp-text)]">
                       {s.aiTokenRegenConfirmText}
                     </span>
@@ -1331,80 +1301,94 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         type="button"
                         disabled={regenerating}
                         onClick={() => setConfirmRegen(false)}
-                        className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-0.5 text-[10.5px] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)] disabled:opacity-50"
+                        className="rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-0.5 text-[10.5px] text-[var(--fp-text-2)] disabled:opacity-50"
                       >
                         {s.aiTokenCancelBtn}
                       </button>
                     </div>
                   </div>
                 )}
-              </div>
 
-              <div className="grid grid-cols-3 gap-1.5 pt-1">
-                {(
-                  [
-                    {
-                      key: 'mcp' as const,
-                      text: aiInfo?.mcpConfigJson ?? '',
-                      label: s.aiCopyMcpBtn,
-                      Icon: Copy,
-                      accent: false,
-                    },
-                    {
-                      key: 'cli' as const,
-                      text: aiInfo?.cliExample ?? '',
-                      label: s.aiCopyCliBtn,
-                      Icon: Terminal,
-                      accent: false,
-                    },
-                    {
-                      key: 'curl' as const,
-                      text: aiInfo?.curlExample ?? '',
-                      label: s.aiCopyCurlBtn,
-                      Icon: Copy,
-                      accent: true,
-                    },
-                  ] as const
-                ).map(({ key, text, label, Icon, accent }) => {
-                  const isCopied = copiedKey === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      disabled={!text}
-                      onClick={() => void handleCopyAiSnippet(key, text, label)}
-                      className={`inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 px-1 text-[10.5px] transition-colors disabled:opacity-50 ${
-                        isCopied
-                          ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
-                          : accent
-                            ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] hover:opacity-90'
-                            : 'border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)]'
-                      }`}
-                    >
-                      {isCopied ? (
-                        <Check className="w-3 h-3 text-[var(--fp-accent)] shrink-0" />
-                      ) : (
-                        <Icon className="w-3 h-3 shrink-0" />
-                      )}
-                      <span className="truncate">{isCopied ? s.aiCopiedLabel : label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {aiFeedback && (
-                <div
-                  className={`text-[11px] break-all ${
-                    aiFeedback.ok ? 'text-[var(--fp-accent)]' : 'text-[var(--fp-rose)]'
-                  }`}
-                >
-                  {aiFeedback.msg}
+                <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+                  {(
+                    [
+                      {
+                        key: 'mcp' as const,
+                        text: aiInfo?.mcpConfigJson ?? '',
+                        label: s.aiCopyMcpBtn,
+                        Icon: Copy,
+                        accent: false,
+                      },
+                      {
+                        key: 'cli' as const,
+                        text: aiInfo?.cliExample ?? '',
+                        label: s.aiCopyCliBtn,
+                        Icon: Terminal,
+                        accent: false,
+                      },
+                      {
+                        key: 'curl' as const,
+                        text: aiInfo?.curlExample ?? '',
+                        label: s.aiCopyCurlBtn,
+                        Icon: Copy,
+                        accent: true,
+                      },
+                    ] as const
+                  ).map(({ key, text, label, Icon, accent }) => {
+                    const isCopied = copiedKey === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        disabled={!text}
+                        onClick={() => void handleCopyAiSnippet(key, text, label)}
+                        className={`inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 px-1 text-[10.5px] transition-colors disabled:opacity-50 ${
+                          isCopied
+                            ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
+                            : accent
+                              ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] hover:opacity-90'
+                              : 'border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)]'
+                        }`}
+                      >
+                        {isCopied ? (
+                          <Check className="w-3 h-3 text-[var(--fp-accent)] shrink-0" />
+                        ) : (
+                          <Icon className="w-3 h-3 shrink-0" />
+                        )}
+                        <span className="truncate">{isCopied ? s.aiCopiedLabel : label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
+
+                {onSimulateAiActivity && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSimulateAiActivity();
+                      onClose();
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] py-1 text-[10.5px] font-medium text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] hover:border-[var(--fp-accent-border)] transition-colors"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    {isZh ? '模拟 AI 协作感知' : 'Simulate AI Sync'}
+                  </button>
+                )}
+
+                {aiFeedback && (
+                  <div
+                    className={`text-[11px] break-all ${
+                      aiFeedback.ok ? 'text-[var(--fp-accent)]' : 'text-[var(--fp-rose)]'
+                    }`}
+                  >
+                    {aiFeedback.msg}
+                  </div>
+                )}
+              </div>
             </section>
 
-            <section className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-3">
-              <div className="flex items-center justify-between">
+            <section className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5">
+              <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
                   <Database className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
                   {s.sqliteTitle}
@@ -1414,15 +1398,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </span>
               </div>
               {backupStatus.lastBackupAt && (
-                <div className="text-[11px] text-[var(--fp-text-3)] font-mono">
+                <div className="text-[10.5px] text-[var(--fp-text-3)] font-mono">
                   {s.lastBackup(backupStatus.lastBackupAt)}
                 </div>
               )}
-              <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
                   onClick={() => handleExport('md')}
-                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] py-1.5 text-[11px] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)]"
+                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] py-1.5 text-[11px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors"
                 >
                   <Download className="w-3 h-3" />
                   {s.exportMdBtn}
@@ -1430,7 +1414,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => handleExport('json')}
-                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] py-1.5 text-[11px] text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)]"
+                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] py-1.5 text-[11px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors"
                 >
                   <Download className="w-3 h-3" />
                   {s.exportJsonBtn}
@@ -1444,19 +1428,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   {s.importJsonBtn}
                 </button>
               </div>
-              {notice && <div className="text-[11px] text-[var(--fp-accent)] break-all">{notice}</div>}
+              {notice && (
+                <div className="text-[11px] text-[var(--fp-accent)] break-all">{notice}</div>
+              )}
             </section>
 
-            <section className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] px-3 py-2.5 flex items-center justify-between gap-2 text-[11px]">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="font-medium text-[var(--fp-text)]">
-                  {isZh ? '微澜 RippleDesk' : 'RippleDesk'}
-                </span>
-                <span className="text-[var(--fp-text-3)]">·</span>
-                <span className="text-[var(--fp-text-2)]">
-                  {isZh ? '当前版本' : 'Version'}
-                </span>
-              </div>
+            <section className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] px-2.5 py-2 flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-medium text-[var(--fp-text)]">
+                {isZh ? '微澜 RippleDesk' : 'RippleDesk'}
+              </span>
               <span
                 className="font-mono font-medium rounded-md px-1.5 py-0.5 shrink-0"
                 style={{
