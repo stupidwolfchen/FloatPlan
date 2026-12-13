@@ -261,6 +261,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const titleClickTimerRef = useRef<number | null>(null);
   const capsuleRootRef = useRef<HTMLDivElement | null>(null);
   const idleCaptureInputRef = useRef<HTMLInputElement>(null);
+  const subtaskListRef = useRef<HTMLDivElement | null>(null);
+  const subtaskInputRef = useRef<HTMLInputElement | null>(null);
   const pointerInsideRef = useRef(false);
   const lastPointerMoveAtRef = useRef<number>(0);
   const undockingInFlightRef = useRef(false);
@@ -687,10 +689,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     } else if (showSwitcherList) {
       bottomExtra = Math.min(visibleFocused.length, 4) * 34 + 16;
     } else if (subtasksOpen) {
-      const rows = Math.min(Math.max(primaryTask.subtasks.length, 1), 4);
+      const rows = Math.min(Math.max(primaryTask.subtasks.length, 1), 5);
       const allDone =
         primaryTask.subtasks.length > 0 && primaryTask.subtasks.every((s) => s.completed);
-      bottomExtra = rows * 28 + 42 + (allDone ? 34 : 0) + 12;
+      bottomExtra = Math.min(232, rows * 28 + 72 + (allDone ? 34 : 0));
     }
 
     if (bottomExtra === 0 && showFirstHint && !celebrating && !activeTaskAlert) {
@@ -1096,7 +1098,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         className="h-full w-full p-[1px] bg-transparent flex flex-col justify-center select-none"
       >
         <div
-          className={`relative overflow-hidden ${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${sizeSpec.pxClass} flex items-center justify-between gap-2 fp-celebrate-pill`}
+          className={`relative overflow-hidden shrink-0 ${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${sizeSpec.pxClass} flex items-center justify-between gap-2 fp-celebrate-pill`}
           style={{
             borderColor: 'var(--fp-emerald-border)',
             boxShadow: '0 0 20px rgba(52, 211, 153, 0.28), var(--glass-shadow)',
@@ -1180,7 +1182,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
     const idleHoverToolbar = hovered ? (
       <div
-        className={`h-[38px] w-full flex justify-center ${
+        className={`h-[38px] w-full shrink-0 flex justify-center ${
           toolbarPlacement === 'top' ? 'items-end pb-[6px]' : 'items-start pt-[6px]'
         }`}
       >
@@ -1280,7 +1282,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         onPointerMove={handlePillPointerMove}
         onPointerUp={handlePillPointerUp}
         onPointerCancel={handlePillPointerUp}
-        className={`relative overflow-hidden ${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${
+        className={`relative overflow-hidden shrink-0 ${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${
           hovered ? 'glass-capsule-hovered' : ''
         } ${sizeSpec.pxClass} flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing ${
           dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : 'fp-surface-enter'
@@ -1446,9 +1448,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         )}
 
         {idleDrawerMode === 'pick' && (
-          <div className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
+          <div className="mt-1 min-h-0 flex-1 overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
             <div
-              className="flex items-center justify-between text-[10px] px-1"
+              className="flex items-center justify-between text-[10px] px-1 shrink-0"
               style={{ color: 'var(--fp-text-3)' }}
             >
               <span>{isZh ? '选择今日待办立即专注' : 'Pick a task to focus'}</span>
@@ -1461,7 +1463,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 <X className="w-3 h-3" />
               </button>
             </div>
-            <div className="space-y-0.5 max-h-[164px] overflow-y-auto fp-scroll">
+            <div className="space-y-0.5 min-h-0 flex-1 overflow-y-auto fp-scroll">
               {sortedPending.slice(0, 5).map((cand) => {
                 const pal = getCapsulePriorityPalette(cand.priority);
                 return (
@@ -1600,12 +1602,19 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     if (!title) return;
     await onAddSubtask(primaryTask.id, title);
     setSubtaskDraft('');
+    window.requestAnimationFrame(() => {
+      const listEl = subtaskListRef.current;
+      if (listEl) {
+        listEl.scrollTo({ top: listEl.scrollHeight, behavior: 'smooth' });
+      }
+      subtaskInputRef.current?.focus();
+    });
   };
 
   // ==================== HOVER TOOLBAR (SHOWS TODAY'S ACCUMULATED FOCUSED DURATION) ====================
   const floatingToolbar = hovered ? (
     <div
-      className={`h-[38px] w-full flex justify-center ${
+      className={`h-[38px] w-full shrink-0 flex justify-center ${
         toolbarPlacement === 'top' ? 'items-end pb-[6px]' : 'items-start pt-[6px]'
       }`}
     >
@@ -1982,7 +1991,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       )}
 
       {quickSwitchOpen && (
-        <div className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
+        <div className="mt-1 min-h-0 flex-1 overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
           {primaryTask.subtasks.length > 0 && (
             <div className="space-y-1 pb-1.5" style={{ borderBottom: '1px solid var(--fp-border)' }}>
               <div
@@ -2047,7 +2056,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           </div>
 
           {quickSwitchCandidates.length > 0 ? (
-            <div className="space-y-0.5 max-h-[160px] overflow-y-auto fp-scroll">
+            <div className="space-y-0.5 min-h-0 flex-1 overflow-y-auto fp-scroll">
               {quickSwitchCandidates.map((cand) => {
                 return (
                   <button
@@ -2106,7 +2115,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       )}
 
       {showSwitcherList && (
-        <div className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-1.5 flex flex-col gap-1 fp-scroll overflow-y-auto max-h-[168px] fp-spring-enter">
+        <div className="mt-1 min-h-0 flex-1 rounded-2xl glass-capsule glass-capsule-hovered p-1.5 flex flex-col gap-1 fp-scroll overflow-y-auto fp-spring-enter">
           {visibleFocused.map((t) => {
             const running = t.focusStartedAt !== null;
             const slotState: FocusState = t.focusState ?? 'focusing';
@@ -2195,12 +2204,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
       {subtasksOpen && !showSwitcherList && (
         <div
-          className={`mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 ${
+          className={`mt-1 min-h-0 flex-1 overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 ${
             subtasksClosing ? 'fp-capsule-popover-exit' : 'fp-capsule-popover-enter'
           }`}
         >
           <div
-            className="flex items-center justify-between text-[10.5px] px-0.5"
+            className="flex items-center justify-between text-[10.5px] px-0.5 shrink-0"
             style={{ color: 'var(--fp-text-2)' }}
           >
             <span>{c.subtaskProgressTitle(doneSubs, totalSubs)}</span>
@@ -2216,11 +2225,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           </div>
 
           {totalSubs > 0 ? (
-            <div className="space-y-1 max-h-[120px] overflow-y-auto fp-scroll pr-0.5">
+            <div
+              ref={subtaskListRef}
+              className="space-y-0.5 min-h-0 flex-1 overflow-y-auto fp-scroll pr-0.5"
+            >
               {primaryTask.subtasks.map((sub) => (
                 <div
                   key={sub.id}
-                  className="flex items-center gap-2 rounded-lg px-1.5 py-1 text-[11px] hover:bg-[var(--fp-card-subtle)] transition-colors"
+                  className="flex items-center gap-2 rounded-lg px-1.5 py-[3px] text-[11px] hover:bg-[var(--fp-card-subtle)] transition-colors"
                 >
                   <button
                     type="button"
@@ -2272,11 +2284,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
           <form
             onSubmit={handleSubmitSubtask}
-            className="flex items-center gap-1 pt-0.5"
+            className="flex items-center gap-1 pt-1 shrink-0"
             style={{ borderTop: '1px solid var(--fp-border)' }}
           >
             <Plus className="w-3 h-3 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
             <input
+              ref={subtaskInputRef}
               type="text"
               value={subtaskDraft}
               onChange={(e) => setSubtaskDraft(e.target.value)}
@@ -2288,7 +2301,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
           {allSubsDone && (
             <div
-              className="flex items-center justify-between gap-2 rounded-xl px-2 py-1 text-[10.5px]"
+              className="flex items-center justify-between gap-2 rounded-xl px-2 py-1 text-[10.5px] shrink-0"
               style={{
                 backgroundColor: 'var(--fp-emerald-soft)',
                 border: '1px solid var(--fp-emerald-border)',
