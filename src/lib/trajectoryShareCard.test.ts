@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildEmotionalMoodStamp,
   buildSocialCaption,
+  getShareLayout,
+  SHARE_CARD_LAYOUTS,
   SHARE_CARD_THEMES,
   type TrajectoryShareData,
 } from './trajectoryShareCard';
@@ -35,6 +37,13 @@ describe('trajectoryShareCard', () => {
       'misty-forest',
       'warm-paper',
     ]);
+  });
+
+  it('provides both mobile (3:4) and desktop (16:9) share card layouts', () => {
+    expect(SHARE_CARD_LAYOUTS.map((l) => l.id)).toEqual(['mobile', 'desktop']);
+    expect(getShareLayout('mobile')).toMatchObject({ width: 900, height: 1200, aspectRatio: '3 / 4' });
+    expect(getShareLayout('desktop')).toMatchObject({ width: 1600, height: 900, aspectRatio: '16 / 9' });
+    expect(getShareLayout(undefined).id).toBe('mobile');
   });
 
   it('generates gentle emotional stamp even when empty', () => {

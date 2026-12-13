@@ -5,7 +5,9 @@ import {
   Download,
   EyeOff,
   Image as ImageIcon,
+  Monitor,
   Share2,
+  Smartphone,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -13,9 +15,12 @@ import { api } from '../../lib/api';
 import {
   buildSocialCaption,
   canvasToPngBlob,
+  getShareLayout,
   renderTrajectoryShareCard,
+  SHARE_CARD_LAYOUTS,
   SHARE_CARD_THEMES,
   type ShareCaptionStyle,
+  type ShareCardLayout,
   type ShareCardThemeId,
   type TrajectoryShareData,
 } from '../../lib/trajectoryShareCard';
@@ -33,6 +38,7 @@ const CAPTION_TABS: Array<{ id: ShareCaptionStyle; labelZh: string; labelEn: str
 
 export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data, onClose }) => {
   const isZh = data.locale === 'zh-CN';
+  const [layout, setLayout] = useState<ShareCardLayout>('mobile');
   const [theme, setTheme] = useState<ShareCardThemeId>('morning-dew');
   const [hideTaskTitles, setHideTaskTitles] = useState(false);
   const [captionStyle, setCaptionStyle] = useState<ShareCaptionStyle>('moments');
@@ -43,16 +49,18 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [imageCopyError, setImageCopyError] = useState(false);
 
+  const activeLayoutSpec = useMemo(() => getShareLayout(layout), [layout]);
+
   const captionText = useMemo(
     () => buildSocialCaption(data, captionStyle, hideTaskTitles),
     [data, captionStyle, hideTaskTitles],
   );
 
-  // Render live 3:4 high-DPI poster preview whenever options or data change
+  // Render live high-DPI poster preview whenever layout, theme, privacy, or data changes
   useEffect(() => {
-    const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles });
+    const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles, layout });
     setPreviewUrl(canvas.toDataURL('image/png'));
-  }, [data, theme, hideTaskTitles]);
+  }, [data, theme, hideTaskTitles, layout]);
 
   // Close on Escape
   useEffect(() => {
@@ -67,11 +75,16 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
     if (savingImage) return;
     setSavingImage(true);
     try {
-      const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles });
+      const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles, layout });
       const blob = await canvasToPngBlob(canvas);
+      const layoutTag = isZh
+        ? layout === 'desktop'
+          ? '电脑端'
+          : '手机端'
+        : layout;
       const fileName = isZh
-        ? `微澜回声-${data.rangeDays}天-${data.logicalToday}.png`
-        : `RippleDesk-Echo-${data.rangeDays}d-${data.logicalToday}.png`;
+        ? `微澜回声-${data.rangeDays}天-${layoutTag}-${data.logicalToday}.png`
+        : `RippleDesk-Echo-${data.rangeDays}d-${layoutTag}-${data.logicalToday}.png`;
       const saved = await api.saveShareImage(blob, fileName);
       if (saved) {
         setSavedNotice(isZh ? '已保存分享图' : 'Saved PNG');
@@ -85,7 +98,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
   const handleCopyImage = async () => {
     setImageCopyError(false);
     try {
-      const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles });
+      const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles, layout });
       const blob = await canvasToPngBlob(canvas);
       if (typeof ClipboardItem !== 'undefined' && navigator?.clipboard?.write) {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
@@ -127,7 +140,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
       aria-label={isZh ? '轨迹图文分享' : 'Share Trajectory Card'}
     >
       <div
-        className="w-full max-w-[392px] max-h-[92vh] rounded-2xl flex flex-col overflow-hidden shadow-2xl fp-surface-enter"
+        className={`w-full ${layout === 'desktop' ? 'max-w-[440px]' : 'max-w-[392px]'} max-h-[92vh] rounded-2xl flex flex-col overflow-hidden shadow-2xl fp-surface-enter transition-[max-width] duration-200`}
         style={{
           backgroundColor: 'var(--fp-panel-solid, var(--fp-card))',
           border: '1px solid var(--fp-border-strong)',
@@ -158,6 +171,45 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
 
         {/* Scrollable Body */}
         <div className="flex-1 min-h-0 overflow-y-auto fp-scroll p-3 space-y-2.5">
+          {/* Device Format Switcher (Mobile 3:4 vs Desktop 16:9) */}
+          <div
+            className="grid grid-cols-2 gap-1 p-1 rounded-xl"
+            style={{
+              backgroundColor: 'var(--fp-card-subtle)',
+              border: '1px solid var(--fp-border)',
+            }}
+          >
+            {SHARE_CARD_LAYOUTS.map((item) => {
+              const active = layout === item.id;
+              const Icon = item.id === 'mobile' ? Smartphone : Monitor;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setLayout(item.id)}
+                  className="flex flex-col items-center justify-center rounded-lg px-2 py-1.5 transition-all"
+                  style={{
+                    backgroundColor: active ? 'var(--fp-card)' : 'transparent',
+                    border: `1px solid ${active ? 'var(--fp-accent-border)' : 'transparent'}`,
+                    color: active ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                    boxShadow: active ? '0 1px 3px rgba(0, 0, 0, 0.06)' : 'none',
+                  }}
+                >
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold leading-tight">
+                    <Icon className="w-3 h-3 shrink-0" />
+                    <span>{isZh ? item.labelZh : item.labelEn}</span>
+                  </span>
+                  <span
+                    className="text-[9.5px] mt-0.5 leading-tight truncate max-w-full"
+                    style={{ color: active ? 'var(--fp-text-2)' : 'var(--fp-text-3)' }}
+                  >
+                    {isZh ? item.hintZh : item.hintEn}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           {/* Style Picker + Privacy Toggle */}
           <div className="flex items-center justify-between gap-1.5 flex-wrap">
             <div className="flex items-center gap-1">
@@ -208,7 +260,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
             </button>
           </div>
 
-          {/* Live 3:4 Share Card Preview */}
+          {/* Live Share Card Preview */}
           <div
             className="rounded-xl p-2 flex items-center justify-center"
             style={{
@@ -220,13 +272,13 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
               <img
                 src={previewUrl}
                 alt={isZh ? '微澜回声分享卡片预览' : 'Ripple Echo share card preview'}
-                className="w-full max-w-[272px] rounded-xl shadow-md block select-none"
-                style={{ aspectRatio: '3 / 4' }}
+                className={`w-full ${layout === 'desktop' ? 'max-w-full' : 'max-w-[272px]'} rounded-xl shadow-md block select-none`}
+                style={{ aspectRatio: activeLayoutSpec.aspectRatio }}
               />
             ) : (
               <div
-                className="w-full max-w-[272px] rounded-xl flex items-center justify-center text-[11px]"
-                style={{ aspectRatio: '3 / 4', color: 'var(--fp-text-3)' }}
+                className={`w-full ${layout === 'desktop' ? 'max-w-full' : 'max-w-[272px]'} rounded-xl flex items-center justify-center text-[11px]`}
+                style={{ aspectRatio: activeLayoutSpec.aspectRatio, color: 'var(--fp-text-3)' }}
               >
                 {isZh ? '正在生成分享图…' : 'Rendering card…'}
               </div>
