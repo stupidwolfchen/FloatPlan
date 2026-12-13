@@ -18,8 +18,15 @@ export default defineConfig(async () => ({
         }
       : undefined,
     watch: {
-      ignored: ['**/src-tauri/**'],
+      ignored: ['**/src-tauri/**', '**/video/**', '**/docs/**', '**/dist/**', '**/.cargo/**', '**/skills/**'],
     },
+  },
+  preview: {
+    port: 1420,
+    strictPort: true,
+  },
+  optimizeDeps: {
+    include: ['react', 'react-dom', 'lucide-react'],
   },
   test: {
     environment: 'node',
