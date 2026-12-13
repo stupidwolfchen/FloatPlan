@@ -12,8 +12,6 @@ import {
   EyeOff,
   Keyboard,
   Minus,
-  Pause,
-  Play,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -35,7 +33,6 @@ import { api } from '../lib/api';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { isRemindersMuted } from '../lib/reminders';
 import { ThemeTypographySection } from './settings/ThemeTypographySection';
-import { FocusStatusGlyph, SproutBadge } from './VisualFeedback';
 import { CompactTimeSelect } from './TimeRangePicker';
 import {
   loadAppearancePrefs,
@@ -181,44 +178,43 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const s = getMessages(locale).settings;
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
   const [notice, setNotice] = useState<string | null>(null);
-  const [edgePeekPreviewOpen, setEdgePeekPreviewOpen] = useState(false);
-  const [edgePeekPhase, setEdgePeekPhase] = useState<'docked' | 'peeking' | 'done'>('docked');
-  const [edgePeekRunId, setEdgePeekRunId] = useState(0);
-  const edgePeekTimersRef = useRef<number[]>([]);
+  const [capsulePreviewStatus, setCapsulePreviewStatus] = useState<'size' | 'edge_peek' | null>(null);
+  const capsulePreviewStatusTimerRef = useRef<number | null>(null);
 
-  const clearEdgePeekTimers = () => {
-    for (const id of edgePeekTimersRef.current) {
-      window.clearTimeout(id);
+  const triggerRealCapsulePreview = (kind: 'size' | 'edge_peek', overrideSize?: CapsuleSize) => {
+    const targetSize = overrideSize ?? settings.capsuleSize;
+    const opacity = Math.max(0.55, Math.min(1, settings.capsuleOpacity ?? 0.92));
+    if (capsulePreviewStatusTimerRef.current) {
+      window.clearTimeout(capsulePreviewStatusTimerRef.current);
+      capsulePreviewStatusTimerRef.current = null;
     }
-    edgePeekTimersRef.current = [];
-  };
+    setCapsulePreviewStatus(kind);
+    capsulePreviewStatusTimerRef.current = window.setTimeout(() => {
+      setCapsulePreviewStatus(null);
+      capsulePreviewStatusTimerRef.current = null;
+    }, kind === 'edge_peek' ? 6200 : 3400);
 
-  const triggerEdgePeekPreview = () => {
-    clearEdgePeekTimers();
-    setEdgePeekPreviewOpen(true);
-    setEdgePeekPhase('docked');
-    setEdgePeekRunId((n) => n + 1);
-    const t1 = window.setTimeout(() => {
-      setEdgePeekPhase('peeking');
-    }, 550);
-    const t2 = window.setTimeout(() => {
-      setEdgePeekPhase('done');
-    }, 5550);
-    edgePeekTimersRef.current = [t1, t2];
-  };
-
-  const closeEdgePeekPreview = () => {
-    clearEdgePeekTimers();
-    setEdgePeekPreviewOpen(false);
-    setEdgePeekPhase('docked');
+    void api
+      .showCapsulePreview({
+        kind,
+        capsuleSize: targetSize,
+        dockEdge: settings.capsuleDockEdge ?? 'none',
+        opacity,
+        locale,
+        runId: Date.now(),
+      })
+      .catch(() => {
+        setCapsulePreviewStatus(null);
+      });
   };
 
   useEffect(() => {
     return () => {
-      for (const id of edgePeekTimersRef.current) {
-        window.clearTimeout(id);
+      if (capsulePreviewStatusTimerRef.current) {
+        window.clearTimeout(capsulePreviewStatusTimerRef.current);
+        capsulePreviewStatusTimerRef.current = null;
       }
-      edgePeekTimersRef.current = [];
+      void api.hideCapsulePreview();
     };
   }, []);
   const [recordingSlot, setRecordingSlot] = useState<ShortcutSlot | null>(null);
@@ -234,9 +230,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [aiFeedback, setAiFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const isZh = locale === 'zh-CN';
-  const [previewRunning, setPreviewRunning] = useState(true);
-  const [previewHovered, setPreviewHovered] = useState(false);
-  const [previewDone, setPreviewDone] = useState(false);
   const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
     () => loadAppearancePrefs().enableClickThroughLock,
   );
@@ -255,13 +248,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     });
   }, []);
 
-  const triggerPreviewComplete = () => {
-    if (previewDone) return;
-    setPreviewDone(true);
-    window.setTimeout(() => {
-      setPreviewDone(false);
-    }, 1500);
-  };
 
   const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
     { id: 'appearance', label: s.tabs.appearance, icon: <Sparkles className="w-3 h-3" /> },
@@ -657,7 +643,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-[var(--fp-border)] space-y-2.5">
+              <div className="pt-2 border-t border-[var(--fp-border)] space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <span className="text-[var(--fp-text)]">{s.capsuleSizeLabel}</span>
@@ -665,117 +651,49 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       {activeSizeHint}
                     </span>
                   </div>
-                  <div className="inline-flex items-center rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] p-0.5">
-                    {CAPSULE_SIZE_OPTIONS.map((opt) => {
-                      const active = settings.capsuleSize === opt.value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => updateField('capsuleSize', opt.value)}
-                          className={`rounded-md px-2 py-0.5 text-[11px] transition-colors ${
-                            active
-                              ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] border border-[var(--fp-accent-border)] font-medium'
-                              : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] border border-transparent'
-                          }`}
-                          title={opt.hint}
-                        >
-                          {s.capsuleSizes.find((o) => o.value === opt.value)?.label ?? opt.label}
-                        </button>
-                      );
-                    })}
+                  <div className="flex items-center gap-1.5">
+                    <div className="inline-flex items-center rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] p-0.5">
+                      {CAPSULE_SIZE_OPTIONS.map((opt) => {
+                        const active = settings.capsuleSize === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => {
+                              updateField('capsuleSize', opt.value);
+                              triggerRealCapsulePreview('size', opt.value);
+                            }}
+                            className={`rounded-md px-2 py-0.5 text-[11px] transition-colors ${
+                              active
+                                ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] border border-[var(--fp-accent-border)] font-medium'
+                                : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] border border-transparent'
+                            }`}
+                            title={opt.hint}
+                          >
+                            {s.capsuleSizes.find((o) => o.value === opt.value)?.label ?? opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => triggerRealCapsulePreview('size')}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-1 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90 shrink-0"
+                      title={isZh ? '在桌面真实胶囊位置预览当前尺寸' : 'Preview capsule size at real screen position'}
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>{isZh ? '预览' : 'Preview'}</span>
+                    </button>
                   </div>
                 </div>
-
-                {/* Interactive 1:1 Theme-Aware Capsule Live Preview */}
-                <div
-                  className="rounded-xl px-2.5 py-2 overflow-x-auto fp-scroll transition-colors"
-                  style={{
-                    border: '1px solid var(--fp-border)',
-                    backgroundColor: 'var(--fp-card-subtle)',
-                    backgroundImage:
-                      'radial-gradient(circle at 18% 25%, var(--fp-accent-soft), transparent 58%), radial-gradient(circle at 82% 78%, var(--fp-emerald-soft), transparent 58%)',
-                  }}
-                >
-                  <div className="flex flex-col items-center gap-2 min-w-max">
-                    <div
-                      onMouseEnter={() => setPreviewHovered(true)}
-                      onMouseLeave={() => setPreviewHovered(false)}
-                      className={`glass-capsule rounded-full flex items-center justify-between gap-2 select-none transition-all duration-200 ${activeSizeSpec.pillHeightClass} ${activeSizeSpec.pxClass}`}
-                      style={{
-                        width: `${activeSizeSpec.width}px`,
-                        backgroundColor: `rgba(var(--fp-capsule-rgb), ${
-                          previewHovered ? Math.min(1, capsuleOpacity + 0.12) : capsuleOpacity
-                        })`,
-                        borderColor: previewDone
-                          ? 'var(--fp-emerald-border)'
-                          : previewRunning
-                            ? 'var(--fp-accent-border)'
-                            : 'var(--fp-border-strong)',
-                      }}
-                    >
-                      {previewDone ? (
-                        <div className="flex items-center justify-center gap-1.5 w-full fp-surface-enter">
-                          <SproutBadge size={16} />
-                          <span
-                            className={`font-medium ${activeSizeSpec.titleClass}`}
-                            style={{ color: 'var(--fp-emerald)' }}
-                          >
-                            {isZh ? '专注完成！继续保持节奏' : 'Done! Great momentum'}
-                          </span>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                            <FocusStatusGlyph focusState="focusing" isRunning={previewRunning} size="sm" />
-                            <span
-                              className={`truncate font-medium ${activeSizeSpec.titleClass}`}
-                              style={{ color: 'var(--fp-text)' }}
-                            >
-                              {s.capsulePreviewTitle}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => setPreviewRunning((r) => !r)}
-                              className="p-1 rounded-full transition-colors hover:bg-[var(--fp-card-subtle)]"
-                              style={{ color: 'var(--fp-accent)' }}
-                              title={
-                                previewRunning
-                                  ? isZh
-                                    ? '暂停专注预览'
-                                    : 'Pause preview'
-                                  : isZh
-                                    ? '继续专注预览'
-                                    : 'Resume preview'
-                              }
-                            >
-                              {previewRunning ? (
-                                <Pause className="w-2.5 h-2.5" />
-                              ) : (
-                                <Play className="w-2.5 h-2.5" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={triggerPreviewComplete}
-                              className="p-1 rounded-full transition-colors hover:bg-[var(--fp-emerald-soft)]"
-                              style={{ color: 'var(--fp-emerald)' }}
-                              title={isZh ? '体验完成动效' : 'Preview completion'}
-                            >
-                              <Check className="w-2.5 h-2.5" />
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                    <span className="text-[10px] font-mono" style={{ color: 'var(--fp-text-3)' }}>
-                      {isZh
-                        ? `悬停/点击胶囊按钮可实时交互 · ${activeSizeSpec.hint}px · 透明度 ${Math.round(capsuleOpacity * 100)}%`
-                        : `Hover or click controls to preview · ${activeSizeSpec.hint}px · ${Math.round(capsuleOpacity * 100)}%`}
-                    </span>
-                  </div>
+                <div className="text-[10px] text-[var(--fp-text-3)]">
+                  {capsulePreviewStatus === 'size'
+                    ? isZh
+                      ? `已在桌面真实胶囊位置展示 1:1 尺寸（${activeSizeSpec.hint}px · 透明度 ${Math.round(capsuleOpacity * 100)}%），点击预览条可提前关闭`
+                      : `Showing 1:1 preview at real capsule position (${activeSizeSpec.hint}px)`
+                    : isZh
+                      ? '切换档位或点击预览，将在桌面真实时间胶囊位置弹出 1:1 预览'
+                      : 'Switch size or click Preview to show 1:1 capsule at its real desktop position'}
                 </div>
               </div>
             </section>
@@ -811,7 +729,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     />
                   </div>
                   {settings.capsuleEdgePeek !== false && (
-                    <div className="space-y-2 pt-0.5">
+                    <div className="space-y-1.5 pt-0.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[10.5px] text-[var(--fp-text-3)]">
                           {isZh ? '轻探间隔' : 'Peek interval'}
@@ -838,115 +756,20 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           </div>
                           <button
                             type="button"
-                            onClick={triggerEdgePeekPreview}
+                            onClick={() => triggerRealCapsulePreview('edge_peek')}
                             className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-1 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90 shrink-0"
-                            title={isZh ? '预览贴边定时轻探动画效果' : 'Preview periodic edge peek'}
+                            title={isZh ? '在屏幕真实贴边位置演示 5 秒轻探' : 'Preview 5s edge peek at real docked edge'}
                           >
                             <Eye className="w-3 h-3" />
-                            <span>
-                              {edgePeekPreviewOpen
-                                ? isZh
-                                  ? '重播'
-                                  : 'Replay'
-                                : isZh
-                                  ? '预览'
-                                  : 'Preview'}
-                            </span>
+                            <span>{isZh ? '预览' : 'Preview'}</span>
                           </button>
                         </div>
                       </div>
-
-                      {edgePeekPreviewOpen && (
-                        <div className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-2.5 space-y-2 fp-surface-enter">
-                          <div className="flex items-center justify-between gap-2 text-[10px]">
-                            <span
-                              className="inline-flex items-center gap-1.5 font-medium"
-                              style={{
-                                color:
-                                  edgePeekPhase === 'peeking'
-                                    ? 'var(--fp-accent)'
-                                    : 'var(--fp-text-2)',
-                              }}
-                            >
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full ${
-                                  edgePeekPhase === 'peeking' ? 'animate-pulse' : ''
-                                }`}
-                                style={{
-                                  backgroundColor:
-                                    edgePeekPhase === 'peeking'
-                                      ? 'var(--fp-accent)'
-                                      : 'var(--fp-text-3)',
-                                }}
-                              />
-                              {edgePeekPhase === 'docked'
-                                ? isZh
-                                  ? '已贴边待机，准备轻探…'
-                                  : 'Docked at screen edge…'
-                                : edgePeekPhase === 'peeking'
-                                  ? isZh
-                                    ? '轻探弹出中 · 5 秒后自动收回'
-                                    : 'Peeking out · auto-hides in 5s'
-                                  : isZh
-                                    ? `已自动贴边收回（每 ${settings.capsuleEdgePeekIntervalMin ?? 15} 分钟重复）`
-                                    : `Auto-retracted (repeats every ${settings.capsuleEdgePeekIntervalMin ?? 15}m)`}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={closeEdgePeekPreview}
-                              className="text-[var(--fp-text-3)] hover:text-[var(--fp-text)] transition-colors"
-                            >
-                              {isZh ? '收起' : 'Close'}
-                            </button>
-                          </div>
-
-                          <div
-                            className="relative h-[52px] rounded-lg border border-[var(--fp-border)] overflow-hidden flex items-center justify-end pr-0"
-                            style={{ backgroundColor: 'var(--fp-card)' }}
-                          >
-                            {/* Subtle mock desktop content lines on the left */}
-                            <div className="absolute left-3 inset-y-2.5 flex flex-col justify-center gap-1.5 opacity-25 pointer-events-none">
-                              <div className="w-16 h-1.5 rounded-full bg-[var(--fp-text-3)]" />
-                              <div className="w-24 h-1.5 rounded-full bg-[var(--fp-text-3)]" />
-                            </div>
-
-                            {edgePeekPhase === 'peeking' ? (
-                              <div
-                                key={`peek-${edgePeekRunId}`}
-                                className="relative overflow-hidden mr-1.5 h-[30px] max-w-[210px] rounded-full glass-capsule px-2.5 flex items-center gap-2 fp-undock-spring shadow-sm"
-                                style={{
-                                  borderColor: 'var(--fp-accent-border)',
-                                  backgroundImage:
-                                    'linear-gradient(96deg, var(--fp-accent-soft) 0%, transparent 62%)',
-                                }}
-                              >
-                                <span className="inline-flex items-end gap-[2px] h-3 shrink-0">
-                                  <span className="fp-eq-bar fp-eq-1" />
-                                  <span className="fp-eq-bar fp-eq-2" />
-                                  <span className="fp-eq-bar fp-eq-3" />
-                                </span>
-                                <span
-                                  className="text-[11px] font-medium truncate"
-                                  style={{ color: 'var(--fp-text)' }}
-                                >
-                                  {isZh ? '专注中 · 完成今日核心事项' : 'Focusing · Finish key task'}
-                                </span>
-                                <span
-                                  className="pointer-events-none absolute bottom-0 left-2 right-2 h-[2px] rounded-full fp-edge-peek-bar"
-                                  style={{ backgroundColor: 'var(--fp-accent)' }}
-                                />
-                              </div>
-                            ) : (
-                              <div
-                                className="w-[6px] h-[30px] rounded-l-full transition-all duration-300"
-                                style={{
-                                  backgroundColor: 'var(--fp-accent)',
-                                  boxShadow: '0 0 8px var(--fp-accent-soft)',
-                                }}
-                                title={isZh ? '屏幕右边缘贴边手柄' : 'Edge-docked handle'}
-                              />
-                            )}
-                          </div>
+                      {capsulePreviewStatus === 'edge_peek' && (
+                        <div className="text-[10px] text-[var(--fp-accent)]">
+                          {isZh
+                            ? '已在屏幕真实贴边位置演示 5 秒轻探弹出与自动收回，点击预览条可提前关闭'
+                            : 'Previewing 5s edge peek at real screen edge (click preview to dismiss)'}
                         </div>
                       )}
                     </div>

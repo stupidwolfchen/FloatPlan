@@ -161,6 +161,15 @@ export interface UpdateTaskInput {
   recurrence?: RecurrenceRule | null;
 }
 
+export interface CapsulePreviewPayload {
+  kind: 'size' | 'edge_peek';
+  capsuleSize: CapsuleSize;
+  dockEdge: CapsuleDockEdge;
+  opacity: number;
+  locale?: string;
+  runId: number;
+}
+
 export interface ReminderPopupPayload {
   kind: 'periodic' | 'task';
   id: string;

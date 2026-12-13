@@ -55,6 +55,19 @@ fn next_main_window_frame_epoch() -> u64 {
 }
 pub struct ReminderPopupState(pub Mutex<Option<ReminderPopupPayload>>);
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CapsulePreviewPayload {
+    pub kind: String,
+    pub capsule_size: String,
+    pub dock_edge: String,
+    pub opacity: f64,
+    pub locale: Option<String>,
+    pub run_id: u64,
+}
+
+pub struct CapsulePreviewState(pub Mutex<Option<CapsulePreviewPayload>>);
+
 pub const EDGE_DOCK_THRESHOLD: f64 = 24.0;
 pub const COLLAPSED_SIDE_W: f64 = 14.0;
 pub const COLLAPSED_SIDE_H: f64 = 96.0;
@@ -1026,4 +1039,126 @@ pub fn set_click_through_mode(app: &AppHandle, enabled: bool) -> Result<bool, St
     }
     let _ = app.emit("click-through-changed", enabled);
     Ok(enabled)
+}
+
+pub fn resolve_capsule_preview_frame(
+    settings: &crate::db::Settings,
+    capsule_size: &str,
+    kind: &str,
+    bounds: (f64, f64, f64, f64),
+) -> (f64, f64, f64, f64, String) {
+    let (bx, by, bw, bh) = bounds;
+    let (base_w, base_h) = capsule_dimensions(capsule_size);
+    let default_x = settings
+        .capsule_x
+        .map(|v| v as f64)
+        .unwrap_or(bx + bw - base_w - 24.0);
+    let default_y = settings
+        .capsule_y
+        .map(|v| v as f64)
+        .unwrap_or(by + 48.0);
+    let (cx, cy) = clamp_to_bounds(default_x, default_y, base_w, base_h, bounds);
+
+    if kind == "edge_peek" {
+        let edge = if matches!(settings.capsule_dock_edge.as_str(), "left" | "right" | "top") {
+            settings.capsule_dock_edge.clone()
+        } else {
+            let dist_left = (cx - bx).abs();
+            let dist_right = ((bx + bw) - (cx + base_w)).abs();
+            if dist_left <= dist_right {
+                "left".to_string()
+            } else {
+                "right".to_string()
+            }
+        };
+        let (px, py) = match edge.as_str() {
+            "right" => (
+                bx + bw - base_w - 2.0,
+                cy.clamp(by + 28.0, (by + bh - base_h - 12.0).max(by + 28.0)),
+            ),
+            "top" => (
+                cx.clamp(bx + 12.0, (bx + bw - base_w - 12.0).max(bx + 12.0)),
+                by + 28.0,
+            ),
+            _ => (
+                bx + 2.0,
+                cy.clamp(by + 28.0, (by + bh - base_h - 12.0).max(by + 28.0)),
+            ),
+        };
+        return (px, py, base_w, base_h, edge);
+    }
+
+    (cx, cy, base_w, base_h, settings.capsule_dock_edge.clone())
+}
+
+fn ensure_capsule_preview_window(app: &AppHandle) -> Result<WebviewWindow, String> {
+    if let Some(win) = app.get_webview_window("capsule-preview") {
+        return Ok(win);
+    }
+
+    let win = WebviewWindowBuilder::new(
+        app,
+        "capsule-preview",
+        WebviewUrl::App("index.html?view=capsule-preview".into()),
+    )
+    .title("微澜 · 胶囊预览")
+    .inner_size(CAPSULE_WIDTH, CAPSULE_HEIGHT)
+    .visible(false)
+    .transparent(true)
+    .decorations(false)
+    .always_on_top(true)
+    .shadow(false)
+    .resizable(false)
+    .skip_taskbar(true)
+    .build()
+    .map_err(|e| format!("create capsule-preview window: {e}"))?;
+
+    Ok(win)
+}
+
+pub fn show_capsule_preview_window(
+    app: &AppHandle,
+    db: &Database,
+    mut payload: CapsulePreviewPayload,
+) -> Result<CapsulePreviewPayload, String> {
+    let win = ensure_capsule_preview_window(app)?;
+    let settings = db.get_settings().unwrap_or_default();
+    let bounds = primary_logical_bounds(&win);
+    let (x, y, w, h, resolved_edge) =
+        resolve_capsule_preview_frame(&settings, &payload.capsule_size, &payload.kind, bounds);
+    payload.dock_edge = resolved_edge;
+
+    if let Some(state) = app.try_state::<CapsulePreviewState>() {
+        if let Ok(mut lock) = state.0.lock() {
+            *lock = Some(payload.clone());
+        }
+    }
+
+    let _ = win.set_always_on_top(true);
+    apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
+    let _ = win.set_size(LogicalSize::new(w, h));
+    let _ = win.set_position(LogicalPosition::new(x, y));
+    let _ = win.show();
+    apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
+    refresh_macos_window_frame(&win, w, h, x, y, None);
+    let _ = win.emit("capsule-preview-data", &payload);
+    let _ = app.emit("capsule-preview-data", &payload);
+    Ok(payload)
+}
+
+pub fn get_capsule_preview_data(app: &AppHandle) -> Option<CapsulePreviewPayload> {
+    app.try_state::<CapsulePreviewState>()
+        .and_then(|s| s.0.lock().ok().and_then(|g| g.clone()))
+}
+
+pub fn hide_capsule_preview_window(app: &AppHandle) -> Result<(), String> {
+    if let Some(state) = app.try_state::<CapsulePreviewState>() {
+        if let Ok(mut lock) = state.0.lock() {
+            *lock = None;
+        }
+    }
+    if let Some(win) = app.get_webview_window("capsule-preview") {
+        let _ = win.hide();
+    }
+    Ok(())
 }

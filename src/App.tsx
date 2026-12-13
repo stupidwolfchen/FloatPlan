@@ -44,6 +44,9 @@ const QuickCaptureWindow = React.lazy(() =>
 const ReminderPopupWindow = React.lazy(() =>
   import('./components/ReminderPopupWindow').then((m) => ({ default: m.ReminderPopupWindow })),
 );
+const CapsulePreviewWindow = React.lazy(() =>
+  import('./components/CapsulePreviewWindow').then((m) => ({ default: m.CapsulePreviewWindow })),
+);
 import { CompletionSparks, SproutBadge } from './components/VisualFeedback';
 
 
@@ -110,6 +113,14 @@ export const App: React.FC = () => {
     return (
       <React.Suspense fallback={null}>
         <ReminderPopupWindow />
+      </React.Suspense>
+    );
+  }
+
+  if (viewMode === 'capsule-preview') {
+    return (
+      <React.Suspense fallback={null}>
+        <CapsulePreviewWindow />
       </React.Suspense>
     );
   }

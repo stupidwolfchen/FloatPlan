@@ -3,6 +3,7 @@ import type {
   AppSnapshot,
   CreateTaskInput,
   FocusState,
+  CapsulePreviewPayload,
   ReminderPopupPayload,
   Settings,
   Subtask,
@@ -663,6 +664,26 @@ export const api = {
   async hideReminderPopup(): Promise<void> {
     if (isTauriEnv()) {
       return invokeTauri<void>('hide_reminder_popup');
+    }
+  },
+
+  async showCapsulePreview(payload: CapsulePreviewPayload): Promise<CapsulePreviewPayload | null> {
+    if (isTauriEnv()) {
+      return invokeTauri<CapsulePreviewPayload>('show_capsule_preview', { payload });
+    }
+    return payload;
+  },
+
+  async getCapsulePreviewData(): Promise<CapsulePreviewPayload | null> {
+    if (isTauriEnv()) {
+      return invokeTauri<CapsulePreviewPayload | null>('get_capsule_preview');
+    }
+    return null;
+  },
+
+  async hideCapsulePreview(): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('hide_capsule_preview');
     }
   },
 
