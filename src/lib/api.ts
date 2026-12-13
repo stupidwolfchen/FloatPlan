@@ -774,10 +774,18 @@ export const api = {
 
   async saveShareImage(blob: Blob, defaultName: string): Promise<string | null> {
     if (isTauriEnv()) {
-      const buffer = await blob.arrayBuffer();
-      const bytes = Array.from(new Uint8Array(buffer));
+      const bytesBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = typeof reader.result === 'string' ? reader.result : '';
+          const commaIdx = result.indexOf(',');
+          resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+        };
+        reader.onerror = () => reject(reader.error ?? new Error('Failed to read image blob'));
+        reader.readAsDataURL(blob);
+      });
       return invokeTauri<string | null>('save_share_image', {
-        bytes,
+        bytesBase64,
         defaultName,
       });
     }
