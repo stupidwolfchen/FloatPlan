@@ -25,12 +25,14 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use window::{
     apply_macos_fullscreen_overlay_mode, apply_window_mode, finish_capsule_drag_window,
-    get_reminder_popup_data, hide_quick_capture_window, hide_reminder_popup_window,
-    reposition_reminder_popup_if_visible, reset_panel_size_window, save_current_window_geometry,
-    save_reminder_popup_position_window, set_capsule_collapsed_window, set_capsule_layout_window,
-    set_click_through_mode, set_quick_capture_expanded_window, show_reminder_popup_window,
-    toggle_quick_capture_window, CapsuleCollapsedState, CapsuleLayoutState, ClickThroughState,
-    ReminderPopupActionEvent, ReminderPopupPayload, ReminderPopupState,
+    get_capsule_preview_data, get_reminder_popup_data, hide_capsule_preview_window,
+    hide_quick_capture_window, hide_reminder_popup_window, reposition_reminder_popup_if_visible,
+    reset_panel_size_window, save_current_window_geometry, save_reminder_popup_position_window,
+    set_capsule_collapsed_window, set_capsule_layout_window, set_click_through_mode,
+    set_quick_capture_expanded_window, show_capsule_preview_window, show_reminder_popup_window,
+    toggle_quick_capture_window, CapsuleCollapsedState, CapsuleLayoutState, CapsulePreviewPayload,
+    CapsulePreviewState, ClickThroughState, ReminderPopupActionEvent, ReminderPopupPayload,
+    ReminderPopupState,
 };
 
 pub struct DbState(pub Arc<Mutex<Database>>);
@@ -333,6 +335,9 @@ fn set_window_mode(
         let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
         apply_window_mode(&app, &db, &mode)?
     };
+    if applied == "capsule" {
+        let _ = hide_capsule_preview_window(&app);
+    }
     sync_tray_menu_state(&app, Some(&applied), None, None);
     Ok(applied)
 }
@@ -479,6 +484,26 @@ fn hide_reminder_popup(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn show_capsule_preview(
+    app: AppHandle,
+    state: State<DbState>,
+    payload: CapsulePreviewPayload,
+) -> Result<CapsulePreviewPayload, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    show_capsule_preview_window(&app, &db, payload)
+}
+
+#[tauri::command]
+fn get_capsule_preview(app: AppHandle) -> Option<CapsulePreviewPayload> {
+    get_capsule_preview_data(&app)
+}
+
+#[tauri::command]
+fn hide_capsule_preview(app: AppHandle) -> Result<(), String> {
+    hide_capsule_preview_window(&app)
+}
+
+#[tauri::command]
 #[allow(clippy::too_many_arguments)]
 fn handle_reminder_popup_action(
     app: AppHandle,
@@ -533,6 +558,7 @@ fn set_presentation_dnd(
     if enabled {
         let _ = hide_reminder_popup_window(&app);
         let _ = hide_quick_capture_window(&app);
+        let _ = hide_capsule_preview_window(&app);
         if let Some(win) = app.get_webview_window("main") {
             let _ = win.hide();
         }
@@ -1127,6 +1153,7 @@ pub fn run() {
         .manage(CapsuleLayoutState(Mutex::new(0.0)))
         .manage(CapsuleCollapsedState(Mutex::new(false)))
         .manage(ReminderPopupState(Mutex::new(None)))
+        .manage(CapsulePreviewState(Mutex::new(None)))
         .manage(ShortcutStateStore(Mutex::new(ActiveShortcuts::default())))
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -1243,6 +1270,9 @@ pub fn run() {
             show_reminder_popup,
             get_reminder_popup,
             hide_reminder_popup,
+            show_capsule_preview,
+            get_capsule_preview,
+            hide_capsule_preview,
             save_reminder_popup_position,
             handle_reminder_popup_action,
             set_click_through,
