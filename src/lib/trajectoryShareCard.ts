@@ -3,7 +3,46 @@ import type { ResolvedLocale } from './i18n';
 import { formatFocusedDuration } from '../components/VisualFeedback';
 
 export type ShareCardThemeId = 'morning-dew' | 'misty-forest' | 'warm-paper';
+export type ShareCardLayout = 'mobile' | 'desktop';
 export type ShareCaptionStyle = 'moments' | 'xiaohongshu' | 'minimal';
+
+export interface ShareCardLayoutSpec {
+  id: ShareCardLayout;
+  width: number;
+  height: number;
+  aspectRatio: string;
+  labelZh: string;
+  labelEn: string;
+  hintZh: string;
+  hintEn: string;
+}
+
+export const SHARE_CARD_LAYOUTS: ShareCardLayoutSpec[] = [
+  {
+    id: 'mobile',
+    width: 900,
+    height: 1200,
+    aspectRatio: '3 / 4',
+    labelZh: '手机端 3:4',
+    labelEn: 'Mobile 3:4',
+    hintZh: '小红书 · 朋友圈 · 即刻',
+    hintEn: 'RedNote · Moments · Stories',
+  },
+  {
+    id: 'desktop',
+    width: 1600,
+    height: 900,
+    aspectRatio: '16 / 9',
+    labelZh: '电脑端 16:9',
+    labelEn: 'Desktop 16:9',
+    hintZh: '桌面端 · 博客 · X · 飞书',
+    hintEn: 'Desktop · Blog · X · Slack',
+  },
+];
+
+export function getShareLayout(id?: ShareCardLayout): ShareCardLayoutSpec {
+  return SHARE_CARD_LAYOUTS.find((l) => l.id === id) ?? SHARE_CARD_LAYOUTS[0];
+}
 
 export interface ShareDayBucket {
   dateStr: string;
@@ -41,6 +80,7 @@ export interface TrajectoryShareData {
 export interface ShareCardOptions {
   theme: ShareCardThemeId;
   hideTaskTitles: boolean;
+  layout?: ShareCardLayout;
 }
 
 export interface ShareMoodStamp {
@@ -60,6 +100,8 @@ export interface ShareThemeSpec {
   bgBottom: string;
   glowA: string;
   glowB: string;
+  glowC: string;
+  hairline: string;
   cardBg: string;
   cardBorder: string;
   cardSubtleBg: string;
@@ -73,8 +115,7 @@ export interface ShareThemeSpec {
   emeraldSoft: string;
   amber: string;
   orbEmpty: string;
-  footerBg: string;
-  footerBorder: string;
+  rippleAxis: string;
   isDark: boolean;
 }
 
@@ -85,26 +126,27 @@ export const SHARE_CARD_THEMES: ShareThemeSpec[] = [
     nameEn: 'Morning Dew',
     swatch: '#EEF7F8',
     swatchAccent: '#1D7A8A',
-    bgTop: '#F3FAFB',
-    bgMid: '#ECF6F5',
-    bgBottom: '#F7F9F5',
-    glowA: 'rgba(42, 161, 179, 0.16)',
-    glowB: 'rgba(16, 185, 129, 0.13)',
-    cardBg: 'rgba(255, 255, 255, 0.86)',
-    cardBorder: 'rgba(29, 122, 138, 0.14)',
-    cardSubtleBg: 'rgba(237, 246, 247, 0.78)',
-    textPrimary: '#122B33',
-    textSecondary: '#35545E',
-    textMuted: '#658089',
-    accent: '#187586',
-    accentSoft: 'rgba(24, 117, 134, 0.10)',
-    accentBorder: 'rgba(24, 117, 134, 0.24)',
-    emerald: '#0F8A62',
-    emeraldSoft: 'rgba(15, 138, 98, 0.12)',
-    amber: '#C47E19',
-    orbEmpty: 'rgba(18, 43, 51, 0.11)',
-    footerBg: 'rgba(255, 255, 255, 0.78)',
-    footerBorder: 'rgba(29, 122, 138, 0.16)',
+    bgTop: '#F7FBF9',
+    bgMid: '#F1F8F6',
+    bgBottom: '#ECF5F2',
+    glowA: 'rgba(134, 206, 198, 0.24)',
+    glowB: 'rgba(16, 185, 129, 0.11)',
+    glowC: 'rgba(210, 236, 232, 0.32)',
+    hairline: 'rgba(24, 92, 98, 0.14)',
+    cardBg: 'rgba(255, 255, 255, 0.62)',
+    cardBorder: 'rgba(24, 117, 134, 0.16)',
+    cardSubtleBg: 'rgba(236, 246, 244, 0.72)',
+    textPrimary: '#133136',
+    textSecondary: '#3A585E',
+    textMuted: '#6A848A',
+    accent: '#1B6E75',
+    accentSoft: 'rgba(27, 110, 117, 0.09)',
+    accentBorder: 'rgba(27, 110, 117, 0.24)',
+    emerald: '#1A8A5F',
+    emeraldSoft: 'rgba(26, 138, 95, 0.13)',
+    amber: '#C48120',
+    orbEmpty: 'rgba(19, 49, 54, 0.10)',
+    rippleAxis: 'rgba(27, 110, 117, 0.22)',
     isDark: false,
   },
   {
@@ -113,26 +155,27 @@ export const SHARE_CARD_THEMES: ShareThemeSpec[] = [
     nameEn: 'Misty Forest',
     swatch: '#13262A',
     swatchAccent: '#4DD0B8',
-    bgTop: '#0E1F24',
-    bgMid: '#13282D',
-    bgBottom: '#0C1A1E',
+    bgTop: '#0D1D22',
+    bgMid: '#12262B',
+    bgBottom: '#0B181C',
     glowA: 'rgba(77, 208, 184, 0.18)',
-    glowB: 'rgba(56, 189, 248, 0.13)',
-    cardBg: 'rgba(22, 44, 49, 0.84)',
-    cardBorder: 'rgba(124, 214, 200, 0.16)',
-    cardSubtleBg: 'rgba(15, 32, 36, 0.72)',
+    glowB: 'rgba(52, 211, 153, 0.11)',
+    glowC: 'rgba(56, 189, 248, 0.10)',
+    hairline: 'rgba(148, 224, 212, 0.15)',
+    cardBg: 'rgba(20, 42, 47, 0.68)',
+    cardBorder: 'rgba(124, 214, 200, 0.20)',
+    cardSubtleBg: 'rgba(14, 31, 36, 0.72)',
     textPrimary: '#ECF8F6',
-    textSecondary: '#B3D1CD',
-    textMuted: '#7EA39E',
+    textSecondary: '#B6D4D0',
+    textMuted: '#7CA19C',
     accent: '#54D4BE',
-    accentSoft: 'rgba(84, 212, 190, 0.14)',
+    accentSoft: 'rgba(84, 212, 190, 0.13)',
     accentBorder: 'rgba(84, 212, 190, 0.30)',
     emerald: '#57D9A3',
     emeraldSoft: 'rgba(87, 217, 163, 0.15)',
     amber: '#F0B85A',
-    orbEmpty: 'rgba(236, 248, 246, 0.12)',
-    footerBg: 'rgba(18, 37, 42, 0.90)',
-    footerBorder: 'rgba(124, 214, 200, 0.18)',
+    orbEmpty: 'rgba(236, 248, 246, 0.11)',
+    rippleAxis: 'rgba(124, 214, 200, 0.24)',
     isDark: true,
   },
   {
@@ -141,26 +184,27 @@ export const SHARE_CARD_THEMES: ShareThemeSpec[] = [
     nameEn: 'Warm Paper',
     swatch: '#FBF7F0',
     swatchAccent: '#2B6E68',
-    bgTop: '#FCF8F1',
+    bgTop: '#FDF9F2',
     bgMid: '#F8F2E7',
-    bgBottom: '#F5EFE3',
-    glowA: 'rgba(217, 155, 78, 0.13)',
-    glowB: 'rgba(43, 110, 104, 0.11)',
-    cardBg: 'rgba(255, 253, 249, 0.88)',
-    cardBorder: 'rgba(120, 96, 68, 0.14)',
-    cardSubtleBg: 'rgba(244, 237, 224, 0.72)',
-    textPrimary: '#2D2720',
-    textSecondary: '#5A4F43',
-    textMuted: '#887B6C',
-    accent: '#276B65',
-    accentSoft: 'rgba(39, 107, 101, 0.10)',
-    accentBorder: 'rgba(39, 107, 101, 0.24)',
-    emerald: '#2F7D57',
-    emeraldSoft: 'rgba(47, 125, 87, 0.12)',
-    amber: '#B97324',
-    orbEmpty: 'rgba(45, 39, 32, 0.10)',
-    footerBg: 'rgba(255, 252, 246, 0.85)',
-    footerBorder: 'rgba(120, 96, 68, 0.16)',
+    bgBottom: '#F3ECE0',
+    glowA: 'rgba(217, 165, 92, 0.15)',
+    glowB: 'rgba(43, 110, 104, 0.10)',
+    glowC: 'rgba(236, 222, 196, 0.35)',
+    hairline: 'rgba(116, 94, 68, 0.15)',
+    cardBg: 'rgba(255, 252, 246, 0.66)',
+    cardBorder: 'rgba(120, 96, 68, 0.18)',
+    cardSubtleBg: 'rgba(244, 236, 222, 0.72)',
+    textPrimary: '#2D261F',
+    textSecondary: '#5B4F43',
+    textMuted: '#897B6C',
+    accent: '#266A63',
+    accentSoft: 'rgba(38, 106, 99, 0.09)',
+    accentBorder: 'rgba(38, 106, 99, 0.24)',
+    emerald: '#2E7D57',
+    emeraldSoft: 'rgba(46, 125, 87, 0.12)',
+    amber: '#BA7424',
+    orbEmpty: 'rgba(45, 38, 31, 0.10)',
+    rippleAxis: 'rgba(116, 94, 68, 0.22)',
     isDark: false,
   },
 ];
@@ -194,7 +238,7 @@ export function buildEmotionalMoodStamp(data: TrajectoryShareData): ShareMoodSta
       ? {
           badge: '静水深流',
           headline: `连续 ${data.streakDays} 天，把节奏稳稳握在手里`,
-          poeticNote: `近 ${data.rangeDays} 天累计专注 ${focusLabel}，点亮 ${data.totalCompleted} 颗嫩芽。不喧哗、不焦躁，你正在用每天一点点推进，悄悄把大目标走成风景。`,
+          poeticNote: `近 ${data.rangeDays} 天累计专注 ${focusLabel}，点亮 ${data.totalCompleted} 颗嫩芽。不喧哗、不焦躁，把每天一点点推进走成风景。`,
         }
       : {
           badge: 'Steady Stream',
@@ -236,7 +280,7 @@ export function buildEmotionalMoodStamp(data: TrajectoryShareData): ShareMoodSta
   return isZh
     ? {
         badge: '微澜起势',
-        headline: `每一次小小完成，都在桌面泛起温柔回声`,
+        headline: '每一次小小完成，都在桌面泛起温柔回声',
         poeticNote: `近 ${data.rangeDays} 天有 ${Math.max(1, data.activeDays)} 天向前推进，点亮了 ${data.totalCompleted} 颗嫩芽${data.totalFocusedSec >= 60 ? `、沉淀 ${focusLabel} 专注` : ''}。不必完美，向前一步就是好日子。`,
       }
     : {
@@ -290,11 +334,16 @@ export function buildSocialCaption(
 }
 
 // ---------------------------------------------------------------------------
-// Canvas 2D High-DPI Poster Renderer (900 x 1200, 3:4 aspect ratio)
+// Canvas 2D Editorial Poster Renderer
+// Supports Mobile 3:4 (900 x 1200) and Desktop 16:9 (1600 x 900)
 // ---------------------------------------------------------------------------
 
-const CARD_W = 900;
-const CARD_H = 1200;
+const FONT_SERIF =
+  '"Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "PMingLiU", Georgia, "Times New Roman", serif';
+const FONT_SANS =
+  '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+const FONT_MONO =
+  '"SF Mono", ui-monospace, "JetBrains Mono", Menlo, Monaco, Consolas, monospace';
 
 function roundRectPath(
   ctx: CanvasRenderingContext2D,
@@ -312,6 +361,25 @@ function roundRectPath(
   ctx.arcTo(x, y + h, x, y, radius);
   ctx.arcTo(x, y, x + w, y, radius);
   ctx.closePath();
+}
+
+function drawHairline(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  color: string,
+  lineWidth = 1,
+) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+  ctx.restore();
 }
 
 function wrapTextLines(
@@ -333,9 +401,18 @@ function wrapTextLines(
       continue;
     }
     const candidate = current + ch;
+    const isCjkClosingPunct = '。，、；：！？）》」】…—,.!?;:'.includes(ch);
     if (ctx.measureText(candidate).width > maxWidth && current.length > 0) {
-      lines.push(current);
-      current = ch;
+      if (isCjkClosingPunct && current.length > 1) {
+        // Avoid orphan punctuation at start of next line: keep with previous char on next line
+        const prevChars = Array.from(current);
+        const lastChar = prevChars.pop() ?? '';
+        lines.push(prevChars.join(''));
+        current = lastChar + ch;
+      } else {
+        lines.push(current);
+        current = ch;
+      }
       if (lines.length >= maxLines) break;
     } else {
       current = candidate;
@@ -346,7 +423,6 @@ function wrapTextLines(
     lines.push(current);
   }
 
-  // Ellipsis on last line if truncated
   const consumed = lines.join('').length;
   if (consumed < text.replace(/\n/g, '').length && lines.length > 0) {
     let last = lines[lines.length - 1];
@@ -359,226 +435,278 @@ function wrapTextLines(
   return lines;
 }
 
-function drawRippleEmblem(
+function drawAtmosphericBackdrop(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  theme: ShareThemeSpec,
+) {
+  const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+  bgGrad.addColorStop(0, theme.bgTop);
+  bgGrad.addColorStop(0.55, theme.bgMid);
+  bgGrad.addColorStop(1, theme.bgBottom);
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Soft watercolor washes (upper-right, lower-left, center-right)
+  const g1 = ctx.createRadialGradient(
+    width * 0.84,
+    height * 0.16,
+    24,
+    width * 0.84,
+    height * 0.16,
+    Math.max(width, height) * 0.44,
+  );
+  g1.addColorStop(0, theme.glowA);
+  g1.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g1;
+  ctx.fillRect(0, 0, width, height);
+
+  const g2 = ctx.createRadialGradient(
+    width * 0.14,
+    height * 0.86,
+    20,
+    width * 0.14,
+    height * 0.86,
+    Math.max(width, height) * 0.42,
+  );
+  g2.addColorStop(0, theme.glowB);
+  g2.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g2;
+  ctx.fillRect(0, 0, width, height);
+
+  const g3 = ctx.createRadialGradient(
+    width * 0.52,
+    height * 0.52,
+    10,
+    width * 0.52,
+    height * 0.52,
+    Math.max(width, height) * 0.48,
+  );
+  g3.addColorStop(0, theme.glowC);
+  g3.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g3;
+  ctx.fillRect(0, 0, width, height);
+
+  // Delicate architectural concentric water ripples radiating from top-right margin
+  ctx.save();
+  const originX = width * 0.94;
+  const originY = height * 0.08;
+  const baseR = Math.min(width, height) * 0.15;
+  const stepR = Math.min(width, height) * 0.085;
+  ctx.strokeStyle = theme.accent;
+  for (let i = 0; i < 5; i += 1) {
+    ctx.beginPath();
+    ctx.arc(originX, originY, baseR + i * stepR, 0, Math.PI * 2);
+    ctx.globalAlpha = (theme.isDark ? 0.12 : 0.095) - i * 0.015;
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawWaterDropEmblem(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   size: number,
   accent: string,
   emerald: string,
+  withHalo = false,
 ) {
   ctx.save();
-  // Outer ripple
-  ctx.beginPath();
-  ctx.arc(cx, cy, size * 0.48, 0, Math.PI * 2);
+  if (withHalo) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, size * 0.62, 0, Math.PI * 2);
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.12;
+    ctx.fill();
+  }
+
+  // Elliptical water ripple base rings
   ctx.strokeStyle = accent;
-  ctx.globalAlpha = 0.28;
-  ctx.lineWidth = Math.max(1.5, size * 0.055);
+  ctx.lineWidth = Math.max(1.2, size * 0.045);
+
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + size * 0.16, size * 0.44, size * 0.18, 0, 0, Math.PI * 2);
+  ctx.globalAlpha = 0.36;
   ctx.stroke();
 
-  // Middle ripple
   ctx.beginPath();
-  ctx.arc(cx, cy, size * 0.31, 0, Math.PI * 2);
-  ctx.strokeStyle = accent;
-  ctx.globalAlpha = 0.62;
-  ctx.lineWidth = Math.max(1.8, size * 0.065);
+  ctx.ellipse(cx, cy + size * 0.16, size * 0.28, size * 0.11, 0, 0, Math.PI * 2);
+  ctx.globalAlpha = 0.68;
   ctx.stroke();
 
-  // Core droplet
-  const grad = ctx.createLinearGradient(cx - size * 0.16, cy - size * 0.16, cx + size * 0.16, cy + size * 0.16);
-  grad.addColorStop(0, accent);
-  grad.addColorStop(1, emerald);
+  // Serene water droplet rising from center
+  const dropTopY = cy - size * 0.34;
+  const dropBotY = cy + size * 0.14;
+  const dropR = size * 0.18;
+  const grad = ctx.createLinearGradient(cx, dropTopY, cx, dropBotY);
+  grad.addColorStop(0, emerald);
+  grad.addColorStop(1, accent);
+
   ctx.beginPath();
-  ctx.arc(cx, cy, size * 0.15, 0, Math.PI * 2);
+  ctx.moveTo(cx, dropTopY);
+  ctx.bezierCurveTo(
+    cx + dropR * 1.15,
+    cy - size * 0.06,
+    cx + dropR * 1.15,
+    dropBotY,
+    cx,
+    dropBotY,
+  );
+  ctx.bezierCurveTo(
+    cx - dropR * 1.15,
+    dropBotY,
+    cx - dropR * 1.15,
+    cy - size * 0.06,
+    cx,
+    dropTopY,
+  );
+  ctx.closePath();
   ctx.fillStyle = grad;
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = 0.92;
+  ctx.fill();
+
+  // Tiny specular highlight inside droplet
+  ctx.beginPath();
+  ctx.arc(cx - dropR * 0.26, cy - size * 0.04, size * 0.038, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.globalAlpha = 0.72;
   ctx.fill();
   ctx.restore();
 }
 
-function drawSproutIcon(
+function drawSproutLeafIcon(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   r: number,
   color: string,
-  bg: string,
 ) {
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fillStyle = bg;
-  ctx.fill();
-
   ctx.strokeStyle = color;
-  ctx.lineWidth = 2.1;
+  ctx.lineWidth = Math.max(1.8, r * 0.15);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+
   // Stem
   ctx.beginPath();
-  ctx.moveTo(cx, cy + r * 0.42);
+  ctx.moveTo(cx, cy + r * 0.58);
   ctx.lineTo(cx, cy - r * 0.16);
   ctx.stroke();
+
   // Left leaf
   ctx.beginPath();
-  ctx.moveTo(cx, cy + r * 0.05);
-  ctx.quadraticCurveTo(cx - r * 0.46, cy - r * 0.02, cx - r * 0.36, cy - r * 0.40);
-  ctx.quadraticCurveTo(cx - r * 0.02, cy - r * 0.34, cx, cy + r * 0.05);
+  ctx.moveTo(cx, cy + r * 0.12);
+  ctx.quadraticCurveTo(cx - r * 0.75, cy - r * 0.02, cx - r * 0.56, cy - r * 0.56);
+  ctx.quadraticCurveTo(cx - r * 0.02, cy - r * 0.44, cx, cy + r * 0.12);
   ctx.fillStyle = color;
   ctx.fill();
+
   // Right leaf
   ctx.beginPath();
-  ctx.moveTo(cx, cy - r * 0.06);
-  ctx.quadraticCurveTo(cx + r * 0.44, cy - r * 0.12, cx + r * 0.36, cy - r * 0.44);
-  ctx.quadraticCurveTo(cx + r * 0.04, cy - r * 0.38, cx, cy - r * 0.06);
+  ctx.moveTo(cx, cy - r * 0.04);
+  ctx.quadraticCurveTo(cx + r * 0.72, cy - r * 0.16, cx + r * 0.58, cy - r * 0.64);
+  ctx.quadraticCurveTo(cx + r * 0.06, cy - r * 0.52, cx, cy - r * 0.04);
   ctx.fill();
   ctx.restore();
 }
 
-export function renderTrajectoryShareCard(
-  data: TrajectoryShareData,
-  options: ShareCardOptions,
-): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = CARD_W;
-  canvas.height = CARD_H;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return canvas;
-
-  const theme = getShareTheme(options.theme);
-  const stamp = buildEmotionalMoodStamp(data);
-  const isZh = data.locale === 'zh-CN';
-  const fontSans =
-    '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  const fontMono =
-    '"SF Mono", ui-monospace, "JetBrains Mono", Menlo, Monaco, Consolas, monospace';
-
-  // 1. Background gradient + atmospheric watercolor glows
-  const bgGrad = ctx.createLinearGradient(0, 0, CARD_W, CARD_H);
-  bgGrad.addColorStop(0, theme.bgTop);
-  bgGrad.addColorStop(0.52, theme.bgMid);
-  bgGrad.addColorStop(1, theme.bgBottom);
-  ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, CARD_W, CARD_H);
-
-  // Top-left & bottom-right soft radial watercolor washes
-  const glow1 = ctx.createRadialGradient(130, 120, 20, 130, 120, 420);
-  glow1.addColorStop(0, theme.glowA);
-  glow1.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = glow1;
-  ctx.fillRect(0, 0, CARD_W, CARD_H);
-
-  const glow2 = ctx.createRadialGradient(780, 960, 20, 780, 960, 440);
-  glow2.addColorStop(0, theme.glowB);
-  glow2.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = glow2;
-  ctx.fillRect(0, 0, CARD_W, CARD_H);
-
-  // Decorative faint concentric ripples in top-right corner
+function drawConcentricRippleOrb(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  intensity: number,
+  isToday: boolean,
+  maxRadius: number,
+  theme: ShareThemeSpec,
+) {
   ctx.save();
-  ctx.strokeStyle = theme.accent;
-  for (let i = 0; i < 4; i += 1) {
+  const activeColor = isToday ? theme.emerald : theme.accent;
+
+  if (intensity <= 0 && !isToday) {
     ctx.beginPath();
-    ctx.arc(810, 110, 48 + i * 38, 0, Math.PI * 2);
-    ctx.globalAlpha = 0.065 - i * 0.012;
-    ctx.lineWidth = 1.5;
+    ctx.arc(cx, cy, maxRadius * 0.32, 0, Math.PI * 2);
+    ctx.fillStyle = theme.orbEmpty;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, maxRadius * 0.52, 0, Math.PI * 2);
+    ctx.strokeStyle = theme.orbEmpty;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  const norm = isToday ? Math.max(0.75, intensity) : Math.max(0.28, intensity);
+  const outerR = maxRadius * (0.60 + norm * 0.40);
+
+  // Soft outer watercolor halo
+  const haloGrad = ctx.createRadialGradient(cx, cy, outerR * 0.15, cx, cy, outerR * 1.15);
+  haloGrad.addColorStop(0, activeColor);
+  haloGrad.addColorStop(0.68, activeColor);
+  haloGrad.addColorStop(1, 'rgba(0,0,0,0)');
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, outerR * 1.12, 0, Math.PI * 2);
+  ctx.fillStyle = haloGrad;
+  ctx.globalAlpha = isToday ? 0.24 : 0.10 + norm * 0.12;
+  ctx.fill();
+
+  // Concentric translucent water rings (3 layers)
+  const rings = [1.0, 0.72, 0.45];
+  rings.forEach((factor, idx) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR * factor, 0, Math.PI * 2);
+    ctx.fillStyle = activeColor;
+    ctx.globalAlpha = isToday
+      ? 0.14 + idx * 0.12
+      : 0.08 + idx * (0.07 + norm * 0.06);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR * factor, 0, Math.PI * 2);
+    ctx.strokeStyle = activeColor;
+    ctx.globalAlpha = isToday ? 0.42 - idx * 0.06 : 0.24 + norm * 0.14;
+    ctx.lineWidth = isToday ? 1.5 : 1.05;
+    ctx.stroke();
+  });
+
+  // Crisp luminous core
+  const coreR = Math.max(6, outerR * (isToday ? 0.28 : 0.22));
+  ctx.beginPath();
+  ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+  ctx.fillStyle = activeColor;
+  ctx.globalAlpha = isToday ? 0.96 : 0.48 + norm * 0.42;
+  ctx.fill();
+
+  if (isToday) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, coreR + 2.5, 0, Math.PI * 2);
+    ctx.strokeStyle = theme.isDark ? '#ECF8F6' : '#FFFFFF';
+    ctx.globalAlpha = 0.88;
+    ctx.lineWidth = 2;
     ctx.stroke();
   }
+
   ctx.restore();
+}
 
-  const padX = 56;
-  const contentW = CARD_W - padX * 2;
-  let y = 52;
-
-  // 2. Top Brand & Period Bar
-  drawRippleEmblem(ctx, padX + 20, y + 18, 36, theme.accent, theme.emerald);
-
-  ctx.fillStyle = theme.textPrimary;
-  ctx.font = `600 22px ${fontSans}`;
-  ctx.textBaseline = 'middle';
-  ctx.fillText(isZh ? '微澜回声' : 'Ripple Echo', padX + 48, y + 18);
-
-  // Period pill on right
-  const periodText = isZh
-    ? `近 ${data.rangeDays} 天 · 截至 ${data.logicalToday}`
-    : `Last ${data.rangeDays}d · ${data.logicalToday}`;
-  ctx.font = `500 16px ${fontMono}`;
-  const periodW = ctx.measureText(periodText).width + 28;
-  roundRectPath(ctx, CARD_W - padX - periodW, y + 2, periodW, 32, 16);
-  ctx.fillStyle = theme.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = theme.cardBorder;
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  ctx.fillStyle = theme.textSecondary;
-  ctx.textAlign = 'center';
-  ctx.fillText(periodText, CARD_W - padX - periodW / 2, y + 18);
-  ctx.textAlign = 'left';
-
-  y += 66;
-
-  // 3. Hero Emotional Reflection Card
-  const heroH = 238;
-  roundRectPath(ctx, padX, y, contentW, heroH, 28);
-  ctx.fillStyle = theme.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = theme.cardBorder;
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-
-  // Mood stamp pill inside Hero
-  ctx.font = `600 16px ${fontSans}`;
-  const badgeLabel = `✦  ${stamp.badge}`;
-  const badgeW = ctx.measureText(badgeLabel).width + 26;
-  roundRectPath(ctx, padX + 32, y + 28, badgeW, 32, 16);
-  ctx.fillStyle = theme.accentSoft;
-  ctx.fill();
-  ctx.strokeStyle = theme.accentBorder;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.fillStyle = theme.accent;
-  ctx.textBaseline = 'middle';
-  ctx.fillText(badgeLabel, padX + 45, y + 44);
-
-  // Emotional headline
-  ctx.fillStyle = theme.textPrimary;
-  ctx.font = `700 32px ${fontSans}`;
-  ctx.textBaseline = 'top';
-  const headlineLines = wrapTextLines(ctx, stamp.headline, contentW - 64, 2);
-  let hy = y + 78;
-  for (const line of headlineLines) {
-    ctx.fillText(line, padX + 32, hy);
-    hy += 44;
-  }
-
-  // Poetic warm body
-  ctx.fillStyle = theme.textSecondary;
-  ctx.font = `400 20px ${fontSans}`;
-  const noteLines = wrapTextLines(ctx, stamp.poeticNote, contentW - 64, 3);
-  let ny = hy + 10;
-  for (const line of noteLines) {
-    ctx.fillText(line, padX + 32, ny);
-    ny += 31;
-  }
-
-  y += heroH + 22;
-
-  // 4. Three Bento KPI Tiles
-  const kpiGap = 18;
-  const kpiW = (contentW - kpiGap * 2) / 3;
-  const kpiH = 122;
-  const kpis = [
+function buildKpis(data: TrajectoryShareData, theme: ShareThemeSpec) {
+  const isZh = data.locale === 'zh-CN';
+  return [
     {
       label: isZh ? '累计专注' : 'Focused',
       value: formatFocusedDuration(data.totalFocusedSec, data.locale),
-      sub:
-        data.peakWindowLabel
-          ? isZh
-            ? `黄金时段 · ${data.peakWindowLabel}`
-            : `Peak · ${data.peakWindowLabel}`
-          : isZh
-            ? '每一分钟都算数'
-            : 'Every minute counts',
+      sub: data.peakWindowLabel
+        ? isZh
+          ? `黄金时段 · ${data.peakWindowLabel}`
+          : `Peak · ${data.peakWindowLabel}`
+        : isZh
+          ? '每一分钟都算数'
+          : 'Every minute counts',
       color: theme.accent,
     },
     {
@@ -608,129 +736,283 @@ export function renderTrajectoryShareCard(
       color: theme.amber,
     },
   ];
+}
+
+function drawTopEditorialHeader(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  padX: number,
+  y: number,
+  data: TrajectoryShareData,
+  theme: ShareThemeSpec,
+) {
+  const isZh = data.locale === 'zh-CN';
+  const dateDisplay = data.logicalToday.replace(/-/g, '.');
+
+  drawWaterDropEmblem(ctx, padX + 20, y + 18, 38, theme.accent, theme.emerald);
+
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = theme.textSecondary;
+  ctx.font = `500 19px ${FONT_SANS}`;
+  ctx.fillText(isZh ? '微澜回声  ·  RIPPLE ECHO' : 'RIPPLE ECHO  ·  微澜回声', padX + 52, y + 19);
+
+  // Delicate hairline date pill on right
+  const periodText = isZh
+    ? `近 ${data.rangeDays} 天 · ${dateDisplay}`
+    : `Last ${data.rangeDays}d · ${dateDisplay}`;
+  ctx.font = `500 15.5px ${FONT_MONO}`;
+  const pillW = ctx.measureText(periodText).width + 32;
+  const pillX = width - padX - pillW;
+  roundRectPath(ctx, pillX, y + 1, pillW, 36, 18);
+  ctx.fillStyle = theme.cardBg;
+  ctx.fill();
+  ctx.strokeStyle = theme.accentBorder;
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  ctx.fillStyle = theme.textSecondary;
+  ctx.textAlign = 'center';
+  ctx.fillText(periodText, pillX + pillW / 2, y + 19);
+  ctx.textAlign = 'left';
+
+  drawHairline(ctx, padX, y + 54, width - padX, y + 54, theme.hairline, 1);
+  return y + 54;
+}
+
+function drawHeroEditorialStatement(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  maxW: number,
+  stamp: ShareMoodStamp,
+  theme: ShareThemeSpec,
+  headlineSize: number,
+  noteSize: number,
+  maxHeadlineLines: number,
+  maxNoteLines: number,
+): number {
+  // Refined mood stamp pill
+  ctx.font = `600 16px ${FONT_SANS}`;
+  const badgeLabel = `✦  ${stamp.badge}`;
+  const badgeW = ctx.measureText(badgeLabel).width + 30;
+  roundRectPath(ctx, x, y, badgeW, 34, 17);
+  ctx.fillStyle = theme.accentSoft;
+  ctx.fill();
+  ctx.strokeStyle = theme.accentBorder;
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  ctx.fillStyle = theme.accent;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(badgeLabel, x + 15, y + 17);
+
+  // Editorial Serif Headline
+  let curY = y + 56;
+  ctx.fillStyle = theme.textPrimary;
+  ctx.font = `700 ${headlineSize}px ${FONT_SERIF}`;
+  ctx.textBaseline = 'top';
+  const headlineLines = wrapTextLines(ctx, stamp.headline, maxW, maxHeadlineLines);
+  const headlineStep = Math.round(headlineSize * 1.32);
+  for (const line of headlineLines) {
+    ctx.fillText(line, x, curY);
+    curY += headlineStep;
+  }
+
+  // Calm Poetic Subtitle
+  curY += 12;
+  ctx.fillStyle = theme.textSecondary;
+  ctx.font = `400 ${noteSize}px ${FONT_SANS}`;
+  const noteLines = wrapTextLines(ctx, stamp.poeticNote, maxW, maxNoteLines);
+  const noteStep = Math.round(noteSize * 1.56);
+  for (const line of noteLines) {
+    ctx.fillText(line, x, curY);
+    curY += noteStep;
+  }
+
+  return curY;
+}
+
+function drawArchitecturalMetricStrip(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  data: TrajectoryShareData,
+  theme: ShareThemeSpec,
+  numSize: number,
+) {
+  const kpis = buildKpis(data, theme);
+  const colW = width / 3;
+  const colH = 104;
 
   kpis.forEach((kpi, idx) => {
-    const kx = padX + idx * (kpiW + kpiGap);
-    roundRectPath(ctx, kx, y, kpiW, kpiH, 22);
-    ctx.fillStyle = theme.cardBg;
-    ctx.fill();
-    ctx.strokeStyle = theme.cardBorder;
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    const colX = x + idx * colW;
+    const textX = idx === 0 ? colX : colX + 24;
+
+    if (idx > 0) {
+      drawHairline(ctx, colX, y + 4, colX, y + colH - 4, theme.hairline, 1);
+    }
 
     ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
     ctx.fillStyle = theme.textMuted;
-    ctx.font = `500 16px ${fontSans}`;
-    ctx.fillText(kpi.label, kx + 22, y + 18);
+    ctx.font = `500 15.5px ${FONT_SANS}`;
+    ctx.fillText(kpi.label, textX, y + 2);
 
     ctx.fillStyle = kpi.color;
-    ctx.font = `700 31px ${fontMono}`;
-    ctx.fillText(kpi.value, kx + 22, y + 46);
+    ctx.font = `700 ${numSize}px ${FONT_SERIF}`;
+    ctx.fillText(kpi.value, textX, y + 28);
 
     ctx.fillStyle = theme.textSecondary;
-    ctx.font = `400 14.5px ${fontSans}`;
-    const subLines = wrapTextLines(ctx, kpi.sub, kpiW - 40, 1);
-    ctx.fillText(subLines[0] ?? '', kx + 22, y + 89);
+    ctx.font = `400 14.5px ${FONT_SANS}`;
+    const maxSubW = colW - (idx === 0 ? 18 : 34);
+    const subLine = wrapTextLines(ctx, kpi.sub, maxSubW, 1)[0] ?? '';
+    ctx.fillText(subLine, textX, y + 34 + numSize + 6);
   });
 
-  y += kpiH + 22;
+  return y + colH;
+}
 
-  // 5. Visual Ripple Rhythm Strip Card
-  const rhythmH = data.rangeDays === 7 ? 176 : 196;
-  roundRectPath(ctx, padX, y, contentW, rhythmH, 24);
+function drawRhythmShowcasePanel(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  data: TrajectoryShareData,
+  theme: ShareThemeSpec,
+) {
+  const isZh = data.locale === 'zh-CN';
+
+  // Single frosted-vellum container
+  roundRectPath(ctx, x, y, width, height, 24);
   ctx.fillStyle = theme.cardBg;
   ctx.fill();
   ctx.strokeStyle = theme.cardBorder;
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 1.25;
   ctx.stroke();
 
+  const innerPadX = 30;
   ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
   ctx.fillStyle = theme.textPrimary;
-  ctx.font = `600 19px ${fontSans}`;
-  ctx.fillText(isZh ? '专注节律涟漪' : 'Focus Ripple Rhythm', padX + 28, y + 22);
+  ctx.font = `600 19px ${FONT_SANS}`;
+  ctx.fillText(isZh ? '专注节律涟漪' : 'Focus Ripple Rhythm', x + innerPadX, y + 24);
 
   ctx.fillStyle = theme.textMuted;
-  ctx.font = `400 15px ${fontSans}`;
+  ctx.font = `400 14.5px ${FONT_SANS}`;
   ctx.textAlign = 'right';
   ctx.fillText(
     isZh ? '不数断签，只记录每一次向前泛起的涟漪' : 'Every calm ripple forward counts',
-    CARD_W - padX - 28,
-    y + 25,
+    x + width - innerPadX,
+    y + 27,
   );
   ctx.textAlign = 'left';
 
   if (data.rangeDays === 7) {
-    const colW = (contentW - 56) / 7;
-    const baseY = y + 96;
-    data.buckets.slice(-7).forEach((b, idx) => {
-      const cx = padX + 28 + colW * idx + colW / 2;
-      const isToday = b.dateStr === data.logicalToday;
-      const radius = b.intensity === 0 ? 11 : Math.round(14 + b.intensity * 17);
+    const usableW = width - innerPadX * 2;
+    const colW = usableW / 7;
+    const axisY = y + Math.round(height * 0.56);
+    const maxOrbR = Math.min(40, Math.round(colW * 0.36));
 
-      if (b.intensity > 0.25) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(cx, baseY, radius + 9, 0, Math.PI * 2);
-        ctx.fillStyle = theme.accentSoft;
-        ctx.fill();
-        ctx.restore();
-      }
+    // Subtle horizontal dashed water axis
+    ctx.save();
+    ctx.beginPath();
+    ctx.setLineDash([4, 5]);
+    ctx.moveTo(x + innerPadX + 12, axisY);
+    ctx.lineTo(x + width - innerPadX - 12, axisY);
+    ctx.strokeStyle = theme.rippleAxis;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
 
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, baseY, radius, 0, Math.PI * 2);
-      ctx.fillStyle = b.intensity === 0 ? theme.orbEmpty : theme.accent;
-      ctx.globalAlpha = b.intensity === 0 ? 1 : 0.42 + b.intensity * 0.58;
-      ctx.fill();
-      ctx.restore();
+    const buckets = data.buckets.slice(-7);
+    const displayBuckets: ShareDayBucket[] =
+      buckets.length === 7
+        ? buckets
+        : Array.from({ length: 7 }, (_, i) =>
+            buckets[i] ?? {
+              dateStr: '',
+              shortLabel: '',
+              weekdayLabel: ['一', '二', '三', '四', '五', '六', '日'][i] ?? '',
+              completedCount: 0,
+              focusedSec: 0,
+              intensity: 0,
+            },
+          );
+
+    displayBuckets.forEach((b, idx) => {
+      const cx = x + innerPadX + colW * idx + colW / 2;
+      const isToday = b.dateStr === data.logicalToday || (buckets.length === 0 && idx === 6);
+      drawConcentricRippleOrb(ctx, cx, axisY, b.intensity, isToday, maxOrbR, theme);
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.fillStyle = isToday ? theme.accent : theme.textMuted;
-      ctx.font = `${isToday ? '600' : '500'} 15px ${fontSans}`;
-      ctx.fillText(isToday ? (isZh ? '今日' : 'Now') : isZh ? `周${b.weekdayLabel}` : b.weekdayLabel, cx, y + 138);
+      ctx.fillStyle = isToday ? theme.emerald : theme.textMuted;
+      ctx.font = `${isToday ? '600' : '500'} 14.5px ${FONT_SANS}`;
+      const dayLabel = isToday
+        ? isZh
+          ? '今日'
+          : 'Now'
+        : isZh
+          ? `周${b.weekdayLabel}`
+          : b.weekdayLabel;
+      ctx.fillText(dayLabel, cx, axisY + maxOrbR + 14);
     });
     ctx.textAlign = 'left';
   } else {
-    // 30-day 10x3 matrix
+    // 30-day 10x3 translucent ripple matrix
     const cols = 10;
+    const rows = 3;
     const gap = 10;
-    const gridW = contentW - 56;
+    const gridW = width - innerPadX * 2;
     const tileW = (gridW - gap * (cols - 1)) / cols;
-    const tileH = 30;
-    const startX = padX + 28;
-    const startY = y + 66;
+    const gridAvailH = height - 88;
+    const tileH = Math.min(34, Math.floor((gridAvailH - gap * (rows - 1)) / rows));
+    const startX = x + innerPadX;
+    const startY = y + 66 + Math.max(0, Math.floor((gridAvailH - (tileH * rows + gap * (rows - 1))) / 2));
+
     data.buckets.slice(-30).forEach((b, idx) => {
       const col = idx % cols;
       const row = Math.floor(idx / cols);
       const tx = startX + col * (tileW + gap);
       const ty = startY + row * (tileH + gap);
+      const isToday = b.dateStr === data.logicalToday;
+
       roundRectPath(ctx, tx, ty, tileW, tileH, 9);
       ctx.save();
-      ctx.fillStyle = b.intensity === 0 ? theme.orbEmpty : theme.accent;
-      ctx.globalAlpha = b.intensity === 0 ? 1 : 0.28 + b.intensity * 0.72;
+      ctx.fillStyle =
+        b.intensity === 0 ? theme.orbEmpty : isToday ? theme.emerald : theme.accent;
+      ctx.globalAlpha = b.intensity === 0 ? 1 : 0.24 + b.intensity * 0.72;
       ctx.fill();
+      if (isToday) {
+        ctx.strokeStyle = theme.emerald;
+        ctx.globalAlpha = 0.9;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
       ctx.restore();
     });
   }
+}
 
-  y += rhythmH + 22;
-
-  // 6. Highlight Moments or Privacy Rhythm Sanctuary Card
-  const footerH = 122;
-  const footerY = CARD_H - 48 - footerH;
-  const momentsH = Math.max(180, footerY - y - 22);
-
-  roundRectPath(ctx, padX, y, contentW, momentsH, 24);
-  ctx.fillStyle = theme.cardBg;
-  ctx.fill();
-  ctx.strokeStyle = theme.cardBorder;
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
+function drawHighlightsSection(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  availH: number,
+  data: TrajectoryShareData,
+  options: ShareCardOptions,
+  theme: ShareThemeSpec,
+) {
+  const isZh = data.locale === 'zh-CN';
 
   ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
   ctx.fillStyle = theme.textPrimary;
-  ctx.font = `600 19px ${fontSans}`;
+  ctx.font = `700 20px ${FONT_SERIF}`;
   ctx.fillText(
     options.hideTaskTitles
       ? isZh
@@ -739,19 +1021,23 @@ export function renderTrajectoryShareCard(
       : isZh
         ? '高光时刻'
         : 'Highlight Moments',
-    padX + 28,
-    y + 22,
+    x,
+    y,
   );
 
+  const listTop = y + 36;
+
   if (options.hideTaskTitles || data.highlights.length === 0) {
-    const boxY = y + 64;
-    const boxH = momentsH - 88;
-    roundRectPath(ctx, padX + 28, boxY, contentW - 56, boxH, 18);
-    ctx.fillStyle = theme.cardSubtleBg;
+    const boxH = Math.max(106, Math.min(148, availH - 42));
+    roundRectPath(ctx, x, listTop, width, boxH, 18);
+    ctx.fillStyle = theme.cardBg;
     ctx.fill();
+    ctx.strokeStyle = theme.cardBorder;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
 
     ctx.fillStyle = theme.textSecondary;
-    ctx.font = `500 19px ${fontSans}`;
+    ctx.font = `500 17.5px ${FONT_SANS}`;
     const sanctuaryHeadline = options.hideTaskTitles
       ? isZh
         ? '已隐去具体工作事项标题，仅分享这段安静向前的节律'
@@ -759,15 +1045,15 @@ export function renderTrajectoryShareCard(
       : isZh
         ? '完成事项后，你的高光轨迹会在这里温柔沉淀'
         : 'Completed milestones will gently gather here';
-    const sLines = wrapTextLines(ctx, sanctuaryHeadline, contentW - 110, 2);
-    let sy = boxY + Math.max(24, (boxH - sLines.length * 30 - 34) / 2);
+    const sLines = wrapTextLines(ctx, sanctuaryHeadline, width - 52, 2);
+    let sy = listTop + Math.max(22, Math.floor((boxH - sLines.length * 28 - 28) / 2));
     for (const line of sLines) {
-      ctx.fillText(line, padX + 54, sy);
-      sy += 30;
+      ctx.fillText(line, x + 26, sy);
+      sy += 28;
     }
 
     ctx.fillStyle = theme.textMuted;
-    ctx.font = `400 16px ${fontSans}`;
+    ctx.font = `400 14.5px ${FONT_SANS}`;
     const metaParts: string[] = [];
     if (data.peakWindowLabel) {
       metaParts.push(
@@ -782,89 +1068,185 @@ export function renderTrajectoryShareCard(
     if (metaParts.length === 0) {
       metaParts.push(isZh ? '不追赶完美，只记录每一次真实推进' : 'Steady progress over perfection');
     }
-    ctx.fillText(metaParts.join('  ·  '), padX + 54, sy + 8);
-  } else {
-    const maxItems = momentsH >= 285 ? 4 : 3;
-    const items = data.highlights.slice(0, maxItems);
-    const rowGap = 12;
-    const availH = momentsH - 78;
-    const rowH = Math.min(54, Math.floor((availH - rowGap * (items.length - 1)) / items.length));
-
-    items.forEach((item, idx) => {
-      const ry = y + 60 + idx * (rowH + rowGap);
-      roundRectPath(ctx, padX + 26, ry, contentW - 52, rowH, 14);
-      ctx.fillStyle = theme.cardSubtleBg;
-      ctx.fill();
-
-      drawSproutIcon(ctx, padX + 52, ry + rowH / 2, 13, theme.emerald, theme.emeraldSoft);
-
-      // Right meta (duration + date)
-      const durText = item.focusedSec >= 60 ? formatFocusedDuration(item.focusedSec, data.locale) : '';
-      const metaText = durText ? `${durText} · ${item.dateLabel}` : item.dateLabel;
-      ctx.font = `500 14.5px ${fontMono}`;
-      const metaW = ctx.measureText(metaText).width;
-      ctx.fillStyle = theme.textMuted;
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(metaText, CARD_W - padX - 42, ry + rowH / 2);
-
-      // Title
-      ctx.textAlign = 'left';
-      ctx.fillStyle = theme.textPrimary;
-      ctx.font = `500 18px ${fontSans}`;
-      const maxTitleW = contentW - 52 - 58 - metaW - 28;
-      const tLine = wrapTextLines(ctx, item.title, Math.max(120, maxTitleW), 1)[0] ?? item.title;
-      ctx.fillText(tLine, padX + 76, ry + rowH / 2);
-    });
+    ctx.fillText(metaParts.join('  ·  '), x + 26, sy + 6);
+    return;
   }
 
-  // 7. Tasteful Organic Promo Footer for 微澜 RippleDesk
-  roundRectPath(ctx, padX, footerY, contentW, footerH, 24);
-  ctx.fillStyle = theme.footerBg;
-  ctx.fill();
-  ctx.strokeStyle = theme.footerBorder;
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
+  const maxItems = availH >= 230 ? 4 : 3;
+  const items = data.highlights.slice(0, maxItems);
+  const rowH = Math.min(52, Math.floor((availH - 42) / Math.max(1, items.length)));
 
-  drawRippleEmblem(ctx, padX + 46, footerY + footerH / 2, 46, theme.accent, theme.emerald);
+  items.forEach((item, idx) => {
+    const ry = listTop + idx * rowH;
+    const midY = ry + rowH / 2;
 
+    if (idx > 0) {
+      drawHairline(ctx, x, ry, x + width, ry, theme.hairline, 1);
+    }
+
+    drawSproutLeafIcon(ctx, x + 12, midY + 1, 11.5, theme.emerald);
+
+    // Right-aligned subtle mono duration + date
+    const durText = item.focusedSec >= 60 ? formatFocusedDuration(item.focusedSec, data.locale) : '';
+    const metaText = durText ? `${durText} · ${item.dateLabel}` : item.dateLabel;
+    ctx.font = `500 14.5px ${FONT_MONO}`;
+    const metaW = ctx.measureText(metaText).width;
+    ctx.fillStyle = theme.textMuted;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(metaText, x + width, midY);
+
+    // Left task title
+    ctx.textAlign = 'left';
+    ctx.fillStyle = theme.textPrimary;
+    ctx.font = `500 17.5px ${FONT_SANS}`;
+    const maxTitleW = width - 36 - metaW - 22;
+    const tLine = wrapTextLines(ctx, item.title, Math.max(120, maxTitleW), 1)[0] ?? item.title;
+    ctx.fillText(tLine, x + 34, midY);
+  });
+}
+
+function drawColophonFooter(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  footerTopY: number,
+  padX: number,
+  data: TrajectoryShareData,
+  theme: ShareThemeSpec,
+) {
+  const isZh = data.locale === 'zh-CN';
+  drawHairline(ctx, padX, footerTopY, width - padX, footerTopY, theme.hairline, 1);
+
+  const midY = footerTopY + 46;
+  drawWaterDropEmblem(ctx, padX + 20, midY, 34, theme.accent, theme.emerald, true);
+
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillStyle = theme.textPrimary;
-  ctx.font = `700 22px ${fontSans}`;
-  ctx.fillText('微澜 · RippleDesk', padX + 86, footerY + 25);
+  ctx.font = `600 18px ${FONT_SANS}`;
+  ctx.fillText('微澜 · RippleDesk', padX + 54, footerTopY + 23);
 
-  ctx.fillStyle = theme.textSecondary;
-  ctx.font = `400 16px ${fontSans}`;
+  ctx.fillStyle = theme.textMuted;
+  ctx.font = `400 14.5px ${FONT_SANS}`;
   ctx.fillText(
     isZh
       ? '把今日浮在手边，让专注泛起微澜'
       : 'Keep today gently afloat — calm desktop focus companion',
-    padX + 86,
-    footerY + 56,
+    padX + 54,
+    footerTopY + 49,
   );
 
-  ctx.fillStyle = theme.textMuted;
-  ctx.font = `500 14px ${fontMono}`;
-  ctx.fillText(
-    isZh
-      ? '开源免费桌面轻专注伴侣 · github.com/stupidwolfchen/FloatPlan'
-      : 'Open-source & free · github.com/stupidwolfchen/FloatPlan',
-    padX + 86,
-    footerY + 84,
-  );
-
-  // Right subtle pill badge
-  const tagText = isZh ? 'macOS · Windows' : 'macOS · Win';
-  ctx.font = `500 13.5px ${fontMono}`;
-  const tagW = ctx.measureText(tagText).width + 24;
-  roundRectPath(ctx, CARD_W - padX - 24 - tagW, footerY + 26, tagW, 28, 14);
-  ctx.fillStyle = theme.accentSoft;
-  ctx.fill();
-  ctx.fillStyle = theme.accent;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(tagText, CARD_W - padX - 24 - tagW / 2, footerY + 40);
   ctx.textAlign = 'left';
+}
+
+function renderMobilePoster(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  data: TrajectoryShareData,
+  options: ShareCardOptions,
+  theme: ShareThemeSpec,
+  stamp: ShareMoodStamp,
+) {
+  const padX = 60;
+  const contentW = width - padX * 2;
+
+  // 1. Top Editorial Header
+  let y = drawTopEditorialHeader(ctx, width, padX, 44, data, theme);
+  y += 34;
+
+  // 2. Open-Canvas Hero Statement
+  y = drawHeroEditorialStatement(ctx, padX, y, contentW, stamp, theme, 44, 19.5, 2, 3);
+  y += 26;
+
+  // 3. Hairline + 3-Column Architectural Metric Strip
+  drawHairline(ctx, padX, y, width - padX, y, theme.hairline, 1);
+  y += 24;
+  y = drawArchitecturalMetricStrip(ctx, padX, y, contentW, data, theme, 40);
+  y += 26;
+
+  // 4. Frosted Vellum Rhythm Showcase
+  const rhythmH = data.rangeDays === 7 ? 216 : 226;
+  drawRhythmShowcasePanel(ctx, padX, y, contentW, rhythmH, data, theme);
+  y += rhythmH + 34;
+
+  // 5. Open-Canvas Highlight Moments / Privacy Sanctuary
+  const footerTopY = height - 108;
+  const availH = Math.max(150, footerTopY - y - 16);
+  drawHighlightsSection(ctx, padX, y, contentW, availH, data, options, theme);
+
+  // 6. Quiet Gallery Colophon Footer
+  drawColophonFooter(ctx, width, footerTopY, padX, data, theme);
+}
+
+function renderDesktopPoster(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  data: TrajectoryShareData,
+  options: ShareCardOptions,
+  theme: ShareThemeSpec,
+  stamp: ShareMoodStamp,
+) {
+  const padX = 72;
+  const contentW = width - padX * 2;
+
+  // 1. Top Full-Width Editorial Header
+  const headerBottom = drawTopEditorialHeader(ctx, width, padX, 42, data, theme);
+  const bodyTop = headerBottom + 44;
+  const footerTopY = height - 106;
+  const bodyH = footerTopY - bodyTop - 28;
+
+  // Two-column editorial spread
+  const colGap = 64;
+  const leftW = Math.round(contentW * 0.45);
+  const rightX = padX + leftW + colGap;
+  const rightW = contentW - leftW - colGap;
+
+  // Left Column: Hero Statement + Hairline + 3-Column Metric Strip (poised editorial balance)
+  const heroStartY = bodyTop + 36;
+  const heroEndY = drawHeroEditorialStatement(ctx, padX, heroStartY, leftW, stamp, theme, 46, 20, 3, 4);
+  const metricDividerY = Math.min(footerTopY - 196, Math.max(heroEndY + 62, bodyTop + 310));
+  drawHairline(ctx, padX, metricDividerY, padX + leftW, metricDividerY, theme.hairline, 1);
+  drawArchitecturalMetricStrip(ctx, padX, metricDividerY + 32, leftW, data, theme, 38);
+
+  // Subtle vertical editorial rule between columns
+  drawHairline(ctx, padX + leftW + colGap / 2, bodyTop + 6, padX + leftW + colGap / 2, footerTopY - 34, theme.hairline, 1);
+
+  // Right Column Top: Frosted Vellum Rhythm Showcase
+  const rhythmH = data.rangeDays === 7 ? 236 : 244;
+  drawRhythmShowcasePanel(ctx, rightX, bodyTop, rightW, rhythmH, data, theme);
+
+  // Right Column Bottom: Highlight Moments / Privacy Sanctuary
+  const highlightsTop = bodyTop + rhythmH + 34;
+  const highlightsAvailH = Math.max(170, bodyH - rhythmH - 34);
+  drawHighlightsSection(ctx, rightX, highlightsTop, rightW, highlightsAvailH, data, options, theme);
+
+  // Bottom Full-Width Gallery Colophon Footer
+  drawColophonFooter(ctx, width, footerTopY, padX, data, theme);
+}
+
+export function renderTrajectoryShareCard(
+  data: TrajectoryShareData,
+  options: ShareCardOptions,
+): HTMLCanvasElement {
+  const layout = getShareLayout(options.layout);
+  const canvas = document.createElement('canvas');
+  canvas.width = layout.width;
+  canvas.height = layout.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+
+  const theme = getShareTheme(options.theme);
+  const stamp = buildEmotionalMoodStamp(data);
+
+  drawAtmosphericBackdrop(ctx, layout.width, layout.height, theme);
+
+  if (layout.id === 'desktop') {
+    renderDesktopPoster(ctx, layout.width, layout.height, data, options, theme, stamp);
+  } else {
+    renderMobilePoster(ctx, layout.width, layout.height, data, options, theme, stamp);
+  }
 
   return canvas;
 }
