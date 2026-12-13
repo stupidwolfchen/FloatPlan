@@ -147,9 +147,9 @@ fn set_focus_state(
 }
 
 #[tauri::command]
-fn jump_to_source_window(
+async fn jump_to_source_window(
     app: AppHandle,
-    state: State<DbState>,
+    state: State<'_, DbState>,
     id: String,
 ) -> Result<String, String> {
     let (meta, was_attention) = {
@@ -167,7 +167,12 @@ fn jump_to_source_window(
         )
     };
 
-    let target_name = source_window::activate_source_window(&meta)?;
+    let target_name = tauri::async_runtime::spawn_blocking(move || {
+        source_window::activate_source_window(&meta)
+    })
+    .await
+    .map_err(|e| format!("activate source window task failed: {e}"))??;
+
     if was_attention {
         if let Ok(db) = state.0.lock() {
             let _ = db.set_focus_state(&id, "focusing", None, None, false);
@@ -384,32 +389,36 @@ fn quit_app(app: AppHandle, state: State<DbState>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn read_clipboard_text() -> Result<String, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let output = std::process::Command::new("pbpaste")
-            .output()
-            .map_err(|e| format!("pbpaste failed: {e}"))?;
-        if !output.status.success() {
-            return Ok(String::new());
+async fn read_clipboard_text() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        #[cfg(target_os = "macos")]
+        {
+            let output = std::process::Command::new("pbpaste")
+                .output()
+                .map_err(|e| format!("pbpaste failed: {e}"))?;
+            if !output.status.success() {
+                return Ok(String::new());
+            }
+            return Ok(String::from_utf8_lossy(&output.stdout).to_string());
         }
-        return Ok(String::from_utf8_lossy(&output.stdout).to_string());
-    }
-    #[cfg(target_os = "windows")]
-    {
-        let output = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Command", "Get-Clipboard -Raw"])
-            .output()
-            .map_err(|e| format!("powershell clipboard failed: {e}"))?;
-        if !output.status.success() {
-            return Ok(String::new());
+        #[cfg(target_os = "windows")]
+        {
+            let output = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-Command", "Get-Clipboard -Raw"])
+                .output()
+                .map_err(|e| format!("powershell clipboard failed: {e}"))?;
+            if !output.status.success() {
+                return Ok(String::new());
+            }
+            return Ok(String::from_utf8_lossy(&output.stdout).to_string());
         }
-        return Ok(String::from_utf8_lossy(&output.stdout).to_string());
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        Ok(String::new())
-    }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            Ok(String::new())
+        }
+    })
+    .await
+    .map_err(|e| format!("clipboard task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -603,10 +612,34 @@ fn update_shortcuts(
     Ok(saved)
 }
 
+fn decode_base64_bytes(input: &str) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity((input.len() * 3) / 4);
+    let mut buf: u32 = 0;
+    let mut bits: u8 = 0;
+    for b in input.bytes() {
+        let val = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' | b'\r' | b'\n' | b' ' | b'\t' => continue,
+            _ => return Err(format!("invalid base64 byte: {b}")),
+        };
+        buf = (buf << 6) | (val as u32);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xff) as u8);
+        }
+    }
+    Ok(out)
+}
+
 #[tauri::command]
-fn export_to_file(
+async fn export_to_file(
     app: AppHandle,
-    state: State<DbState>,
+    state: State<'_, DbState>,
     format: String,
     logical_today: String,
 ) -> Result<Option<String>, String> {
@@ -629,61 +662,97 @@ fn export_to_file(
         }
     };
 
-    let file_path = app
-        .dialog()
-        .file()
-        .add_filter(filter_name, &[ext])
-        .set_file_name(&default_name)
-        .blocking_save_file();
-
-    let Some(path) = file_path else {
-        return Ok(None);
-    };
-    let path_buf = path
-        .into_path()
-        .map_err(|e| format!("invalid export path: {e}"))?;
-    fs::write(&path_buf, content).map_err(|e| format!("write export file: {e}"))?;
-    Ok(Some(path_buf.to_string_lossy().to_string()))
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dialog = app_clone
+            .dialog()
+            .file()
+            .add_filter(filter_name, &[ext])
+            .set_file_name(&default_name);
+        if let Some(main_win) = app_clone.get_webview_window("main") {
+            if main_win.is_visible().unwrap_or(false) {
+                dialog = dialog.set_parent(&main_win);
+            }
+        }
+        let Some(path) = dialog.blocking_save_file() else {
+            return Ok(None);
+        };
+        let path_buf = path
+            .into_path()
+            .map_err(|e| format!("invalid export path: {e}"))?;
+        fs::write(&path_buf, content).map_err(|e| format!("write export file: {e}"))?;
+        Ok(Some(path_buf.to_string_lossy().to_string()))
+    })
+    .await
+    .map_err(|e| format!("export dialog task failed: {e}"))?
 }
 
 #[tauri::command]
-fn save_share_image(
+async fn save_share_image(
     app: AppHandle,
-    bytes: Vec<u8>,
+    bytes_base64: Option<String>,
+    bytes: Option<Vec<u8>>,
     default_name: String,
 ) -> Result<Option<String>, String> {
-    let file_path = app
-        .dialog()
-        .file()
-        .add_filter("PNG Image", &["png"])
-        .set_file_name(&default_name)
-        .blocking_save_file();
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let raw_bytes = if let Some(b64) = bytes_base64 {
+            decode_base64_bytes(&b64)?
+        } else if let Some(raw) = bytes {
+            raw
+        } else {
+            return Err("missing image data".to_string());
+        };
 
-    let Some(path) = file_path else {
-        return Ok(None);
-    };
-    let path_buf = path
-        .into_path()
-        .map_err(|e| format!("invalid share image path: {e}"))?;
-    fs::write(&path_buf, bytes).map_err(|e| format!("write share image: {e}"))?;
-    Ok(Some(path_buf.to_string_lossy().to_string()))
+        let mut dialog = app_clone
+            .dialog()
+            .file()
+            .add_filter("PNG Image", &["png"])
+            .set_file_name(&default_name);
+        if let Some(main_win) = app_clone.get_webview_window("main") {
+            if main_win.is_visible().unwrap_or(false) {
+                dialog = dialog.set_parent(&main_win);
+            }
+        }
+        let Some(path) = dialog.blocking_save_file() else {
+            return Ok(None);
+        };
+        let path_buf = path
+            .into_path()
+            .map_err(|e| format!("invalid share image path: {e}"))?;
+        fs::write(&path_buf, raw_bytes).map_err(|e| format!("write share image: {e}"))?;
+        Ok(Some(path_buf.to_string_lossy().to_string()))
+    })
+    .await
+    .map_err(|e| format!("save share image task failed: {e}"))?
 }
 
 #[tauri::command]
-fn import_from_file(app: AppHandle, state: State<DbState>) -> Result<usize, String> {
-    let file_path = app
-        .dialog()
-        .file()
-        .add_filter("JSON", &["json"])
-        .blocking_pick_file();
+async fn import_from_file(app: AppHandle, state: State<'_, DbState>) -> Result<usize, String> {
+    let app_clone = app.clone();
+    let json_opt = tauri::async_runtime::spawn_blocking(move || {
+        let mut dialog = app_clone.dialog().file().add_filter("JSON", &["json"]);
+        if let Some(main_win) = app_clone.get_webview_window("main") {
+            if main_win.is_visible().unwrap_or(false) {
+                dialog = dialog.set_parent(&main_win);
+            }
+        }
+        let Some(path) = dialog.blocking_pick_file() else {
+            return Ok(None);
+        };
+        let path_buf = path
+            .into_path()
+            .map_err(|e| format!("invalid import path: {e}"))?;
+        let json_str =
+            fs::read_to_string(&path_buf).map_err(|e| format!("read import file: {e}"))?;
+        Ok(Some(json_str))
+    })
+    .await
+    .map_err(|e| format!("import dialog task failed: {e}"))??;
 
-    let Some(path) = file_path else {
+    let Some(json_str) = json_opt else {
         return Ok(0);
     };
-    let path_buf = path
-        .into_path()
-        .map_err(|e| format!("invalid import path: {e}"))?;
-    let json_str = fs::read_to_string(&path_buf).map_err(|e| format!("read import file: {e}"))?;
 
     let mut db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     let count = db.import_json(&json_str)?;
@@ -1390,5 +1459,11 @@ mod tests {
         assert_eq!(resolve_tray_primary_label("capsule", false, true), "展开主面板");
         assert_eq!(resolve_tray_primary_label("panel", true, false), "打开微澜主面板");
         assert_eq!(resolve_tray_primary_label("capsule", false, false), "打开微澜主面板");
+    }
+
+    #[test]
+    fn decodes_base64_image_payload() {
+        assert_eq!(decode_base64_bytes("SGVsbG8=").unwrap(), b"Hello");
+        assert_eq!(decode_base64_bytes("iVBORw0KGgo=").unwrap(), &[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
     }
 }

@@ -91,6 +91,9 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
         setSavedNotice(isZh ? '已保存分享图' : 'Saved PNG');
         window.setTimeout(() => setSavedNotice(null), 2200);
       }
+    } catch {
+      setSavedNotice(isZh ? '保存失败，请重试' : 'Save failed, please retry');
+      window.setTimeout(() => setSavedNotice(null), 2600);
     } finally {
       setSavingImage(false);
     }
