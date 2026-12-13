@@ -43,6 +43,7 @@ pub struct TrayMenuHandles {
     pub primary_item: MenuItem<tauri::Wry>,
     pub capture_item: MenuItem<tauri::Wry>,
     pub dnd_item: CheckMenuItem<tauri::Wry>,
+    pub quit_item: MenuItem<tauri::Wry>,
 }
 
 pub struct TrayMenuState(pub Mutex<Option<TrayMenuHandles>>);
@@ -327,6 +328,12 @@ fn save_settings(
         apply_macos_fullscreen_overlay_mode(&main_win, saved.capsule_show_over_fullscreen, saved.window_mode == "capsule");
     }
     reposition_reminder_popup_if_visible(&app, &saved);
+    sync_tray_menu_state(
+        &app,
+        Some(&saved.window_mode),
+        None,
+        Some(&saved.shortcut_quick_capture),
+    );
     let _ = app.emit("settings-updated", &saved);
     Ok(saved)
 }
@@ -379,12 +386,13 @@ fn finish_capsule_drag(app: AppHandle, state: State<DbState>) -> Result<Settings
 
 #[tauri::command]
 fn quit_app(app: AppHandle, state: State<DbState>) -> Result<(), String> {
-    if let Some(win) = app.get_webview_window("main") {
-        if let Ok(db) = state.0.lock() {
+    if let Ok(db) = state.0.lock() {
+        if let Some(win) = app.get_webview_window("main") {
             if let Ok(settings) = db.get_settings() {
                 save_current_window_geometry(&app, &win, &db, &settings.window_mode);
             }
         }
+        let _ = db.pause_all_running_focus();
     }
     app.exit(0);
     Ok(())
@@ -405,8 +413,11 @@ async fn read_clipboard_text() -> Result<String, String> {
         }
         #[cfg(target_os = "windows")]
         {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             let output = std::process::Command::new("powershell")
                 .args(["-NoProfile", "-Command", "Get-Clipboard -Raw"])
+                .creation_flags(CREATE_NO_WINDOW)
                 .output()
                 .map_err(|e| format!("powershell clipboard failed: {e}"))?;
             if !output.status.success() {
@@ -756,8 +767,24 @@ async fn import_from_file(app: AppHandle, state: State<'_, DbState>) -> Result<u
         return Ok(0);
     };
 
-    let mut db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-    let count = db.import_json(&json_str)?;
+    let (count, imported_settings) = {
+        let mut db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        let count = db.import_json(&json_str)?;
+        let settings = db.get_settings().ok();
+        (count, settings)
+    };
+    if let Some(settings) = imported_settings {
+        if let Some(api_state) = app.try_state::<ApiServerState>() {
+            let _ = api_state.sync(&settings);
+        }
+        sync_tray_menu_state(
+            &app,
+            Some(&settings.window_mode),
+            None,
+            Some(&settings.shortcut_quick_capture),
+        );
+        let _ = app.emit("settings-updated", &settings);
+    }
     emit_tasks_updated(&app);
     Ok(count)
 }
@@ -791,6 +818,17 @@ fn regenerate_ai_api_token(
     Ok(build_ai_integration_info(&updated, running, bound_port))
 }
 
+fn strip_shortcut_key_prefix(part: &str) -> &str {
+    let trimmed = part.trim();
+    if trimmed.len() == 4 && trimmed[..3].eq_ignore_ascii_case("key") {
+        &trimmed[3..]
+    } else if trimmed.len() == 6 && trimmed[..5].eq_ignore_ascii_case("digit") {
+        &trimmed[5..]
+    } else {
+        trimmed
+    }
+}
+
 fn format_tray_shortcut(raw: &str) -> String {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -806,7 +844,7 @@ fn format_tray_shortcut(raw: &str) -> String {
                 "shift" => "⇧",
                 "control" | "ctrl" => "⌃",
                 "space" => "Space",
-                _ => part.trim(),
+                _ => strip_shortcut_key_prefix(part),
             })
             .collect::<Vec<_>>()
             .join("")
@@ -817,33 +855,74 @@ fn format_tray_shortcut(raw: &str) -> String {
             .split('+')
             .map(|part| match part.trim().to_ascii_lowercase().as_str() {
                 "commandorcontrol" | "cmdorctrl" | "control" | "ctrl" => "Ctrl",
+                "command" | "cmd" | "super" | "meta" => "Win",
                 "alt" | "option" => "Alt",
                 "shift" => "Shift",
                 "space" => "Space",
-                _ => part.trim(),
+                _ => strip_shortcut_key_prefix(part),
             })
             .collect::<Vec<_>>()
             .join("+")
     }
 }
 
-fn format_capture_menu_label(shortcut: &str) -> String {
+fn is_english_locale(language: &str) -> bool {
+    let norm = language.trim().to_ascii_lowercase();
+    if norm == "en" || norm.starts_with("en-") || norm.starts_with("en_") {
+        return true;
+    }
+    if norm == "zh-cn" || norm.starts_with("zh") {
+        return false;
+    }
+    for env_key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(val) = std::env::var(env_key) {
+            let v = val.trim().to_ascii_lowercase();
+            if !v.is_empty() {
+                return v.starts_with("en");
+            }
+        }
+    }
+    false
+}
+
+fn format_capture_menu_label(shortcut: &str, is_en: bool) -> String {
     let display = format_tray_shortcut(shortcut);
+    let base = if is_en { "Quick Capture" } else { "极速录入" };
     if display.is_empty() {
-        "极速录入".to_string()
+        base.to_string()
     } else {
-        format!("极速录入 ({display})")
+        format!("{base} ({display})")
     }
 }
 
-fn resolve_tray_primary_label(window_mode: &str, dnd_enabled: bool, visible: bool) -> &'static str {
+fn resolve_tray_primary_label_localized(
+    window_mode: &str,
+    dnd_enabled: bool,
+    visible: bool,
+    is_en: bool,
+) -> &'static str {
     if dnd_enabled || !visible {
-        "打开微澜主面板"
+        if is_en {
+            "Open RippleDesk"
+        } else {
+            "打开微澜主面板"
+        }
     } else if window_mode == "capsule" {
-        "展开主面板"
+        if is_en {
+            "Expand Panel"
+        } else {
+            "展开主面板"
+        }
+    } else if is_en {
+        "Collapse to Capsule"
     } else {
         "收起为时间胶囊"
     }
+}
+
+#[cfg(test)]
+fn resolve_tray_primary_label(window_mode: &str, dnd_enabled: bool, visible: bool) -> &'static str {
+    resolve_tray_primary_label_localized(window_mode, dnd_enabled, visible, false)
 }
 
 fn sync_tray_menu_state(
@@ -852,14 +931,17 @@ fn sync_tray_menu_state(
     dnd_enabled: Option<bool>,
     quick_capture_shortcut: Option<&str>,
 ) {
-    let mode = match window_mode {
-        Some(m) => m.to_string(),
-        None => app
-            .try_state::<DbState>()
-            .and_then(|s| s.0.lock().ok().and_then(|db| db.get_settings().ok()))
-            .map(|s| s.window_mode)
-            .unwrap_or_else(|| "panel".to_string()),
-    };
+    let db_settings = app
+        .try_state::<DbState>()
+        .and_then(|s| s.0.lock().ok().and_then(|db| db.get_settings().ok()));
+    let mode = window_mode
+        .map(str::to_string)
+        .or_else(|| db_settings.as_ref().map(|s| s.window_mode.clone()))
+        .unwrap_or_else(|| "panel".to_string());
+    let is_en = db_settings
+        .as_ref()
+        .map(|s| is_english_locale(&s.language))
+        .unwrap_or(false);
     let dnd = match dnd_enabled {
         Some(v) => v,
         None => app
@@ -871,15 +953,22 @@ fn sync_tray_menu_state(
         .get_webview_window("main")
         .and_then(|w| w.is_visible().ok())
         .unwrap_or(true);
-    let primary_label = resolve_tray_primary_label(&mode, dnd, visible);
+    let primary_label = resolve_tray_primary_label_localized(&mode, dnd, visible, is_en);
+    let dnd_label = if is_en { "Presentation DND" } else { "投屏免打扰" };
+    let quit_label = if is_en { "Quit RippleDesk" } else { "退出微澜" };
+    let qc_shortcut = quick_capture_shortcut
+        .map(str::to_string)
+        .or_else(|| db_settings.as_ref().map(|s| s.shortcut_quick_capture.clone()));
 
     if let Some(tray_state) = app.try_state::<TrayMenuState>() {
         if let Ok(guard) = tray_state.0.lock() {
             if let Some(handles) = guard.as_ref() {
                 let _ = handles.primary_item.set_text(primary_label);
+                let _ = handles.dnd_item.set_text(dnd_label);
                 let _ = handles.dnd_item.set_checked(dnd);
-                if let Some(sc) = quick_capture_shortcut {
-                    let _ = handles.capture_item.set_text(format_capture_menu_label(sc));
+                let _ = handles.quit_item.set_text(quit_label);
+                if let Some(sc) = qc_shortcut.as_deref() {
+                    let _ = handles.capture_item.set_text(format_capture_menu_label(sc, is_en));
                 }
             }
         }
@@ -887,8 +976,9 @@ fn sync_tray_menu_state(
 }
 
 fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String> {
+    let is_en = is_english_locale(&initial_settings.language);
     let initial_primary_label =
-        resolve_tray_primary_label(&initial_settings.window_mode, false, true);
+        resolve_tray_primary_label_localized(&initial_settings.window_mode, false, true, is_en);
     let primary_item = MenuItem::with_id(
         app,
         "primary_window_action",
@@ -900,7 +990,7 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
     let capture_item = MenuItem::with_id(
         app,
         "quick_capture",
-        format_capture_menu_label(&initial_settings.shortcut_quick_capture),
+        format_capture_menu_label(&initial_settings.shortcut_quick_capture, is_en),
         true,
         None::<&str>,
     )
@@ -909,15 +999,21 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
     let dnd_item = CheckMenuItem::with_id(
         app,
         "presentation_dnd",
-        "投屏免打扰",
+        if is_en { "Presentation DND" } else { "投屏免打扰" },
         true,
         false,
         None::<&str>,
     )
     .map_err(|e| format!("tray item: {e}"))?;
     let sep2 = PredefinedMenuItem::separator(app).map_err(|e| format!("tray sep: {e}"))?;
-    let quit_item = MenuItem::with_id(app, "quit", "退出微澜", true, None::<&str>)
-        .map_err(|e| format!("tray item: {e}"))?;
+    let quit_item = MenuItem::with_id(
+        app,
+        "quit",
+        if is_en { "Quit RippleDesk" } else { "退出微澜" },
+        true,
+        None::<&str>,
+    )
+    .map_err(|e| format!("tray item: {e}"))?;
 
     if let Some(tray_state) = app.try_state::<TrayMenuState>() {
         if let Ok(mut guard) = tray_state.0.lock() {
@@ -925,6 +1021,7 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                 primary_item: primary_item.clone(),
                 capture_item: capture_item.clone(),
                 dnd_item: dnd_item.clone(),
+                quit_item: quit_item.clone(),
             });
         }
     }
@@ -1010,6 +1107,7 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                 if next_enabled {
                     let _ = hide_reminder_popup_window(app);
                     let _ = hide_quick_capture_window(app);
+                    let _ = hide_capsule_preview_window(app);
                     if let Some(win) = app.get_webview_window("main") {
                         let _ = win.hide();
                     }
@@ -1021,14 +1119,14 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                 sync_tray_menu_state(app, None, Some(next_enabled), None);
             }
             "quit" => {
-                if let (Some(win), Some(db_state)) = (
-                    app.get_webview_window("main"),
-                    app.try_state::<DbState>(),
-                ) {
+                if let Some(db_state) = app.try_state::<DbState>() {
                     if let Ok(db) = db_state.0.lock() {
-                        if let Ok(settings) = db.get_settings() {
-                            save_current_window_geometry(app, &win, &db, &settings.window_mode);
+                        if let Some(win) = app.get_webview_window("main") {
+                            if let Ok(settings) = db.get_settings() {
+                                save_current_window_geometry(app, &win, &db, &settings.window_mode);
+                            }
                         }
+                        let _ = db.pause_all_running_focus();
                     }
                 }
                 app.exit(0);
@@ -1099,6 +1197,16 @@ fn apply_shortcuts(
     click_through: &str,
     toggle_mode: &str,
 ) -> Result<(), String> {
+    apply_shortcuts_internal(app, quick_capture, click_through, toggle_mode, true)
+}
+
+fn apply_shortcuts_internal(
+    app: &AppHandle,
+    quick_capture: &str,
+    click_through: &str,
+    toggle_mode: &str,
+    rollback_on_partial_failure: bool,
+) -> Result<(), String> {
     let qc = parse_shortcut(quick_capture, "极速录入")?;
     let ct = parse_shortcut(click_through, "鼠标穿透锁定")?;
     let tm = parse_shortcut(toggle_mode, "切换面板/胶囊")?;
@@ -1115,15 +1223,30 @@ fn apply_shortcuts(
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
 
-    let try_register = |sc: Shortcut, name: &str| -> Result<(), String> {
-        gs.register(sc)
-            .map_err(|e| format!("{name} 快捷键已被系统或其他应用占用 ({e})"))
+    let mut errors = Vec::new();
+    let reg_qc = match gs.register(qc) {
+        Ok(()) => Some(qc),
+        Err(e) => {
+            errors.push(format!("极速录入 快捷键已被系统或其他应用占用 ({e})"));
+            None
+        }
+    };
+    let reg_ct = match gs.register(ct) {
+        Ok(()) => Some(ct),
+        Err(e) => {
+            errors.push(format!("鼠标穿透锁定 快捷键已被系统或其他应用占用 ({e})"));
+            None
+        }
+    };
+    let reg_tm = match gs.register(tm) {
+        Ok(()) => Some(tm),
+        Err(e) => {
+            errors.push(format!("切换面板/胶囊 快捷键已被系统或其他应用占用 ({e})"));
+            None
+        }
     };
 
-    if let Err(err) = try_register(qc, "极速录入")
-        .and_then(|_| try_register(ct, "鼠标穿透锁定"))
-        .and_then(|_| try_register(tm, "切换面板/胶囊"))
-    {
+    if !errors.is_empty() && rollback_on_partial_failure {
         let _ = gs.unregister_all();
         if let Some(p_qc) = prev.quick_capture {
             let _ = gs.register(p_qc);
@@ -1134,15 +1257,19 @@ fn apply_shortcuts(
         if let Some(p_tm) = prev.toggle_mode {
             let _ = gs.register(p_tm);
         }
-        return Err(err);
+        return Err(errors.join("；"));
     }
 
     if let Some(store) = app.try_state::<ShortcutStateStore>() {
         if let Ok(mut lock) = store.0.lock() {
-            lock.quick_capture = Some(qc);
-            lock.click_through = Some(ct);
-            lock.toggle_mode = Some(tm);
+            lock.quick_capture = reg_qc;
+            lock.click_through = reg_ct;
+            lock.toggle_mode = reg_tm;
         }
+    }
+
+    if !errors.is_empty() {
+        return Err(errors.join("；"));
     }
 
     Ok(())
@@ -1169,10 +1296,22 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
                         .unwrap_or(false);
                     let _ = set_click_through_mode(app, !current);
                 } else if active.toggle_mode.as_ref() == Some(shortcut) {
+                    let was_dnd = app
+                        .try_state::<PresentationDndState>()
+                        .and_then(|s| s.0.lock().ok().map(|v| *v))
+                        .unwrap_or(false);
+                    if was_dnd {
+                        if let Some(dnd_state) = app.try_state::<PresentationDndState>() {
+                            if let Ok(mut guard) = dnd_state.0.lock() {
+                                *guard = false;
+                            }
+                        }
+                        let _ = app.emit("presentation-dnd-changed", false);
+                    }
                     let next_mode = if let Some(db_state) = app.try_state::<DbState>() {
                         if let Ok(db) = db_state.0.lock() {
                             if let Ok(s) = db.get_settings() {
-                                let next = if s.window_mode == "capsule" {
+                                let next = if was_dnd || s.window_mode == "capsule" {
                                     "panel"
                                 } else {
                                     "capsule"
@@ -1189,7 +1328,7 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
                         None
                     };
                     if let Some(next) = next_mode {
-                        sync_tray_menu_state(app, Some(next), None, None);
+                        sync_tray_menu_state(app, Some(next), Some(false), None);
                     }
                 }
             })
@@ -1199,11 +1338,12 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
         return;
     }
 
-    if let Err(e) = apply_shortcuts(
+    if let Err(e) = apply_shortcuts_internal(
         app,
         &settings.shortcut_quick_capture,
         &settings.shortcut_click_through,
         &settings.shortcut_toggle_mode,
+        false,
     ) {
         eprintln!("Shortcut registration warning: {e}");
     }
@@ -1493,6 +1633,35 @@ mod tests {
         assert_eq!(resolve_tray_primary_label("capsule", false, true), "展开主面板");
         assert_eq!(resolve_tray_primary_label("panel", true, false), "打开微澜主面板");
         assert_eq!(resolve_tray_primary_label("capsule", false, false), "打开微澜主面板");
+
+        assert_eq!(
+            resolve_tray_primary_label_localized("panel", false, true, true),
+            "Collapse to Capsule"
+        );
+        assert_eq!(
+            resolve_tray_primary_label_localized("capsule", false, true, true),
+            "Expand Panel"
+        );
+        assert_eq!(
+            resolve_tray_primary_label_localized("panel", true, false, true),
+            "Open RippleDesk"
+        );
+    }
+
+    #[test]
+    fn formats_tray_shortcuts_stripping_key_and_digit_prefixes() {
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(format_tray_shortcut("Alt+KeyK"), "⌥K");
+            assert_eq!(format_tray_shortcut("Shift+Digit1"), "⇧1");
+            assert_eq!(format_capture_menu_label("Alt+KeyK", true), "Quick Capture (⌥K)");
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert_eq!(format_tray_shortcut("Alt+KeyK"), "Alt+K");
+            assert_eq!(format_tray_shortcut("Super+Digit1"), "Win+1");
+            assert_eq!(format_capture_menu_label("Alt+KeyK", true), "Quick Capture (Alt+K)");
+        }
     }
 
     #[test]

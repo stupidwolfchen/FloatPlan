@@ -226,6 +226,19 @@ fn dispatch_tool_call(name: &str, args: &Value, client: &AiHttpClient) -> Value 
             if tasks.is_empty() {
                 return tool_error("INVALID_PARAMS", "tasks array cannot be empty");
             }
+            for (idx, item) in tasks.iter().enumerate() {
+                let valid = item
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false);
+                if !valid {
+                    return tool_error(
+                        "INVALID_PARAMS",
+                        &format!("tasks[{idx}].title must be a non-empty string"),
+                    );
+                }
+            }
             map_client_result(client.request("POST", "/api/v1/tasks/batch", Some(args)))
         }
         "update_task" => {
@@ -255,10 +268,16 @@ fn dispatch_tool_call(name: &str, args: &Value, client: &AiHttpClient) -> Value 
                 Ok(v) => v,
                 Err(err_val) => return err_val,
             };
-            let completed = args
-                .get("completed")
-                .and_then(Value::as_bool)
-                .unwrap_or(true);
+            let completed = match args.get("completed") {
+                None => true,
+                Some(Value::Bool(b)) => *b,
+                Some(_) => {
+                    return tool_error(
+                        "INVALID_PARAMS",
+                        "Parameter 'completed' must be a boolean",
+                    );
+                }
+            };
             let path = format!("/api/v1/tasks/{}/complete", percent_encode(id));
             map_client_result(client.request("POST", &path, Some(&json!({ "completed": completed }))))
         }
@@ -408,7 +427,7 @@ pub fn mcp_tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "update_task",
-            "description": "Update task fields. Pass null for estimatedMin, startAt, or dueAt to clear them.",
+            "description": "Update task fields. Pass null for estimatedMin, startAt, dueAt, or notes to clear them.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -537,7 +556,7 @@ mod tests {
     use uuid::Uuid;
 
     #[test]
-    fn initialize_and_tools_list_expose_12_tools() {
+    fn initialize_and_tools_list_expose_13_tools() {
         let client = AiHttpClient::new(PathBuf::from("/nonexistent"));
 
         let init_line = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}"#;
@@ -637,6 +656,27 @@ mod tests {
         )
         .unwrap();
         assert_eq!(summary_data["totalTasks"], 1);
+
+        // Passing non-boolean "false" to complete_task must fail with INVALID_PARAMS rather than defaulting to true
+        let bad_complete_req = json!({
+            "jsonrpc": "2.0",
+            "id": 12,
+            "method": "tools/call",
+            "params": {
+                "name": "complete_task",
+                "arguments": {
+                    "id": created["id"],
+                    "completed": "false"
+                }
+            }
+        });
+        let bad_complete_resp: Value = serde_json::from_str(
+            &handle_jsonrpc_line(&bad_complete_req.to_string(), &client).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(bad_complete_resp["result"]["isError"], true);
+        let bad_err = bad_complete_resp["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(bad_err.contains("INVALID_PARAMS"));
 
         // Stop server and verify APP_NOT_RUNNING tool error
         server.stop();

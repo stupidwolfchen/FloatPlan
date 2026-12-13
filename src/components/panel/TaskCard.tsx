@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Priority, RecurrenceRule, SortMode, Task } from '../../types';
+import { useImeGuard } from '../../lib/ime';
 import {
   formatRecurrenceLabel,
   formatRecurrenceWithWeekday,
@@ -152,6 +153,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const [renameDraft, setRenameDraft] = useState(task.title);
   const subtaskInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
+  const { imeInputProps, isImeEvent } = useImeGuard();
   const collapseTimerRef = useRef<number | null>(null);
   const completeCommitTimerRef = useRef<number | null>(null);
 
@@ -430,6 +432,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 onChange={(e) => setRenameDraft(e.target.value)}
                 onBlur={() => void commitTitleRename()}
                 onKeyDown={(e) => {
+                  if (isImeEvent(e)) return;
                   if (e.key === 'Enter') {
                     e.preventDefault();
                     void commitTitleRename();
@@ -439,6 +442,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                     setIsRenamingTitle(false);
                   }
                 }}
+                {...imeInputProps}
                 className="flex-1 min-w-0 rounded-lg px-1.5 py-0.5 text-[13px] font-medium focus:outline-none"
                 style={{
                   backgroundColor: 'var(--fp-input-bg)',
@@ -951,7 +955,7 @@ Click to expand full title & steps · Right-click to rename`
                               active
                                 ? {
                                     backgroundColor: 'var(--fp-amber)',
-                                    color: '#ffffff',
+                                    color: 'var(--fp-on-amber)',
                                   }
                                 : {
                                     backgroundColor: 'var(--fp-card)',
@@ -987,7 +991,7 @@ Click to expand full title & steps · Right-click to rename`
                         style={{
                           backgroundColor:
                             editDraft.startTime === preset ? 'var(--fp-amber)' : 'var(--fp-card)',
-                          color: editDraft.startTime === preset ? '#ffffff' : 'var(--fp-text-2)',
+                          color: editDraft.startTime === preset ? 'var(--fp-on-amber)' : 'var(--fp-text-2)',
                         }}
                       >
                         {preset}
@@ -1361,6 +1365,7 @@ Click to expand full title & steps · Right-click to rename`
                 onChange={(e) => onChangeSubtaskDraft(task.id, e.target.value)}
 
                 onKeyDown={(e) => {
+                  if (isImeEvent(e)) return;
                   if (e.key === 'Enter') {
                     e.preventDefault();
                     onAddSubtask(task.id);
@@ -1369,6 +1374,7 @@ Click to expand full title & steps · Right-click to rename`
                     onToggleSubtaskDrawer(task.id);
                   }
                 }}
+                {...imeInputProps}
                 placeholder={t.addSubtaskPlaceholder}
                 className="flex-1 bg-transparent py-1 text-[11px] focus:outline-none"
                 style={{ color: 'var(--fp-text)' }}

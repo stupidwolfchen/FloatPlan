@@ -168,6 +168,36 @@ describe('NLP quick capture parser', () => {
     const morning = new Date(2026, 11, 7, 5, 0, 0);
     expect(getLogicalDateString(morning, 4)).toBe('2026-12-07');
   });
+
+  it('parses weekly weekdays, next-week dates, preserves mid-phrase words, and aligns post-midnight baseDate', () => {
+    // 2026-12-13 is Sunday
+    const sunday = new Date(2026, 11, 13, 10, 0, 0);
+    const weeklyFri = parseQuickCaptureInput('每周五 14:00 评审需求 必做 30m', sunday, 4, 'zh-CN');
+    expect(weeklyFri.title).toBe('评审需求');
+    expect(weeklyFri.recurrence).toBe('weekly');
+    expect(weeklyFri.scheduledDate).toBe('2026-12-18');
+    expect(weeklyFri.priority).toBe('P0');
+    expect(weeklyFri.estimatedMin).toBe(30);
+
+    const nextMon = parseQuickCaptureInput('下周一 评审需求', sunday, 4, 'zh-CN');
+    expect(nextMon.title).toBe('评审需求');
+    expect(nextMon.scheduledDate).toBe('2026-12-14');
+
+    const midPhrase = parseQuickCaptureInput('检查每周报表', sunday, 4, 'zh-CN');
+    expect(midPhrase.recurrence).toBeNull();
+    expect(midPhrase.title).toBe('检查每周报表');
+
+    // Post-midnight rollover window (2026-12-07 01:30, logicalToday = 2026-12-06)
+    const afterMidnight = new Date(2026, 11, 7, 1, 30, 0);
+    const sameLogical = parseQuickCaptureInput('今天 18:00 开会', afterMidnight, 4, 'zh-CN');
+    expect(sameLogical.scheduledDate).toBe('2026-12-06');
+    expect(sameLogical.dueAt).not.toBeNull();
+    const dueLocal = new Date(sameLogical.dueAt!);
+    expect(dueLocal.getFullYear()).toBe(2026);
+    expect(dueLocal.getMonth()).toBe(11);
+    expect(dueLocal.getDate()).toBe(6);
+    expect(dueLocal.getHours()).toBe(18);
+  });
 });
 
 describe('Smart sorting and capacity', () => {

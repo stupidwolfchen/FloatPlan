@@ -14,8 +14,12 @@ export function toLocalTimeStr(d: Date): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+export function isValidHHmm(timeStr: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(timeStr);
+}
+
 export function buildIsoFromLocalDateTime(dateStr: string, timeStr: string): string | null {
-  if (!dateStr || !timeStr || !/^\d{2}:\d{2}$/.test(timeStr)) return null;
+  if (!dateStr || !timeStr || !isValidHHmm(timeStr)) return null;
   const parsed = new Date(`${dateStr}T${timeStr}:00`);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString();
@@ -261,10 +265,23 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
     }
     const tomorrow = offsetDaysDate(logicalToday, 1);
     if (startTime || dueTime) {
+      const spanDays =
+        startDate && dueDate && dueDate > startDate
+          ? Math.max(
+              0,
+              Math.round(
+                (new Date(`${dueDate}T00:00:00`).getTime() -
+                  new Date(`${startDate}T00:00:00`).getTime()) /
+                  86_400_000,
+              ),
+            )
+          : startTime && dueTime && dueTime <= startTime
+            ? 1
+            : 0;
       emitWithLinkedEstimate(
         tomorrow,
         startTime || '09:30',
-        tomorrow,
+        offsetDaysDate(tomorrow, spanDays),
         dueTime || '12:00',
       );
     } else {
@@ -329,10 +346,27 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
 
   const handleTimeInputChange = (which: 'start' | 'due', raw: string) => {
     const cleaned = raw.replace(/[^0-9:]/g, '').slice(0, 5);
+    if (cleaned.length === 5 && !isValidHHmm(cleaned)) {
+      return;
+    }
     if (which === 'start') {
       const sDate = startDate || logicalToday;
-      if (/^\d{2}:\d{2}$/.test(cleaned)) {
-        emitWithLinkedEstimate(sDate, cleaned, dueDate, dueTime);
+      if (isValidHHmm(cleaned)) {
+        let nextDueDate = dueDate;
+        let nextDueTime = dueTime;
+        if (nextDueTime && isValidHHmm(nextDueTime)) {
+          const dDate = nextDueDate || sDate;
+          const sIso = buildIsoFromLocalDateTime(sDate, cleaned);
+          const eIso = buildIsoFromLocalDateTime(dDate, nextDueTime);
+          if (sIso && eIso && Date.parse(eIso) <= Date.parse(sIso)) {
+            const computed = addMinutesToDateTime(sDate, cleaned, estimatedMin && estimatedMin > 0 ? estimatedMin : 60);
+            if (computed) {
+              nextDueDate = computed.date;
+              nextDueTime = computed.time;
+            }
+          }
+        }
+        emitWithLinkedEstimate(sDate, cleaned, nextDueDate, nextDueTime);
       } else {
         onChangeRange({
           startDate: sDate,
@@ -343,8 +377,19 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
       }
     } else {
       const dDate = dueDate || startDate || logicalToday;
-      if (/^\d{2}:\d{2}$/.test(cleaned)) {
-        emitWithLinkedEstimate(startDate, startTime, dDate, cleaned);
+      if (isValidHHmm(cleaned)) {
+        let nextDueDate = dDate;
+        if (startTime && isValidHHmm(startTime)) {
+          const sDate = effectiveStartDate;
+          const sIso = buildIsoFromLocalDateTime(sDate, startTime);
+          const eIso = buildIsoFromLocalDateTime(dDate < sDate ? sDate : dDate, cleaned);
+          if (sIso && eIso && Date.parse(eIso) <= Date.parse(sIso)) {
+            nextDueDate = offsetDaysDate(sDate, 1);
+          } else if (dDate < sDate) {
+            nextDueDate = sDate;
+          }
+        }
+        emitWithLinkedEstimate(startDate, startTime, nextDueDate, cleaned);
       } else {
         onChangeRange({
           startDate,
@@ -358,10 +403,36 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
 
   const handleSetDate = (which: 'start' | 'due', nextDate: string) => {
     if (which === 'start') {
-      const nextDueDate = !dueDate || dueDate < nextDate ? nextDate : dueDate;
-      emitWithLinkedEstimate(nextDate, startTime, nextDueDate, dueTime);
+      let nextDueDate = !dueDate || dueDate < nextDate ? nextDate : dueDate;
+      let nextDueTime = dueTime;
+      if (nextDueDate === nextDate && startTime && dueTime && isValidHHmm(startTime) && isValidHHmm(dueTime)) {
+        const sIso = buildIsoFromLocalDateTime(nextDate, startTime);
+        const eIso = buildIsoFromLocalDateTime(nextDueDate, dueTime);
+        if (sIso && eIso && Date.parse(eIso) <= Date.parse(sIso)) {
+          const computed = addMinutesToDateTime(nextDate, startTime, estimatedMin && estimatedMin > 0 ? estimatedMin : 60);
+          if (computed) {
+            nextDueDate = computed.date;
+            nextDueTime = computed.time;
+          }
+        }
+      }
+      emitWithLinkedEstimate(nextDate, startTime, nextDueDate, nextDueTime);
     } else {
-      emitWithLinkedEstimate(startDate, startTime, nextDate, dueTime);
+      const minDate = startTime ? effectiveStartDate : '';
+      let targetDate = minDate && nextDate < minDate ? minDate : nextDate;
+      let nextDueTime = dueTime;
+      if (minDate && targetDate === minDate && startTime && dueTime && isValidHHmm(startTime) && isValidHHmm(dueTime)) {
+        const sIso = buildIsoFromLocalDateTime(minDate, startTime);
+        const eIso = buildIsoFromLocalDateTime(targetDate, dueTime);
+        if (sIso && eIso && Date.parse(eIso) <= Date.parse(sIso)) {
+          const computed = addMinutesToDateTime(minDate, startTime, estimatedMin && estimatedMin > 0 ? estimatedMin : 60);
+          if (computed) {
+            targetDate = computed.date;
+            nextDueTime = computed.time;
+          }
+        }
+      }
+      emitWithLinkedEstimate(startDate, startTime, targetDate, nextDueTime);
     }
     setPopover(null);
   };

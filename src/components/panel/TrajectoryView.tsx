@@ -3,6 +3,7 @@ import { Check, Copy, Flame, Share2, Sparkles } from 'lucide-react';
 import type { AiActivityEvent, Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
 import { formatPriorityBadge } from '../../lib/appearance';
+import { getLogicalDateString } from '../../lib/nlp';
 import { getTaskElapsedSec } from '../../lib/sorting';
 import { formatFocusedDuration, QuietPondIllustration, RippleEchoIllustration, SproutBadge } from '../VisualFeedback';
 import { TrajectoryShareModal } from './TrajectoryShareModal';
@@ -12,6 +13,7 @@ import type { TrajectoryShareData } from '../../lib/trajectoryShareCard';
 interface TrajectoryViewProps {
   tasks: Task[];
   logicalToday: string;
+  rolloverHour?: number;
   locale: ResolvedLocale;
   aiActivityCount: number;
   aiActivities?: AiActivityEvent[];
@@ -62,13 +64,16 @@ const TIME_WINDOWS: TimeWindowSpec[] = [
   { id: 'afternoon', labelZh: '下午', labelEn: 'Afternoon', range: '14:00–18:00', match: (h) => h >= 14 && h < 18 },
   { id: 'evening', labelZh: '傍晚', labelEn: 'Evening', range: '18:00–21:00', match: (h) => h >= 18 && h < 21 },
   { id: 'night', labelZh: '夜深', labelEn: 'Late night', range: '21:00–02:00', match: (h) => h >= 21 || h < 2 },
+  { id: 'wee', labelZh: '凌晨', labelEn: 'Wee hours', range: '02:00–06:00', match: (h) => h >= 2 && h < 6 },
 ];
 
 export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
   tasks,
   logicalToday,
+  rolloverHour = 4,
   locale,
   aiActivityCount,
+  aiActivities = [],
 }) => {
   const isZh = locale === 'zh-CN';
   const [rangeDays, setRangeDays] = useState<7 | 30>(7);
@@ -105,21 +110,26 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
 
     const windowCounts = new Map<string, number>();
     let aiTasks = 0;
+    const countedAiTaskIds = new Set<string>();
 
     for (const tk of tasks) {
-      if (tk.deletedAt) continue;
-      const bucketDate =
-        tk.status === 'completed' && tk.completedAt
-          ? formatYmd(new Date(tk.completedAt))
-          : tk.scheduledDate;
+      if (tk.deletedAt || tk.status === 'abandoned') continue;
+      let bucketDate = tk.scheduledDate;
+      if (tk.status === 'completed' && tk.completedAt) {
+        const compDate = new Date(tk.completedAt);
+        if (!Number.isNaN(compDate.getTime())) {
+          bucketDate = getLogicalDateString(compDate, rolloverHour);
+        }
+      }
 
       if (!dateSet.has(bucketDate)) continue;
       const entry = byDate.get(bucketDate)!;
       const elapsed = getTaskElapsedSec(tk, now);
       entry.focusedSec += elapsed;
 
-      if (tk.sourceApp) {
+      if (tk.sourceApp && tk.sourceApp !== 'onboarding') {
         aiTasks += 1;
+        countedAiTaskIds.add(tk.id);
       }
 
       if (tk.status === 'completed') {
@@ -219,6 +229,11 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
       .sort((a, b) => b.sortTime - a.sortTime)
       .slice(0, 12);
 
+    const extraAiEvents =
+      aiActivities.length > 0
+        ? aiActivities.filter((ev) => !ev.taskId || !countedAiTaskIds.has(ev.taskId)).length
+        : Math.max(0, aiActivityCount - aiTasks);
+
     return {
       buckets: builtBuckets,
       totalFocusedSec: sumSec,
@@ -228,10 +243,10 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
       activeDays: active,
       streakDays: streak,
       peakWindow: bestWin,
-      aiAssistedCount: aiTasks + aiActivityCount,
+      aiAssistedCount: aiTasks + extraAiEvents,
       highlights: allCompleted,
     };
-  }, [tasks, logicalToday, todayDate, rangeDays, isZh, aiActivityCount]);
+  }, [tasks, logicalToday, rolloverHour, todayDate, rangeDays, isZh, aiActivityCount, aiActivities]);
 
   const activeBucket =
     buckets.find((b) => b.dateStr === selectedDate) ?? buckets[buckets.length - 1] ?? null;
@@ -420,7 +435,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-semibold transition-opacity hover:opacity-90"
             style={{
               backgroundColor: 'var(--fp-accent)',
-              color: '#ffffff',
+              color: 'var(--fp-on-accent)',
             }}
             title={isZh ? '生成微澜回声图文卡片与配套分享文案' : 'Create visual share card & social caption'}
           >

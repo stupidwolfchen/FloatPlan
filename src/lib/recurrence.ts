@@ -186,6 +186,43 @@ export function shiftIsoTimestampToDate(
   return shifted.toISOString();
 }
 
+/**
+ * Shifts a task's startAt and dueAt together onto `targetDate` while preserving
+ * any multi-day / cross-midnight span between `startAt` and `dueAt`.
+ */
+export function shiftTaskTimestampsToDate(
+  startAt: string | null | undefined,
+  dueAt: string | null | undefined,
+  baseScheduledDate: string,
+  targetDate: string,
+): { startAt: string | null; dueAt: string | null } {
+  const anchorYmd = extractTaskLocalDate(startAt) ?? baseScheduledDate;
+  const anchor = parseYmd(anchorYmd);
+  const target = parseYmd(targetDate);
+  const deltaDays = Math.round((target.getTime() - anchor.getTime()) / 86_400_000);
+
+  const shiftByDays = (iso: string | null | undefined): string | null => {
+    if (!iso) return null;
+    const parsed = new Date(iso);
+    if (Number.isNaN(parsed.getTime())) return null;
+    const shifted = new Date(
+      parsed.getFullYear(),
+      parsed.getMonth(),
+      parsed.getDate() + deltaDays,
+      parsed.getHours(),
+      parsed.getMinutes(),
+      parsed.getSeconds(),
+      0,
+    );
+    return shifted.toISOString();
+  };
+
+  return {
+    startAt: shiftByDays(startAt),
+    dueAt: shiftByDays(dueAt),
+  };
+}
+
 export function formatRecurrenceLabel(
   rule: RecurrenceRule | null | undefined,
   locale: ResolvedLocale = 'zh-CN',

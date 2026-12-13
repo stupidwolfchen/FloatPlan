@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  AlertCircle,
   Check,
   Copy,
   Download,
@@ -45,7 +47,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
   const [captionStyle, setCaptionStyle] = useState<ShareCaptionStyle>('moments');
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [savingImage, setSavingImage] = useState(false);
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [saveFeedback, setSaveFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [copiedImage, setCopiedImage] = useState(false);
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [imageCopyError, setImageCopyError] = useState(false);
@@ -88,12 +90,12 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
         : `RippleDesk-Echo-${data.rangeDays}d-${layoutTag}-${data.logicalToday}.png`;
       const saved = await api.saveShareImage(blob, fileName);
       if (saved) {
-        setSavedNotice(isZh ? '已保存分享图' : 'Saved PNG');
-        window.setTimeout(() => setSavedNotice(null), 2200);
+        setSaveFeedback({ kind: 'success', text: isZh ? '已保存分享图' : 'Saved PNG' });
+        window.setTimeout(() => setSaveFeedback(null), 2200);
       }
     } catch {
-      setSavedNotice(isZh ? '保存失败，请重试' : 'Save failed, please retry');
-      window.setTimeout(() => setSavedNotice(null), 2600);
+      setSaveFeedback({ kind: 'error', text: isZh ? '保存失败，请重试' : 'Save failed, please retry' });
+      window.setTimeout(() => setSaveFeedback(null), 2600);
     } finally {
       setSavingImage(false);
     }
@@ -128,9 +130,12 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
     }
   };
 
-  return (
+  const portalHost = typeof document !== 'undefined' ? document.getElementById('fp-main-panel-card') : null;
+  const overlayPositionClass = portalHost ? 'absolute inset-0' : 'fixed inset-0';
+
+  const modalNode = (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-2.5 ${
+      className={`${overlayPositionClass} z-50 flex items-center justify-center p-2.5 ${
         exiting ? 'fp-backdrop-exit' : 'fp-backdrop-enter'
       }`}
       style={{
@@ -301,13 +306,29 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
               disabled={savingImage}
               className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[11.5px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-60"
               style={{
-                backgroundColor: savedNotice ? 'var(--fp-emerald)' : 'var(--fp-accent)',
-                color: '#ffffff',
+                backgroundColor:
+                  saveFeedback?.kind === 'error'
+                    ? 'var(--fp-rose)'
+                    : saveFeedback?.kind === 'success'
+                      ? 'var(--fp-emerald)'
+                      : 'var(--fp-accent)',
+                color:
+                  saveFeedback?.kind === 'error'
+                    ? '#ffffff'
+                    : saveFeedback?.kind === 'success'
+                      ? 'var(--fp-on-emerald)'
+                      : 'var(--fp-on-accent)',
               }}
             >
-              {savedNotice ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
+              {saveFeedback?.kind === 'error' ? (
+                <AlertCircle className="w-3.5 h-3.5" />
+              ) : saveFeedback?.kind === 'success' ? (
+                <Check className="w-3.5 h-3.5" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
               <span>
-                {savedNotice ?? (isZh ? '保存分享图 (PNG)' : 'Save PNG')}
+                {saveFeedback?.text ?? (isZh ? '保存分享图 (PNG)' : 'Save PNG')}
               </span>
             </button>
 
@@ -410,4 +431,6 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
       </div>
     </div>
   );
+
+  return portalHost ? createPortal(modalNode, portalHost) : modalNode;
 };

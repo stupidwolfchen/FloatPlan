@@ -12,7 +12,7 @@ import type {
   WindowMode,
 } from '../types';
 import { getLogicalDateString } from './nlp';
-import { computeNextOccurrenceDate, normalizeRecurrence, shiftIsoTimestampToDate } from './recurrence';
+import { computeNextOccurrenceDate, normalizeRecurrence, shiftTaskTimestampsToDate } from './recurrence';
 
 const STORAGE_KEY_TASKS = 'floatplan_dev_tasks';
 const STORAGE_KEY_SETTINGS = 'floatplan_dev_settings';
@@ -126,8 +126,8 @@ function buildDevAiIntegrationInfo(settings: Settings): AiIntegrationInfo {
     null,
     2,
   );
-  const cliExample = `${binaryPath} cli today`;
-  const curlExample = `curl -s ${baseUrl}/v1/today -H "Authorization: Bearer ${token}"`;
+  const cliExample = `${binaryPath} cli summary`;
+  const curlExample = `curl -s ${baseUrl}/api/v1/summary -H "Authorization: Bearer ${token}"`;
   return {
     enabled: settings.aiApiEnabled,
     running: settings.aiApiEnabled,
@@ -278,12 +278,18 @@ export const api = {
         const nextId = crypto.randomUUID();
         const nextOrder = tasks.reduce((max, item) => Math.max(max, item.manualOrder), -1) + 1;
         const nowIso = now.toISOString();
+        const shifted = shiftTaskTimestampsToDate(
+          updated.startAt,
+          updated.dueAt,
+          updated.scheduledDate,
+          nextDate,
+        );
         tasks.push({
           ...updated,
           id: nextId,
           scheduledDate: nextDate,
-          startAt: shiftIsoTimestampToDate(updated.startAt, nextDate),
-          dueAt: shiftIsoTimestampToDate(updated.dueAt, nextDate),
+          startAt: shifted.startAt,
+          dueAt: shifted.dueAt,
           status: 'pending',
           isFocused: false,
           focusStartedAt: null,
@@ -761,7 +767,16 @@ export const api = {
     const data =
       format === 'md'
         ? `# FloatPlan (${logicalToday})\n`
-        : JSON.stringify({ tasks: loadDevTasks(), settings: loadDevSettings() }, null, 2);
+        : JSON.stringify(
+            {
+              version: 1,
+              exportedAt: new Date().toISOString(),
+              settings: loadDevSettings(),
+              tasks: loadDevTasks().filter((t) => !t.deletedAt),
+            },
+            null,
+            2,
+          );
     const blob = new Blob([data], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

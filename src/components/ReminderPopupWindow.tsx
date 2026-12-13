@@ -6,29 +6,23 @@ import { subscribeAppearance } from '../lib/appearance';
 import { getMessages, resolveLocale, type ResolvedLocale } from '../lib/i18n';
 
 const PREVIEW_DURATION_MS = 5000;
-const MIN_RESUME_BUFFER_MS = 1800;
 const EXIT_ANIM_MS = 180;
 
 export const ReminderPopupWindow: React.FC = () => {
   const [payload, setPayload] = useState<ReminderPopupPayload | null>(null);
   const [locale, setLocale] = useState<ResolvedLocale>(() => resolveLocale('auto'));
-  const [paused, setPaused] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [railDurationMs, setRailDurationMs] = useState(PREVIEW_DURATION_MS);
   const [railKey, setRailKey] = useState(0);
 
   const logicalTodayRef = useRef<string>(api.getDefaultLogicalToday());
-  const remainingMsRef = useRef<number>(PREVIEW_DURATION_MS);
-  const timerStartedAtRef = useRef<number | null>(null);
   const autoCloseTimerRef = useRef<number | null>(null);
   const exitTimerRef = useRef<number | null>(null);
   const exitingRef = useRef(false);
-  const pausedRef = useRef(false);
   const payloadRef = useRef<ReminderPopupPayload | null>(null);
   const lastAppliedRef = useRef<{ sig: string; at: number } | null>(null);
 
   payloadRef.current = payload;
-  pausedRef.current = paused;
   exitingRef.current = exiting;
 
   const clearTimers = useCallback(() => {
@@ -68,8 +62,6 @@ export const ReminderPopupWindow: React.FC = () => {
         window.clearTimeout(autoCloseTimerRef.current);
         autoCloseTimerRef.current = null;
       }
-      remainingMsRef.current = durationMs;
-      timerStartedAtRef.current = Date.now();
       if (resetRail) {
         setRailDurationMs(durationMs);
         setRailKey((k) => k + 1);
@@ -94,8 +86,6 @@ export const ReminderPopupWindow: React.FC = () => {
       clearTimers();
       exitingRef.current = false;
       setExiting(false);
-      setPaused(false);
-      pausedRef.current = false;
       setPayload(next);
       if (next.isPreview) {
         scheduleAutoClose(PREVIEW_DURATION_MS, true);
@@ -175,28 +165,6 @@ export const ReminderPopupWindow: React.FC = () => {
     };
   }, [applyPayload, clearTimers, hydratePayload, syncSettings, triggerExitAndClose]);
 
-  const handleMouseEnter = () => {
-    if (!payload?.isPreview || exitingRef.current) return;
-    if (autoCloseTimerRef.current !== null) {
-      window.clearTimeout(autoCloseTimerRef.current);
-      autoCloseTimerRef.current = null;
-    }
-    if (timerStartedAtRef.current !== null) {
-      const elapsed = Date.now() - timerStartedAtRef.current;
-      remainingMsRef.current = Math.max(0, remainingMsRef.current - elapsed);
-      timerStartedAtRef.current = null;
-    }
-    setPaused(true);
-  };
-
-  const handleMouseLeave = () => {
-    if (!payload?.isPreview || exitingRef.current || !pausedRef.current) return;
-    setPaused(false);
-    const nextRemaining = Math.max(MIN_RESUME_BUFFER_MS, remainingMsRef.current);
-    const bumped = nextRemaining > remainingMsRef.current;
-    scheduleAutoClose(nextRemaining, bumped);
-  };
-
   const handleDragStart = (e: React.PointerEvent) => {
     if (payloadRef.current?.isPreview || e.button !== 0) return;
     const target = e.target as HTMLElement;
@@ -220,8 +188,6 @@ export const ReminderPopupWindow: React.FC = () => {
 
   return (
     <div
-      onMouseEnter={isPreview ? undefined : handleMouseEnter}
-      onMouseLeave={isPreview ? undefined : handleMouseLeave}
       className={`h-full w-full px-1.5 py-[7px] bg-transparent flex items-center select-none ${
         isPreview ? 'pointer-events-none' : ''
       }`}
@@ -355,7 +321,6 @@ export const ReminderPopupWindow: React.FC = () => {
               {
                 backgroundColor: isTask ? 'var(--fp-rose)' : 'var(--fp-accent)',
                 '--toast-duration': `${railDurationMs}ms`,
-                animationPlayState: paused ? 'paused' : 'running',
               } as React.CSSProperties
             }
           />

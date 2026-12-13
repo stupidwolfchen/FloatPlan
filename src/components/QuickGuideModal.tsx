@@ -236,8 +236,8 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-xl text-[12px] font-medium text-white hover:opacity-90 transition-opacity"
-            style={{ backgroundColor: 'var(--fp-accent)' }}
+            className="px-4 py-1.5 rounded-xl text-[12px] font-medium hover:opacity-90 transition-opacity"
+            style={{ backgroundColor: 'var(--fp-accent)', color: 'var(--fp-on-accent)' }}
           >
             {isEn ? 'Got it' : '开始专注'}
           </button>

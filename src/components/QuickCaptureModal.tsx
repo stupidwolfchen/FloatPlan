@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getPriorityOptions, isPrioritySelected } from '../lib/appearance';
 import { CornerDownLeft, Flame, Repeat, Sparkles, X } from 'lucide-react';
 import type { Priority, RecurrenceRule } from '../types';
-import { formatRecurrenceLabel, RECURRENCE_OPTIONS } from '../lib/recurrence';
+import { formatRecurrenceLabel, RECURRENCE_OPTIONS, shiftTaskTimestampsToDate } from '../lib/recurrence';
 import type { ResolvedLocale } from '../lib/i18n';
+import { useImeGuard } from '../lib/ime';
 import { parseQuickCaptureInput, replacePriorityTokenInInput } from '../lib/nlp';
 import { formatShortcutDisplay, isMacPlatform } from '../lib/shortcuts';
 import { SproutBadge } from './VisualFeedback';
@@ -19,6 +20,7 @@ interface QuickCaptureModalProps {
   onCapture: (payload: {
     title: string;
     priority: Priority;
+    estimatedMin: number | null;
     startAt: string | null;
     dueAt: string | null;
     scheduledDate: string;
@@ -63,6 +65,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   const [batchCount, setBatchCount] = useState(0);
   const [blooming, setBlooming] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { imeInputProps, isImeEvent } = useImeGuard();
 
   useEffect(() => {
     if (open) {
@@ -88,14 +91,19 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   const submit = async (keepOpen: boolean) => {
     const title = parsed.title.trim();
     if (!title) return;
-    const scheduledDate =
-      dayChoice === 'tomorrow' ? addDaysYmd(logicalToday, 1) : parsed.scheduledDate;
+    const tomorrowDate = addDaysYmd(logicalToday, 1);
+    const shouldShiftToTomorrow = dayChoice === 'tomorrow' && parsed.scheduledDate === logicalToday;
+    const scheduledDate = shouldShiftToTomorrow ? tomorrowDate : parsed.scheduledDate;
+    const shiftedTimes = shouldShiftToTomorrow
+      ? shiftTaskTimestampsToDate(parsed.startAt, parsed.dueAt, parsed.scheduledDate, scheduledDate)
+      : { startAt: parsed.startAt, dueAt: parsed.dueAt };
 
     await onCapture({
       title,
       priority: effectivePriority,
-      startAt: parsed.startAt,
-      dueAt: parsed.dueAt,
+      estimatedMin: parsed.estimatedMin,
+      startAt: shiftedTimes.startAt,
+      dueAt: shiftedTimes.dueAt,
       scheduledDate,
       recurrence: effectiveRecurrence,
       focusImmediately: focusNow,
@@ -149,6 +157,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
               }
             }}
             onKeyDown={(e) => {
+              if (isImeEvent(e)) return;
               if (e.key === 'Escape') {
                 e.preventDefault();
                 onClose();
@@ -160,6 +169,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
                 void submit(false);
               }
             }}
+            {...imeInputProps}
             placeholder={isZh ? '快速录入…（支持 P0-P3 / 18:00 / 30m）' : 'Quick capture… (try P0-P3 / 18:00 / 30m)'}
             className="flex-1 bg-transparent text-[13.5px] font-medium focus:outline-none"
             style={{ color: 'var(--fp-text)' }}

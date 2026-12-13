@@ -13,6 +13,7 @@ import type { FocusState, Task } from '../../types';
 import { shouldShowFocusState } from '../../lib/appearance';
 import type { ResolvedLocale } from '../../lib/i18n';
 import { getMessages } from '../../lib/i18n';
+import { useImeGuard } from '../../lib/ime';
 import { FocusStatusGlyph } from '../VisualFeedback';
 
 interface FocusedStripProps {
@@ -56,6 +57,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [subDraft, setSubDraft] = useState('');
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
+  const { imeInputProps, isImeEvent } = useImeGuard();
   if (focusedTasks.length === 0) return null;
   const t = getMessages(locale).panel;
 
@@ -377,6 +379,7 @@ Click to make primary focus · Double-click to expand title & steps`
                       <form
                         onSubmit={(e) => {
                           e.preventDefault();
+                          if (isImeEvent()) return;
                           const val = subDraft.trim();
                           if (!val) return;
                           setSubDraft('');
@@ -389,6 +392,12 @@ Click to make primary focus · Double-click to expand title & steps`
                           type="text"
                           value={subDraft}
                           onChange={(e) => setSubDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && isImeEvent(e)) {
+                              e.preventDefault();
+                            }
+                          }}
+                          {...imeInputProps}
                           placeholder={locale === 'en' ? 'Add step...' : '添加子步骤（回车）...'}
                           className="flex-1 bg-transparent text-[11px] focus:outline-none"
                           style={{ color: 'var(--fp-text)' }}

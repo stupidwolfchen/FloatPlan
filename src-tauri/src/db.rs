@@ -1,5 +1,5 @@
 use crate::source_window::SourceWindowMeta;
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, Utc, Weekday};
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc, Weekday};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -53,13 +53,55 @@ fn next_recurrence_date(scheduled_date: &str, rule: &str, today_date: &str) -> O
     Some(date.format("%Y-%m-%d").to_string())
 }
 
-fn shift_rfc3339_to_date(ts: Option<&str>, target_date: &str) -> Option<String> {
+fn logical_today_for_rollover(rollover_hour: u32) -> String {
+    let now = Local::now();
+    let date = if now.hour() < rollover_hour {
+        now.date_naive() - Duration::days(1)
+    } else {
+        now.date_naive()
+    };
+    date.format("%Y-%m-%d").to_string()
+}
+
+fn shift_rfc3339_by_days(ts: Option<&str>, delta_days: i64) -> Option<String> {
     let raw = ts?;
     let parsed = DateTime::parse_from_rfc3339(raw).ok()?;
-    let target = NaiveDate::parse_from_str(target_date, "%Y-%m-%d").ok()?;
     let orig_local = parsed.with_timezone(&Local);
-    let delta_days = (target - orig_local.date_naive()).num_days();
-    Some((parsed + Duration::days(delta_days)).to_rfc3339())
+    let target_naive_date = orig_local.date_naive() + Duration::days(delta_days);
+    let target_naive_dt = NaiveDateTime::new(target_naive_date, orig_local.time());
+    let shifted_local = Local
+        .from_local_datetime(&target_naive_dt)
+        .earliest()
+        .or_else(|| Local.from_local_datetime(&target_naive_dt).latest())
+        .unwrap_or_else(|| orig_local + Duration::days(delta_days));
+    Some(shifted_local.with_timezone(&Utc).to_rfc3339())
+}
+
+fn shift_task_timestamps_to_date(
+    start_at: Option<&str>,
+    due_at: Option<&str>,
+    base_scheduled_date: &str,
+    target_date: &str,
+) -> (Option<String>, Option<String>) {
+    let target = match NaiveDate::parse_from_str(target_date, "%Y-%m-%d") {
+        Ok(d) => d,
+        Err(_) => {
+            return (
+                start_at.map(|s| s.to_string()),
+                due_at.map(|s| s.to_string()),
+            )
+        }
+    };
+    let anchor_date = start_at
+        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+        .map(|dt| dt.with_timezone(&Local).date_naive())
+        .or_else(|| NaiveDate::parse_from_str(base_scheduled_date, "%Y-%m-%d").ok())
+        .unwrap_or(target);
+    let delta_days = (target - anchor_date).num_days();
+    (
+        shift_rfc3339_by_days(start_at, delta_days),
+        shift_rfc3339_by_days(due_at, delta_days),
+    )
 }
 
 fn default_focus_state() -> String {
@@ -438,6 +480,8 @@ impl Database {
             .execute_batch(
                 "
                 PRAGMA journal_mode = WAL;
+                PRAGMA synchronous = NORMAL;
+                PRAGMA busy_timeout = 5000;
                 PRAGMA foreign_keys = ON;
 
                 CREATE TABLE IF NOT EXISTS tasks (
@@ -553,11 +597,19 @@ impl Database {
         let today = Local::now().format("%Y-%m-%d").to_string();
         let target = backup_dir.join(format!("floatplan-{today}.db"));
         if !target.exists() && self.db_path.exists() {
-            // Use SQLite VACUUM INTO for a consistent snapshot even under WAL.
-            let target_str = target.to_string_lossy().replace('\'', "''");
-            self.conn
-                .execute_batch(&format!("VACUUM INTO '{target_str}';"))
-                .map_err(|e| format!("vacuum backup: {e}"))?;
+            // Use SQLite VACUUM INTO to a temp file and rename atomically so interrupted snapshots
+            // never leave a corrupted backup that blocks regeneration on the same day.
+            let tmp_target = backup_dir.join(format!("floatplan-{today}.db.tmp"));
+            let _ = fs::remove_file(&tmp_target);
+            let tmp_str = tmp_target.to_string_lossy().replace('\'', "''");
+            if let Err(e) = self.conn.execute_batch(&format!("VACUUM INTO '{tmp_str}';")) {
+                let _ = fs::remove_file(&tmp_target);
+                return Err(format!("vacuum backup: {e}"));
+            }
+            if let Err(e) = fs::rename(&tmp_target, &target) {
+                let _ = fs::remove_file(&tmp_target);
+                return Err(format!("finalize backup rename: {e}"));
+            }
         }
         self.prune_old_backups(backup_dir, 7)?;
         Ok(())
@@ -1034,7 +1086,11 @@ impl Database {
                 .map_err(|e| format!("complete task: {e}"))?;
 
             if let Some(rule) = normalize_recurrence(existing.recurrence.as_deref()) {
-                let today_str = Local::now().format("%Y-%m-%d").to_string();
+                let rollover_hour = self
+                    .get_settings()
+                    .map(|s| s.rollover_hour.clamp(0, 6) as u32)
+                    .unwrap_or(4);
+                let today_str = logical_today_for_rollover(rollover_hour);
                 if let Some(next_date) = next_recurrence_date(&existing.scheduled_date, &rule, &today_str) {
                     let exists_count: i64 = self
                         .conn
@@ -1054,8 +1110,12 @@ impl Database {
                                 |row| row.get(0),
                             )
                             .unwrap_or(0);
-                        let next_start = shift_rfc3339_to_date(existing.start_at.as_deref(), &next_date);
-                        let next_due = shift_rfc3339_to_date(existing.due_at.as_deref(), &next_date);
+                        let (next_start, next_due) = shift_task_timestamps_to_date(
+                            existing.start_at.as_deref(),
+                            existing.due_at.as_deref(),
+                            &existing.scheduled_date,
+                            &next_date,
+                        );
                         let _ = self.conn.execute(
                             "
                             INSERT INTO tasks (
@@ -1197,6 +1257,41 @@ impl Database {
             .map_err(|e| format!("stop focus: {e}"))?;
 
         self.get_task_by_id(id)
+    }
+
+    pub fn pause_all_running_focus(&self) -> Result<usize, String> {
+        let sql = format!("SELECT {TASK_SELECT_COLS} FROM tasks WHERE deleted_at IS NULL AND focus_started_at IS NOT NULL");
+        let mut stmt = self
+            .conn
+            .prepare(&sql)
+            .map_err(|e| format!("prepare pause_all_running_focus: {e}"))?;
+        let rows = stmt
+            .query_map([], task_from_row)
+            .map_err(|e| format!("query pause_all_running_focus: {e}"))?;
+        let mut running = Vec::new();
+        for r in rows {
+            running.push(r.map_err(|e| format!("read running task: {e}"))?);
+        }
+        drop(stmt);
+
+        if running.is_empty() {
+            return Ok(0);
+        }
+
+        let now_dt = Utc::now();
+        let now = now_dt.to_rfc3339();
+        let mut count = 0usize;
+        for task in running {
+            let total_sec = Self::settle_elapsed(&task, now_dt);
+            self.conn
+                .execute(
+                    "UPDATE tasks SET focus_started_at = NULL, actual_sec = ?1, updated_at = ?2 WHERE id = ?3",
+                    params![total_sec, now, task.id],
+                )
+                .map_err(|e| format!("pause running focus on exit: {e}"))?;
+            count += 1;
+        }
+        Ok(count)
     }
 
     pub fn set_focus_state(
@@ -1759,13 +1854,19 @@ impl Database {
 
         let mut imported = 0usize;
         for task in &payload.tasks {
+            if task.id.trim().is_empty() || task.title.trim().is_empty() {
+                return Err("导入失败：备份中存在空 ID 或空标题的任务".to_string());
+            }
+            let normalized_status = normalize_status(&task.status);
+            let normalized_focus_state = normalize_focus_state(&task.focus_state);
             tx.execute(
                 "
                 INSERT INTO tasks (
                     id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date, recurrence, status,
-                    is_focused, focus_started_at, actual_sec, manual_order,
-                    created_at, updated_at, completed_at, deleted_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, NULL, ?11, ?12, ?13, ?14, ?15, ?16)
+                    is_focused, focus_started_at, focus_state, attention_message,
+                    source_app, source_bundle_id, source_window_title, source_pid, source_cwd,
+                    actual_sec, manual_order, created_at, updated_at, completed_at, deleted_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, NULL, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)
                 ON CONFLICT(id) DO UPDATE SET
                     title = excluded.title,
                     priority = excluded.priority,
@@ -1776,6 +1877,13 @@ impl Database {
                     scheduled_date = excluded.scheduled_date,
                     recurrence = excluded.recurrence,
                     status = excluded.status,
+                    focus_state = excluded.focus_state,
+                    attention_message = excluded.attention_message,
+                    source_app = excluded.source_app,
+                    source_bundle_id = excluded.source_bundle_id,
+                    source_window_title = excluded.source_window_title,
+                    source_pid = excluded.source_pid,
+                    source_cwd = excluded.source_cwd,
                     actual_sec = excluded.actual_sec,
                     manual_order = excluded.manual_order,
                     updated_at = excluded.updated_at,
@@ -1792,7 +1900,14 @@ impl Database {
                     task.notes,
                     task.scheduled_date,
                     normalize_recurrence(task.recurrence.as_deref()),
-                    task.status,
+                    normalized_status,
+                    normalized_focus_state,
+                    task.attention_message,
+                    task.source_app,
+                    task.source_bundle_id,
+                    task.source_window_title,
+                    task.source_pid,
+                    task.source_cwd,
                     task.actual_sec,
                     task.manual_order,
                     task.created_at,
@@ -1806,8 +1921,19 @@ impl Database {
             tx.execute("DELETE FROM subtasks WHERE task_id = ?1", params![task.id])
                 .map_err(|e| format!("clear subtasks on import: {e}"))?;
             for sub in &task.subtasks {
+                if sub.id.trim().is_empty() || sub.title.trim().is_empty() {
+                    continue;
+                }
                 tx.execute(
-                    "INSERT INTO subtasks (id, task_id, title, completed, sort_order, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    "
+                    INSERT INTO subtasks (id, task_id, title, completed, sort_order, created_at)
+                    VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                    ON CONFLICT(id) DO UPDATE SET
+                        task_id = excluded.task_id,
+                        title = excluded.title,
+                        completed = excluded.completed,
+                        sort_order = excluded.sort_order
+                    ",
                     params![
                         sub.id,
                         task.id,
@@ -1823,8 +1949,24 @@ impl Database {
         }
 
         tx.commit().map_err(|e| format!("commit import: {e}"))?;
-        let _ = self.save_settings(payload.settings);
+        self.save_settings(payload.settings)?;
         Ok(imported)
+    }
+}
+
+fn normalize_status(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "completed" => "completed".to_string(),
+        "abandoned" => "abandoned".to_string(),
+        _ => "pending".to_string(),
+    }
+}
+
+fn normalize_focus_state(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "waiting" => "waiting".to_string(),
+        "needs_attention" => "needs_attention".to_string(),
+        _ => "focusing".to_string(),
     }
 }
 
@@ -2241,5 +2383,39 @@ mod tests {
         assert!(focusing.focus_started_at.is_some());
         assert_eq!(focusing.attention_message, None);
         assert_eq!(focusing.source_app.as_deref(), Some("Cursor"));
+    }
+
+    #[test]
+    fn cross_midnight_recurring_task_preserves_span() {
+        let start = Local
+            .with_ymd_and_hms(2026, 12, 11, 22, 0, 0)
+            .single()
+            .unwrap()
+            .with_timezone(&Utc)
+            .to_rfc3339();
+        let due = Local
+            .with_ymd_and_hms(2026, 12, 12, 1, 0, 0)
+            .single()
+            .unwrap()
+            .with_timezone(&Utc)
+            .to_rfc3339();
+
+        let (next_start, next_due) = shift_task_timestamps_to_date(
+            Some(start.as_str()),
+            Some(due.as_str()),
+            "2026-12-11",
+            "2026-12-12",
+        );
+        let ns = DateTime::parse_from_rfc3339(next_start.as_deref().unwrap())
+            .unwrap()
+            .with_timezone(&Local);
+        let nd = DateTime::parse_from_rfc3339(next_due.as_deref().unwrap())
+            .unwrap()
+            .with_timezone(&Local);
+        assert_eq!(ns.date_naive(), NaiveDate::from_ymd_opt(2026, 12, 12).unwrap());
+        assert_eq!(ns.hour(), 22);
+        assert_eq!(nd.date_naive(), NaiveDate::from_ymd_opt(2026, 12, 13).unwrap());
+        assert_eq!(nd.hour(), 1);
+        assert_eq!((nd - ns).num_hours(), 3);
     }
 }

@@ -1,5 +1,5 @@
 import type { Priority, RecurrenceRule } from '../types';
-import { formatRecurrenceLabel } from './recurrence';
+import { formatRecurrenceLabel, formatRecurrenceWithWeekday, resolveDateForWeekday } from './recurrence';
 import type { ResolvedLocale } from './i18n';
 
 export type ParsedTokenKind = 'priority' | 'duration' | 'date' | 'timeRange' | 'recurrence';
@@ -144,48 +144,126 @@ export function removeTimeTokensFromInput(raw: string): string {
 }
 
 
+const ZH_WEEKDAY_MAP: Record<string, number> = {
+  日: 0,
+  天: 0,
+  一: 1,
+  二: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+};
+
+const EN_WEEKDAY_MAP: Record<string, number> = {
+  sun: 0,
+  sunday: 0,
+  mon: 1,
+  monday: 1,
+  tue: 2,
+  tuesday: 2,
+  wed: 3,
+  wednesday: 3,
+  thu: 4,
+  thursday: 4,
+  fri: 5,
+  friday: 5,
+  sat: 6,
+  saturday: 6,
+};
+
+function computeNextWeekDayOffset(logicalTodayYmd: string, targetWeekday: number): number {
+  const [y, m, d] = logicalTodayYmd.split('-').map(Number);
+  const anchor = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+  const currentMonIndex = (anchor.getDay() + 6) % 7;
+  const targetMonIndex = (targetWeekday + 6) % 7;
+  return 7 - currentMonIndex + targetMonIndex;
+}
+
+function computeNearestWeekdayOffset(logicalTodayYmd: string, targetWeekday: number): number {
+  const resolved = resolveDateForWeekday(logicalTodayYmd, targetWeekday);
+  const [ay, am, ad] = logicalTodayYmd.split('-').map(Number);
+  const [ry, rm, rd] = resolved.split('-').map(Number);
+  const a = new Date(ay, (am || 1) - 1, ad || 1, 12, 0, 0, 0);
+  const r = new Date(ry, (rm || 1) - 1, rd || 1, 12, 0, 0, 0);
+  return Math.round((r.getTime() - a.getTime()) / 86_400_000);
+}
+
+const WEEKLY_WITH_WEEKDAY_PATTERN =
+  /(?:^|(?<=\s))((?:每周|每星期)([一二三四五六日天])|every\s+(mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?))(?=\s|$|[\u4e00-\u9fff])/gi;
+
 const RECURRENCE_TOKEN_PATTERN =
-  /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(每个工作日|工作日|周一到周五|周一至周五|每天|每日|每周|每星期|every\s+weekday|weekdays|every\s+day|everyday|daily|every\s+week|weekly)(?=\s|$|[\u4e00-\u9fff])/gi;
+  /(?:^|(?<=\s))(每个工作日|工作日|周一到周五|周一至周五|每天|每日|每周|每星期|every\s+weekday|weekdays|every\s+day|everyday|daily|every\s+week|weekly)(?=\s|$|[\u4e00-\u9fff])/gi;
 
 function parseRecurrenceToken(
   raw: string,
   locale: ResolvedLocale,
+  logicalToday: string,
   ignoredTokens?: ReadonlySet<string>,
-): { recurrence: RecurrenceRule | null; cleaned: string; token: ParsedToken | null } {
+): { recurrence: RecurrenceRule | null; weeklyWeekday: number | null; cleaned: string; token: ParsedToken | null } {
   let recurrence: RecurrenceRule | null = null;
+  let weeklyWeekday: number | null = null;
   let matchedToken: ParsedToken | null = null;
 
-  const cleaned = raw.replace(RECURRENCE_TOKEN_PATTERN, (full, kw: string) => {
-    const tokenId = `recurrence:${kw}`;
-    if (ignoredTokens?.has(tokenId)) {
-      return full;
-    }
-    const lower = kw.toLowerCase().replace(/\s+/g, ' ').trim();
-    let rule: RecurrenceRule = 'daily';
-    if (
-      lower === '每个工作日' ||
-      lower === '工作日' ||
-      lower === '周一到周五' ||
-      lower === '周一至周五' ||
-      lower === 'weekdays' ||
-      lower === 'every weekday'
-    ) {
-      rule = 'weekdays';
-    } else if (lower === '每周' || lower === '每星期' || lower === 'weekly' || lower === 'every week') {
-      rule = 'weekly';
-    } else {
-      rule = 'daily';
-    }
-    recurrence = rule;
-    matchedToken = {
-      id: tokenId,
-      kind: 'recurrence',
-      raw: kw,
-      label: formatRecurrenceLabel(rule, locale),
-    };
-    return ' ';
-  });
-  return { recurrence, cleaned, token: matchedToken };
+  let cleaned = raw.replace(
+    WEEKLY_WITH_WEEKDAY_PATTERN,
+    (full, kw: string, zhDay: string | undefined, enDay: string | undefined) => {
+      const tokenId = `recurrence:${kw}`;
+      if (ignoredTokens?.has(tokenId)) {
+        return full;
+      }
+      const wd = zhDay
+        ? ZH_WEEKDAY_MAP[zhDay]
+        : enDay
+          ? EN_WEEKDAY_MAP[enDay.toLowerCase()]
+          : undefined;
+      if (wd === undefined) return full;
+      recurrence = 'weekly';
+      weeklyWeekday = wd;
+      const targetDate = resolveDateForWeekday(logicalToday, wd);
+      matchedToken = {
+        id: tokenId,
+        kind: 'recurrence',
+        raw: kw,
+        label: formatRecurrenceWithWeekday('weekly', targetDate, locale),
+      };
+      return ' ';
+    },
+  );
+
+  if (!recurrence) {
+    cleaned = cleaned.replace(RECURRENCE_TOKEN_PATTERN, (full, kw: string) => {
+      const tokenId = `recurrence:${kw}`;
+      if (ignoredTokens?.has(tokenId)) {
+        return full;
+      }
+      const lower = kw.toLowerCase().replace(/\s+/g, ' ').trim();
+      let rule: RecurrenceRule = 'daily';
+      if (
+        lower === '每个工作日' ||
+        lower === '工作日' ||
+        lower === '周一到周五' ||
+        lower === '周一至周五' ||
+        lower === 'weekdays' ||
+        lower === 'every weekday'
+      ) {
+        rule = 'weekdays';
+      } else if (lower === '每周' || lower === '每星期' || lower === 'weekly' || lower === 'every week') {
+        rule = 'weekly';
+      } else {
+        rule = 'daily';
+      }
+      recurrence = rule;
+      matchedToken = {
+        id: tokenId,
+        kind: 'recurrence',
+        raw: kw,
+        label: formatRecurrenceLabel(rule, locale),
+      };
+      return ' ';
+    });
+  }
+  return { recurrence, weeklyWeekday, cleaned, token: matchedToken };
 }
 
 export function replaceRecurrenceTokenInInput(
@@ -284,9 +362,10 @@ export function parseQuickCaptureInput(
   text = afterPriority;
   if (priToken) tokens.push(priToken);
 
-  const { recurrence, cleaned: afterRecurrence, token: recToken } = parseRecurrenceToken(
+  const { recurrence, weeklyWeekday, cleaned: afterRecurrence, token: recToken } = parseRecurrenceToken(
     text,
     locale,
+    logicalToday,
     ignoredTokens,
   );
   text = afterRecurrence;
@@ -305,32 +384,22 @@ export function parseQuickCaptureInput(
   let dateToken: ParsedToken | null = null;
 
   text = text.replace(
-    /(?:^|\s)(明天早上|明天上午|明早|明晚|今早|今晚|今天|今日|明天|明日|后天|today|tomorrow)(?=\s|\d|$)/gi,
-    (full, kw: string) => {
+    /(?:^|(?<=\s))((?:下周|下星期|本周|这周)([一二三四五六日天])|next\s+(mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?))(?=\s|\d|$|[\u4e00-\u9fff])/gi,
+    (full, kw: string, zhDay: string | undefined, enDay: string | undefined) => {
       const tokenId = `date:${kw}`;
       if (ignoredTokens?.has(tokenId)) {
         return full;
       }
-      const lower = kw.toLowerCase();
-      if (lower === '明天早上' || lower === '明天上午' || lower === '明早') {
-        dayOffset = 1;
-        defaultPeriodHours = 9;
-      } else if (lower === '明晚') {
-        dayOffset = 1;
-        defaultPeriodHours = 19;
-      } else if (lower === '今早') {
-        dayOffset = 0;
-        defaultPeriodHours = 9;
-      } else if (lower === '今晚') {
-        dayOffset = 0;
-        defaultPeriodHours = 21;
-      } else if (lower === '明天' || lower === '明日' || lower === 'tomorrow') {
-        dayOffset = 1;
-      } else if (lower === '后天') {
-        dayOffset = 2;
-      } else {
-        dayOffset = 0;
-      }
+      const wd = zhDay
+        ? ZH_WEEKDAY_MAP[zhDay]
+        : enDay
+          ? EN_WEEKDAY_MAP[enDay.toLowerCase()]
+          : undefined;
+      if (wd === undefined) return full;
+      const isNextWeek = kw.startsWith('下') || kw.toLowerCase().startsWith('next');
+      dayOffset = isNextWeek
+        ? computeNextWeekDayOffset(logicalToday, wd)
+        : computeNearestWeekdayOffset(logicalToday, wd);
       dateToken = {
         id: tokenId,
         kind: 'date',
@@ -340,6 +409,48 @@ export function parseQuickCaptureInput(
       return ' ';
     },
   );
+
+  if (!dateToken) {
+    text = text.replace(
+      /(?:^|\s)(明天早上|明天上午|明早|明晚|今早|今晚|今天|今日|明天|明日|后天|today|tomorrow)(?=\s|\d|$)/gi,
+      (full, kw: string) => {
+        const tokenId = `date:${kw}`;
+        if (ignoredTokens?.has(tokenId)) {
+          return full;
+        }
+        const lower = kw.toLowerCase();
+        if (lower === '明天早上' || lower === '明天上午' || lower === '明早') {
+          dayOffset = 1;
+          defaultPeriodHours = 9;
+        } else if (lower === '明晚') {
+          dayOffset = 1;
+          defaultPeriodHours = 19;
+        } else if (lower === '今早') {
+          dayOffset = 0;
+          defaultPeriodHours = 9;
+        } else if (lower === '今晚') {
+          dayOffset = 0;
+          defaultPeriodHours = 21;
+        } else if (lower === '明天' || lower === '明日' || lower === 'tomorrow') {
+          dayOffset = 1;
+        } else if (lower === '后天') {
+          dayOffset = 2;
+        } else {
+          dayOffset = 0;
+        }
+        dateToken = {
+          id: tokenId,
+          kind: 'date',
+          raw: kw,
+          label: kw,
+        };
+        return ' ';
+      },
+    );
+  }
+  if (!dateToken && weeklyWeekday !== null) {
+    dayOffset = computeNearestWeekdayOffset(logicalToday, weeklyWeekday);
+  }
   if (dateToken) tokens.push(dateToken);
 
   let startHours: number | null = null;
@@ -446,7 +557,8 @@ export function parseQuickCaptureInput(
 
   if (timeToken) tokens.push(timeToken);
 
-  const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset);
+  const [ly, lm, ld] = logicalToday.split('-').map(Number);
+  const baseDate = new Date(ly, (lm || 1) - 1, (ld || 1) + dayOffset);
   const scheduledDate = dayOffset === 0 ? logicalToday : formatLocalDate(baseDate);
   const dayPrefix =
     dayOffset === 1
@@ -457,7 +569,9 @@ export function parseQuickCaptureInput(
         ? locale === 'en'
           ? '+2d '
           : '后天 '
-        : '';
+        : dayOffset > 2
+          ? `${scheduledDate.slice(5)} `
+          : '';
 
   let startAt: string | null = null;
   let dueAt: string | null = null;
