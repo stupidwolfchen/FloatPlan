@@ -15,8 +15,10 @@ use db::{AppSnapshot, CreateTaskInput, Database, Settings, Subtask, Task, Update
 use std::fs;
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+#[cfg(not(target_os = "macos"))]
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
@@ -33,6 +35,14 @@ use window::{
 
 pub struct DbState(pub Arc<Mutex<Database>>);
 pub struct PresentationDndState(pub Mutex<bool>);
+
+pub struct TrayMenuHandles {
+    pub primary_item: MenuItem<tauri::Wry>,
+    pub capture_item: MenuItem<tauri::Wry>,
+    pub dnd_item: CheckMenuItem<tauri::Wry>,
+}
+
+pub struct TrayMenuState(pub Mutex<Option<TrayMenuHandles>>);
 
 #[derive(Debug, Clone, Default)]
 pub struct ActiveShortcuts {
@@ -319,8 +329,12 @@ fn set_window_mode(
     state: State<DbState>,
     mode: String,
 ) -> Result<String, String> {
-    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-    apply_window_mode(&app, &db, &mode)
+    let applied = {
+        let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        apply_window_mode(&app, &db, &mode)?
+    };
+    sync_tray_menu_state(&app, Some(&applied), None, None);
+    Ok(applied)
 }
 
 #[tauri::command]
@@ -526,6 +540,7 @@ fn set_presentation_dnd(
         let _ = win.show();
     }
     let _ = app.emit("presentation-dnd-changed", enabled);
+    sync_tray_menu_state(&app, None, Some(enabled), None);
     Ok(())
 }
 
@@ -557,6 +572,7 @@ fn update_shortcuts(
         settings.shortcut_toggle_mode = toggle_mode;
         db.save_settings(settings)?
     };
+    sync_tray_menu_state(&app, None, None, Some(&saved.shortcut_quick_capture));
     let _ = app.emit("settings-updated", &saved);
     Ok(saved)
 }
@@ -678,21 +694,147 @@ fn regenerate_ai_api_token(
     Ok(build_ai_integration_info(&updated, running, bound_port))
 }
 
-fn setup_tray(app: &AppHandle) -> Result<(), String> {
-    let show_item = MenuItem::with_id(app, "show_panel", "显示/隐藏面板", true, None::<&str>)
+fn format_tray_shortcut(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        trimmed
+            .split('+')
+            .map(|part| match part.trim().to_ascii_lowercase().as_str() {
+                "commandorcontrol" | "cmdorctrl" | "command" | "cmd" | "super" | "meta" => "⌘",
+                "alt" | "option" => "⌥",
+                "shift" => "⇧",
+                "control" | "ctrl" => "⌃",
+                "space" => "Space",
+                _ => part.trim(),
+            })
+            .collect::<Vec<_>>()
+            .join("")
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        trimmed
+            .split('+')
+            .map(|part| match part.trim().to_ascii_lowercase().as_str() {
+                "commandorcontrol" | "cmdorctrl" | "control" | "ctrl" => "Ctrl",
+                "alt" | "option" => "Alt",
+                "shift" => "Shift",
+                "space" => "Space",
+                _ => part.trim(),
+            })
+            .collect::<Vec<_>>()
+            .join("+")
+    }
+}
+
+fn format_capture_menu_label(shortcut: &str) -> String {
+    let display = format_tray_shortcut(shortcut);
+    if display.is_empty() {
+        "极速录入".to_string()
+    } else {
+        format!("极速录入 ({display})")
+    }
+}
+
+fn resolve_tray_primary_label(window_mode: &str, dnd_enabled: bool, visible: bool) -> &'static str {
+    if dnd_enabled || !visible {
+        "打开微澜主面板"
+    } else if window_mode == "capsule" {
+        "展开主面板"
+    } else {
+        "收起为时间胶囊"
+    }
+}
+
+fn sync_tray_menu_state(
+    app: &AppHandle,
+    window_mode: Option<&str>,
+    dnd_enabled: Option<bool>,
+    quick_capture_shortcut: Option<&str>,
+) {
+    let mode = match window_mode {
+        Some(m) => m.to_string(),
+        None => app
+            .try_state::<DbState>()
+            .and_then(|s| s.0.lock().ok().and_then(|db| db.get_settings().ok()))
+            .map(|s| s.window_mode)
+            .unwrap_or_else(|| "panel".to_string()),
+    };
+    let dnd = match dnd_enabled {
+        Some(v) => v,
+        None => app
+            .try_state::<PresentationDndState>()
+            .and_then(|s| s.0.lock().ok().map(|v| *v))
+            .unwrap_or(false),
+    };
+    let visible = app
+        .get_webview_window("main")
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(true);
+    let primary_label = resolve_tray_primary_label(&mode, dnd, visible);
+
+    if let Some(tray_state) = app.try_state::<TrayMenuState>() {
+        if let Ok(guard) = tray_state.0.lock() {
+            if let Some(handles) = guard.as_ref() {
+                let _ = handles.primary_item.set_text(primary_label);
+                let _ = handles.dnd_item.set_checked(dnd);
+                if let Some(sc) = quick_capture_shortcut {
+                    let _ = handles.capture_item.set_text(format_capture_menu_label(sc));
+                }
+            }
+        }
+    }
+}
+
+fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String> {
+    let initial_primary_label =
+        resolve_tray_primary_label(&initial_settings.window_mode, false, true);
+    let primary_item = MenuItem::with_id(
+        app,
+        "primary_window_action",
+        initial_primary_label,
+        true,
+        None::<&str>,
+    )
+    .map_err(|e| format!("tray item: {e}"))?;
+    let capture_item = MenuItem::with_id(
+        app,
+        "quick_capture",
+        format_capture_menu_label(&initial_settings.shortcut_quick_capture),
+        true,
+        None::<&str>,
+    )
+    .map_err(|e| format!("tray item: {e}"))?;
+    let sep1 = PredefinedMenuItem::separator(app).map_err(|e| format!("tray sep: {e}"))?;
+    let dnd_item = CheckMenuItem::with_id(
+        app,
+        "presentation_dnd",
+        "投屏免打扰",
+        true,
+        false,
+        None::<&str>,
+    )
+    .map_err(|e| format!("tray item: {e}"))?;
+    let sep2 = PredefinedMenuItem::separator(app).map_err(|e| format!("tray sep: {e}"))?;
+    let quit_item = MenuItem::with_id(app, "quit", "退出微澜", true, None::<&str>)
         .map_err(|e| format!("tray item: {e}"))?;
-    let capture_item = MenuItem::with_id(app, "quick_capture", "极速录入 (Alt+Space)", true, None::<&str>)
-        .map_err(|e| format!("tray item: {e}"))?;
-    let mode_item = MenuItem::with_id(app, "toggle_mode", "切换胶囊 / 面板", true, None::<&str>)
-        .map_err(|e| format!("tray item: {e}"))?;
-    let dnd_item = MenuItem::with_id(app, "presentation_dnd", "投屏免打扰 (隐藏胶囊与提醒)", true, None::<&str>)
-        .map_err(|e| format!("tray item: {e}"))?;
-    let quit_item = MenuItem::with_id(app, "quit", "退出微澜 RippleDesk", true, None::<&str>)
-        .map_err(|e| format!("tray item: {e}"))?;
+
+    if let Some(tray_state) = app.try_state::<TrayMenuState>() {
+        if let Ok(mut guard) = tray_state.0.lock() {
+            *guard = Some(TrayMenuHandles {
+                primary_item: primary_item.clone(),
+                capture_item: capture_item.clone(),
+                dnd_item: dnd_item.clone(),
+            });
+        }
+    }
 
     let menu = Menu::with_items(
         app,
-        &[&show_item, &capture_item, &mode_item, &dnd_item, &quit_item],
+        &[&primary_item, &capture_item, &sep1, &dnd_item, &sep2, &quit_item],
     )
     .map_err(|e| format!("tray menu: {e}"))?;
 
@@ -700,37 +842,62 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
         .menu(&menu)
         .tooltip("微澜 RippleDesk")
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "show_panel" => {
-                if let Some(win) = app.get_webview_window("main") {
-                    if win.is_visible().unwrap_or(false) {
-                        let _ = win.hide();
-                    } else {
-                        if let Some(db_state) = app.try_state::<DbState>() {
-                            if let Ok(db) = db_state.0.lock() {
-                                let _ = apply_window_mode(app, &db, "panel");
+            "primary_window_action" => {
+                let was_dnd = app
+                    .try_state::<PresentationDndState>()
+                    .and_then(|s| s.0.lock().ok().map(|v| *v))
+                    .unwrap_or(false);
+                let visible = app
+                    .get_webview_window("main")
+                    .and_then(|w| w.is_visible().ok())
+                    .unwrap_or(false);
+
+                if was_dnd || !visible {
+                    if was_dnd {
+                        if let Some(dnd_state) = app.try_state::<PresentationDndState>() {
+                            if let Ok(mut guard) = dnd_state.0.lock() {
+                                *guard = false;
                             }
                         }
+                        let _ = app.emit("presentation-dnd-changed", false);
+                    }
+                    if let Some(db_state) = app.try_state::<DbState>() {
+                        if let Ok(db) = db_state.0.lock() {
+                            let _ = apply_window_mode(app, &db, "panel");
+                        }
+                    }
+                    if let Some(win) = app.get_webview_window("main") {
                         let _ = win.show();
                         let _ = win.set_focus();
+                    }
+                    sync_tray_menu_state(app, Some("panel"), Some(false), None);
+                } else {
+                    let next_mode = if let Some(db_state) = app.try_state::<DbState>() {
+                        if let Ok(db) = db_state.0.lock() {
+                            if let Ok(settings) = db.get_settings() {
+                                let next = if settings.window_mode == "capsule" {
+                                    "panel"
+                                } else {
+                                    "capsule"
+                                };
+                                let _ = apply_window_mode(app, &db, next);
+                                Some(next)
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+                    if let Some(next) = next_mode {
+                        sync_tray_menu_state(app, Some(next), Some(false), None);
                     }
                 }
             }
             "quick_capture" => {
                 let _ = toggle_quick_capture_window(app);
-            }
-            "toggle_mode" => {
-                if let Some(db_state) = app.try_state::<DbState>() {
-                    if let Ok(db) = db_state.0.lock() {
-                        if let Ok(settings) = db.get_settings() {
-                            let next = if settings.window_mode == "capsule" {
-                                "panel"
-                            } else {
-                                "capsule"
-                            };
-                            let _ = apply_window_mode(app, &db, next);
-                        }
-                    }
-                }
             }
             "presentation_dnd" => {
                 let next_enabled = if let Some(dnd_state) = app.try_state::<PresentationDndState>() {
@@ -754,6 +921,7 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
                     let _ = win.set_focus();
                 }
                 let _ = app.emit("presentation-dnd-changed", next_enabled);
+                sync_tray_menu_state(app, None, Some(next_enabled), None);
             }
             "quit" => {
                 if let (Some(win), Some(db_state)) = (
@@ -769,35 +937,52 @@ fn setup_tray(app: &AppHandle) -> Result<(), String> {
                 app.exit(0);
             }
             _ => {}
-        })
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-            {
-                let app = tray.app_handle();
-                if let Some(win) = app.get_webview_window("main") {
-                    if !win.is_visible().unwrap_or(false) {
-                        if let Some(db_state) = app.try_state::<DbState>() {
-                            if let Ok(db) = db_state.0.lock() {
-                                let _ = apply_window_mode(app, &db, "panel");
-                            }
-                        }
-                    }
-                    let _ = win.show();
-                    let _ = win.set_focus();
-                }
-            }
         });
 
     #[cfg(target_os = "macos")]
     {
-        builder = builder.icon_templated(tauri::include_image!("./icons/tray-template.png"));
+        builder = builder
+            .show_menu_on_left_click(true)
+            .icon_templated(tauri::include_image!("./icons/tray-template.png"));
     }
     #[cfg(not(target_os = "macos"))]
     {
+        builder = builder
+            .show_menu_on_left_click(false)
+            .on_tray_icon_event(|tray, event| {
+                if let TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                } = event
+                {
+                    let app = tray.app_handle();
+                    if let Some(win) = app.get_webview_window("main") {
+                        let was_dnd = app
+                            .try_state::<PresentationDndState>()
+                            .and_then(|s| s.0.lock().ok().map(|v| *v))
+                            .unwrap_or(false);
+                        if was_dnd {
+                            if let Some(dnd_state) = app.try_state::<PresentationDndState>() {
+                                if let Ok(mut guard) = dnd_state.0.lock() {
+                                    *guard = false;
+                                }
+                            }
+                            let _ = app.emit("presentation-dnd-changed", false);
+                        }
+                        if !win.is_visible().unwrap_or(false) {
+                            if let Some(db_state) = app.try_state::<DbState>() {
+                                if let Ok(db) = db_state.0.lock() {
+                                    let _ = apply_window_mode(app, &db, "panel");
+                                }
+                            }
+                        }
+                        let _ = win.show();
+                        let _ = win.set_focus();
+                        sync_tray_menu_state(app, None, Some(false), None);
+                    }
+                }
+            });
         if let Some(icon) = app.default_window_icon().cloned() {
             builder = builder.icon(icon);
         }
@@ -887,7 +1072,7 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
                         .unwrap_or(false);
                     let _ = set_click_through_mode(app, !current);
                 } else if active.toggle_mode.as_ref() == Some(shortcut) {
-                    if let Some(db_state) = app.try_state::<DbState>() {
+                    let next_mode = if let Some(db_state) = app.try_state::<DbState>() {
                         if let Ok(db) = db_state.0.lock() {
                             if let Ok(s) = db.get_settings() {
                                 let next = if s.window_mode == "capsule" {
@@ -896,8 +1081,18 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
                                     "capsule"
                                 };
                                 let _ = apply_window_mode(app, &db, next);
+                                Some(next)
+                            } else {
+                                None
                             }
+                        } else {
+                            None
                         }
+                    } else {
+                        None
+                    };
+                    if let Some(next) = next_mode {
+                        sync_tray_menu_state(app, Some(next), None, None);
                     }
                 }
             })
@@ -928,6 +1123,7 @@ pub fn run() {
         ))
         .manage(ClickThroughState(Mutex::new(false)))
         .manage(PresentationDndState(Mutex::new(false)))
+        .manage(TrayMenuState(Mutex::new(None)))
         .manage(CapsuleLayoutState(Mutex::new(0.0)))
         .manage(CapsuleCollapsedState(Mutex::new(false)))
         .manage(ReminderPopupState(Mutex::new(None)))
@@ -972,7 +1168,7 @@ pub fn run() {
                 };
             }
             setup_shortcuts(app.handle(), &initial_settings);
-            if let Err(e) = setup_tray(app.handle()) {
+            if let Err(e) = setup_tray(app.handle(), &initial_settings) {
                 eprintln!("Tray setup warning: {e}");
             }
 
@@ -1156,5 +1352,13 @@ mod tests {
 
         let (edge_n, _, _) = resolve_capsule_dock(500.0, 300.0, 264.0, 34.0, bounds);
         assert_eq!(edge_n, "none");
+    }
+
+    #[test]
+    fn resolves_dynamic_tray_primary_labels() {
+        assert_eq!(resolve_tray_primary_label("panel", false, true), "收起为时间胶囊");
+        assert_eq!(resolve_tray_primary_label("capsule", false, true), "展开主面板");
+        assert_eq!(resolve_tray_primary_label("panel", true, false), "打开微澜主面板");
+        assert_eq!(resolve_tray_primary_label("capsule", false, false), "打开微澜主面板");
     }
 }
