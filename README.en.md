@@ -14,7 +14,7 @@
     </a>
     &nbsp;
     <a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">
-      <img src="https://img.shields.io/badge/Download%20v0.1.4-GitHub%20Releases-10B981?style=for-the-badge&logo=github&logoColor=white" alt="Download Latest" />
+      <img src="https://img.shields.io/badge/Download%20v0.1.5-GitHub%20Releases-10B981?style=for-the-badge&logo=github&logoColor=white" alt="Download Latest" />
     </a>
   </p>
 
@@ -28,17 +28,17 @@
   </p>
 </div>
 
-## What's New in v0.1.4 · Why Upgrade Now
+## What's New in v0.1.5 · Why Upgrade Now
 
-> Upgrading from `v0.1.3` or legacy `FloatPlan` is **100% lossless** — the local SQLite database (`com.floatplan.desktop`) and 7-day automatic backups carry over seamlessly.
+> Upgrading from `v0.1.4` or earlier (including legacy `FloatPlan`) is **100% lossless** — the local SQLite database (`com.floatplan.desktop`) and 7-day automatic backups carry over seamlessly.
 
-| Area | v0.1.4 Upgrade Highlights |
+| Area | v0.1.5 Upgrade Highlights |
 | --- | --- |
-| **Zero-Friction Onboarding** | Interactive starter tasks on first launch + **30-second Quick Guide** and 1-click natural-language empty-state chips. |
-| **Recurring Tasks + Calendar** | **Daily / Workdays / Weekly** rules with custom weekday & exact `HH:mm` reminder times; auto-renews on completion and projects future occurrences onto the Calendar. |
-| **Offline Immersion** | Pure Web Audio **Rain / Stream / Forest** soundscapes (zero network, zero audio bloat) + 1-click **Screen-Share DND** from the top bar. |
-| **Edge Peek & Warm Exit** | Edge-docked capsule gently peeks every 15 min for 5.5s (configurable or toggleable); new **"Wrap Up Today" exit ritual** celebrates real focus without guilt. |
-| **Visual Polish & macOS Fix** | Circular dual-tone theme swatches, compact typography picker, min-size guard (`400x540`), and a 3-layer frame-epoch guard eliminating macOS capsule-expand clipping. |
+| **Dual-Layout Watercolor Posters** | Redesigned Trajectory share posters in editorial watercolor style with **Mobile `3:4` (`900×1200`)** and **Desktop `16:9` (`1600×900`)** layouts and clean watermark-free exports. |
+| **Real-Position Capsule Previews** | Previewing **Capsule Size** or **Periodic Edge Peek** in Settings now renders a live 1:1 floating preview right at your capsule's real desktop screen position. |
+| **Fluid Motion & Cleaner Tray** | Smoother panel ↔ capsule exit transitions, idle view prefetching, unified modal exits, dynamic single-action system tray menu with native DND checkmark, and a 5s first-collapse hint. |
+| **Capsule Interaction Polish** | Locked 3-tier capsule widths (`240 / 280 / 340`) with click/double-click debounce, 3-layer hover toolbar auto-dismiss (blur, drag, watchdog), and scroll-safe multi-subtask entry. |
+| **macOS Stability & IME Fix** | Converted file dialogs and blocking commands to async `spawn_blocking` + Base64 transfer to eliminate macOS PNG export/backup freezes; restored macOS IME candidate visibility. |
 
 ## Architecture & Core User Flow
 
@@ -98,10 +98,10 @@
 
 ## Highlights
 
-- **Focus Capsule & Edge Peek** — Collapse into a translucent edge-docked capsule that floats above macOS fullscreen Spaces without stealing focus. Gently peeks every 15 minutes (configurable) to keep your active task in sight.
+- **Focus Capsule & Edge Peek** — Collapse into a translucent edge-docked capsule that floats above macOS fullscreen Spaces without stealing focus. Gently peeks every 15 minutes (configurable with live 1:1 real-position desktop preview) to keep your active task in sight.
 - **Instant Quick Capture (`Alt + Space`)** — Type naturally and watch priority, time, and recurrence chips sync live. Calm 3-tier labels (*Must-do / Regular / Later*) by default, with optional `P0–P3` mode.
 - **Full-Stack Recurrence & Calendar Projection** — Set daily, workday (auto-skipping weekends), or weekly reminders with custom weekdays and `HH:mm` times; completing a task auto-schedules the next cycle and projects future occurrences on Calendar.
-- **Offline Ambient Soundscapes & Warm Exit Ritual** — Built-in Web Audio rain/stream/forest white noise, 1-click Screen-Share DND, privacy-masked 3:4 Trajectory posters, and a calm "Wrap Up Today" exit summary.
+- **Offline Ambient Soundscapes & Warm Exit Ritual** — Built-in Web Audio rain/stream/forest white noise, 1-click Screen-Share DND, privacy-masked mobile 3:4 & desktop 16:9 watercolor Trajectory posters, and a calm "Wrap Up Today" exit summary.
 - **8 Eye-Friendly Themes & 100% Local-First** — 4 light + 4 dark contrast-audited themes, 5 font presets, Auto/EN/中文 UI, and local SQLite with 7-day automatic backups. Zero account, zero cloud, zero telemetry.
 
 ## Download & Install

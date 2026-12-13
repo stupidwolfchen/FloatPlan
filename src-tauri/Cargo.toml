@@ -1,6 +1,6 @@
 [package]
 name = "floatplan"
-version = "0.1.4"
+version = "0.1.5"
 description = "FloatPlan - Lightweight desktop floating plan & parallel focus utility"
 authors = ["FloatPlan"]
 edition = "2021"
