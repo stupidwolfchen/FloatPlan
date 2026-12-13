@@ -6,6 +6,7 @@ import { formatPriorityBadge } from '../../lib/appearance';
 import { getTaskElapsedSec } from '../../lib/sorting';
 import { formatFocusedDuration, QuietPondIllustration, RippleEchoIllustration, SproutBadge } from '../VisualFeedback';
 import { TrajectoryShareModal } from './TrajectoryShareModal';
+import { useAnimatedPresence } from '../../lib/useAnimatedPresence';
 import type { TrajectoryShareData } from '../../lib/trajectoryShareCard';
 
 interface TrajectoryViewProps {
@@ -74,6 +75,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
   const [selectedDate, setSelectedDate] = useState<string>(logicalToday);
   const [copiedDigest, setCopiedDigest] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const sharePresence = useAnimatedPresence(shareOpen, 165);
 
   const todayDate = useMemo(() => parseYmd(logicalToday), [logicalToday]);
 
@@ -742,8 +744,12 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
         )}
       </section>
 
-      {shareOpen && (
-        <TrajectoryShareModal data={shareData} onClose={() => setShareOpen(false)} />
+      {sharePresence.mounted && (
+        <TrajectoryShareModal
+          data={shareData}
+          exiting={sharePresence.exiting}
+          onClose={() => setShareOpen(false)}
+        />
       )}
     </div>
   );

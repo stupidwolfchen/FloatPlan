@@ -15,6 +15,7 @@ import { formatShortcutDisplay } from '../lib/shortcuts';
 
 interface QuickGuideModalProps {
   open: boolean;
+  exiting?: boolean;
   locale: ResolvedLocale;
   shortcutQuickCapture: string;
   shortcutToggleMode: string;
@@ -24,6 +25,7 @@ interface QuickGuideModalProps {
 
 export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
   open,
+  exiting = false,
   locale,
   shortcutQuickCapture,
   shortcutToggleMode,
@@ -101,14 +103,18 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
     <div
       data-no-drag="true"
       onPointerDown={(e) => e.stopPropagation()}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3"
+      className={`fixed inset-0 z-50 flex items-center justify-center p-3 ${
+        exiting ? 'fp-backdrop-exit' : 'fp-backdrop-enter'
+      }`}
       style={{ backgroundColor: 'rgba(15, 23, 42, 0.45)', backdropFilter: 'blur(8px)' }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className="w-full max-w-[384px] max-h-[88vh] flex flex-col rounded-[20px] shadow-2xl overflow-hidden"
+        className={`w-full max-w-[384px] max-h-[88vh] flex flex-col rounded-[20px] shadow-2xl overflow-hidden ${
+          exiting ? 'fp-modal-exit' : 'fp-surface-enter'
+        }`}
         style={{
           backgroundColor: 'rgba(var(--fp-surface-rgb), 0.99)',
           border: '1px solid var(--fp-border-strong)',

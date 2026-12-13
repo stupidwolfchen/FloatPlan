@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Coffee, Minimize2, MoonStar, Power, Sparkles, Sun, Sunset, X } from 'lucide-react';
 import type { ResolvedLocale } from '../lib/i18n';
 import { formatFocusedDuration, SproutBadge } from './VisualFeedback';
 
 interface ExitRitualModalProps {
+  exiting?: boolean;
   locale: ResolvedLocale;
   completedCount: number;
   pendingCount: number;
@@ -80,6 +81,7 @@ function buildFarewellCopy(
 }
 
 export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
+  exiting = false,
   locale,
   completedCount,
   pendingCount,
@@ -107,6 +109,18 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
   const HeaderIcon =
     copy.icon === 'night' ? MoonStar : copy.icon === 'evening' ? Sunset : Coffee;
 
+  useEffect(() => {
+    if (exiting) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onStay();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [exiting, onStay]);
+
   const handleQuit = async () => {
     if (quitting) return;
     setQuitting(true);
@@ -119,13 +133,17 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${
+        exiting ? 'fp-backdrop-exit' : 'fp-backdrop-enter'
+      }`}
       style={{ backgroundColor: 'rgba(15, 23, 42, 0.56)', backdropFilter: 'blur(6px)' }}
       onClick={onStay}
       data-no-drag="true"
     >
       <div
-        className="w-full max-w-[348px] rounded-2xl p-4 space-y-3.5 shadow-2xl fp-surface-enter"
+        className={`w-full max-w-[348px] rounded-2xl p-4 space-y-3.5 shadow-2xl ${
+          exiting ? 'fp-modal-exit' : 'fp-surface-enter'
+        }`}
         style={{
           backgroundColor: 'rgba(var(--fp-surface-rgb), 0.98)',
           border: '1px solid var(--fp-border-strong)',

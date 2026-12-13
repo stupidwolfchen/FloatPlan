@@ -12,6 +12,7 @@ import type {
   Task,
 } from './types';
 import { api, isTauriEnv } from './lib/api';
+import { prefersReducedMotion } from './lib/useAnimatedPresence';
 import { loadAppearancePrefs, subscribeAppearance } from './lib/appearance';
 import { getMessages, resolveLocale } from './lib/i18n';
 import { getLogicalDateString, parseQuickCaptureInput } from './lib/nlp';
@@ -121,6 +122,7 @@ const MainAppView: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [clickThrough, setClickThrough] = useState(false);
   const [presentationDnd, setPresentationDnd] = useState(false);
+  const [modeTransition, setModeTransition] = useState<'to-capsule' | 'to-panel' | null>(null);
   const onboardingCheckedRef = useRef(false);
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null);
   const [undoPaused, setUndoPaused] = useState(false);
@@ -330,9 +332,29 @@ const MainAppView: React.FC = () => {
       if (windowModeSwitchInFlightRef.current) return;
       const task = (async () => {
         try {
+          if (!prefersReducedMotion()) {
+            setModeTransition(targetMode === 'capsule' ? 'to-capsule' : 'to-panel');
+            await new Promise<void>((resolve) =>
+              window.setTimeout(resolve, targetMode === 'capsule' ? 110 : 95),
+            );
+          }
           await api.setWindowMode(targetMode);
+          // Optimistically flip windowMode so React renders the target view immediately without waiting for refresh()
+          setSnapshot((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  settings: {
+                    ...prev.settings,
+                    windowMode: targetMode,
+                  },
+                }
+              : prev,
+          );
+          setModeTransition(null);
           await refresh();
         } finally {
+          setModeTransition(null);
           windowModeSwitchInFlightRef.current = null;
         }
       })();
@@ -1337,8 +1359,16 @@ const MainAppView: React.FC = () => {
     );
   }
 
+  const modeTransitionClass =
+    modeTransition === 'to-capsule'
+      ? 'h-full w-full fp-mode-exit-to-capsule'
+      : modeTransition === 'to-panel'
+        ? 'h-full w-full fp-mode-exit-to-panel'
+        : 'h-full w-full';
+
   return (
     <div className="relative h-full w-full bg-transparent">
+      <div className={modeTransitionClass}>
       {snapshot.settings.windowMode === 'capsule' ? (
         <FocusCapsule
           focusedTasks={focusedTasks}
@@ -1418,6 +1448,7 @@ const MainAppView: React.FC = () => {
           onJumpToSource={handleJumpToSource}
         />
       )}
+      </div>
 
       {errorToast && snapshot.settings.windowMode === 'panel' && (
         <div
