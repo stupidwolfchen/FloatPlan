@@ -31,6 +31,7 @@ import type {
 } from '../types';
 import { api, isTauriEnv } from '../lib/api';
 import { loadAppearancePrefs, shouldShowFocusState, subscribeAppearance } from '../lib/appearance';
+import { computeCapsuleToolbarLayout, getFocusStateBadgeLabel } from '../lib/capsuleToolbarLayout';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { useImeGuard } from '../lib/ime';
 import { isTaskOverdue, sortTasks } from '../lib/sorting';
@@ -407,7 +408,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const sizeSpec = CAPSULE_SIZE_MAP[settings.capsuleSize] ?? CAPSULE_SIZE_MAP.standard;
   const isCompact = settings.capsuleSize === 'compact';
   const isLarge = settings.capsuleSize === 'large';
-  const toolbarIconBtnClass = isCompact ? 'p-0.5 rounded-full shrink-0' : 'p-1 rounded-full shrink-0';
+  const toolbarIconBtnClass = isCompact
+    ? 'inline-flex items-center justify-center p-0.5 rounded-full shrink-0'
+    : 'inline-flex items-center justify-center p-1 rounded-full shrink-0';
 
   const primaryTask =
     visibleFocused.find((t) => t.id === selectedId) ??
@@ -1697,6 +1700,28 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   };
 
   // ==================== HOVER TOOLBAR (SHOWS TODAY'S ACCUMULATED FOCUSED DURATION) ====================
+  const toolbarDurationText = formatFocusedDuration(todayFocusedSec, locale);
+  const hasNoteUrl = Boolean(primaryTask.notes && /^https?:\/\/\S+$/i.test(primaryTask.notes.trim()));
+  const toolbarLayout = computeCapsuleToolbarLayout({
+    capsuleSize: settings.capsuleSize,
+    capsuleWidth: sizeSpec.width,
+    locale,
+    durationText: toolbarDurationText,
+    hasCarousel: visibleFocused.length > 1,
+    hasSubtasks: totalSubs > 0,
+    subtaskLabel: `${doneSubs}/${totalSubs}`,
+    hasFocusState: shouldShowFocusState(primaryTask, showFocusStateBadges),
+    focusState: fState,
+    focusStateShortLabel: c.stateFocusingShort,
+    hasSource,
+    hasNoteUrl,
+    isDocked: dockEdge !== 'none',
+    hasAiPulse: Boolean(latestAiActivity && aiPulseActive),
+  });
+  const activeToolbarIconBtnClass = toolbarLayout.tightIcons
+    ? 'inline-flex items-center justify-center p-0.5 rounded-full shrink-0'
+    : 'inline-flex items-center justify-center p-1 rounded-full shrink-0';
+
   const floatingToolbar = hovered ? (
     <div
       className={`h-[38px] w-full shrink-0 flex justify-center ${
@@ -1705,10 +1730,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     >
       <div
         className={`h-[30px] max-w-full overflow-hidden flex-nowrap rounded-full glass-capsule glass-capsule-hovered flex items-center shadow-lg fp-spring-enter ${
-          isLarge ? 'px-2 gap-1' : 'px-1.5 gap-0.5'
+          toolbarLayout.denseContainer ? 'px-1.5 gap-0.5' : 'px-2 gap-1'
         }`}
       >
-        {isLarge && latestAiActivity && aiPulseActive && (
+        {toolbarLayout.showAiBadge && latestAiActivity && (
           <span
             className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium shrink-0 whitespace-nowrap leading-none"
             style={{
@@ -1732,16 +1757,16 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           }}
           title={
             isZh
-              ? `今日已专注 ${formatFocusedDuration(todayFocusedSec, locale)}（持续自动累计，无上限压力）`
-              : `Focused ${formatFocusedDuration(todayFocusedSec, locale)} today`
+              ? `今日已专注 ${toolbarDurationText}（持续自动累计，无上限压力）`
+              : `Focused ${toolbarDurationText} today`
           }
         >
           <span
             className="w-1.5 h-1.5 rounded-full"
             style={{ backgroundColor: 'var(--fp-accent)' }}
           />
-          {isLarge && <span>{isZh ? '今日' : 'Today'}</span>}
-          <span>{formatFocusedDuration(todayFocusedSec, locale)}</span>
+          {toolbarLayout.showDurationPrefix && <span>{isZh ? '今日' : 'Today'}</span>}
+          <span>{toolbarDurationText}</span>
         </span>
 
         {visibleFocused.length > 1 && (
@@ -1749,7 +1774,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             <button
               type="button"
               onClick={() => cycleCarousel(-1)}
-              className="p-0.5 rounded-full shrink-0 hover:bg-[var(--fp-card-subtle)]"
+              className="inline-flex items-center justify-center p-0.5 rounded-full shrink-0 hover:bg-[var(--fp-card-subtle)]"
               style={{ color: 'var(--fp-text-2)' }}
               aria-label="Previous task"
             >
@@ -1758,7 +1783,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             <button
               type="button"
               onClick={() => cycleCarousel(1)}
-              className="p-0.5 rounded-full shrink-0 hover:bg-[var(--fp-card-subtle)]"
+              className="inline-flex items-center justify-center p-0.5 rounded-full shrink-0 hover:bg-[var(--fp-card-subtle)]"
               style={{ color: 'var(--fp-text-2)' }}
               aria-label="Next task"
             >
@@ -1770,7 +1795,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         <button
           type="button"
           onClick={() => onToggleFocus(primaryTask.id)}
-          className={`${toolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
+          className={`${activeToolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
           style={{ color: 'var(--fp-text)' }}
           title={isRunning ? c.pauseFocusTitle : c.resumeFocusTitle}
         >
@@ -1780,30 +1805,34 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         <button
           type="button"
           onClick={() => handleCapsuleComplete(primaryTask)}
-          className={`${toolbarIconBtnClass} hover:bg-[var(--fp-emerald-soft)]`}
+          className={`${activeToolbarIconBtnClass} hover:bg-[var(--fp-emerald-soft)]`}
           style={{ color: 'var(--fp-emerald)' }}
           title={c.completeTitle}
         >
           <Check className="w-3.5 h-3.5" />
         </button>
 
-        {totalSubs > 0 && (isLarge || !isCompact || visibleFocused.length > 1) && (
+        {toolbarLayout.showSubtasksButton && (
           <button
             type="button"
             onClick={toggleSubtasks}
             className={
-              isLarge
+              toolbarLayout.showSubtaskCount
                 ? 'inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] shrink-0 whitespace-nowrap leading-none transition-colors'
-                : `${toolbarIconBtnClass} transition-colors`
+                : `${activeToolbarIconBtnClass} transition-colors`
             }
             style={{
               backgroundColor: subtasksOpen ? 'var(--fp-accent-soft)' : 'transparent',
               color: subtasksOpen ? 'var(--fp-accent)' : 'var(--fp-text-2)',
             }}
-            title={isLarge ? c.subtasksTitle : `${c.subtasksTitle} (${doneSubs}/${totalSubs})`}
+            title={
+              toolbarLayout.showSubtaskCount
+                ? c.subtasksTitle
+                : `${c.subtasksTitle} (${doneSubs}/${totalSubs})`
+            }
           >
             <ListChecks className="w-3 h-3" />
-            {isLarge && (
+            {toolbarLayout.showSubtaskCount && (
               <span className="font-mono tabular-nums">
                 {doneSubs}/{totalSubs}
               </span>
@@ -1811,12 +1840,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           </button>
         )}
 
-        {shouldShowFocusState(primaryTask, showFocusStateBadges) && (
+        {toolbarLayout.showFocusStateBadge && (
           <button
             type="button"
             onClick={() => onSetFocusState(primaryTask.id, nextState)}
             className={`rounded-full ${
-              isCompact ? 'px-1 py-0.5 text-[9.5px]' : 'px-1.5 py-0.5 text-[9.5px]'
+              isCompact || toolbarLayout.denseContainer
+                ? 'px-1 py-0.5 text-[9.5px]'
+                : 'px-1.5 py-0.5 text-[9.5px]'
             } font-medium shrink-0 whitespace-nowrap leading-none transition-colors`}
             style={{
               backgroundColor:
@@ -1838,25 +1869,20 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 : 'Switch state: Focusing → Waiting → Needs Review'
             }
           >
-            {fState === 'needs_attention'
-              ? isZh
-                ? '待确认'
-                : 'Review'
-              : fState === 'waiting'
-                ? isZh
-                  ? isLarge
-                    ? '等待中'
-                    : '等待'
-                  : 'Wait'
-                : c.stateFocusingShort}
+            {getFocusStateBadgeLabel(
+              fState,
+              locale,
+              c.stateFocusingShort,
+              toolbarLayout.compactFocusStateLabel,
+            )}
           </button>
         )}
 
-        {hasSource && (
+        {toolbarLayout.showSourceButton && (
           <button
             type="button"
             onClick={() => onJumpToSource(primaryTask.id)}
-            className={`${toolbarIconBtnClass} hover:bg-[var(--fp-emerald-soft)]`}
+            className={`${activeToolbarIconBtnClass} hover:bg-[var(--fp-emerald-soft)]`}
             style={{ color: 'var(--fp-emerald)' }}
             title={c.jumpSourceTitle(primaryTask.sourceApp)}
           >
@@ -1864,25 +1890,23 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           </button>
         )}
 
-        {primaryTask.notes &&
-          /^https?:\/\/\S+$/i.test(primaryTask.notes.trim()) &&
-          !(isCompact && visibleFocused.length > 1) && (
-            <button
-              type="button"
-              onClick={() => void api.openExternalUrl(primaryTask.notes!.trim())}
-              className={`${toolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
-              style={{ color: 'var(--fp-accent)' }}
-              title={c.openNoteUrlTitle}
-            >
-              <ExternalLink className="w-3 h-3" />
-            </button>
-          )}
+        {toolbarLayout.showNoteUrlButton && primaryTask.notes && (
+          <button
+            type="button"
+            onClick={() => void api.openExternalUrl(primaryTask.notes!.trim())}
+            className={`${activeToolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
+            style={{ color: 'var(--fp-accent)' }}
+            title={c.openNoteUrlTitle}
+          >
+            <ExternalLink className="w-3 h-3" />
+          </button>
+        )}
 
         {dockEdge !== 'none' && (
           <button
             type="button"
             onClick={() => setPinned((p) => !p)}
-            className={`${toolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
+            className={`${activeToolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
             style={{ color: pinned ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
             title={pinned ? c.unpinCapsuleTitle : c.pinCapsuleTitle}
           >
@@ -1893,7 +1917,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         <button
           type="button"
           onClick={triggerDockCollapse}
-          className={`${toolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
+          className={`${activeToolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
           style={{ color: 'var(--fp-text-2)' }}
           title={c.collapseEdgeTitle}
         >
@@ -1903,7 +1927,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         <button
           type="button"
           onClick={handleExpandToPanel}
-          className={`${toolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
+          className={`${activeToolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
           style={{ color: 'var(--fp-text)' }}
           title={c.expandPanelTitle}
         >
