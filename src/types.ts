@@ -107,6 +107,7 @@ export interface Settings {
   aiApiEnabled: boolean;
   aiApiPort: number;
   aiApiToken: string;
+  autoCompleteOnSubtasksDone: boolean;
 }
 
 export interface AiIntegrationInfo {
@@ -133,6 +134,8 @@ export interface AppSnapshot {
   logicalToday: string;
   todayTasks: Task[];
   rolloverTasks: Task[];
+  upcomingTasks: Task[];
+  todayFocusedSec: number;
   settings: Settings;
   backupStatus: BackupStatus;
 }

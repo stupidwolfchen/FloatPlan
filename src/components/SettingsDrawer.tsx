@@ -1170,6 +1170,16 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   onChange={(v) => updateField('autostartEnabled', v)}
                 />
               </div>
+
+              <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                <span className="text-[var(--fp-text)]" title={s.autoCompleteSubtasksHint}>
+                  {s.autoCompleteSubtasksLabel}
+                </span>
+                <GlassToggle
+                  checked={settings.autoCompleteOnSubtasksDone !== false}
+                  onChange={(v) => updateField('autoCompleteOnSubtasksDone', v)}
+                />
+              </div>
             </section>
 
             <section className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5">

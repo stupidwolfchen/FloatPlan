@@ -273,6 +273,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const pointerInsideRef = useRef(false);
   const lastPointerMoveAtRef = useRef<number>(0);
   const undockingInFlightRef = useRef(false);
+  const draggingRef = useRef(false);
+  const dragResetTimerRef = useRef<number | null>(null);
   const expandingToPanelRef = useRef(false);
   const expandResetTimerRef = useRef<number | null>(null);
   const subtaskSubmittingRef = useRef(false);
@@ -725,7 +727,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   ]);
 
   useEffect(() => {
-    if (collapsed || passivePeeking || dockingOut || expandingToPanelRef.current) return;
+    if (collapsed || passivePeeking || dockingOut || expandingToPanelRef.current || draggingRef.current) return;
     if (activePeriodicReminder || activeTaskAlert) {
       const alertBottomExtra = Math.max(0, 40 - sizeSpec.height);
       void api.setCapsuleLayout(0, alertBottomExtra, sizeSpec.width).then(setToolbarPlacement);
@@ -918,8 +920,17 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }
     if (Math.hypot(e.clientX - st.x, e.clientY - st.y) >= 4) {
       st.dragged = true;
+      draggingRef.current = true;
+      if (dragResetTimerRef.current) {
+        window.clearTimeout(dragResetTimerRef.current);
+      }
       forceDismissHover();
-      void api.startWindowDrag().then(() => api.finishCapsuleDrag());
+      void api.startWindowDrag().finally(() => {
+        dragResetTimerRef.current = window.setTimeout(() => {
+          dragResetTimerRef.current = null;
+          draggingRef.current = false;
+        }, 360);
+      });
     }
   };
 
@@ -955,8 +966,17 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest('button') || target.closest('input')) return;
+    draggingRef.current = true;
+    if (dragResetTimerRef.current) {
+      window.clearTimeout(dragResetTimerRef.current);
+    }
     forceDismissHover();
-    void api.startWindowDrag().then(() => api.finishCapsuleDrag());
+    void api.startWindowDrag().finally(() => {
+      dragResetTimerRef.current = window.setTimeout(() => {
+        dragResetTimerRef.current = null;
+        draggingRef.current = false;
+      }, 360);
+    });
   };
 
   const handleCapsuleComplete = (task: Task) => {
@@ -982,6 +1002,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       if (dockOutTimerRef.current) window.clearTimeout(dockOutTimerRef.current);
       if (spaceSyncTimerRef.current) window.clearTimeout(spaceSyncTimerRef.current);
       if (edgePeekHideTimerRef.current) window.clearTimeout(edgePeekHideTimerRef.current);
+      if (dragResetTimerRef.current) window.clearTimeout(dragResetTimerRef.current);
       if (titleClickTimerRef.current) window.clearTimeout(titleClickTimerRef.current);
     };
   }, []);
@@ -1264,8 +1285,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             }}
             title={
               isZh
-                ? `今日已专注 ${formatFocusedDuration(todayFocusedSec, locale)}`
-                : `Focused ${formatFocusedDuration(todayFocusedSec, locale)} today`
+                ? `今日专注 ${formatFocusedDuration(todayFocusedSec, locale)}`
+                : `Focused ${formatFocusedDuration(todayFocusedSec, locale)}`
             }
           >
             <span
@@ -1283,7 +1304,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             style={{
               color: idleDrawerMode === 'capture' ? 'var(--fp-accent)' : 'var(--fp-text)',
             }}
-            title={isZh ? '新建任务并立即专注' : 'New task & start focus'}
+            title={isZh ? '新建任务' : 'New task'}
           >
             <Plus className="w-3 h-3" />
             <span>{isZh ? '新建' : 'New'}</span>
@@ -1383,16 +1404,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer group/idletitle"
           title={
             hasPending
-              ? isZh
-                ? `待开始 · ${topPending?.title ?? ''}｜单击选择待办 · 双击展开主面板`
-                : `Up next · ${topPending?.title ?? ''} · Click to pick · Double-click to expand`
+              ? topPending?.title ?? ''
               : allDoneToday
                 ? isZh
-                  ? `今日已点亮 ${todayCompletedCount} 颗嫩芽 · 点击新建下一件或双击展开主面板`
-                  : `${todayCompletedCount} completed today · Click to add next or double-click to expand`
+                  ? `已完成 ${todayCompletedCount} 项`
+                  : `${todayCompletedCount} done`
                 : isZh
-                  ? '点击记下今日第一件小事 · 双击展开主面板'
-                  : 'Click to capture your first task · Double-click to expand'
+                  ? '新建任务'
+                  : 'New task'
           }
         >
           {hasPending ? (
@@ -1454,7 +1473,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 border: '1px solid var(--fp-accent-border)',
                 color: 'var(--fp-accent)',
               }}
-              title={isZh ? `一键开始专注：${topPending.title}` : `Start focusing: ${topPending.title}`}
+              title={isZh ? '开始专注' : 'Start focus'}
               aria-label={isZh ? '一键开始专注' : 'Start focus'}
             >
               <Play className="w-2.5 h-2.5 ml-[1px]" />
@@ -1472,7 +1491,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 border: '1px solid var(--fp-accent-border)',
                 color: 'var(--fp-accent)',
               }}
-              title={isZh ? '快速新建并开始专注' : 'Quick add & focus'}
+              title={isZh ? '新建任务' : 'New task'}
               aria-label={isZh ? '新建任务' : 'New task'}
             >
               <Plus className="w-3 h-3" />
@@ -1757,8 +1776,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           }}
           title={
             isZh
-              ? `今日已专注 ${toolbarDurationText}（持续自动累计，无上限压力）`
-              : `Focused ${toolbarDurationText} today`
+              ? `今日专注 ${toolbarDurationText}`
+              : `Focused ${toolbarDurationText}`
           }
         >
           <span
@@ -1863,11 +1882,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                     ? 'var(--fp-indigo)'
                     : 'var(--fp-amber)',
             }}
-            title={
-              isZh
-                ? '切换协同状态：专注 → 等待回复/AI → 待确认'
-                : 'Switch state: Focusing → Waiting → Needs Review'
-            }
+            title={isZh ? '切换状态' : 'Switch state'}
           >
             {getFocusStateBadgeLabel(
               fState,
@@ -2000,11 +2015,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         className={`flex items-center gap-2 min-w-0 flex-1 cursor-pointer group/captitle ${
           carouselDir === 'up' ? 'fp-carousel-up' : 'fp-carousel-down'
         }`}
-        title={
-          isZh
-            ? `${primaryTask.attentionMessage ?? primaryTask.title}｜单击快切任务 · 双击展开主面板 · 拖动移动位置`
-            : `${primaryTask.attentionMessage ?? primaryTask.title} · Click to switch task · Double-click to expand`
-        }
+        title={primaryTask.attentionMessage ?? primaryTask.title}
       >
         <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" accentColor={capsuleAccentColor} />
         <span
@@ -2035,7 +2046,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         )}
 
         {visibleFocused.length > 1 ? (
-          <div className="flex items-center gap-1" title={isZh ? '点击或滚轮切换专注事项' : 'Click or scroll to switch'}>
+          <div className="flex items-center gap-1" title={isZh ? '切换任务' : 'Switch task'}>
             {visibleFocused.map((t) => {
               const active = t.id === primaryTask.id;
               const dotColor =

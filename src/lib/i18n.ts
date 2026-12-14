@@ -42,24 +42,22 @@ export function getMessages(locale: ResolvedLocale) {
     },
 
     panel: {
-      headerTitleTooltip: isEn
-        ? 'Drag to move, double-click blank area to collapse to capsule'
-        : '拖拽移动窗口，双击空白处收起为胶囊',
+      headerTitleTooltip: isEn ? 'Drag to move' : '拖拽移动',
       sortSmart: isEn ? 'Smart' : '智能',
       sortManual: isEn ? 'Manual' : '手动',
-      sortTitle: isEn ? 'Toggle Smart / Manual sort' : '切换智能排序 / 手动排序',
+      sortTitle: isEn ? 'Switch sort mode' : '切换排序',
       clickThroughTitle: (sc: string) =>
-        isEn ? `Click-through lock (${sc})` : `鼠标穿透锁定 (${sc})`,
-      muteTitleMuted: isEn ? 'Reminders muted (click to manage)' : '提醒已屏蔽（点击管理）',
-      muteTitleActive: isEn ? 'Mute reminders / Do Not Disturb' : '提醒屏蔽 / 免打扰',
+        isEn ? `Click-through (${sc})` : `鼠标穿透 (${sc})`,
+      muteTitleMuted: isEn ? 'Reminders muted' : '已静音',
+      muteTitleActive: isEn ? 'Mute reminders' : '静音提醒',
       mute1h: isEn ? 'Mute 1h' : '静音 1 小时',
       mute2h: isEn ? 'Mute 2h' : '静音 2 小时',
       muteToday: isEn ? 'Mute all today' : '今日屏蔽全部提醒',
       muteForever: isEn ? 'Mute indefinitely' : '持续屏蔽',
       muteOff: isEn ? 'Resume reminders' : '恢复提醒',
-      settingsTitle: isEn ? 'Preferences & Data Backup' : '偏好设置与备份',
+      settingsTitle: isEn ? 'Settings' : '设置',
       collapseCapsule: isEn ? 'Dock' : '胶囊',
-      collapseCapsuleTitle: isEn ? 'Collapse to Focus Capsule' : '收起为桌面专注胶囊',
+      collapseCapsuleTitle: isEn ? 'Collapse to Capsule' : '收起为胶囊',
       clickThroughPrefix: isEn ? 'Click-through lock active. Press ' : '已开启鼠标穿透锁定，按 ',
       clickThroughSuffix: isEn ? ' or tray menu to unlock.' : ' 或托盘菜单解除',
 
@@ -220,7 +218,7 @@ export function getMessages(locale: ResolvedLocale) {
       resume: isEn ? 'Resume' : '继续',
       completeTitle: isEn ? 'Complete current task' : '完成当前任务',
       complete: isEn ? 'Done' : '完成',
-      subtasksTitle: isEn ? 'View or toggle subtasks' : '查看或切换子任务',
+      subtasksTitle: isEn ? 'Subtasks' : '子任务',
       subtasksEmptyLabel: isEn ? 'Subtasks' : '子任务',
       extend10mTitle: isEn ? 'Extend 10 minutes' : '延长 10 分钟',
       expandPanelTitle: isEn ? 'Expand Main Panel' : '展开主面板',
@@ -231,16 +229,14 @@ export function getMessages(locale: ResolvedLocale) {
       stateFocusingShort: isEn ? 'Focus' : '专注',
       stateWaitingShort: isEn ? 'Wait' : '等AI',
       stateAttentionShort: isEn ? 'Alert' : '介入',
-      cycleStateTitle: isEn
-        ? 'Switch slot state (Focusing / Waiting / Needs Attention)'
-        : '切换槽位状态（专注中 / 等待外部 / 待我介入）',
+      cycleStateTitle: isEn ? 'Switch state' : '切换状态',
       jumpSourceTitle: (app?: string | null) =>
         isEn ? `Jump back to ${app || 'source window'}` : `切回 ${app || '来源窗口'}`,
       jumpSourceBtn: (app?: string | null) =>
         isEn ? `${app || 'Back'}` : `切回${app ? ` ${app}` : ''}`,
       remainingTimerTitle: isEn ? 'Remaining estimated countdown' : '剩余预估倒计时',
       elapsedTimerTitle: isEn ? 'Elapsed focus time' : '累计专注时长',
-      openSubtasksTitle: isEn ? 'Click to expand subtasks' : '点击展开子任务',
+      openSubtasksTitle: isEn ? 'Subtasks' : '子任务',
       timeProgressTitle: isEn ? 'Estimated time progress' : '预估时间进度',
       unfocus: isEn ? 'Unfocus' : '移出专注',
       subtaskProgressTitle: (done: number, total: number) =>
@@ -250,10 +246,10 @@ export function getMessages(locale: ResolvedLocale) {
       addSubtaskPlaceholder: isEn ? 'Add subtask, Enter...' : '添加子任务，按 Enter...',
       allSubtasksDone: isEn ? 'All subtasks completed' : '子任务已全部完成',
       completeMainTask: isEn ? 'Finish Task' : '完成主任务',
-      pinCapsuleTitle: isEn ? 'Pin capsule open (disable auto-hide)' : '固定胶囊（暂停贴边自动半隐）',
-      unpinCapsuleTitle: isEn ? 'Unpin (resume auto-hide)' : '取消固定（恢复自动半隐）',
-      collapseEdgeTitle: isEn ? 'Collapse to edge strip' : '收起为边缘微光条',
-      hoverToExpandTitle: isEn ? 'Hover to expand Focus Capsule' : '轻扫边缘展开专注胶囊',
+      pinCapsuleTitle: isEn ? 'Pin capsule' : '固定胶囊',
+      unpinCapsuleTitle: isEn ? 'Unpin' : '取消固定',
+      collapseEdgeTitle: isEn ? 'Dock to edge' : '贴边收起',
+      hoverToExpandTitle: isEn ? 'Expand capsule' : '展开胶囊',
       openNoteUrlTitle: isEn ? 'Open attached link' : '打开附带链接',
     },
 
@@ -431,6 +427,12 @@ export function getMessages(locale: ResolvedLocale) {
       rolloverHourHint: isEn ? 'Late-night tasks count toward previous day' : '凌晨该时刻前任务仍归属前一天',
       autostartLabel: isEn ? 'Launch at Login' : '开机自动启动',
       autostartHint: isEn ? 'Start quietly in background' : '登录系统后后台静默启动',
+      autoCompleteSubtasksLabel: isEn
+        ? 'Auto-update task when subtasks complete'
+        : '子任务全完成时自动更新任务状态',
+      autoCompleteSubtasksHint: isEn
+        ? 'Auto-complete parent task when all subtasks are done; reopen if unchecked'
+        : '全部子任务完成时自动标记任务完成，取消勾选时自动恢复待办',
       sqliteTitle: isEn ? 'Backup & Data' : '数据备份与迁移',
       sqliteStatus: (ok: boolean, count: number) =>
         isEn

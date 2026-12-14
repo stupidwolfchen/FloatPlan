@@ -24,7 +24,7 @@ export function useImeGuard() {
     if (composingRef.current) return true;
     const native = e && 'nativeEvent' in e ? e.nativeEvent : e;
     if (native) {
-      if (native.isComposing) return true;
+      if (native.isComposing || native.key === 'Process') return true;
       // Legacy WebKit/WKWebView composition keyCode
       if ((native as KeyboardEvent & { keyCode?: number }).keyCode === 229) return true;
     }

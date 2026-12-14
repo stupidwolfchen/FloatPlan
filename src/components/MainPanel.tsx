@@ -6,6 +6,7 @@ import {
   BellOff,
   Calendar,
   CalendarClock,
+  Check,
   ChevronDown,
   ChevronRight,
   Coffee,
@@ -43,6 +44,7 @@ import {
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import {
   formatRecurrenceWithWeekday,
+  getProjectedRecurringTasksForDate,
   getWeekdayIndex,
   RECURRENCE_OPTIONS,
   resolveDateForWeekday,
@@ -59,6 +61,7 @@ import {
 import { isRemindersMuted } from '../lib/reminders';
 import { formatShortcutDisplay, isMacPlatform } from '../lib/shortcuts';
 import {
+  formatDueTime,
   formatMinutesToHoursInput,
   isTaskOverdue,
   isTaskUrgentSoon,
@@ -263,6 +266,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
   const [focusStripCollapsed, setFocusStripCollapsed] = useState(false);
   const [completedListOpen, setCompletedListOpen] = useState(false);
+  const [upcomingListOpen, setUpcomingListOpen] = useState(true);
   const [deletedListOpen, setDeletedListOpen] = useState(false);
   const [recentlyMovedIds, setRecentlyMovedIds] = useState<Set<string>>(new Set());
   const [relayCandidate, setRelayCandidate] = useState<Task | null>(null);
@@ -284,7 +288,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     width: 54,
   });
 
-  const { settings, todayTasks, rolloverTasks, logicalToday, backupStatus } = snapshot;
+  const { settings, todayTasks, rolloverTasks, upcomingTasks = [], logicalToday, backupStatus } = snapshot;
 
   useEffect(() => {
     return subscribeAppearance((prefs, resolved) => {
@@ -396,10 +400,71 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     const byId = new Map<string, Task>();
     for (const tk of extraCalendarTasks) byId.set(tk.id, tk);
     for (const tk of historyTasks) byId.set(tk.id, tk);
+    for (const tk of upcomingTasks) byId.set(tk.id, tk);
     for (const tk of rolloverTasks) byId.set(tk.id, tk);
     for (const tk of todayTasks) byId.set(tk.id, tk);
     return Array.from(byId.values());
-  }, [historyTasks, todayTasks, rolloverTasks, extraCalendarTasks]);
+  }, [historyTasks, upcomingTasks, todayTasks, rolloverTasks, extraCalendarTasks]);
+
+  const upcomingGroups = useMemo(() => {
+    const [y, m, d] = logicalToday.split('-').map(Number);
+    if (!y || !m || !d) return [];
+    const baseDate = new Date(y, m - 1, d, 12, 0, 0);
+    const knownById = new Map<string, Task>();
+    for (const tk of todayTasks) knownById.set(tk.id, tk);
+    for (const tk of rolloverTasks) knownById.set(tk.id, tk);
+    for (const tk of upcomingTasks) knownById.set(tk.id, tk);
+    const allKnown = Array.from(knownById.values());
+
+    const byDate = new Map<string, Task[]>();
+    for (const tk of upcomingTasks) {
+      if (tk.deletedAt || tk.status !== 'pending') continue;
+      const list = byDate.get(tk.scheduledDate) ?? [];
+      list.push(tk);
+      byDate.set(tk.scheduledDate, list);
+    }
+
+    const weekdayZh = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    const weekdayEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    const groups: Array<{
+      dateStr: string;
+      label: string;
+      realTasks: Task[];
+      projectedTasks: Task[];
+    }> = [];
+
+    for (let offset = 1; offset <= 7; offset++) {
+      const dt = new Date(baseDate);
+      dt.setDate(dt.getDate() + offset);
+      const dateStr = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      const mmdd = dateStr.slice(5);
+      let label: string;
+      if (offset === 1) {
+        label = isZh ? `明天 ${mmdd}` : `Tomorrow ${mmdd}`;
+      } else if (offset === 2 && isZh) {
+        label = `后天 ${mmdd}`;
+      } else {
+        const wd = dt.getDay();
+        label = isZh ? `${weekdayZh[wd]} ${mmdd}` : `${weekdayEn[wd]} ${mmdd}`;
+      }
+      const realTasks = sortTasks(byDate.get(dateStr) ?? [], settings.sortMode);
+      const projectedTasks = getProjectedRecurringTasksForDate(allKnown, dateStr);
+      if (realTasks.length > 0 || projectedTasks.length > 0) {
+        groups.push({ dateStr, label, realTasks, projectedTasks });
+      }
+    }
+    return groups;
+  }, [logicalToday, todayTasks, rolloverTasks, upcomingTasks, settings.sortMode, isZh]);
+
+  const totalUpcomingCount = useMemo(
+    () =>
+      upcomingGroups.reduce(
+        (sum, g) => sum + g.realTasks.length + g.projectedTasks.length,
+        0,
+      ),
+    [upcomingGroups],
+  );
 
   const muted = isRemindersMuted(settings);
 
@@ -827,7 +892,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     border: `1px solid ${activeAiRibbon ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
                     color: activeAiRibbon ? 'var(--fp-accent)' : 'var(--fp-text-3)',
                   }}
-                  title={isZh ? 'AI 协作动态（点击查看最近操作）' : 'AI sync activity (click to inspect)'}
+                  title={isZh ? 'AI 动态' : 'AI Activity'}
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${activeAiRibbon ? 'motion-safe:animate-pulse' : ''}`}
@@ -916,8 +981,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   style={{ color: 'var(--fp-accent)' }}
                   title={
                     isZh
-                      ? `快速录入（全局 ${displayKey} · 面板内 ${inPanelShortcut}）`
-                      : `Quick Capture (Global ${displayKey} · In-panel ${inPanelShortcut})`
+                      ? `快速录入 (${displayKey})`
+                      : `Quick Capture (${displayKey})`
                   }
                   aria-label={isZh ? '快速录入' : 'Quick Capture'}
                 >
@@ -1021,7 +1086,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     ? 'var(--fp-emerald)'
                     : 'var(--fp-text-2)',
               }}
-              title={isZh ? '微澜沉浸 · 环境音 / 投屏免打扰 / 速查卡' : 'Immersion · Ambient Sound / DND / Guide'}
+              title={isZh ? '环境音与免打扰' : 'Ambient & DND'}
               aria-label={isZh ? '微澜沉浸' : 'Immersion'}
             >
               <Headphones className="w-3.5 h-3.5" />
@@ -1048,15 +1113,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               style={{
                 color: isDarkTheme ? 'var(--fp-amber)' : 'var(--fp-accent)',
               }}
-              title={
-                isZh
-                  ? appearanceMode === 'system'
-                    ? `跟随系统（当前${isDarkTheme ? '深色' : '浅色'}）｜点击切至${isDarkTheme ? '浅色' : '深色'}`
-                    : `当前${isDarkTheme ? '深色' : '浅色'}模式｜点击切至${isDarkTheme ? '浅色' : '深色'}（右键恢复跟随系统）`
-                  : appearanceMode === 'system'
-                    ? `System (${isDarkTheme ? 'Dark' : 'Light'}) · Click to switch`
-                    : `${isDarkTheme ? 'Dark' : 'Light'} mode · Click to switch (Right-click for System)`
-              }
+              title={isZh ? '切换主题' : 'Toggle theme'}
               aria-label={isZh ? '快速切换亮暗色' : 'Toggle light/dark theme'}
             >
               {isDarkTheme ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
@@ -1106,7 +1163,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 backgroundColor: showExitRitual ? 'var(--fp-rose-soft)' : 'transparent',
                 color: showExitRitual ? 'var(--fp-rose)' : 'var(--fp-text-3)',
               }}
-              title={isZh ? '今日收工 / 退出微澜' : 'Wrap up & Quit'}
+              title={isZh ? '收工 / 退出' : 'Wrap up & Quit'}
               aria-label={isZh ? '今日收工 / 退出微澜' : 'Wrap up & Quit'}
             >
               <Power className="w-3.5 h-3.5" />
@@ -1283,11 +1340,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   border: `1px solid ${rhythmOpen ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
                 }}
                 aria-expanded={rhythmOpen}
-                title={
-                  isZh
-                    ? `已专注时长 ${formatFocusedDuration(todayFocusedSec, locale)} · 已完成 ${completedTasks.length} 项｜点击${rhythmOpen ? '收起' : '展开'}专注看板`
-                    : `Focused ${formatFocusedDuration(todayFocusedSec, locale)} today · ${completedTasks.length} done · Click to ${rhythmOpen ? 'hide' : 'open'} Focus Board`
-                }
+                title={isZh ? '专注看板' : 'Focus Board'}
               >
                 {/* Mini Luminous Focus Ring + 4-Bar Energy Wave */}
                 <span className="inline-flex items-center gap-1.5">
@@ -1371,11 +1424,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   {/* Left Tile: Daily Focused Duration Ring + Rhythm Bars */}
                   <div
                     className="fp-bento-card rounded-2xl p-2.5 flex flex-col justify-between gap-1.5"
-                    title={
-                      isZh
-                        ? '今日已累计专注时长，不设上限，按自己的节奏稳步推进'
-                        : 'Total focused time today, no daily cap'
-                    }
+                    title={isZh ? '今日已专注时长' : 'Focused time today'}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-[10.5px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
@@ -1439,11 +1488,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   {/* Right Tile: Completed Sprout Constellation (Click to Inspect & Restore) */}
                   <div
                     className="fp-bento-card rounded-2xl p-2.5 flex flex-col justify-between gap-1.5"
-                    title={
-                      isZh
-                        ? '已专注看板：点击任意嫩芽可查看已完成事项或一键恢复'
-                        : 'Completed board: click any sprout to inspect or restore'
-                    }
+                    title={isZh ? '已完成看板' : 'Completed board'}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-[10.5px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
@@ -1700,6 +1745,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     logicalToday={logicalToday}
                     locale={locale}
                     onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
+                    onRestoreTask={(tk) => void api.setTaskCompleted(tk.id, false).then(onRefresh)}
                     onToggleFocus={(id) => void onToggleFocus(id)}
                     onQuickAddForDate={handleCalendarQuickAdd}
                   />
@@ -2364,6 +2410,157 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         onWheelEstimate={onUpdateEstimate}
                       />
                     ))
+                  )}
+
+                  {upcomingGroups.length > 0 && (
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setUpcomingListOpen((o) => !o)}
+                        className="w-full flex items-center justify-between rounded-xl px-2 py-1.5 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+                        style={{ color: 'var(--fp-text-2)' }}
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          {upcomingListOpen ? (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          )}
+                          <CalendarClock className="w-3.5 h-3.5" style={{ color: 'var(--fp-accent)' }} />
+                          <span className="font-medium">
+                            {isZh
+                              ? `未来 7 天规划 (${totalUpcomingCount})`
+                              : `Upcoming 7 Days (${totalUpcomingCount})`}
+                          </span>
+                        </span>
+                      </button>
+
+                      {upcomingListOpen && (
+                        <div className="mt-1.5 space-y-2 pl-1">
+                          {upcomingGroups.map((group) => (
+                            <div key={group.dateStr} className="space-y-1">
+                              <div
+                                className="px-1 text-[10px] font-medium"
+                                style={{ color: 'var(--fp-text-3)' }}
+                              >
+                                {group.label}
+                              </div>
+                              {group.realTasks.map((ut) => {
+                                const timeLabel = formatDueTime(ut.startAt ?? ut.dueAt);
+                                return (
+                                  <div
+                                    key={ut.id}
+                                    className="group/upcoming flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs transition-colors"
+                                    style={{
+                                      backgroundColor: 'var(--fp-card-subtle)',
+                                      border: '1px solid var(--fp-border)',
+                                    }}
+                                  >
+                                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => void onToggleCompleteWithUndo(ut)}
+                                        className="w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors hover:border-[var(--fp-emerald)]"
+                                        style={{ borderColor: 'var(--fp-border-strong)' }}
+                                        title={isZh ? '标记完成' : 'Complete'}
+                                      >
+                                        <Check className="w-2.5 h-2.5 opacity-0 group-hover/upcoming:opacity-40" />
+                                      </button>
+                                      {(ut.priority === 'P0' || ut.priority === 'P1') && (
+                                        <span
+                                          className={`shrink-0 rounded px-1 py-0.5 text-[9.5px] font-semibold leading-none ${PRIORITY_BADGE[ut.priority]}`}
+                                        >
+                                          {ut.priority}
+                                        </span>
+                                      )}
+                                      <span
+                                        className="truncate"
+                                        style={{ color: 'var(--fp-text)' }}
+                                        title={ut.title}
+                                      >
+                                        {ut.title}
+                                      </span>
+                                      {timeLabel && (
+                                        <span
+                                          className="shrink-0 text-[10px] font-mono tabular-nums"
+                                          style={{ color: 'var(--fp-text-3)' }}
+                                        >
+                                          {timeLabel}
+                                        </span>
+                                      )}
+                                      {ut.recurrence && (
+                                        <span
+                                          className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9.5px] shrink-0"
+                                          style={{
+                                            backgroundColor: 'var(--fp-amber-soft)',
+                                            color: 'var(--fp-amber)',
+                                          }}
+                                        >
+                                          <Repeat className="w-2.5 h-2.5" />
+                                        </span>
+                                      )}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void api
+                                          .updateTask({ id: ut.id, scheduledDate: logicalToday })
+                                          .then(onRefresh)
+                                      }
+                                      className="shrink-0 rounded-lg px-1.5 py-0.5 text-[10px] font-medium transition-opacity opacity-80 hover:opacity-100"
+                                      style={{
+                                        backgroundColor: 'var(--fp-accent-soft)',
+                                        color: 'var(--fp-accent)',
+                                      }}
+                                    >
+                                      {isZh ? '移到今天' : 'Today'}
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                              {group.projectedTasks.map((pt) => (
+                                <div
+                                  key={`up-proj-${pt.id}-${group.dateStr}`}
+                                  className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs"
+                                  style={{
+                                    backgroundColor: 'var(--fp-card-subtle)',
+                                    border: '1px dashed var(--fp-border-strong)',
+                                  }}
+                                >
+                                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                    <span
+                                      className="w-3.5 h-3.5 rounded-full flex items-center justify-center shrink-0"
+                                      style={{
+                                        backgroundColor: 'var(--fp-amber-soft)',
+                                        color: 'var(--fp-amber)',
+                                      }}
+                                    >
+                                      <Repeat className="w-2.5 h-2.5" />
+                                    </span>
+                                    <span
+                                      className="truncate"
+                                      style={{ color: 'var(--fp-text-2)' }}
+                                      title={pt.title}
+                                    >
+                                      {pt.title}
+                                    </span>
+                                  </div>
+                                  <span
+                                    className="shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-medium"
+                                    style={{
+                                      backgroundColor: 'var(--fp-amber-soft)',
+                                      color: 'var(--fp-amber)',
+                                    }}
+                                  >
+                                    {formatRecurrenceWithWeekday(pt.recurrence, pt.scheduledDate, locale)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   )}
 
                   {completedTasks.length > 0 && (

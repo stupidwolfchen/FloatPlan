@@ -1,4 +1,4 @@
-import type { Priority, SortMode, Task } from '../types';
+import type { AppSnapshot, Priority, SortMode, Task } from '../types';
 
 const PRIORITY_SCORE: Record<Priority, number> = {
   P0: 1.0,
@@ -233,6 +233,30 @@ export function getTaskElapsedSec(task: Task, now: Date = new Date()): number {
     }
   }
   return total;
+}
+
+export function computeTodayFocusedSec(snapshot: AppSnapshot, now: Date = new Date()): number {
+  const settled = snapshot.todayFocusedSec ?? 0;
+  const rollover = Math.max(0, Math.min(6, snapshot.settings.rolloverHour ?? 4));
+  const dayStart = new Date(`${snapshot.logicalToday}T${String(rollover).padStart(2, '0')}:00:00`);
+  const dayStartMs = Number.isNaN(dayStart.getTime()) ? 0 : dayStart.getTime();
+  const nowMs = now.getTime();
+
+  const activeById = new Map<string, Task>();
+  for (const t of snapshot.todayTasks) activeById.set(t.id, t);
+  for (const t of snapshot.rolloverTasks) activeById.set(t.id, t);
+
+  let liveSec = 0;
+  for (const task of activeById.values()) {
+    if (task.status === 'pending' && task.isFocused && task.focusStartedAt) {
+      const startedMs = Date.parse(task.focusStartedAt);
+      if (!Number.isNaN(startedMs)) {
+        const effectiveStart = Math.max(startedMs, dayStartMs);
+        liveSec += Math.max(0, Math.floor((nowMs - effectiveStart) / 1000));
+      }
+    }
+  }
+  return settled + liveSec;
 }
 
 export function parseHoursToMinutes(raw: string): number | null {

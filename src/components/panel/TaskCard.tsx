@@ -1034,6 +1034,7 @@ Click to expand full title & steps · Right-click to rename`
               value={subtaskDraft}
               onChange={(e) => onChangeSubtaskDraft(task.id, e.target.value)}
               onKeyDown={(e) => {
+                if (isImeEvent(e)) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   if (subtaskDraft.trim()) {
@@ -1042,6 +1043,7 @@ Click to expand full title & steps · Right-click to rename`
                   }
                 }
               }}
+              {...imeInputProps}
               placeholder={isZh ? '拆解步骤（输入后回车添加子任务）...' : 'Add a step (press Enter)...'}
               className="flex-1 bg-transparent text-[11px] focus:outline-none"
               style={{ color: 'var(--fp-text)' }}

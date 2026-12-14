@@ -753,17 +753,23 @@ function drawTopEditorialHeader(
 
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillStyle = theme.textSecondary;
-  ctx.font = `500 19px ${FONT_SANS}`;
-  ctx.fillText(isZh ? '微澜回声  ·  RIPPLE ECHO' : 'RIPPLE ECHO  ·  微澜回声', padX + 52, y + 19);
-
-  // Delicate hairline date pill on right
+  // Delicate hairline date pill on right (measure first so header title never overlaps pill)
   const periodText = isZh
     ? `近 ${data.rangeDays} 天 · ${dateDisplay}`
     : `Last ${data.rangeDays}d · ${dateDisplay}`;
   ctx.font = `500 15.5px ${FONT_MONO}`;
   const pillW = ctx.measureText(periodText).width + 32;
   const pillX = width - padX - pillW;
+
+  ctx.fillStyle = theme.textSecondary;
+  ctx.font = `500 19px ${FONT_SANS}`;
+  const maxHeaderTitleW = Math.max(120, pillX - (padX + 52) - 18);
+  ctx.fillText(
+    isZh ? '微澜回声  ·  RIPPLE ECHO' : 'RIPPLE ECHO  ·  微澜回声',
+    padX + 52,
+    y + 19,
+    maxHeaderTitleW,
+  );
   roundRectPath(ctx, pillX, y + 1, pillW, 36, 18);
   ctx.fillStyle = theme.cardBg;
   ctx.fill();
@@ -813,14 +819,14 @@ function drawHeroEditorialStatement(
   ctx.font = `700 ${headlineSize}px ${FONT_SERIF}`;
   ctx.textBaseline = 'top';
   const headlineLines = wrapTextLines(ctx, stamp.headline, maxW, maxHeadlineLines);
-  const headlineStep = Math.round(headlineSize * 1.32);
+  const headlineStep = Math.round(headlineSize * 1.38);
   for (const line of headlineLines) {
-    ctx.fillText(line, x, curY);
+    ctx.fillText(line, x, curY, maxW);
     curY += headlineStep;
   }
 
   // Calm Poetic Subtitle
-  curY += 12;
+  curY += 14;
   ctx.fillStyle = theme.textSecondary;
   ctx.font = `400 ${noteSize}px ${FONT_SANS}`;
   const noteLines = wrapTextLines(ctx, stamp.poeticNote, maxW, maxNoteLines);
@@ -844,11 +850,13 @@ function drawArchitecturalMetricStrip(
 ) {
   const kpis = buildKpis(data, theme);
   const colW = width / 3;
-  const colH = 104;
+  const subOffsetY = 30 + Math.round(numSize * 1.24);
+  const colH = Math.max(108, subOffsetY + 24);
 
   kpis.forEach((kpi, idx) => {
     const colX = x + idx * colW;
-    const textX = idx === 0 ? colX : colX + 24;
+    const textX = idx === 0 ? colX : colX + 22;
+    const maxColTextW = Math.max(80, colW - (idx === 0 ? 18 : 32));
 
     if (idx > 0) {
       drawHairline(ctx, colX, y + 4, colX, y + colH - 4, theme.hairline, 1);
@@ -858,17 +866,21 @@ function drawArchitecturalMetricStrip(
     ctx.textAlign = 'left';
     ctx.fillStyle = theme.textMuted;
     ctx.font = `500 15.5px ${FONT_SANS}`;
-    ctx.fillText(kpi.label, textX, y + 2);
+    ctx.fillText(kpi.label, textX, y + 2, maxColTextW);
 
+    let fittedSize = numSize;
     ctx.fillStyle = kpi.color;
-    ctx.font = `700 ${numSize}px ${FONT_SERIF}`;
-    ctx.fillText(kpi.value, textX, y + 28);
+    ctx.font = `700 ${fittedSize}px ${FONT_SERIF}`;
+    while (fittedSize > 24 && ctx.measureText(kpi.value).width > maxColTextW) {
+      fittedSize -= 2;
+      ctx.font = `700 ${fittedSize}px ${FONT_SERIF}`;
+    }
+    ctx.fillText(kpi.value, textX, y + 28, maxColTextW);
 
     ctx.fillStyle = theme.textSecondary;
     ctx.font = `400 14.5px ${FONT_SANS}`;
-    const maxSubW = colW - (idx === 0 ? 18 : 34);
-    const subLine = wrapTextLines(ctx, kpi.sub, maxSubW, 1)[0] ?? '';
-    ctx.fillText(subLine, textX, y + 34 + numSize + 6);
+    const subLine = wrapTextLines(ctx, kpi.sub, maxColTextW, 1)[0] ?? '';
+    ctx.fillText(subLine, textX, y + subOffsetY, maxColTextW);
   });
 
   return y + colH;
@@ -896,17 +908,21 @@ function drawRhythmShowcasePanel(
   const innerPadX = 30;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
+  const rhythmTitle = isZh ? '专注节律涟漪' : 'Focus Ripple Rhythm';
   ctx.fillStyle = theme.textPrimary;
   ctx.font = `600 19px ${FONT_SANS}`;
-  ctx.fillText(isZh ? '专注节律涟漪' : 'Focus Ripple Rhythm', x + innerPadX, y + 24);
+  const rhythmTitleW = ctx.measureText(rhythmTitle).width;
+  ctx.fillText(rhythmTitle, x + innerPadX, y + 24);
 
   ctx.fillStyle = theme.textMuted;
   ctx.font = `400 14.5px ${FONT_SANS}`;
   ctx.textAlign = 'right';
+  const maxRhythmSubW = Math.max(120, width - innerPadX * 2 - rhythmTitleW - 20);
   ctx.fillText(
     isZh ? '不数断签，只记录每一次向前泛起的涟漪' : 'Every calm ripple forward counts',
     x + width - innerPadX,
     y + 27,
+    maxRhythmSubW,
   );
   ctx.textAlign = 'left';
 
@@ -1068,11 +1084,12 @@ function drawHighlightsSection(
     if (metaParts.length === 0) {
       metaParts.push(isZh ? '不追赶完美，只记录每一次真实推进' : 'Steady progress over perfection');
     }
-    ctx.fillText(metaParts.join('  ·  '), x + 26, sy + 6);
+    const metaLine = wrapTextLines(ctx, metaParts.join('  ·  '), width - 52, 1)[0] ?? '';
+    ctx.fillText(metaLine, x + 26, sy + 6, width - 52);
     return;
   }
 
-  const maxItems = availH >= 230 ? 4 : 3;
+  const maxItems = availH >= 232 ? 4 : availH >= 180 ? 3 : 2;
   const items = data.highlights.slice(0, maxItems);
   const rowH = Math.min(52, Math.floor((availH - 42) / Math.max(1, items.length)));
 
@@ -1100,10 +1117,11 @@ function drawHighlightsSection(
     ctx.textAlign = 'left';
     ctx.fillStyle = theme.textPrimary;
     ctx.font = `500 17.5px ${FONT_SANS}`;
-    const maxTitleW = width - 36 - metaW - 22;
-    const tLine = wrapTextLines(ctx, item.title, Math.max(120, maxTitleW), 1)[0] ?? item.title;
-    ctx.fillText(tLine, x + 34, midY);
+    const maxTitleW = Math.max(120, width - 36 - metaW - 22);
+    const tLine = wrapTextLines(ctx, item.title, maxTitleW, 1)[0] ?? item.title;
+    ctx.fillText(tLine, x + 34, midY, maxTitleW);
   });
+  ctx.textBaseline = 'top';
 }
 
 function drawColophonFooter(
@@ -1172,7 +1190,7 @@ function renderMobilePoster(
 
   // 5. Open-Canvas Highlight Moments / Privacy Sanctuary
   const footerTopY = height - 108;
-  const availH = Math.max(150, footerTopY - y - 16);
+  const availH = Math.max(104, footerTopY - y - 16);
   drawHighlightsSection(ctx, padX, y, contentW, availH, data, options, theme);
 
   // 6. Quiet Gallery Colophon Footer

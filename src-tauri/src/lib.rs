@@ -1,8 +1,10 @@
 mod ai_service;
 mod api_server;
 mod cli;
+mod commands;
 mod db;
 mod mcp_server;
+mod platform;
 mod source_window;
 mod window;
 
@@ -108,6 +110,19 @@ fn update_task(
 fn toggle_complete(app: AppHandle, state: State<DbState>, id: String) -> Result<Task, String> {
     let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     let task = db.toggle_complete(&id)?;
+    emit_tasks_updated(&app);
+    Ok(task)
+}
+
+#[tauri::command]
+fn set_task_completed(
+    app: AppHandle,
+    state: State<DbState>,
+    id: String,
+    completed: bool,
+) -> Result<Task, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let task = db.set_task_completed(&id, completed)?;
     emit_tasks_updated(&app);
     Ok(task)
 }
@@ -436,37 +451,15 @@ async fn read_clipboard_text() -> Result<String, String> {
 
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
-    let trimmed = url.trim();
-    if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
-        return Err("Only http/https URLs are supported".to_string());
-    }
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg(trimmed)
-            .spawn()
-            .map_err(|e| format!("open url: {e}"))?;
-    }
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", trimmed])
-            .spawn()
-            .map_err(|e| format!("open url: {e}"))?;
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        std::process::Command::new("xdg-open")
-            .arg(trimmed)
-            .spawn()
-            .map_err(|e| format!("open url: {e}"))?;
-    }
+    platform::open_external_url(&url)?;
     Ok(())
 }
 
 #[tauri::command]
-fn toggle_quick_capture(app: AppHandle) -> Result<(), String> {
-    toggle_quick_capture_window(&app)
+async fn toggle_quick_capture(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || toggle_quick_capture_window(&app))
+        .await
+        .map_err(|e| format!("toggle quick capture task: {e}"))?
 }
 
 #[tauri::command]
@@ -480,13 +473,20 @@ fn set_quick_capture_expanded(app: AppHandle, expanded: bool) -> Result<(), Stri
 }
 
 #[tauri::command]
-fn show_reminder_popup(
+async fn show_reminder_popup(
     app: AppHandle,
-    state: State<DbState>,
+    state: State<'_, DbState>,
     payload: ReminderPopupPayload,
 ) -> Result<(), String> {
-    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-    show_reminder_popup_window(&app, &db, payload)
+    let settings = {
+        let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        db.get_settings().unwrap_or_default()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        show_reminder_popup_window(&app, &settings, payload)
+    })
+    .await
+    .map_err(|e| format!("show reminder popup task: {e}"))?
 }
 
 #[tauri::command]
@@ -506,13 +506,20 @@ fn hide_reminder_popup(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn show_capsule_preview(
+async fn show_capsule_preview(
     app: AppHandle,
-    state: State<DbState>,
+    state: State<'_, DbState>,
     payload: CapsulePreviewPayload,
 ) -> Result<CapsulePreviewPayload, String> {
-    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-    show_capsule_preview_window(&app, &db, payload)
+    let settings = {
+        let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        db.get_settings().unwrap_or_default()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        show_capsule_preview_window(&app, &settings, payload)
+    })
+    .await
+    .map_err(|e| format!("show capsule preview task: {e}"))?
 }
 
 #[tauri::command]
@@ -1091,7 +1098,10 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                 }
             }
             "quick_capture" => {
-                let _ = toggle_quick_capture_window(app);
+                let app_handle = app.clone();
+                std::thread::spawn(move || {
+                    let _ = toggle_quick_capture_window(&app_handle);
+                });
             }
             "presentation_dnd" => {
                 let next_enabled = if let Some(dnd_state) = app.try_state::<PresentationDndState>() {
@@ -1288,7 +1298,10 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
                     .unwrap_or_default();
 
                 if active.quick_capture.as_ref() == Some(shortcut) {
-                    let _ = toggle_quick_capture_window(app);
+                    let app_handle = app.clone();
+                    std::thread::spawn(move || {
+                        let _ = toggle_quick_capture_window(&app_handle);
+                    });
                 } else if active.click_through.as_ref() == Some(shortcut) {
                     let current = app
                         .try_state::<ClickThroughState>()
@@ -1351,6 +1364,8 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    platform::init_platform_env();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
@@ -1423,26 +1438,54 @@ pub fn run() {
             if let Some(main_win) = app.get_webview_window("main") {
                 let app_handle = app.handle().clone();
                 main_win.on_window_event(move |event| {
-                    let should_save = matches!(
-                        event,
-                        WindowEvent::CloseRequested { .. } | WindowEvent::Focused(false)
-                    );
-                    if should_save {
-                        if let (Some(win), Some(db_state)) = (
-                            app_handle.get_webview_window("main"),
-                            app_handle.try_state::<DbState>(),
-                        ) {
-                            if let Ok(db) = db_state.0.lock() {
-                                if let Ok(settings) = db.get_settings() {
-                                    save_current_window_geometry(
-                                        &app_handle,
-                                        &win,
-                                        &db,
-                                        &settings.window_mode,
-                                    );
+                    match event {
+                        WindowEvent::Moved(_) => {
+                            if crate::window::is_programmatic_move() {
+                                return;
+                            }
+                            crate::window::record_user_window_move();
+                            let epoch = crate::window::next_move_debounce_epoch();
+                            let app_for_move = app_handle.clone();
+                            std::thread::spawn(move || {
+                                std::thread::sleep(std::time::Duration::from_millis(220));
+                                if crate::window::current_move_debounce_epoch() != epoch {
+                                    return;
+                                }
+                                if let (Some(win), Some(db_state)) = (
+                                    app_for_move.get_webview_window("main"),
+                                    app_for_move.try_state::<DbState>(),
+                                ) {
+                                    if let Ok(db) = db_state.0.lock() {
+                                        if let Ok(settings) = db.get_settings() {
+                                            save_current_window_geometry(
+                                                &app_for_move,
+                                                &win,
+                                                &db,
+                                                &settings.window_mode,
+                                            );
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                        WindowEvent::CloseRequested { .. } | WindowEvent::Focused(false) => {
+                            if let (Some(win), Some(db_state)) = (
+                                app_handle.get_webview_window("main"),
+                                app_handle.try_state::<DbState>(),
+                            ) {
+                                if let Ok(db) = db_state.0.lock() {
+                                    if let Ok(settings) = db.get_settings() {
+                                        save_current_window_geometry(
+                                            &app_handle,
+                                            &win,
+                                            &db,
+                                            &settings.window_mode,
+                                        );
+                                    }
                                 }
                             }
                         }
+                        _ => {}
                     }
                 });
             }
@@ -1455,6 +1498,7 @@ pub fn run() {
             create_task,
             update_task,
             toggle_complete,
+            set_task_completed,
             toggle_focus,
             stop_focus,
             set_focus_state,
@@ -1497,6 +1541,7 @@ pub fn run() {
             import_from_file,
             get_ai_integration_info,
             regenerate_ai_api_token,
+            commands::window::open_sub_window,
         ])
         .build(tauri::generate_context!())
         .expect("error while building FloatPlan")
@@ -1625,6 +1670,16 @@ mod tests {
 
         let (edge_n, _, _) = resolve_capsule_dock(500.0, 300.0, 264.0, 34.0, bounds);
         assert_eq!(edge_n, "none");
+
+        // Default initial capsule position (bx + 48) must NOT auto-trap into left dock
+        let (edge_default, _, _) = resolve_capsule_dock(48.0, 830.0, 280.0, 34.0, bounds);
+        assert_eq!(edge_default, "none");
+
+        // Explicit collapse always picks nearest edge from live coordinates
+        use crate::window::resolve_nearest_dock_edge;
+        assert_eq!(resolve_nearest_dock_edge(900.0, 300.0, 280.0, 34.0, bounds), "right");
+        assert_eq!(resolve_nearest_dock_edge(180.0, 300.0, 280.0, 34.0, bounds), "left");
+        assert_eq!(resolve_nearest_dock_edge(600.0, 60.0, 280.0, 34.0, bounds), "top");
     }
 
     #[test]

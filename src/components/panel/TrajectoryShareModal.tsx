@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertCircle,
@@ -6,7 +6,6 @@ import {
   Copy,
   Download,
   EyeOff,
-  Image as ImageIcon,
   Monitor,
   Share2,
   Smartphone,
@@ -48,9 +47,9 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [savingImage, setSavingImage] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
-  const [copiedImage, setCopiedImage] = useState(false);
   const [copiedCaption, setCopiedCaption] = useState(false);
-  const [imageCopyError, setImageCopyError] = useState(false);
+  const saveTimerRef = useRef<number | null>(null);
+  const copyCaptionTimerRef = useRef<number | null>(null);
 
   const activeLayoutSpec = useMemo(() => getShareLayout(layout), [layout]);
 
@@ -61,9 +60,27 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
 
   // Render live high-DPI poster preview whenever layout, theme, privacy, or data changes
   useEffect(() => {
-    const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles, layout });
-    setPreviewUrl(canvas.toDataURL('image/png'));
+    let cancelled = false;
+    const renderPreview = () => {
+      if (cancelled) return;
+      const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles, layout });
+      setPreviewUrl(canvas.toDataURL('image/png'));
+    };
+    renderPreview();
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(renderPreview);
+    }
+    return () => {
+      cancelled = true;
+    };
   }, [data, theme, hideTaskTitles, layout]);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      if (copyCaptionTimerRef.current) window.clearTimeout(copyCaptionTimerRef.current);
+    };
+  }, []);
 
   // Close on Escape
   useEffect(() => {
@@ -77,7 +94,11 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
   const handleSaveImage = async () => {
     if (savingImage) return;
     setSavingImage(true);
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     try {
+      if (typeof document !== 'undefined' && document.fonts?.ready) {
+        await document.fonts.ready;
+      }
       const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles, layout });
       const blob = await canvasToPngBlob(canvas);
       const layoutTag = isZh
@@ -90,41 +111,23 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
         : `RippleDesk-Echo-${data.rangeDays}d-${layoutTag}-${data.logicalToday}.png`;
       const saved = await api.saveShareImage(blob, fileName);
       if (saved) {
-        setSaveFeedback({ kind: 'success', text: isZh ? '已保存分享图' : 'Saved PNG' });
-        window.setTimeout(() => setSaveFeedback(null), 2200);
+        setSaveFeedback({ kind: 'success', text: isZh ? '已保存图片' : 'Saved PNG' });
+        saveTimerRef.current = window.setTimeout(() => setSaveFeedback(null), 2200);
       }
     } catch {
-      setSaveFeedback({ kind: 'error', text: isZh ? '保存失败，请重试' : 'Save failed, please retry' });
-      window.setTimeout(() => setSaveFeedback(null), 2600);
+      setSaveFeedback({ kind: 'error', text: isZh ? '保存失败' : 'Save Failed' });
+      saveTimerRef.current = window.setTimeout(() => setSaveFeedback(null), 2600);
     } finally {
       setSavingImage(false);
     }
   };
 
-  const handleCopyImage = async () => {
-    setImageCopyError(false);
-    try {
-      const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles, layout });
-      const blob = await canvasToPngBlob(canvas);
-      if (typeof ClipboardItem !== 'undefined' && navigator?.clipboard?.write) {
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-        setCopiedImage(true);
-        window.setTimeout(() => setCopiedImage(false), 1800);
-        return;
-      }
-      setImageCopyError(true);
-      window.setTimeout(() => setImageCopyError(false), 2200);
-    } catch {
-      setImageCopyError(true);
-      window.setTimeout(() => setImageCopyError(false), 2200);
-    }
-  };
-
   const handleCopyCaption = async () => {
+    if (copyCaptionTimerRef.current) window.clearTimeout(copyCaptionTimerRef.current);
     try {
       await navigator.clipboard.writeText(captionText);
       setCopiedCaption(true);
-      window.setTimeout(() => setCopiedCaption(false), 1800);
+      copyCaptionTimerRef.current = window.setTimeout(() => setCopiedCaption(false), 1800);
     } catch {
       // Clipboard unavailable
     }
@@ -299,12 +302,12 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
           </div>
 
           {/* Image Action Row */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1">
             <button
               type="button"
               onClick={() => void handleSaveImage()}
               disabled={savingImage}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[11.5px] font-semibold transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="min-w-0 inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11.5px] leading-none font-semibold whitespace-nowrap overflow-hidden transition-opacity hover:opacity-90 disabled:opacity-60"
               style={{
                 backgroundColor:
                   saveFeedback?.kind === 'error'
@@ -321,40 +324,14 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
               }}
             >
               {saveFeedback?.kind === 'error' ? (
-                <AlertCircle className="w-3.5 h-3.5" />
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
               ) : saveFeedback?.kind === 'success' ? (
-                <Check className="w-3.5 h-3.5" />
+                <Check className="w-3.5 h-3.5 shrink-0" />
               ) : (
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span>
-                {saveFeedback?.text ?? (isZh ? '保存分享图 (PNG)' : 'Save PNG')}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void handleCopyImage()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[11.5px] font-medium transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: copiedImage ? 'var(--fp-emerald-soft)' : 'var(--fp-card-subtle)',
-                border: `1px solid ${copiedImage ? 'var(--fp-emerald-border)' : 'var(--fp-border-strong)'}`,
-                color: copiedImage ? 'var(--fp-emerald)' : 'var(--fp-text)',
-              }}
-            >
-              {copiedImage ? <Check className="w-3.5 h-3.5" /> : <ImageIcon className="w-3.5 h-3.5" />}
-              <span>
-                {copiedImage
-                  ? isZh
-                    ? '已复制图片'
-                    : 'Image Copied'
-                  : imageCopyError
-                    ? isZh
-                      ? '请点击左侧保存'
-                      : 'Use Save PNG'
-                    : isZh
-                      ? '复制图片'
-                      : 'Copy Image'}
+              <span className="truncate">
+                {saveFeedback?.text ?? (isZh ? '保存分享图' : 'Save PNG')}
               </span>
             </button>
           </div>

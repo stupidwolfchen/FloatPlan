@@ -1,4 +1,4 @@
-use crate::db::Database;
+use crate::db::{Database, Settings};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -52,9 +52,45 @@ pub struct PassiveEdgePeekState(pub Mutex<bool>);
 /// Prevents stale async `run_on_main_thread` closures (e.g., an in-flight capsule
 /// layout resize) from overwriting a newer panel expansion on macOS.
 static MAIN_WINDOW_FRAME_EPOCH: AtomicU64 = AtomicU64::new(0);
+static PROGRAMMATIC_MOVE_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
+static LAST_USER_MOVE_MS: AtomicU64 = AtomicU64::new(0);
+static MOVE_DEBOUNCE_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 fn next_main_window_frame_epoch() -> u64 {
     MAIN_WINDOW_FRAME_EPOCH.fetch_add(1, Ordering::SeqCst) + 1
+}
+
+fn now_epoch_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+pub fn mark_programmatic_move(grace_ms: u64) {
+    let until = now_epoch_ms().saturating_add(grace_ms);
+    PROGRAMMATIC_MOVE_UNTIL_MS.store(until, Ordering::SeqCst);
+}
+
+pub fn is_programmatic_move() -> bool {
+    now_epoch_ms() <= PROGRAMMATIC_MOVE_UNTIL_MS.load(Ordering::SeqCst)
+}
+
+pub fn record_user_window_move() {
+    LAST_USER_MOVE_MS.store(now_epoch_ms(), Ordering::SeqCst);
+}
+
+pub fn is_user_dragging() -> bool {
+    let last = LAST_USER_MOVE_MS.load(Ordering::SeqCst);
+    last > 0 && now_epoch_ms().saturating_sub(last) <= 320
+}
+
+pub fn next_move_debounce_epoch() -> u64 {
+    MOVE_DEBOUNCE_EPOCH.fetch_add(1, Ordering::SeqCst) + 1
+}
+
+pub fn current_move_debounce_epoch() -> u64 {
+    MOVE_DEBOUNCE_EPOCH.load(Ordering::SeqCst)
 }
 pub struct ReminderPopupState(pub Mutex<Option<ReminderPopupPayload>>);
 
@@ -105,6 +141,33 @@ pub fn resolve_capsule_dock(
         ("top".to_string(), clamped_x, top_safe_y)
     } else {
         ("none".to_string(), clamped_x, clamped_y)
+    }
+}
+
+/// Resolve the closest screen edge when explicitly collapsing the capsule to an edge handle.
+/// Always uses the capsule's live position instead of a stale saved `capsule_dock_edge`.
+pub fn resolve_nearest_dock_edge(
+    x: f64,
+    y: f64,
+    win_w: f64,
+    win_h: f64,
+    bounds: (f64, f64, f64, f64),
+) -> String {
+    let (direct_edge, _, _) = resolve_capsule_dock(x, y, win_w, win_h, bounds);
+    if direct_edge != "none" {
+        return direct_edge;
+    }
+    let (bx, by, bw, _) = bounds;
+    let top_safe_y = by + 28.0;
+    let left_dist = (x - bx).abs();
+    let right_dist = ((bx + bw) - (x + win_w)).abs();
+    let top_dist = (y - top_safe_y).abs();
+    if top_dist <= 80.0 && top_dist < left_dist && top_dist < right_dist {
+        "top".to_string()
+    } else if left_dist <= right_dist {
+        "left".to_string()
+    } else {
+        "right".to_string()
     }
 }
 
@@ -452,6 +515,7 @@ fn refresh_macos_window_frame(
             }
         }
         let _ = win_clone.set_size(LogicalSize::new(w, h));
+        mark_programmatic_move(220);
         let _ = win_clone.set_position(LogicalPosition::new(cx, cy));
         if let Ok(raw_ptr) = win_clone.ns_window() {
             let ptr = raw_ptr as *mut NSWindow;
@@ -579,6 +643,7 @@ pub fn save_current_window_geometry(
                 settings.capsule_y = Some(snap_y.round() as i32);
 
                 if (snap_x - lx as f64).abs() > 1.0 || (snap_y - ly as f64).abs() > 1.0 {
+                    mark_programmatic_move(240);
                     let _ = win.set_position(LogicalPosition::new(snap_x, snap_y - top_extra));
                 }
                 if prev_edge != edge {
@@ -669,10 +734,12 @@ pub fn apply_window_mode(
         .map_err(|e| format!("set_size: {e}"))?;
 
     let bounds = primary_logical_bounds(&win);
+    let (bx, by, bw, bh) = bounds;
     let (default_x, default_y) = if target_mode == "capsule" {
-        (bounds.0 + 24.0, bounds.1 + bounds.3 - h - 36.0)
+        // Keep initial default safely outside EDGE_DOCK_THRESHOLD (24px) so it never auto-traps on left edge
+        (bx + 48.0, by + bh - h - 36.0)
     } else {
-        (bounds.0 + bounds.2 - w - 24.0, bounds.1 + 52.0)
+        (bx + bw - w - 24.0, by + 52.0)
     };
 
     let (raw_x, raw_y) = if target_mode == "capsule" {
@@ -687,7 +754,26 @@ pub fn apply_window_mode(
         }
     };
 
-    let (cx, cy) = clamp_to_bounds(raw_x, raw_y, w, h, bounds);
+    let (cx, cy) = if target_mode == "capsule" {
+        match settings.capsule_dock_edge.as_str() {
+            "left" => (
+                bx + 2.0,
+                raw_y.clamp(by + 28.0, (by + bh - h - 8.0).max(by + 28.0)),
+            ),
+            "right" => (
+                (bx + bw - w - 2.0).max(bx + 2.0),
+                raw_y.clamp(by + 28.0, (by + bh - h - 8.0).max(by + 28.0)),
+            ),
+            "top" => (
+                raw_x.clamp(bx + 4.0, (bx + bw - w - 4.0).max(bx + 4.0)),
+                by + 28.0,
+            ),
+            _ => clamp_to_bounds(raw_x, raw_y, w, h, bounds),
+        }
+    } else {
+        clamp_to_bounds(raw_x, raw_y, w, h, bounds)
+    };
+    mark_programmatic_move(260);
     let _ = win.set_position(LogicalPosition::new(cx, cy));
     let _ = win.show();
     // Keep FullScreenAuxiliary + CanJoinAllSpaces in BOTH capsule and expanded panel modes
@@ -768,22 +854,20 @@ pub fn set_capsule_collapsed_window(
             }
         }
 
-        let cur_x = settings.capsule_x.map(|v| v as f64).unwrap_or(bx + 24.0);
+        let cur_x = settings.capsule_x.map(|v| v as f64).unwrap_or(bx + 48.0);
         let cur_y = settings
             .capsule_y
             .map(|v| v as f64)
             .unwrap_or(by + bh - base_h - 36.0);
 
-        let edge = if matches!(settings.capsule_dock_edge.as_str(), "left" | "right" | "top") {
+        // When collapsing from an expanded capsule, always resolve from its live coordinates
+        // so dragging to the right/top edge and collapsing never snaps back to a stale left edge.
+        let edge = if !was_collapsed {
+            resolve_nearest_dock_edge(cur_x, cur_y, base_w, base_h, bounds)
+        } else if matches!(settings.capsule_dock_edge.as_str(), "left" | "right" | "top") {
             settings.capsule_dock_edge.clone()
         } else {
-            let dist_left = (cur_x - bx).abs();
-            let dist_right = ((bx + bw) - (cur_x + base_w)).abs();
-            if dist_left <= dist_right {
-                "left".to_string()
-            } else {
-                "right".to_string()
-            }
+            resolve_nearest_dock_edge(cur_x, cur_y, base_w, base_h, bounds)
         };
         if settings.capsule_dock_edge != edge {
             settings.capsule_dock_edge = edge.clone();
@@ -828,6 +912,7 @@ pub fn set_capsule_collapsed_window(
 
         apply_passive_peek_window_mode(app, &win, false);
         let frame_epoch = next_main_window_frame_epoch();
+        mark_programmatic_move(260);
         win.set_size(LogicalSize::new(cw, ch))
             .map_err(|e| format!("set collapsed size: {e}"))?;
         let _ = win.set_position(LogicalPosition::new(cx, cy));
@@ -863,6 +948,7 @@ pub fn set_capsule_collapsed_window(
         };
 
         let frame_epoch = next_main_window_frame_epoch();
+        mark_programmatic_move(260);
         win.set_size(LogicalSize::new(base_w, base_h))
             .map_err(|e| format!("restore capsule size: {e}"))?;
         let _ = win.set_position(LogicalPosition::new(cx, cy));
@@ -937,9 +1023,18 @@ pub fn set_capsule_layout_window(
         ("top", pill_y, 0.0)
     };
 
+    // Never reposition the window while the user is actively dragging it
+    if is_user_dragging() {
+        return Ok(placement.to_string());
+    }
+
     let win_h = base_h + t_extra + b_extra;
-    let (clamped_x, clamped_y) = clamp_to_bounds(pill_x, raw_win_y, clamped_w, win_h, bounds);
-    let (cx, cy) = match settings.capsule_dock_edge.as_str() {
+    // Derive dock edge from live (pill_x, pill_y) instead of stale DB settings so hover/layout
+    // updates can never teleport a newly moved capsule back to the left edge.
+    let (live_edge, _, _) = resolve_capsule_dock(pill_x, pill_y, clamped_w, base_h, bounds);
+    let clamped_x = pill_x.clamp(bx + 4.0, (bx + bw - clamped_w - 4.0).max(bx + 4.0));
+    let clamped_y = raw_win_y.clamp(by + 28.0, (by + bh - win_h - 8.0).max(by + 28.0));
+    let (cx, cy) = match live_edge.as_str() {
         "left" => (bx + 2.0, clamped_y),
         "right" => ((bx + bw - clamped_w - 2.0).max(bx + 2.0), clamped_y),
         "top" => (clamped_x, by + 28.0),
@@ -947,6 +1042,7 @@ pub fn set_capsule_layout_window(
     };
 
     let frame_epoch = next_main_window_frame_epoch();
+    mark_programmatic_move(240);
     win.set_size(LogicalSize::new(clamped_w, win_h))
         .map_err(|e| format!("set_capsule_layout size: {e}"))?;
     let _ = win.set_position(LogicalPosition::new(cx, cy));
@@ -1135,12 +1231,10 @@ fn avoid_main_panel_overlap(
 
 pub fn show_reminder_popup_window(
     app: &AppHandle,
-    db: &Database,
+    settings: &Settings,
     mut payload: ReminderPopupPayload,
 ) -> Result<(), String> {
     let win = ensure_reminder_popup_window(app)?;
-
-    let settings = db.get_settings().unwrap_or_default();
     let bounds_win = app.get_webview_window("main").unwrap_or_else(|| win.clone());
     let bounds = primary_logical_bounds(&bounds_win);
     let (x, y) = if payload.is_preview {
@@ -1348,11 +1442,10 @@ fn ensure_capsule_preview_window(app: &AppHandle) -> Result<WebviewWindow, Strin
 
 pub fn show_capsule_preview_window(
     app: &AppHandle,
-    db: &Database,
+    settings: &Settings,
     mut payload: CapsulePreviewPayload,
 ) -> Result<CapsulePreviewPayload, String> {
     let win = ensure_capsule_preview_window(app)?;
-    let settings = db.get_settings().unwrap_or_default();
     let bounds_win = app.get_webview_window("main").unwrap_or_else(|| win.clone());
     let bounds = primary_logical_bounds(&bounds_win);
     let (x, y, w, h, resolved_edge) =

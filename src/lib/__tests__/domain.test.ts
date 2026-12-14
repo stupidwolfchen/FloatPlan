@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PeriodicReminder, Settings, Task } from '../../types';
+import type { AppSnapshot, PeriodicReminder, Settings, Task } from '../../types';
 import { resolveLocale } from '../i18n';
 import { detectClipboardSnippet, getLogicalDateString, parseQuickCaptureInput, removeTimeTokensFromInput, replacePriorityTokenInInput } from '../nlp';
 import {
@@ -12,6 +12,7 @@ import { eventToShortcutString, formatShortcutDisplay, isMacPlatform } from '../
 import {
   computeCapacity,
   computeTaskProgress,
+  computeTodayFocusedSec,
   formatMinutesCompact,
   formatMinutesToHoursInput,
   getTaskElapsedSec,
@@ -519,5 +520,28 @@ describe('Periodic reminders and menu bar title', () => {
     expect(stepEstimatedMinutes(5, 10)).toBe(5);
     expect(stepEstimatedMinutes(1440, -10)).toBe(1440);
     expect(stepEstimatedMinutes(22, -10)).toBe(25);
+  });
+
+  it('computes today focused seconds from daily log + clipped active timer, ignoring prior actualSec', () => {
+    const overnightTask = makeTask({
+      id: 'overnight',
+      status: 'pending',
+      actualSec: 7200, // 2h accumulated on previous days — must not leak into today
+      isFocused: true,
+      focusStartedAt: new Date('2026-12-14T03:30:00').toISOString(),
+    });
+    const snapshot = {
+      logicalToday: '2026-12-14',
+      todayTasks: [overnightTask],
+      rolloverTasks: [],
+      upcomingTasks: [],
+      todayFocusedSec: 300, // 5m already settled today
+      settings: { rolloverHour: 4 } as Settings,
+      backupStatus: { dbOk: true, dbPath: '', lastBackupAt: null, backupCount: 0 },
+    } as AppSnapshot;
+
+    // At 04:20 local time, active segment since 04:00 rollover boundary is 20m = 1200s
+    const now = new Date('2026-12-14T04:20:00');
+    expect(computeTodayFocusedSec(snapshot, now)).toBe(300 + 1200);
   });
 });

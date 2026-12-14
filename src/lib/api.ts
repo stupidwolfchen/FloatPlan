@@ -16,6 +16,7 @@ import { computeNextOccurrenceDate, normalizeRecurrence, shiftTaskTimestampsToDa
 
 const STORAGE_KEY_TASKS = 'floatplan_dev_tasks';
 const STORAGE_KEY_SETTINGS = 'floatplan_dev_settings';
+const STORAGE_KEY_DAILY_FOCUS = 'floatplan_daily_focus_v1';
 
 const DEFAULT_SETTINGS: Settings = {
   opacity: 0.92,
@@ -62,6 +63,7 @@ const DEFAULT_SETTINGS: Settings = {
   aiApiEnabled: true,
   aiApiPort: 21740,
   aiApiToken: 'dev-preview-token',
+  autoCompleteOnSubtasksDone: true,
 };
 
 export function isTauriEnv(): boolean {
@@ -85,6 +87,52 @@ function loadDevTasks(): Task[] {
 function saveDevTasks(tasks: Task[]): void {
   localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
   window.dispatchEvent(new CustomEvent('floatplan-dev-updated'));
+}
+
+function loadDevDailyFocus(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_DAILY_FOCUS);
+    return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function recordDevFocusSegment(startedIso: string | null, endDate: Date, rolloverHour: number): number {
+  if (!startedIso) return 0;
+  const startMs = Date.parse(startedIso);
+  const endMs = endDate.getTime();
+  if (Number.isNaN(startMs) || endMs <= startMs) return 0;
+
+  const rollover = Math.max(0, Math.min(6, rolloverHour));
+  const map = loadDevDailyFocus();
+  let cursorMs = startMs;
+  while (cursorMs < endMs) {
+    const logicalDate = getLogicalDateString(new Date(cursorMs), rollover);
+    const nextDay = new Date(`${logicalDate}T${String(rollover).padStart(2, '0')}:00:00`);
+    nextDay.setDate(nextDay.getDate() + 1);
+    const nextBoundaryMs = nextDay.getTime();
+    const segEndMs = nextBoundaryMs > cursorMs && nextBoundaryMs < endMs ? nextBoundaryMs : endMs;
+    const segSec = Math.max(0, Math.floor((segEndMs - cursorMs) / 1000));
+    if (segSec > 0) {
+      map[logicalDate] = (map[logicalDate] ?? 0) + segSec;
+    }
+    if (segEndMs <= cursorMs) break;
+    cursorMs = segEndMs;
+  }
+  try {
+    localStorage.setItem(STORAGE_KEY_DAILY_FOCUS, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+  return Math.max(0, Math.floor((endMs - startMs) / 1000));
+}
+
+function addDaysYmd(ymd: string, deltaDays: number): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
+  dt.setDate(dt.getDate() + deltaDays);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
 
 function loadDevSettings(): Settings {
@@ -148,10 +196,21 @@ export const api = {
       return invokeTauri<AppSnapshot>('get_snapshot', { logicalToday });
     }
     const all = loadDevTasks().filter((t) => !t.deletedAt);
+    const upcomingEnd = addDaysYmd(logicalToday, 7);
+    const dailyFocus = loadDevDailyFocus();
     return {
       logicalToday,
       todayTasks: all.filter((t) => t.scheduledDate === logicalToday && t.status !== 'abandoned'),
       rolloverTasks: all.filter((t) => t.scheduledDate < logicalToday && t.status === 'pending'),
+      upcomingTasks: all
+        .filter(
+          (t) =>
+            t.status === 'pending' &&
+            t.scheduledDate > logicalToday &&
+            t.scheduledDate <= upcomingEnd,
+        )
+        .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || a.manualOrder - b.manualOrder),
+      todayFocusedSec: dailyFocus[logicalToday] ?? 0,
       settings: loadDevSettings(),
       backupStatus: {
         dbOk: true,
@@ -249,7 +308,7 @@ export const api = {
     const now = new Date();
     const extraSec =
       t.isFocused && t.focusStartedAt
-        ? Math.max(0, Math.floor((now.getTime() - Date.parse(t.focusStartedAt)) / 1000))
+        ? recordDevFocusSegment(t.focusStartedAt, now, loadDevSettings().rolloverHour)
         : 0;
     const nextStatus = t.status === 'completed' ? 'pending' : 'completed';
     const updated: Task = {
@@ -316,6 +375,30 @@ export const api = {
     return updated;
   },
 
+  async setTaskCompleted(id: string, completed: boolean): Promise<Task> {
+    if (isTauriEnv()) {
+      return invokeTauri<Task>('set_task_completed', { id, completed });
+    }
+    const tasks = loadDevTasks();
+    const idx = tasks.findIndex((t) => t.id === id);
+    if (idx === -1) throw new Error('Task not found');
+    const existing = tasks[idx];
+    if (completed && existing.status === 'completed') return existing;
+    if (!completed && existing.status === 'pending') return existing;
+    if (!completed && existing.status === 'abandoned') {
+      const updated: Task = {
+        ...existing,
+        status: 'pending',
+        completedAt: null,
+        updatedAt: new Date().toISOString(),
+      };
+      tasks[idx] = updated;
+      saveDevTasks(tasks);
+      return updated;
+    }
+    return this.toggleComplete(id);
+  },
+
   async setPresentationDnd(enabled: boolean): Promise<void> {
     if (isTauriEnv()) {
       await invokeTauri<void>('set_presentation_dnd', { enabled });
@@ -341,7 +424,7 @@ export const api = {
       }
       updated = { ...t, isFocused: true, focusStartedAt: now.toISOString(), updatedAt: now.toISOString() };
     } else if (t.focusStartedAt) {
-      const extraSec = Math.max(0, Math.floor((now.getTime() - Date.parse(t.focusStartedAt)) / 1000));
+      const extraSec = recordDevFocusSegment(t.focusStartedAt, now, loadDevSettings().rolloverHour);
       updated = {
         ...t,
         focusStartedAt: null,
@@ -366,7 +449,7 @@ export const api = {
     const t = tasks[idx];
     const now = new Date();
     const extraSec = t.focusStartedAt
-      ? Math.max(0, Math.floor((now.getTime() - Date.parse(t.focusStartedAt)) / 1000))
+      ? recordDevFocusSegment(t.focusStartedAt, now, loadDevSettings().rolloverHour)
       : 0;
     const updated: Task = {
       ...t,
@@ -401,7 +484,7 @@ export const api = {
     const now = new Date();
     const extraSec =
       t.focusStartedAt && focusState !== 'focusing'
-        ? Math.max(0, Math.floor((now.getTime() - Date.parse(t.focusStartedAt)) / 1000))
+        ? recordDevFocusSegment(t.focusStartedAt, now, loadDevSettings().rolloverHour)
         : 0;
     const updated: Task = {
       ...t,
@@ -433,11 +516,16 @@ export const api = {
     const tasks = loadDevTasks();
     const idx = tasks.findIndex((t) => t.id === id);
     if (idx !== -1) {
+      const now = new Date();
+      const extraSec = tasks[idx].focusStartedAt
+        ? recordDevFocusSegment(tasks[idx].focusStartedAt, now, loadDevSettings().rolloverHour)
+        : 0;
       tasks[idx] = {
         ...tasks[idx],
-        deletedAt: new Date().toISOString(),
+        deletedAt: now.toISOString(),
         isFocused: false,
         focusStartedAt: null,
+        actualSec: tasks[idx].actualSec + extraSec,
       };
       saveDevTasks(tasks);
     }
@@ -485,6 +573,9 @@ export const api = {
         if (Number.isNaN(ms)) return null;
         return new Date(ms + 86_400_000).toISOString();
       };
+      const extraSec = t.focusStartedAt
+        ? recordDevFocusSegment(t.focusStartedAt, now, loadDevSettings().rolloverHour)
+        : 0;
       updated = {
         ...t,
         scheduledDate: `${y}-${m}-${day}`,
@@ -492,6 +583,7 @@ export const api = {
         dueAt: shiftOneDay(t.dueAt),
         isFocused: false,
         focusStartedAt: null,
+        actualSec: t.actualSec + extraSec,
         updatedAt: now.toISOString(),
       };
     }
@@ -550,14 +642,28 @@ export const api = {
       return;
     }
     const tasks = loadDevTasks();
+    let parentTaskId: string | null = null;
     for (const t of tasks) {
       const sub = t.subtasks.find((s) => s.id === subtaskId);
       if (sub) {
         sub.completed = !sub.completed;
+        parentTaskId = t.id;
         break;
       }
     }
     saveDevTasks(tasks);
+
+    if (parentTaskId && loadDevSettings().autoCompleteOnSubtasksDone !== false) {
+      const parent = tasks.find((t) => t.id === parentTaskId);
+      if (parent && parent.subtasks.length > 0) {
+        const allDone = parent.subtasks.every((s) => s.completed);
+        if (allDone && parent.status === 'pending') {
+          await this.toggleComplete(parent.id);
+        } else if (!allDone && parent.status === 'completed') {
+          await this.toggleComplete(parent.id);
+        }
+      }
+    }
   },
 
   async deleteSubtask(subtaskId: string): Promise<void> {

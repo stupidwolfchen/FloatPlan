@@ -31,6 +31,62 @@ export function offsetDaysDate(baseDateStr: string, deltaDays: number): string {
   return toLocalDateStr(d);
 }
 
+export function offsetMonthsDate(baseDateStr: string, deltaMonths: number): string {
+  const d = new Date(`${baseDateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return baseDateStr;
+  const origDay = d.getDate();
+  const targetMonthStart = new Date(d.getFullYear(), d.getMonth() + deltaMonths, 1);
+  const lastDayOfTargetMonth = new Date(
+    targetMonthStart.getFullYear(),
+    targetMonthStart.getMonth() + 1,
+    0,
+  ).getDate();
+  targetMonthStart.setDate(Math.min(origDay, lastDayOfTargetMonth));
+  return toLocalDateStr(targetMonthStart);
+}
+
+export interface MonthCalendarCell {
+  dateStr: string;
+  day: number;
+  inCurrentMonth: boolean;
+}
+
+export function buildMonthCalendarCells(year: number, monthIndex: number): MonthCalendarCell[] {
+  const firstOfMonth = new Date(year, monthIndex, 1);
+  const firstWeekdayMon0 = (firstOfMonth.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const totalCells = firstWeekdayMon0 + daysInMonth > 35 ? 42 : 35;
+  const startDate = new Date(year, monthIndex, 1 - firstWeekdayMon0);
+
+  const cells: MonthCalendarCell[] = [];
+  for (let i = 0; i < totalCells; i += 1) {
+    const cur = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i);
+    cells.push({
+      dateStr: toLocalDateStr(cur),
+      day: cur.getDate(),
+      inCurrentMonth: cur.getMonth() === monthIndex && cur.getFullYear() === year,
+    });
+  }
+  return cells;
+}
+
+function parseYearMonth(dateStr: string): { year: number; month: number } {
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (!Number.isNaN(d.getTime())) {
+    return { year: d.getFullYear(), month: d.getMonth() };
+  }
+  const now = new Date();
+  return { year: now.getFullYear(), month: now.getMonth() };
+}
+
+function formatMonthTitle(year: number, monthIndex: number, locale: ResolvedLocale): string {
+  if (locale === 'zh-CN') {
+    return `${year}年${monthIndex + 1}月`;
+  }
+  const enMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${enMonths[monthIndex] ?? ''} ${year}`;
+}
+
 export function computeRangeMinutes(
   startDate: string,
   startTime: string,
@@ -141,6 +197,9 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
   const t = getMessages(locale).timeRange;
   const isZh = locale === 'zh-CN';
   const [popover, setPopover] = useState<ActivePopover>(null);
+  const [viewMonth, setViewMonth] = useState<{ year: number; month: number }>(() =>
+    parseYearMonth(startDate || logicalToday),
+  );
   const rootRef = useRef<HTMLDivElement>(null);
   const activeSlotRef = useRef<HTMLButtonElement | null>(null);
 
@@ -168,8 +227,12 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
       requestAnimationFrame(() => {
         activeSlotRef.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
       });
+    } else if (popover === 'startDate') {
+      setViewMonth(parseYearMonth(startDate || logicalToday));
+    } else if (popover === 'dueDate') {
+      setViewMonth(parseYearMonth(dueDate || startDate || logicalToday));
     }
-  }, [popover]);
+  }, [popover, startDate, dueDate, logicalToday]);
 
   const effectiveStartDate = startDate || logicalToday;
   const effectiveDueDate = dueDate || startDate || logicalToday;
@@ -627,99 +690,175 @@ export const TimeRangePicker: React.FC<TimeRangePickerProps> = ({
         )}
       </div>
 
-      {/* Inline Date Popover (stays inside DOM so QuickCapture never loses focus) */}
-      {(popover === 'startDate' || popover === 'dueDate') && (
-        <div
-          className="absolute left-0 top-full mt-1 z-30 w-60 rounded-xl glass-surface p-2 shadow-xl space-y-1.5 fp-surface-enter"
-          style={{
-            backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
-            borderColor: 'var(--fp-border-strong)',
-          }}
-        >
-          <div className="flex items-center justify-between text-[10.5px] px-0.5" style={{ color: 'var(--fp-text-3)' }}>
-            <span>{popover === 'startDate' ? t.startDateHeader : t.endDateHeader}</span>
-            <span className="font-mono text-[10px]" style={{ color: 'var(--fp-accent)' }}>
-              {getWeekdayShort(popover === 'startDate' ? effectiveStartDate : effectiveDueDate, locale)}
-            </span>
-          </div>
-          <div className="grid grid-cols-4 gap-1">
-            {[
-              { label: t.today, val: logicalToday },
-              { label: t.tomorrow, val: offsetDaysDate(logicalToday, 1) },
-              { label: t.dayAfter, val: offsetDaysDate(logicalToday, 2) },
-              { label: isZh ? '+1周' : '+1w', val: offsetDaysDate(logicalToday, 7) },
-            ].map((opt) => {
-              const current =
-                popover === 'startDate' ? effectiveStartDate : effectiveDueDate;
-              const active = current === opt.val;
-              return (
-                <button
-                  key={opt.label}
-                  type="button"
-                  onClick={() =>
-                    handleSetDate(popover === 'startDate' ? 'start' : 'due', opt.val)
-                  }
-                  className="rounded-lg border py-1 text-[10.5px] transition-colors"
-                  style={
-                    active
-                      ? {
-                          borderColor: 'var(--fp-accent-border)',
-                          backgroundColor: 'var(--fp-accent-soft)',
-                          color: 'var(--fp-accent)',
-                          fontWeight: 500,
-                        }
-                      : {
-                          borderColor: 'var(--fp-border)',
-                          backgroundColor: 'var(--fp-card-subtle)',
-                          color: 'var(--fp-text-2)',
-                        }
-                  }
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+      {/* Inline Date Popover with Monthly Calendar Grid (stays inside DOM so QuickCapture never loses focus) */}
+      {(popover === 'startDate' || popover === 'dueDate') && (() => {
+        const isStart = popover === 'startDate';
+        const activeDate = isStart ? effectiveStartDate : effectiveDueDate;
+        const minDueDate = !isStart && startTime ? effectiveStartDate : '';
+        const calendarCells = buildMonthCalendarCells(viewMonth.year, viewMonth.month);
+        const weekdayLabels = isZh
+          ? ['一', '二', '三', '四', '五', '六', '日']
+          : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+        const quickDateOptions = [
+          { label: t.today, val: logicalToday },
+          { label: isZh ? '明天' : 'Tmrw', val: offsetDaysDate(logicalToday, 1) },
+          { label: t.dayAfter, val: offsetDaysDate(logicalToday, 2) },
+          { label: isZh ? '+1周' : '+1w', val: offsetDaysDate(logicalToday, 7) },
+          { label: isZh ? '+1月' : '+1m', val: offsetMonthsDate(logicalToday, 1) },
+        ];
+
+        const shiftMonth = (delta: number) => {
+          setViewMonth((prev) => {
+            const next = new Date(prev.year, prev.month + delta, 1);
+            return { year: next.getFullYear(), month: next.getMonth() };
+          });
+        };
+
+        return (
           <div
-            className="flex items-center justify-between gap-1 pt-1"
-            style={{ borderTop: '1px solid var(--fp-border)' }}
+            className="absolute left-0 top-full mt-1 z-30 w-[264px] max-w-[calc(100vw-2rem)] rounded-xl glass-surface p-2.5 shadow-xl space-y-2 fp-surface-enter"
+            style={{
+              backgroundColor: 'rgba(var(--fp-surface-rgb), 0.97)',
+              borderColor: 'var(--fp-border-strong)',
+            }}
           >
-            <button
-              type="button"
-              onClick={() => {
-                const base =
-                  popover === 'startDate' ? effectiveStartDate : effectiveDueDate;
-                handleSetDate(
-                  popover === 'startDate' ? 'start' : 'due',
-                  offsetDaysDate(base, -1),
+            <div className="flex items-center justify-between text-[10.5px] px-0.5" style={{ color: 'var(--fp-text-3)' }}>
+              <span>{isStart ? t.startDateHeader : t.endDateHeader}</span>
+              <span className="font-mono text-[10px]" style={{ color: 'var(--fp-accent)' }}>
+                {activeDate} · {getWeekdayShort(activeDate, locale)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-5 gap-1">
+              {quickDateOptions.map((opt) => {
+                const active = activeDate === opt.val;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => handleSetDate(isStart ? 'start' : 'due', opt.val)}
+                    className="rounded-lg border py-1 text-[10px] whitespace-nowrap transition-colors"
+                    style={
+                      active
+                        ? {
+                            borderColor: 'var(--fp-accent-border)',
+                            backgroundColor: 'var(--fp-accent-soft)',
+                            color: 'var(--fp-accent)',
+                            fontWeight: 600,
+                          }
+                        : {
+                            borderColor: 'var(--fp-border)',
+                            backgroundColor: 'var(--fp-card-subtle)',
+                            color: 'var(--fp-text-2)',
+                          }
+                    }
+                  >
+                    {opt.label}
+                  </button>
                 );
-              }}
-              className="p-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-hover)] transition-colors"
-              title={t.prevDayTitle}
+              })}
+            </div>
+
+            {/* Month Header */}
+            <div
+              className="flex items-center justify-between gap-1 pt-1.5"
+              style={{ borderTop: '1px solid var(--fp-border)' }}
             >
-              <ChevronLeft className="w-3 h-3" />
-            </button>
-            <span className="font-mono text-[11px] font-medium" style={{ color: 'var(--fp-accent)' }}>
-              {popover === 'startDate' ? effectiveStartDate : effectiveDueDate}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                const base =
-                  popover === 'startDate' ? effectiveStartDate : effectiveDueDate;
-                handleSetDate(
-                  popover === 'startDate' ? 'start' : 'due',
-                  offsetDaysDate(base, 1),
+              <button
+                type="button"
+                onClick={() => shiftMonth(-1)}
+                className="p-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-hover)] transition-colors"
+                title={isZh ? '上个月' : 'Previous month'}
+              >
+                <ChevronLeft className="w-3 h-3" />
+              </button>
+              <span className="text-[11.5px] font-semibold select-none" style={{ color: 'var(--fp-text)' }}>
+                {formatMonthTitle(viewMonth.year, viewMonth.month, locale)}
+              </span>
+              <button
+                type="button"
+                onClick={() => shiftMonth(1)}
+                className="p-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-hover)] transition-colors"
+                title={isZh ? '下个月' : 'Next month'}
+              >
+                <ChevronRight className="w-3 h-3" />
+              </button>
+            </div>
+
+            {/* Weekday Header */}
+            <div className="grid grid-cols-7 gap-0.5 text-center">
+              {weekdayLabels.map((wd) => (
+                <span
+                  key={wd}
+                  className="text-[9.5px] font-medium py-0.5 select-none"
+                  style={{ color: 'var(--fp-text-3)' }}
+                >
+                  {wd}
+                </span>
+              ))}
+            </div>
+
+            {/* Monthly Calendar Grid */}
+            <div className="grid grid-cols-7 gap-0.5">
+              {calendarCells.map((cell) => {
+                const isSelected = cell.dateStr === activeDate;
+                const isToday = cell.dateStr === logicalToday;
+                const isRangeEdge =
+                  effectiveDueDate > effectiveStartDate &&
+                  (cell.dateStr === effectiveStartDate || cell.dateStr === effectiveDueDate);
+                const isInRange =
+                  effectiveDueDate > effectiveStartDate &&
+                  cell.dateStr > effectiveStartDate &&
+                  cell.dateStr < effectiveDueDate;
+                const isBeforeMin = Boolean(minDueDate && cell.dateStr < minDueDate);
+
+                return (
+                  <button
+                    key={cell.dateStr}
+                    type="button"
+                    disabled={isBeforeMin}
+                    onClick={() => handleSetDate(isStart ? 'start' : 'due', cell.dateStr)}
+                    className="relative h-7 rounded-md text-[11px] font-mono tabular-nums transition-colors flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[var(--fp-card-hover)]"
+                    style={
+                      isSelected
+                        ? {
+                            backgroundColor: 'var(--fp-accent)',
+                            color: 'var(--fp-on-accent, #ffffff)',
+                            fontWeight: 600,
+                          }
+                        : isRangeEdge
+                          ? {
+                              backgroundColor: 'var(--fp-accent-soft)',
+                              border: '1px solid var(--fp-accent-border)',
+                              color: 'var(--fp-accent)',
+                              fontWeight: 600,
+                            }
+                          : isInRange
+                            ? {
+                                backgroundColor: 'var(--fp-accent-soft)',
+                                color: 'var(--fp-accent)',
+                              }
+                            : {
+                                color: cell.inCurrentMonth ? 'var(--fp-text)' : 'var(--fp-text-3)',
+                                opacity: cell.inCurrentMonth ? 1 : 0.45,
+                              }
+                    }
+                    title={cell.dateStr}
+                  >
+                    <span>{cell.day}</span>
+                    {isToday && !isSelected && (
+                      <span
+                        className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full"
+                        style={{ backgroundColor: 'var(--fp-accent)' }}
+                      />
+                    )}
+                  </button>
                 );
-              }}
-              className="p-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-hover)] transition-colors"
-              title={t.nextDayTitle}
-            >
-              <ChevronRight className="w-3 h-3" />
-            </button>
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Inline 2-Step Time Slot Grid + Quick Duration Popover */}
       {(popover === 'startTime' || popover === 'dueTime') && (

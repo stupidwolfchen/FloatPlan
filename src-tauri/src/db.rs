@@ -1,5 +1,5 @@
 use crate::source_window::SourceWindowMeta;
-use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc, Weekday};
+use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, NaiveDateTime, TimeZone, Utc, Weekday};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -53,14 +53,23 @@ fn next_recurrence_date(scheduled_date: &str, rule: &str, today_date: &str) -> O
     Some(date.format("%Y-%m-%d").to_string())
 }
 
+fn logical_date_for_local_dt(dt: DateTime<Local>, rollover_hour: u32) -> String {
+    let adjusted = dt - Duration::hours(rollover_hour as i64);
+    adjusted.date_naive().format("%Y-%m-%d").to_string()
+}
+
 fn logical_today_for_rollover(rollover_hour: u32) -> String {
-    let now = Local::now();
-    let date = if now.hour() < rollover_hour {
-        now.date_naive() - Duration::days(1)
-    } else {
-        now.date_naive()
-    };
-    date.format("%Y-%m-%d").to_string()
+    logical_date_for_local_dt(Local::now(), rollover_hour)
+}
+
+fn logical_day_start_utc(logical_date: &str, rollover_hour: u32) -> Option<DateTime<Utc>> {
+    let date = NaiveDate::parse_from_str(logical_date, "%Y-%m-%d").ok()?;
+    let naive = date.and_hms_opt(rollover_hour.clamp(0, 6), 0, 0)?;
+    let local_dt = Local
+        .from_local_datetime(&naive)
+        .earliest()
+        .or_else(|| Local.from_local_datetime(&naive).latest())?;
+    Some(local_dt.with_timezone(&Utc))
 }
 
 fn shift_rfc3339_by_days(ts: Option<&str>, delta_days: i64) -> Option<String> {
@@ -321,6 +330,8 @@ pub struct Settings {
     pub ai_api_port: u16,
     #[serde(default)]
     pub ai_api_token: String,
+    #[serde(default = "default_true")]
+    pub auto_complete_on_subtasks_done: bool,
 }
 
 impl Default for Settings {
@@ -360,6 +371,7 @@ impl Default for Settings {
             ai_api_enabled: true,
             ai_api_port: default_ai_api_port(),
             ai_api_token: String::new(),
+            auto_complete_on_subtasks_done: true,
         }
     }
 }
@@ -379,6 +391,8 @@ pub struct AppSnapshot {
     pub logical_today: String,
     pub today_tasks: Vec<Task>,
     pub rollover_tasks: Vec<Task>,
+    pub upcoming_tasks: Vec<Task>,
+    pub today_focused_sec: i64,
     pub settings: Settings,
     pub backup_status: BackupStatus,
 }
@@ -529,6 +543,12 @@ impl Database {
                 CREATE TABLE IF NOT EXISTS settings (
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS daily_focus_logs (
+                    logical_date TEXT PRIMARY KEY,
+                    focused_sec INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL
                 );
                 ",
             )
@@ -719,6 +739,37 @@ impl Database {
             }
         }
 
+        let upcoming_end = NaiveDate::parse_from_str(logical_today, "%Y-%m-%d")
+            .map(|d| (d + Duration::days(7)).format("%Y-%m-%d").to_string())
+            .unwrap_or_else(|_| logical_today.to_string());
+        let upcoming_sql = format!(
+            "
+                SELECT {TASK_SELECT_COLS}
+                FROM tasks
+                WHERE deleted_at IS NULL
+                  AND status = 'pending'
+                  AND scheduled_date > ?1
+                  AND scheduled_date <= ?2
+                ORDER BY scheduled_date ASC, manual_order ASC, created_at ASC
+            "
+        );
+        let mut upcoming_stmt = self
+            .conn
+            .prepare(&upcoming_sql)
+            .map_err(|e| format!("prepare upcoming: {e}"))?;
+        let upcoming_rows = upcoming_stmt
+            .query_map(params![logical_today, upcoming_end], task_from_row)
+            .map_err(|e| format!("query upcoming: {e}"))?;
+        let mut upcoming_tasks = Vec::new();
+        for task_res in upcoming_rows {
+            let mut task = task_res.map_err(|e| format!("read upcoming row: {e}"))?;
+            if let Some(subs) = all_subtasks.get(&task.id) {
+                task.subtasks = subs.clone();
+            }
+            upcoming_tasks.push(task);
+        }
+
+        let today_focused_sec = self.get_daily_focused_sec(logical_today);
         let settings = self.get_settings()?;
         let backup_status = self.get_backup_status();
 
@@ -726,6 +777,8 @@ impl Database {
             logical_today: logical_today.to_string(),
             today_tasks,
             rollover_tasks,
+            upcoming_tasks,
+            today_focused_sec,
             settings,
             backup_status,
         })
@@ -1044,13 +1097,79 @@ impl Database {
         self.get_task_by_id(&input.id)
     }
 
-    fn settle_elapsed(existing: &Task, now: DateTime<Utc>) -> i64 {
-        let delta = existing
-            .focus_started_at
-            .as_deref()
-            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-            .map(|started| (now - started.with_timezone(&Utc)).num_seconds().max(0))
-            .unwrap_or(0);
+    fn record_focus_segment(
+        &self,
+        started_at: DateTime<Utc>,
+        ended_at: DateTime<Utc>,
+        rollover_hour: u32,
+    ) {
+        if ended_at <= started_at {
+            return;
+        }
+        let rollover = rollover_hour.clamp(0, 6);
+        let mut cursor = started_at;
+        let now_iso = Utc::now().to_rfc3339();
+        while cursor < ended_at {
+            let cursor_local = cursor.with_timezone(&Local);
+            let logical_date = logical_date_for_local_dt(cursor_local, rollover);
+            let next_date_naive = NaiveDate::parse_from_str(&logical_date, "%Y-%m-%d")
+                .ok()
+                .map(|d| d + Duration::days(1));
+            let next_boundary_utc = next_date_naive
+                .and_then(|d| logical_day_start_utc(&d.format("%Y-%m-%d").to_string(), rollover))
+                .filter(|b| *b > cursor)
+                .unwrap_or(ended_at);
+            let seg_end = if next_boundary_utc < ended_at {
+                next_boundary_utc
+            } else {
+                ended_at
+            };
+            let seg_sec = (seg_end - cursor).num_seconds().max(0);
+            if seg_sec > 0 {
+                let _ = self.conn.execute(
+                    "
+                    INSERT INTO daily_focus_logs (logical_date, focused_sec, updated_at)
+                    VALUES (?1, ?2, ?3)
+                    ON CONFLICT(logical_date) DO UPDATE SET
+                        focused_sec = daily_focus_logs.focused_sec + excluded.focused_sec,
+                        updated_at = excluded.updated_at
+                    ",
+                    params![logical_date, seg_sec, now_iso],
+                );
+            }
+            if seg_end <= cursor {
+                break;
+            }
+            cursor = seg_end;
+        }
+    }
+
+    pub fn get_daily_focused_sec(&self, logical_today: &str) -> i64 {
+        self.conn
+            .query_row(
+                "SELECT focused_sec FROM daily_focus_logs WHERE logical_date = ?1",
+                params![logical_today],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+    }
+
+    fn settle_elapsed_and_log(&self, existing: &Task, now: DateTime<Utc>) -> i64 {
+        let Some(started_str) = existing.focus_started_at.as_deref() else {
+            return existing.actual_sec;
+        };
+        let Some(started) = DateTime::parse_from_rfc3339(started_str).ok() else {
+            return existing.actual_sec;
+        };
+        let started_utc = started.with_timezone(&Utc);
+        let delta = (now - started_utc).num_seconds().max(0);
+        if delta > 0 {
+            let rollover = self
+                .get_settings()
+                .map(|s| s.rollover_hour.clamp(0, 6) as u32)
+                .unwrap_or(4);
+            self.record_focus_segment(started_utc, now, rollover);
+        }
         existing.actual_sec + delta
     }
 
@@ -1071,7 +1190,7 @@ impl Database {
                 )
                 .map_err(|e| format!("reopen task: {e}"))?;
         } else {
-            let total_sec = Self::settle_elapsed(&existing, now_dt);
+            let total_sec = self.settle_elapsed_and_log(&existing, now_dt);
             self.conn
                 .execute(
                     "
@@ -1209,7 +1328,7 @@ impl Database {
                 .map_err(|e| format!("start focus: {e}"))?;
         } else if existing.focus_started_at.is_some() {
             // Pause focus while keeping task in parallel focus set
-            let total_sec = Self::settle_elapsed(&existing, now_dt);
+            let total_sec = self.settle_elapsed_and_log(&existing, now_dt);
             self.conn
                 .execute(
                     "
@@ -1242,7 +1361,7 @@ impl Database {
         let existing = self.get_task_by_id(id)?;
         let now_dt = Utc::now();
         let now = now_dt.to_rfc3339();
-        let total_sec = Self::settle_elapsed(&existing, now_dt);
+        let total_sec = self.settle_elapsed_and_log(&existing, now_dt);
 
         self.conn
             .execute(
@@ -1282,7 +1401,7 @@ impl Database {
         let now = now_dt.to_rfc3339();
         let mut count = 0usize;
         for task in running {
-            let total_sec = Self::settle_elapsed(&task, now_dt);
+            let total_sec = self.settle_elapsed_and_log(&task, now_dt);
             self.conn
                 .execute(
                     "UPDATE tasks SET focus_started_at = NULL, actual_sec = ?1, updated_at = ?2 WHERE id = ?3",
@@ -1347,7 +1466,7 @@ impl Database {
             }
             _ => {
                 // waiting / needs_attention: settle and pause active focus timer
-                let total_sec = Self::settle_elapsed(&existing, now_dt);
+                let total_sec = self.settle_elapsed_and_log(&existing, now_dt);
                 let msg = attention_message
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
@@ -1464,7 +1583,7 @@ impl Database {
         let existing = self.get_task_by_id(id)?;
         let now_dt = Utc::now();
         let now = now_dt.to_rfc3339();
-        let total_sec = Self::settle_elapsed(&existing, now_dt);
+        let total_sec = self.settle_elapsed_and_log(&existing, now_dt);
 
         self.conn
             .execute(
@@ -1535,7 +1654,7 @@ impl Database {
                         .ok()
                         .map(|dt| (dt + Duration::days(1)).to_rfc3339())
                 });
-                let total_sec = Self::settle_elapsed(&existing, now_utc);
+                let total_sec = self.settle_elapsed_and_log(&existing, now_utc);
                 self.conn
                     .execute(
                         "
@@ -1670,6 +1789,31 @@ impl Database {
                 params![if sub.completed { 1 } else { 0 }, subtask_id],
             )
             .map_err(|e| format!("toggle subtask: {e}"))?;
+
+        let auto_complete = self
+            .get_settings()
+            .map(|s| s.auto_complete_on_subtasks_done)
+            .unwrap_or(true);
+        if auto_complete {
+            let (total_count, incomplete_count): (i64, i64) = self
+                .conn
+                .query_row(
+                    "SELECT COUNT(*), COALESCE(SUM(CASE WHEN completed = 0 THEN 1 ELSE 0 END), 0) FROM subtasks WHERE task_id = ?1",
+                    params![sub.task_id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap_or((0, 0));
+            if total_count > 0 {
+                if let Ok(parent) = self.get_task_by_id(&sub.task_id) {
+                    if incomplete_count == 0 && parent.status == "pending" {
+                        let _ = self.toggle_complete(&sub.task_id)?;
+                    } else if incomplete_count > 0 && parent.status == "completed" {
+                        let _ = self.toggle_complete(&sub.task_id)?;
+                    }
+                }
+            }
+        }
+
         Ok(sub)
     }
 
@@ -1983,6 +2127,7 @@ fn normalize_priority(raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Timelike;
 
     #[test]
     fn crud_subtasks_and_cascade() {
@@ -2417,5 +2562,98 @@ mod tests {
         assert_eq!(nd.date_naive(), NaiveDate::from_ymd_opt(2026, 12, 13).unwrap());
         assert_eq!(nd.hour(), 1);
         assert_eq!((nd - ns).num_hours(), 3);
+    }
+
+    #[test]
+    fn daily_focus_logs_split_across_rollover_and_reset_per_day() {
+        let db = Database::open_in_memory(None).expect("open memory db");
+        let start_utc = Local
+            .with_ymd_and_hms(2026, 12, 10, 3, 50, 0)
+            .single()
+            .unwrap()
+            .with_timezone(&Utc);
+        let end_utc = Local
+            .with_ymd_and_hms(2026, 12, 10, 4, 20, 0)
+            .single()
+            .unwrap()
+            .with_timezone(&Utc);
+
+        // With rollover_hour = 4: 03:50..04:00 (10m) belongs to 2026-12-09; 04:00..04:20 (20m) belongs to 2026-12-10
+        db.record_focus_segment(start_utc, end_utc, 4);
+        assert_eq!(db.get_daily_focused_sec("2026-12-09"), 600);
+        assert_eq!(db.get_daily_focused_sec("2026-12-10"), 1200);
+        assert_eq!(db.get_daily_focused_sec("2026-12-11"), 0);
+
+        let snap_day10 = db.get_snapshot("2026-12-10").unwrap();
+        assert_eq!(snap_day10.today_focused_sec, 1200);
+        let snap_day11 = db.get_snapshot("2026-12-11").unwrap();
+        assert_eq!(snap_day11.today_focused_sec, 0);
+    }
+
+    #[test]
+    fn toggle_subtask_bidirectional_auto_complete_respects_setting() {
+        let db = Database::open_in_memory(None).expect("open memory db");
+        let task = db
+            .create_task(CreateTaskInput {
+                title: "拆解需求".to_string(),
+                priority: Some("P1".to_string()),
+                estimated_min: None,
+                start_at: None,
+                due_at: None,
+                notes: None,
+                scheduled_date: "2026-12-14".to_string(),
+                recurrence: None,
+                source_app: None,
+            })
+            .unwrap();
+        let s1 = db.add_subtask(&task.id, "步骤 1").unwrap();
+        let s2 = db.add_subtask(&task.id, "步骤 2").unwrap();
+
+        // Default setting is enabled: completing s1 keeps parent pending; completing s2 auto-completes parent
+        db.toggle_subtask(&s1.id).unwrap();
+        assert_eq!(db.get_task_by_id(&task.id).unwrap().status, "pending");
+        db.toggle_subtask(&s2.id).unwrap();
+        assert_eq!(db.get_task_by_id(&task.id).unwrap().status, "completed");
+
+        // Unchecking s1 auto-reopens parent to pending
+        db.toggle_subtask(&s1.id).unwrap();
+        assert_eq!(db.get_task_by_id(&task.id).unwrap().status, "pending");
+
+        // Disable setting: completing all subtasks leaves parent pending
+        let mut settings = db.get_settings().unwrap();
+        settings.auto_complete_on_subtasks_done = false;
+        db.save_settings(settings).unwrap();
+
+        db.toggle_subtask(&s1.id).unwrap();
+        assert_eq!(db.get_task_by_id(&task.id).unwrap().status, "pending");
+    }
+
+    #[test]
+    fn snapshot_includes_upcoming_7_days_only() {
+        let db = Database::open_in_memory(None).expect("open memory db");
+        let make = |title: &str, date: &str| {
+            db.create_task(CreateTaskInput {
+                title: title.to_string(),
+                priority: Some("P2".to_string()),
+                estimated_min: None,
+                start_at: None,
+                due_at: None,
+                notes: None,
+                scheduled_date: date.to_string(),
+                recurrence: None,
+                source_app: None,
+            })
+            .unwrap()
+        };
+        let _today = make("Today", "2026-12-14");
+        let t_tomorrow = make("Tomorrow", "2026-12-15");
+        let t_day7 = make("Day7", "2026-12-21");
+        let _t_day8 = make("Day8", "2026-12-22");
+
+        let snap = db.get_snapshot("2026-12-14").unwrap();
+        assert_eq!(snap.today_tasks.len(), 1);
+        assert_eq!(snap.upcoming_tasks.len(), 2);
+        assert_eq!(snap.upcoming_tasks[0].id, t_tomorrow.id);
+        assert_eq!(snap.upcoming_tasks[1].id, t_day7.id);
     }
 }

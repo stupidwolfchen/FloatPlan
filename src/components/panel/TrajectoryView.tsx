@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Flame, Share2, Sparkles } from 'lucide-react';
+import { Flame, Share2, Sparkles } from 'lucide-react';
 import type { AiActivityEvent, Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
 import { formatPriorityBadge } from '../../lib/appearance';
@@ -78,7 +78,6 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
   const isZh = locale === 'zh-CN';
   const [rangeDays, setRangeDays] = useState<7 | 30>(7);
   const [selectedDate, setSelectedDate] = useState<string>(logicalToday);
-  const [copiedDigest, setCopiedDigest] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const sharePresence = useAnimatedPresence(shareOpen, 165);
 
@@ -304,37 +303,6 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
     locale,
   ]);
 
-  const handleCopyDigest = async () => {
-    const titleLine = isZh
-      ? `## 微澜专注复盘（近 ${rangeDays} 天 · 截至 ${logicalToday}）`
-      : `## RippleDesk Focus Digest (Last ${rangeDays} Days · ${logicalToday})`;
-    const summaryLine = isZh
-      ? `- 累计专注：**${formatFocusedDuration(totalFocusedSec, locale)}**｜完成事项：**${totalCompleted} 项**（含 ${highPriorityDone} 项高优）｜活跃：**${activeDays} 天**`
-      : `- Focused: **${formatFocusedDuration(totalFocusedSec, locale)}** | Completed: **${totalCompleted}** (${highPriorityDone} high-priority) | Active: **${activeDays} days**`;
-    const insightLine = isZh ? `- 节律洞察：${echoInsight}` : `- Insight: ${echoInsight}`;
-    const itemLines = highlights.slice(0, 8).map((h) => {
-      const dur = h.task.actualSec > 0 ? ` (${formatFocusedDuration(h.task.actualSec, locale)})` : '';
-      return `- [x] [${h.dateStr}] ${h.task.title}${dur}`;
-    });
-    const md = [
-      titleLine,
-      '',
-      summaryLine,
-      insightLine,
-      ...(itemLines.length > 0
-        ? ['', isZh ? '### 近期高光完成' : '### Recent Highlights', ...itemLines]
-        : []),
-    ].join('\n');
-
-    try {
-      await navigator.clipboard.writeText(md);
-      setCopiedDigest(true);
-      window.setTimeout(() => setCopiedDigest(false), 1800);
-    } catch {
-      // Clipboard unavailable
-    }
-  };
-
   const formatHighlightDate = (dateStr: string, completedAt: string | null) => {
     const timeStr =
       completedAt && !Number.isNaN(Date.parse(completedAt))
@@ -441,21 +409,6 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
           >
             <Share2 className="w-3 h-3" />
             <span>{isZh ? '图文分享' : 'Share Card'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleCopyDigest()}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-opacity hover:opacity-90"
-            style={{
-              backgroundColor: copiedDigest ? 'var(--fp-emerald-soft)' : 'var(--fp-card-subtle)',
-              border: `1px solid ${copiedDigest ? 'var(--fp-emerald-border)' : 'var(--fp-border)'}`,
-              color: copiedDigest ? 'var(--fp-emerald)' : 'var(--fp-text-2)',
-            }}
-            title={isZh ? '复制 Markdown 格式的专注复盘与周报摘要' : 'Copy Markdown focus digest'}
-          >
-            {copiedDigest ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-            <span>{copiedDigest ? (isZh ? '已复制' : 'Copied') : isZh ? '复盘文本' : 'Digest'}</span>
           </button>
         </div>
       </div>

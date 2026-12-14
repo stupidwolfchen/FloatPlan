@@ -27,7 +27,7 @@ import {
   playCompletionSound,
   playSoftChime,
 } from './lib/reminders';
-import { getTaskElapsedSec } from './lib/sorting';
+import { computeTodayFocusedSec } from './lib/sorting';
 import { ambientSound } from './lib/ambientSound';
 import { computeNextOccurrenceDate, formatNextDateFriendly, normalizeRecurrence } from './lib/recurrence';
 import {
@@ -520,8 +520,13 @@ const MainAppView: React.FC = () => {
 
   // Calm 60-second refresh for today's accumulated focused duration
   const hasActiveFocusTimer = useMemo(
-    () => focusedTasks.some((t) => t.focusStartedAt !== null),
-    [focusedTasks],
+    () =>
+      Boolean(
+        snapshot &&
+          (snapshot.todayTasks.some((t) => t.status === 'pending' && t.focusStartedAt !== null) ||
+            snapshot.rolloverTasks.some((t) => t.status === 'pending' && t.focusStartedAt !== null)),
+      ),
+    [snapshot],
   );
 
   useEffect(() => {
@@ -529,14 +534,11 @@ const MainAppView: React.FC = () => {
     if (!hasActiveFocusTimer) return;
     const id = window.setInterval(() => setFocusTickNow(new Date()), 60_000);
     return () => window.clearInterval(id);
-  }, [hasActiveFocusTimer, snapshot?.todayTasks]);
+  }, [hasActiveFocusTimer, snapshot?.todayTasks, snapshot?.rolloverTasks]);
 
   const todayFocusedSec = useMemo(() => {
     if (!snapshot) return 0;
-    return snapshot.todayTasks.reduce(
-      (sum, task) => sum + getTaskElapsedSec(task, focusTickNow),
-      0,
-    );
+    return computeTodayFocusedSec(snapshot, focusTickNow);
   }, [snapshot, focusTickNow]);
 
   const startUndoTimer = useCallback(() => {
@@ -791,22 +793,49 @@ const MainAppView: React.FC = () => {
 
   const handleToggleSubtask = async (subtaskId: string) => {
     const prevSnapshot = snapshot;
+    const autoComplete = prevSnapshot?.settings.autoCompleteOnSubtasksDone !== false;
     let becomingCompleted = false;
+    const applySubtaskToggle = (tasks: Task[]) =>
+      tasks.map((t) => {
+        if (!t.subtasks.some((s) => s.id === subtaskId)) return t;
+        const nextSubtasks = t.subtasks.map((s) => {
+          if (s.id !== subtaskId) return s;
+          becomingCompleted = !s.completed;
+          return { ...s, completed: !s.completed };
+        });
+        let nextStatus = t.status;
+        let nextIsFocused = t.isFocused;
+        let nextFocusStartedAt = t.focusStartedAt;
+        let nextCompletedAt = t.completedAt;
+        if (autoComplete && nextSubtasks.length > 0) {
+          const allDone = nextSubtasks.every((s) => s.completed);
+          if (allDone && t.status === 'pending') {
+            nextStatus = 'completed';
+            nextIsFocused = false;
+            nextFocusStartedAt = null;
+            nextCompletedAt = new Date().toISOString();
+          } else if (!allDone && t.status === 'completed') {
+            nextStatus = 'pending';
+            nextCompletedAt = null;
+          }
+        }
+        return {
+          ...t,
+          subtasks: nextSubtasks,
+          status: nextStatus,
+          isFocused: nextIsFocused,
+          focusStartedAt: nextFocusStartedAt,
+          completedAt: nextCompletedAt,
+        };
+      });
+
     setSnapshot((prev) => {
       if (!prev) return prev;
       return {
         ...prev,
-        todayTasks: prev.todayTasks.map((t) => {
-          if (!t.subtasks.some((s) => s.id === subtaskId)) return t;
-          return {
-            ...t,
-            subtasks: t.subtasks.map((s) => {
-              if (s.id !== subtaskId) return s;
-              becomingCompleted = !s.completed;
-              return { ...s, completed: !s.completed };
-            }),
-          };
-        }),
+        todayTasks: applySubtaskToggle(prev.todayTasks),
+        rolloverTasks: applySubtaskToggle(prev.rolloverTasks),
+        upcomingTasks: applySubtaskToggle(prev.upcomingTasks ?? []),
       };
     });
     if (becomingCompleted && !presentationDndRef.current && prevSnapshot?.settings.soundEnabled) {
