@@ -14,7 +14,7 @@
     </a>
     &nbsp;
     <a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">
-      <img src="https://img.shields.io/badge/Download%20v0.1.5-GitHub%20Releases-10B981?style=for-the-badge&logo=github&logoColor=white" alt="Download Latest" />
+      <img src="https://img.shields.io/badge/Download%20v0.1.6-GitHub%20Releases-10B981?style=for-the-badge&logo=github&logoColor=white" alt="Download Latest" />
     </a>
   </p>
 
@@ -226,6 +226,7 @@ cargo tauri build                               # build .exe (NSIS) & .msi insta
 
 | Version | Date | Highlights |
 | --- | --- | --- |
+| **v0.1.6** | 2026-12-14 | Added `daily_focus_logs` for automatic daily focus time reset across rollover hour, bidirectional subtask auto-completion (toggleable in General Settings), collapsible 7-day Upcoming list on the Today panel, Calendar history view (Completed / Unfinished & Abandoned), and full monthly calendar grid with `+1m` shortcut in `TimeRangePicker`; fixed capsule edge-docking lock & drag snap-back to the left edge, share modal copy-image text overlap, and added cross-platform CI governance & release workflow upgrades. |
 | **v0.1.5** | 2026-12-13 | Streamlined Settings into 4 functional tabs; unified capsule size, edge-peek, and rest/task reminder previews to appear at the real capsule screen position with strictly non-activating click-through behavior; redesigned watercolor recap posters (`3:4` mobile & `16:9` desktop); fixed hover toolbar wrapping/scrollbars across all 3 sizes, macOS export/backup freezes, IME candidate visibility, and full v0.1.5 audit items. |
 | **v0.1.4** | 2026-12-12 | Added interactive onboarding tasks & 30s Quick Guide, full-stack recurring tasks (daily/weekdays/weekly) with Calendar projections, offline ambient soundscapes (rain/stream/forest), 1-click Screen-Share DND, periodic Edge Peek, and "Wrap Up Today" exit ritual; eliminated macOS rapid-expand capsule clipping. |
 | **v0.1.3** | 2026-12-11 | Rebranded to **RippleDesk (微澜)**; Apple Bento visual redesign with 8 contrast-audited themes & 5 font presets; added Calendar view, Journey insights & watercolor share posters, priority-tinted capsule accents, live NLP-to-tag sync, and 1-hour Recently Deleted restore. |

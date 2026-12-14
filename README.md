@@ -14,7 +14,7 @@
     </a>
     &nbsp;
     <a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">
-      <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20v0.1.5-GitHub%20Releases-10B981?style=for-the-badge&logo=github&logoColor=white" alt="下载最新版" />
+      <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20v0.1.6-GitHub%20Releases-10B981?style=for-the-badge&logo=github&logoColor=white" alt="下载最新版" />
     </a>
   </p>
 
@@ -226,6 +226,7 @@ cargo tauri build                               # 生成 .exe (NSIS) 与 .msi �
 
 | 版本 | 日期 | 核心更新摘要 |
 | --- | --- | --- |
+| **v0.1.6** | 2026-12-14 | 新增 `daily_focus_logs` 每日专注时长按跨日结转点自动归零、子任务全完成双向自动联动主任务（可在通用设置开关）、今日面板「未来 7 天规划」分组、日历历史日期已完成/未完成回溯与完整月历日期选择器（含 `+1月`）；彻底修复悬浮胶囊默认锁死左贴边与拖拽回弹、图文分享「复制图片」字体重叠，并补齐跨平台 CI 校验与发布流水线。 |
 | **v0.1.5** | 2026-12-13 | 精简设置页为 4 大功能标签；胶囊尺寸、贴边轻探与休息/任务提醒预览统一在真实胶囊位置弹出且严格非激活/可穿透；轨迹海报重绘为手机 `3:4` + 电脑 `16:9` 水彩双版式；修复三档胶囊悬停工具栏换行与滚动条、macOS 导出/备份卡死及输入法候选框遮挡，完成全链路体验审计修复。 |
 | **v0.1.4** | 2026-12-12 | 新增可交互新手示范与 30 秒速查卡、全栈周期任务（每日/工作日/每周）与日历未来推演、离线白噪音（微雨/溪流/林风）、一键投屏免打扰、边缘贴边定时轻探与「今日收工」退出仪式；根治 macOS 胶囊快速展开裁切问题。 |
 | **v0.1.3** | 2026-12-11 | 品牌焕新为「微澜 RippleDesk」；Apple Bento 视觉重构与 8 套对比度校准主题、5 套字体；新增日历视图、轨迹复盘与水彩隐私分享海报、胶囊优先级配色联动、自然语言与标签双向同步及 1 小时最近删除撤回。 |
