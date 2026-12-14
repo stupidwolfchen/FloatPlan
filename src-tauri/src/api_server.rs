@@ -349,7 +349,6 @@ fn handle_connection(
     let (status, payload, mutated) =
         dispatch_route(&req.method, raw_path, raw_query, &req.body, db, bound_port);
 
-    write_json_response(&mut stream, status, &payload);
     if mutated {
         on_mutated();
         if status < 300 {
@@ -443,6 +442,8 @@ fn handle_connection(
             }
         }
     }
+
+    write_json_response(&mut stream, status, &payload);
 }
 
 fn is_authorized(headers: &HashMap<String, String>, expected_token: &str) -> bool {
