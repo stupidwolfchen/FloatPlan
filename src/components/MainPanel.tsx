@@ -40,7 +40,10 @@ import {
   type AppearanceMode,
   getPriorityOptions,
   isPrioritySelected,
+  type PetDisplayMode,
+  type PetVariantId,
 } from '../lib/appearance';
+import { CompanionPetButton, resolveAutoPetMood } from './CompanionPet';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import {
   formatRecurrenceWithWeekday,
@@ -218,6 +221,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
     () => loadAppearancePrefs().showFocusStateBadges,
   );
+  const [petMode, setPetMode] = useState<PetDisplayMode>(
+    () => loadAppearancePrefs().petMode,
+  );
+  const [petVariant, setPetVariant] = useState<PetVariantId>(
+    () => loadAppearancePrefs().petVariant,
+  );
   const [showAiLog, setShowAiLog] = useState(false);
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   const [activeView, setActiveView] = useState<'today' | 'calendar' | 'trajectory'>('today');
@@ -296,6 +305,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setIsDarkTheme(resolved.isDark);
       setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
+      setPetMode(prefs.petMode);
+      setPetVariant(prefs.petVariant);
     });
   }, []);
 
@@ -878,6 +889,20 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             >
               {isZh ? '微澜' : 'RippleDesk'}
             </h1>
+            {petMode !== 'off' && !presentationDnd && (
+              <CompanionPetButton
+                variant={petVariant}
+                mood={resolveAutoPetMood({
+                  isFocusing: focusedTasks.some((t) => t.focusStartedAt !== null),
+                  hasReminder: Boolean(activePeriodicReminder || activeTaskAlert),
+                  allDoneToday: pendingTasks.length === 0 && completedTasks.length > 0,
+                })}
+                locale={locale}
+                size={24}
+                showBubble
+                bubbleAlign="left"
+              />
+            )}
             {(settings.aiApiEnabled || aiActivities.length > 0) && (
               <div ref={aiLogRef} className="relative">
                 <button

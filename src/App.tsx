@@ -349,7 +349,7 @@ const MainAppView: React.FC = () => {
           if (!prefersReducedMotion()) {
             setModeTransition(targetMode === 'capsule' ? 'to-capsule' : 'to-panel');
             await new Promise<void>((resolve) =>
-              window.setTimeout(resolve, targetMode === 'capsule' ? 110 : 95),
+              window.setTimeout(resolve, targetMode === 'capsule' ? 55 : 50),
             );
           }
           await api.setWindowMode(targetMode);

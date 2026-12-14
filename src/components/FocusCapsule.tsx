@@ -30,7 +30,20 @@ import type {
   Task,
 } from '../types';
 import { api, isTauriEnv } from '../lib/api';
-import { loadAppearancePrefs, shouldShowFocusState, subscribeAppearance } from '../lib/appearance';
+import {
+  loadAppearancePrefs,
+  shouldShowFocusState,
+  subscribeAppearance,
+  type PetDisplayMode,
+  type PetVariantId,
+} from '../lib/appearance';
+import { CompanionPetButton, CompanionPetVisual, resolveAutoPetMood } from './CompanionPet';
+import {
+  arbitrateAiSquad,
+  listAiSquadSessions,
+  type AiSquadSession,
+  type AiSquadToggles,
+} from '../lib/aiSquad';
 import { computeCapsuleToolbarLayout, getFocusStateBadgeLabel } from '../lib/capsuleToolbarLayout';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { useImeGuard } from '../lib/ime';
@@ -203,7 +216,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       setSubtasksOpen(false);
       setSubtasksClosing(false);
       subtasksCloseTimerRef.current = null;
-    }, 175);
+    }, 115);
   };
 
   const toggleSubtasks = () => {
@@ -231,6 +244,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   );
   const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
     () => loadAppearancePrefs().showFocusStateBadges,
+  );
+  const [petMode, setPetMode] = useState<PetDisplayMode>(
+    () => loadAppearancePrefs().petMode,
+  );
+  const [petVariant, setPetVariant] = useState<PetVariantId>(
+    () => loadAppearancePrefs().petVariant,
   );
   const [aiPulseActive, setAiPulseActive] = useState(false);
   const [celebrating, setCelebrating] = useState<{ taskId: string; title: string } | null>(null);
@@ -342,13 +361,60 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const pointerDragRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
   const mountedAtRef = useRef<number>(Date.now());
   const lastSeenAiIdRef = useRef<string | null>(latestAiActivity?.id ?? null);
+  const [aiSquadPrefs, setAiSquadPrefs] = useState<AiSquadToggles>(() => {
+    const p = loadAppearancePrefs();
+    return {
+      aiSquadEnabled: p.aiSquadEnabled,
+      aiSquadCapsuleHud: p.aiSquadCapsuleHud,
+      aiSquadGroupByRepo: p.aiSquadGroupByRepo,
+      aiSquadPetSync: p.aiSquadPetSync,
+      aiSquadQuietFilter: p.aiSquadQuietFilter,
+      aiSquadForegroundSuppress: p.aiSquadForegroundSuppress,
+      aiSquadLongTaskCelebrate: p.aiSquadLongTaskCelebrate,
+    };
+  });
+  const [aiSquadSessions, setAiSquadSessions] = useState<AiSquadSession[]>([]);
 
   useEffect(() => {
     return subscribeAppearance((prefs) => {
       setAutoCarousel(prefs.capsuleAutoCarousel);
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
+      setPetMode(prefs.petMode);
+      setPetVariant(prefs.petVariant);
+      setAiSquadPrefs({
+        aiSquadEnabled: prefs.aiSquadEnabled,
+        aiSquadCapsuleHud: prefs.aiSquadCapsuleHud,
+        aiSquadGroupByRepo: prefs.aiSquadGroupByRepo,
+        aiSquadPetSync: prefs.aiSquadPetSync,
+        aiSquadQuietFilter: prefs.aiSquadQuietFilter,
+        aiSquadForegroundSuppress: prefs.aiSquadForegroundSuppress,
+        aiSquadLongTaskCelebrate: prefs.aiSquadLongTaskCelebrate,
+      });
     });
   }, []);
+
+  useEffect(() => {
+    if (!aiSquadPrefs.aiSquadEnabled || !isTauriEnv()) {
+      setAiSquadSessions([]);
+      return;
+    }
+    let cancelled = false;
+    const pull = () => {
+      void listAiSquadSessions(aiSquadPrefs.aiSquadQuietFilter)
+        .then((snap) => {
+          if (!cancelled) setAiSquadSessions(snap.sessions);
+        })
+        .catch(() => {});
+    };
+    pull();
+    const timer = window.setInterval(pull, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [aiSquadPrefs.aiSquadEnabled, aiSquadPrefs.aiSquadQuietFilter]);
+
+  const aiSquadArb = arbitrateAiSquad(aiSquadSessions, aiSquadPrefs);
 
   // Gentle non-intrusive shimmer ONLY when a genuinely new AI event arrives while in capsule mode
   useEffect(() => {
@@ -389,7 +455,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           undockAnimTimerRef.current = window.setTimeout(() => {
             undockAnimTimerRef.current = null;
             setUndockingAnim(false);
-          }, 400);
+          }, 190);
         }
       }).then((fn) => unlisteners.push(fn));
       listen<{ taskId?: string }>('focus-attention-pulse', (ev) => {
@@ -515,7 +581,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     undockAnimTimerRef.current = window.setTimeout(() => {
       undockAnimTimerRef.current = null;
       setUndockingAnim(false);
-    }, 400);
+    }, 190);
   };
 
   const triggerDockCollapse = () => {
@@ -537,7 +603,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       setDockingOut(false);
       setCollapsed(true);
       void api.setCapsuleCollapsed(true);
-    }, 210);
+    }, 130);
   };
 
   const triggerUndockExpand = async (expandHoverAfter = false, passivePeek = false) => {
@@ -552,23 +618,21 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       // Fall back to UI expand even if window IPC reports an error
     } finally {
       window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          undockingInFlightRef.current = false;
-          setPassivePeeking(passivePeek);
-          setCollapsed(false);
-          startUndockAnimation();
-          if (expandHoverAfter && !passivePeek) {
-            if (postUndockHoverTimerRef.current) {
-              window.clearTimeout(postUndockHoverTimerRef.current);
-            }
-            postUndockHoverTimerRef.current = window.setTimeout(() => {
-              postUndockHoverTimerRef.current = null;
-              if (pointerInsideRef.current && !collapsedRef.current && !passivePeekingRef.current) {
-                setHovered(true);
-              }
-            }, 280);
+        undockingInFlightRef.current = false;
+        setPassivePeeking(passivePeek);
+        setCollapsed(false);
+        startUndockAnimation();
+        if (expandHoverAfter && !passivePeek) {
+          if (postUndockHoverTimerRef.current) {
+            window.clearTimeout(postUndockHoverTimerRef.current);
           }
-        });
+          postUndockHoverTimerRef.current = window.setTimeout(() => {
+            postUndockHoverTimerRef.current = null;
+            if (pointerInsideRef.current && !collapsedRef.current && !passivePeekingRef.current) {
+              setHovered(true);
+            }
+          }, 100);
+        }
       });
     }
   };
@@ -819,7 +883,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }
     if (hovered && !collapsed) return;
     clearEnterTimer();
-    const delayMs = collapsed ? 260 : 240;
+    const delayMs = collapsed ? 65 : 100;
     enterTimerRef.current = window.setTimeout(() => {
       enterTimerRef.current = null;
       if (!pointerInsideRef.current) return;
@@ -848,7 +912,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       if (!pointerInsideRef.current) {
         setHovered(false);
       }
-    }, 340);
+    }, 220);
   };
 
   // Fallback dismissal for non-activating floating windows where WKWebView/OS may drop DOM mouseleave
@@ -1140,7 +1204,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           style={{ borderColor: 'var(--fp-accent-border)' }}
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <Coffee className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-accent)' }} />
+            {petMode === 'both' ? (
+              <CompanionPetVisual variant={petVariant} mood="reminder" size={20} />
+            ) : (
+              <Coffee className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-accent)' }} />
+            )}
             <span
               className="text-[11.5px] font-medium truncate select-text"
               style={{ color: 'var(--fp-text)' }}
@@ -1416,14 +1484,23 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         >
           {hasPending ? (
             <>
-              <span
-                className="w-2 h-2 rounded-full shrink-0 fp-idle-breathe"
-                style={{
-                  backgroundColor: topPending
-                    ? getCapsulePriorityPalette(topPending.priority).color
-                    : 'var(--fp-accent)',
-                }}
-              />
+              {petMode === 'both' ? (
+                <CompanionPetButton
+                  variant={petVariant}
+                  mood={aiSquadArb.moodOverride ?? resolveAutoPetMood({ isFocusing: false, allDoneToday: false })}
+                  locale={locale}
+                  size={20}
+                />
+              ) : (
+                <span
+                  className="w-2 h-2 rounded-full shrink-0 fp-idle-breathe"
+                  style={{
+                    backgroundColor: topPending
+                      ? getCapsulePriorityPalette(topPending.priority).color
+                      : 'var(--fp-accent)',
+                  }}
+                />
+              )}
               <span
                 className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/idletitle:text-[var(--fp-accent)]`}
                 style={{ color: 'var(--fp-text)' }}
@@ -2017,7 +2094,49 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         }`}
         title={primaryTask.attentionMessage ?? primaryTask.title}
       >
-        <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" accentColor={capsuleAccentColor} />
+        {petMode === 'both' ? (
+          <CompanionPetButton
+            variant={petVariant}
+            mood={aiSquadArb.moodOverride ?? resolveAutoPetMood({ isFocusing: isRunning })}
+            locale={locale}
+            size={20}
+          />
+        ) : (
+          <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" accentColor={capsuleAccentColor} />
+        )}
+        {aiSquadPrefs.aiSquadEnabled &&
+          aiSquadPrefs.aiSquadCapsuleHud &&
+          aiSquadArb.activeCount > 0 && (
+            <span
+              className={`shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold border ${
+                aiSquadArb.pendingApprovalCount > 0
+                  ? 'border-[var(--fp-amber-border,rgba(217,119,6,0.38))] bg-[var(--fp-amber-soft,rgba(217,119,6,0.13))] text-[var(--fp-amber,#b45309)]'
+                  : 'border-[var(--fp-border-strong)] bg-[var(--fp-card)] text-[var(--fp-text-2)]'
+              }`}
+              title={
+                aiSquadArb.primary
+                  ? `${aiSquadArb.primary.repo} · ${aiSquadArb.primary.stage}`
+                  : undefined
+              }
+            >
+              {settings.capsuleSize !== 'compact' && aiSquadArb.pendingApprovalCount === 0 && (
+                <span className="inline-flex items-center gap-0.5">
+                  {aiSquadArb.visibleDots.map((color: string, idx: number) => (
+                    <span
+                      key={idx}
+                      className="inline-block w-1.5 h-1.5 rounded-full"
+                      style={{ backgroundColor: color }}
+                    />
+                  ))}
+                </span>
+              )}
+              <span>
+                {aiSquadArb.pendingApprovalCount > 0
+                  ? `${aiSquadArb.pendingApprovalCount} ${locale === 'zh-CN' ? '待审' : 'Wait'}`
+                  : `${aiSquadArb.activeCount} AI`}
+              </span>
+            </span>
+          )}
         <span
           className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/captitle:text-[var(--fp-accent)]`}
           style={{ color: 'var(--fp-text)' }}

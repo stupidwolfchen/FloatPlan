@@ -1,4 +1,5 @@
 mod ai_service;
+mod ai_squad;
 mod api_server;
 mod cli;
 mod commands;
@@ -12,6 +13,7 @@ pub use cli::run_cli;
 pub use mcp_server::run_mcp_stdio;
 
 use ai_service::{build_ai_integration_info, AiIntegrationInfo};
+use ai_squad::{detect_local_ai_tools as probe_local_ai_tools, AiSquadEventInput, AiSquadSession, AiSquadSnapshot, DetectedAiTool};
 use api_server::{ApiServerState, OnTasksMutated};
 use db::{AppSnapshot, CreateTaskInput, Database, Settings, Subtask, Task, UpdateTaskInput};
 use std::fs;
@@ -810,6 +812,59 @@ fn get_ai_integration_info(
 }
 
 #[tauri::command]
+fn detect_local_ai_tools() -> Vec<DetectedAiTool> {
+    probe_local_ai_tools()
+}
+
+#[tauri::command]
+fn list_ai_squad_sessions(
+    quiet_filter: Option<bool>,
+    api_server: State<'_, ApiServerState>,
+) -> Result<AiSquadSnapshot, String> {
+    let store = api_server.ai_squad();
+    let mut guard = store
+        .lock()
+        .map_err(|_| "ai_squad lock poisoned".to_string())?;
+    Ok(guard.snapshot(quiet_filter.unwrap_or(true)))
+}
+
+#[tauri::command]
+fn upsert_ai_squad_event(
+    app: AppHandle,
+    event: AiSquadEventInput,
+    api_server: State<'_, ApiServerState>,
+) -> Result<AiSquadSession, String> {
+    let store = api_server.ai_squad();
+    let session = {
+        let mut guard = store
+            .lock()
+            .map_err(|_| "ai_squad lock poisoned".to_string())?;
+        guard.upsert_event(event)
+    };
+    let _ = app.emit("ai-squad-updated", &session);
+    Ok(session)
+}
+
+#[tauri::command]
+fn dismiss_ai_squad_session(
+    app: AppHandle,
+    session_id: String,
+    api_server: State<'_, ApiServerState>,
+) -> Result<bool, String> {
+    let store = api_server.ai_squad();
+    let removed = {
+        let mut guard = store
+            .lock()
+            .map_err(|_| "ai_squad lock poisoned".to_string())?;
+        guard.dismiss(&session_id)
+    };
+    if removed {
+        let _ = app.emit("ai-squad-updated", serde_json::json!({ "dismissed": session_id }));
+    }
+    Ok(removed)
+}
+
+#[tauri::command]
 fn regenerate_ai_api_token(
     app: AppHandle,
     state: State<DbState>,
@@ -1541,6 +1596,10 @@ pub fn run() {
             import_from_file,
             get_ai_integration_info,
             regenerate_ai_api_token,
+            detect_local_ai_tools,
+            list_ai_squad_sessions,
+            upsert_ai_squad_event,
+            dismiss_ai_squad_session,
             commands::window::open_sub_window,
         ])
         .build(tauri::generate_context!())

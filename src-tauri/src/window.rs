@@ -1041,12 +1041,30 @@ pub fn set_capsule_layout_window(
         _ => (clamped_x, clamped_y),
     };
 
-    let frame_epoch = next_main_window_frame_epoch();
-    mark_programmatic_move(240);
-    win.set_size(LogicalSize::new(clamped_w, win_h))
-        .map_err(|e| format!("set_capsule_layout size: {e}"))?;
-    let _ = win.set_position(LogicalPosition::new(cx, cy));
-    refresh_macos_window_frame(&win, clamped_w, win_h, cx, cy, Some(frame_epoch));
+    // Skip redundant native resize/reposition when the window already matches the target frame
+    // (e.g., right after undocking from the edge strip), avoiding a second OS frame flush.
+    let same_frame = if let (Ok(cur_size), Ok(cur_pos)) = (win.outer_size(), win.outer_position()) {
+        let cur_w = cur_size.width as f64 / scale;
+        let cur_h = cur_size.height as f64 / scale;
+        let cur_x = cur_pos.x as f64 / scale;
+        let cur_y = cur_pos.y as f64 / scale;
+        (cur_w - clamped_w).abs() <= 1.0
+            && (cur_h - win_h).abs() <= 1.0
+            && (cur_x - cx).abs() <= 1.0
+            && (cur_y - cy).abs() <= 1.0
+            && (last_top - new_top_extra).abs() <= 0.5
+    } else {
+        false
+    };
+
+    if !same_frame {
+        let frame_epoch = next_main_window_frame_epoch();
+        mark_programmatic_move(240);
+        win.set_size(LogicalSize::new(clamped_w, win_h))
+            .map_err(|e| format!("set_capsule_layout size: {e}"))?;
+        let _ = win.set_position(LogicalPosition::new(cx, cy));
+        refresh_macos_window_frame(&win, clamped_w, win_h, cx, cy, Some(frame_epoch));
+    }
 
     if let Some(layout_state) = app.try_state::<CapsuleLayoutState>() {
         if let Ok(mut lock) = layout_state.0.lock() {

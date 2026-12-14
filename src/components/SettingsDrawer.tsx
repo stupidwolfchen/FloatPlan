@@ -34,6 +34,7 @@ import { api } from '../lib/api';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { isRemindersMuted } from '../lib/reminders';
 import { ThemeTypographySection } from './settings/ThemeTypographySection';
+import { AiSquadSettingsCard } from './AiSquadSettingsCard';
 import { CompactTimeSelect } from './TimeRangePicker';
 import {
   loadAppearancePrefs,
@@ -1304,6 +1305,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   }}
                 />
               </div>
+
+              <AiSquadSettingsCard locale={locale} aiApiEnabled={settings.aiApiEnabled} />
 
               <div className="pt-2 border-t border-[var(--fp-border)] space-y-1.5">
                 <div className="flex items-center gap-1.5">
