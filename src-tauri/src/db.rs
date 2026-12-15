@@ -1066,21 +1066,23 @@ impl Database {
                 }
                 trimmed
             }
-            None => existing.title,
+            None => existing.title.clone(),
         };
         let priority = input
             .priority
             .as_deref()
             .map(normalize_priority)
-            .unwrap_or(existing.priority);
+            .unwrap_or_else(|| existing.priority.clone());
         let estimated_min = input.estimated_min.unwrap_or(existing.estimated_min);
-        let start_at = input.start_at.unwrap_or(existing.start_at);
-        let due_at = input.due_at.unwrap_or(existing.due_at);
-        let notes = input.notes.unwrap_or(existing.notes);
-        let scheduled_date = input.scheduled_date.unwrap_or(existing.scheduled_date);
+        let start_at = input.start_at.unwrap_or_else(|| existing.start_at.clone());
+        let due_at = input.due_at.unwrap_or_else(|| existing.due_at.clone());
+        let notes = input.notes.unwrap_or_else(|| existing.notes.clone());
+        let scheduled_date = input
+            .scheduled_date
+            .unwrap_or_else(|| existing.scheduled_date.clone());
         let recurrence = match input.recurrence {
             Some(opt) => normalize_recurrence(opt.as_deref()),
-            None => existing.recurrence,
+            None => existing.recurrence.clone(),
         };
         let now_utc = Utc::now();
         let now = now_utc.to_rfc3339();
