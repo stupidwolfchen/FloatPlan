@@ -76,7 +76,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
       title: isEn ? 'Recurring Rhythms' : '重复任务（每日 / 工作日 / 每周）',
       badge: isEn ? 'Auto-schedule' : '自动续期',
       body: isEn
-        ? 'Mark a task Daily, Weekdays, or Weekly. Once checked off, RippleDesk automatically schedules the next occurrence with its subtasks reset.'
+        ? 'Mark a task Daily, Weekdays, or Weekly. Once checked off, Floating Todo automatically schedules the next occurrence with its subtasks reset.'
         : '给日报、周会或习惯设置周期后，每次勾选完成都会自动排入下一期（工作日自动跳过周末），并重置子步骤。',
     },
     {
@@ -137,7 +137,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
             </span>
             <div>
               <h2 className="text-[13.5px] font-semibold leading-tight" style={{ color: 'var(--fp-text)' }}>
-                {isEn ? '30-Second Quick Guide' : '微澜 30 秒速查卡'}
+                {isEn ? '30-Second Quick Guide' : '微澜待办 30 秒速查卡'}
               </h2>
               <p className="text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
                 {isEn ? 'Core gestures, shortcuts & calm focus rituals' : '核心手势、快捷键与沉浸玩法'}

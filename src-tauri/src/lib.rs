@@ -6,6 +6,7 @@ mod commands;
 mod db;
 mod mcp_server;
 mod platform;
+mod screen_state;
 mod source_window;
 mod window;
 
@@ -18,6 +19,7 @@ use api_server::{ApiServerState, OnTasksMutated};
 use db::{AppSnapshot, CreateTaskInput, Database, Settings, Subtask, Task, UpdateTaskInput};
 use std::fs;
 use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 #[cfg(not(target_os = "macos"))]
@@ -42,6 +44,7 @@ use window::{
 
 pub struct DbState(pub Arc<Mutex<Database>>);
 pub struct PresentationDndState(pub Mutex<bool>);
+pub struct ScreenMonitorStopState(pub Arc<AtomicBool>);
 
 pub struct TrayMenuHandles {
     pub primary_item: MenuItem<tauri::Wry>,
@@ -965,9 +968,9 @@ fn resolve_tray_primary_label_localized(
 ) -> &'static str {
     if dnd_enabled || !visible {
         if is_en {
-            "Open RippleDesk"
+            "Open Floating Todo"
         } else {
-            "打开微澜主面板"
+            "打开微澜待办主面板"
         }
     } else if window_mode == "capsule" {
         if is_en {
@@ -1017,7 +1020,7 @@ fn sync_tray_menu_state(
         .unwrap_or(true);
     let primary_label = resolve_tray_primary_label_localized(&mode, dnd, visible, is_en);
     let dnd_label = if is_en { "Presentation DND" } else { "投屏免打扰" };
-    let quit_label = if is_en { "Quit RippleDesk" } else { "退出微澜" };
+    let quit_label = if is_en { "Quit Floating Todo" } else { "退出微澜待办" };
     let qc_shortcut = quick_capture_shortcut
         .map(str::to_string)
         .or_else(|| db_settings.as_ref().map(|s| s.shortcut_quick_capture.clone()));
@@ -1071,7 +1074,7 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
     let quit_item = MenuItem::with_id(
         app,
         "quit",
-        if is_en { "Quit RippleDesk" } else { "退出微澜" },
+        if is_en { "Quit Floating Todo" } else { "退出微澜待办" },
         true,
         None::<&str>,
     )
@@ -1096,7 +1099,7 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
-        .tooltip("微澜 RippleDesk")
+        .tooltip("微澜待办 Floating Todo")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "primary_window_action" => {
                 let was_dnd = app
@@ -1490,6 +1493,14 @@ pub fn run() {
                 }
             });
 
+            let screen_stop = Arc::new(AtomicBool::new(false));
+            app.manage(ScreenMonitorStopState(Arc::clone(&screen_stop)));
+            screen_state::spawn_screen_state_monitor(
+                Arc::clone(&db_arc),
+                app.handle().clone(),
+                screen_stop,
+            );
+
             if let Some(main_win) = app.get_webview_window("main") {
                 let app_handle = app.handle().clone();
                 main_win.on_window_event(move |event| {
@@ -1606,6 +1617,9 @@ pub fn run() {
         .expect("error while building FloatPlan")
         .run(|app_handle, event| {
             if let tauri::RunEvent::Exit = event {
+                if let Some(stop_state) = app_handle.try_state::<ScreenMonitorStopState>() {
+                    stop_state.0.store(true, Ordering::Relaxed);
+                }
                 if let Some(srv) = app_handle.try_state::<ApiServerState>() {
                     srv.stop();
                 }
@@ -1627,7 +1641,7 @@ mod tests {
 
     #[test]
     fn serializes_reminder_popup_payload_and_panel_width() {
-        assert_eq!(PANEL_WIDTH, 420.0);
+        assert_eq!(PANEL_WIDTH, 460.0);
         let payload = ReminderPopupPayload {
             kind: "task".to_string(),
             id: "r1".to_string(),
@@ -1745,8 +1759,8 @@ mod tests {
     fn resolves_dynamic_tray_primary_labels() {
         assert_eq!(resolve_tray_primary_label("panel", false, true), "收起为时间胶囊");
         assert_eq!(resolve_tray_primary_label("capsule", false, true), "展开主面板");
-        assert_eq!(resolve_tray_primary_label("panel", true, false), "打开微澜主面板");
-        assert_eq!(resolve_tray_primary_label("capsule", false, false), "打开微澜主面板");
+        assert_eq!(resolve_tray_primary_label("panel", true, false), "打开微澜待办主面板");
+        assert_eq!(resolve_tray_primary_label("capsule", false, false), "打开微澜待办主面板");
 
         assert_eq!(
             resolve_tray_primary_label_localized("panel", false, true, true),
@@ -1758,7 +1772,7 @@ mod tests {
         );
         assert_eq!(
             resolve_tray_primary_label_localized("panel", true, false, true),
-            "Open RippleDesk"
+            "Open Floating Todo"
         );
     }
 

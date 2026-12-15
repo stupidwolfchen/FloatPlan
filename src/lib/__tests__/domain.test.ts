@@ -5,6 +5,7 @@ import { detectClipboardSnippet, getLogicalDateString, parseQuickCaptureInput, r
 import {
   evaluatePeriodicReminders,
   isWithinActiveWindow,
+  isWithinQuietRanges,
   type PeriodicReminderState,
 } from '../periodicReminders';
 import { collectDueReminders, isRemindersMuted } from '../reminders';
@@ -370,6 +371,38 @@ describe('Periodic reminders and menu bar title', () => {
     ).toBe('rest');
   });
 
+  it('excludes quiet ranges (e.g. lunch break) and restarts interval timer afterward', () => {
+    const ruleWithQuiet: PeriodicReminder = {
+      ...restRule,
+      intervalMin: 30,
+      quietRanges: [
+        { startTime: '12:00', endTime: '13:30' },
+        { startTime: '15:30', endTime: '15:45' },
+      ],
+    };
+
+    // Monday 2026-12-07
+    expect(isWithinQuietRanges(ruleWithQuiet, new Date(2026, 11, 7, 11, 59, 0))).toBe(false);
+    expect(isWithinQuietRanges(ruleWithQuiet, new Date(2026, 11, 7, 12, 0, 0))).toBe(true);
+    expect(isWithinQuietRanges(ruleWithQuiet, new Date(2026, 11, 7, 12, 45, 0))).toBe(true);
+    // Right at 13:30 end boundary, quiet range ends and reminders resume
+    expect(isWithinQuietRanges(ruleWithQuiet, new Date(2026, 11, 7, 13, 30, 0))).toBe(false);
+    // Second quiet range
+    expect(isWithinQuietRanges(ruleWithQuiet, new Date(2026, 11, 7, 15, 35, 0))).toBe(true);
+
+    expect(isWithinActiveWindow(ruleWithQuiet, new Date(2026, 11, 7, 12, 30, 0))).toBe(false);
+    expect(isWithinActiveWindow(ruleWithQuiet, new Date(2026, 11, 7, 13, 30, 0))).toBe(true);
+
+    // Evaluate across lunch break: timer starts at 11:40, would fire at 12:10 normally, but suppressed in 12:00-13:30 and reset
+    const stateMap = new Map<string, PeriodicReminderState>();
+    expect(evaluatePeriodicReminders([ruleWithQuiet], stateMap, new Date(2026, 11, 7, 11, 40, 0))).toBeNull();
+    expect(evaluatePeriodicReminders([ruleWithQuiet], stateMap, new Date(2026, 11, 7, 12, 15, 0))).toBeNull();
+    // Exiting lunch break at 13:30 resets interval clock rather than firing immediately
+    expect(evaluatePeriodicReminders([ruleWithQuiet], stateMap, new Date(2026, 11, 7, 13, 30, 0))).toBeNull();
+    // Fires 30m after resuming at 14:00
+    expect(evaluatePeriodicReminders([ruleWithQuiet], stateMap, new Date(2026, 11, 7, 14, 0, 0))?.id).toBe('rest');
+  });
+
   it('computes task progress preferring subtasks over estimated duration', () => {
     const now = new Date('2026-12-07T10:15:00Z');
     const withSubs = makeTask({
@@ -508,7 +541,7 @@ describe('Periodic reminders and menu bar title', () => {
     });
     const alerts = collectDueReminders([startTask], new Set(), now);
     expect(alerts).toHaveLength(1);
-    expect(alerts[0].title).toBe('微澜 开始提醒');
+    expect(alerts[0].title).toBe('微澜待办 开始提醒');
     expect(alerts[0].body).toContain('3 分钟后开始');
   });
 

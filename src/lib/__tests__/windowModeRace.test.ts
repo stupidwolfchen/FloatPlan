@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-const PANEL_W = 420;
-const PANEL_H = 660;
-const MIN_PANEL_W = 400;
+const PANEL_W = 460;
+const PANEL_H = 680;
+const MIN_PANEL_W = 440;
 const MIN_PANEL_H = 540;
 const CAPSULE_HOVER_W = 280;
 const CAPSULE_HOVER_H = 72; // 34px pill + 38px hover toolbar

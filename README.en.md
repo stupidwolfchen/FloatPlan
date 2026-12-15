@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="src-tauri/icons/128x128.png" width="76" alt="RippleDesk (微澜)" />
-  <h1>RippleDesk · 微澜</h1>
+  <img src="src-tauri/icons/128x128.png" width="76" alt="Floating Todo (微澜待办)" />
+  <h1>Floating Todo · 微澜待办</h1>
   <p><strong>Keep today gently afloat. Turn focus into quiet ripples.</strong></p>
   <p>A lightweight, local-first floating focus &amp; daily task companion for macOS &amp; Windows.<br />Edge-peeking Focus Capsule, plain-language Quick Capture, recurring tasks &amp; Calendar, offline ambient soundscapes, watercolor recap posters, and optional AI integration.</p>
 
@@ -14,7 +14,7 @@
     </a>
     &nbsp;
     <a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">
-      <img src="https://img.shields.io/badge/Download%20v0.1.6-GitHub%20Releases-10B981?style=for-the-badge&logo=github&logoColor=white" alt="Download Latest" />
+      <img src="https://img.shields.io/badge/Download%20v0.1.7-GitHub%20Releases-10B981?style=for-the-badge&logo=github&logoColor=white" alt="Download Latest" />
     </a>
   </p>
 

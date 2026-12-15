@@ -100,15 +100,15 @@ export function collectDueReminders(
         title:
           kind === 'start'
             ? isEn
-              ? 'RippleDesk Start Reminder'
-              : '微澜 开始提醒'
+              ? 'Floating Todo Start Reminder'
+              : '微澜待办 开始提醒'
             : hasP0
               ? isEn
-                ? 'RippleDesk Urgent Alert'
-                : '微澜 紧急提醒'
+                ? 'Floating Todo Urgent Alert'
+                : '微澜待办 紧急提醒'
               : isEn
-                ? 'RippleDesk Task Reminder'
-                : '微澜 任务提醒',
+                ? 'Floating Todo Task Reminder'
+                : '微澜待办 任务提醒',
         body,
         isUrgent: hasP0,
         taskIds: [task.id],
@@ -121,8 +121,8 @@ export function collectDueReminders(
     {
       key: `batch:${minuteBucket}`,
       title: isEn
-        ? `RippleDesk · ${candidates.length} Task Alerts`
-        : `微澜 · ${candidates.length} 项任务时间提醒`,
+        ? `Floating Todo · ${candidates.length} Task Alerts`
+        : `微澜待办 · ${candidates.length} 项任务时间提醒`,
       body: titles + (candidates.length > 3 ? (isEn ? ' ...' : ' 等') : ''),
       isUrgent: hasP0,
       taskIds: candidates.map((c) => c.task.id),

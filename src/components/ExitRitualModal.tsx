@@ -44,7 +44,7 @@ function buildFarewellCopy(
       ? '夜深了，今天就到这里吧'
       : icon === 'evening'
         ? '辛苦了，今日已可安心收工'
-        : '暂别片刻，微澜为你守好进度';
+        : '暂别片刻，微澜待办为你守好进度';
 
   let whisper: string;
   if (pendingCount === 0 && completedCount > 0) {

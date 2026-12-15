@@ -1112,6 +1112,15 @@ svg.lucide {
   transform-origin: left center;
 }
 
+.fp-peek-countdown-55 {
+  animation: fp-edge-peek-countdown 5.5s linear forwards;
+  transform-origin: left center;
+}
+
+.fp-peek-care-glow {
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.34), 0 8px 22px rgba(245, 158, 11, 0.16);
+}
+
 @keyframes fp-edge-peek-countdown {
   from {
     transform: scaleX(1);
@@ -1128,7 +1137,8 @@ svg.lucide {
   .fp-backdrop-enter,
   .fp-backdrop-exit,
   .fp-modal-exit,
-  .fp-edge-peek-bar {
+  .fp-edge-peek-bar,
+  .fp-peek-countdown-55 {
     animation: none !important;
   }
 }
@@ -1227,5 +1237,69 @@ svg.lucide {
     0% { opacity: 0; transform: translateY(2px) scale(0.7); }
     35% { opacity: 1; transform: translateY(-1px) scale(1.08); }
     100% { opacity: 0; transform: translateY(-5px) scale(0.9); }
+  }
+
+  .fp-pet-morning-stretch {
+    animation: fp-pet-morning-stretch 4.8s ease-in-out infinite;
+    will-change: transform;
+  }
+  @keyframes fp-pet-morning-stretch {
+    0%, 72%, 100% { transform: translateY(0) scale(1, 1); }
+    82% { transform: translateY(-2.5px) scale(0.94, 1.09); }
+    91% { transform: translateY(0.5px) scale(1.04, 0.96); }
+  }
+
+  .fp-pet-ear-twitch {
+    animation: fp-pet-ear-twitch 6.4s ease-in-out infinite;
+  }
+  @keyframes fp-pet-ear-twitch {
+    0%, 84%, 100% { transform: rotate(0deg); }
+    89% { transform: rotate(-6deg); }
+    94% { transform: rotate(5deg); }
+  }
+
+  .fp-pet-sun-pulse {
+    animation: fp-pet-sun-pulse 3.8s ease-in-out infinite;
+  }
+  @keyframes fp-pet-sun-pulse {
+    0%, 100% { opacity: 0.72; transform: scale(0.96); }
+    50% { opacity: 1; transform: scale(1.06); }
+  }
+
+  .fp-pet-steam {
+    animation: fp-pet-steam 2.4s ease-in-out infinite;
+  }
+  @keyframes fp-pet-steam {
+    0% { opacity: 0.15; transform: translateY(1.5px); }
+    50% { opacity: 0.85; transform: translateY(-0.8px); }
+    100% { opacity: 0.15; transform: translateY(-2.5px); }
+  }
+
+  .fp-pet-evening-glow {
+    animation: fp-pet-evening-glow 4.5s ease-in-out infinite;
+  }
+  @keyframes fp-pet-evening-glow {
+    0%, 100% { opacity: 0.65; transform: scale(0.98); }
+    50% { opacity: 0.95; transform: scale(1.05); }
+  }
+
+  .fp-pet-zzz {
+    animation: fp-pet-zzz 2.8s ease-in-out infinite;
+  }
+  @keyframes fp-pet-zzz {
+    0% { opacity: 0.25; transform: translate(0px, 1.5px) scale(0.86); }
+    55% { opacity: 0.95; transform: translate(1.2px, -1.5px) scale(1); }
+    100% { opacity: 0.2; transform: translate(2.2px, -3.5px) scale(0.9); }
+  }
+
+  .fp-pet-sparkle {
+    animation: fp-pet-sparkle 2.4s ease-in-out infinite;
+  }
+  .fp-pet-sparkle-delay {
+    animation: fp-pet-sparkle 2.4s ease-in-out 1.1s infinite;
+  }
+  @keyframes fp-pet-sparkle {
+    0%, 100% { opacity: 0.4; transform: scale(0.75) rotate(0deg); }
+    50% { opacity: 1; transform: scale(1.15) rotate(18deg); }
   }
 }

@@ -163,20 +163,23 @@ export const CapsulePreviewWindow: React.FC = () => {
   return (
     <div
       onClick={dismissNow}
-      className={`h-screen w-screen bg-transparent p-[1px] flex items-center justify-center select-none pointer-events-none ${
+      className={`h-screen w-screen bg-transparent p-[1px] flex flex-col justify-start select-none pointer-events-none ${
         exiting ? 'fp-preview-exit' : ''
       }`}
     >
       <div
         key={`${payload.kind}-${payload.capsuleSize}-${payload.runId}`}
         data-dock-edge={payload.dockEdge}
-        className={`relative overflow-hidden w-full ${spec.pillHeightClass} ${spec.pxClass} rounded-full glass-capsule flex items-center justify-between gap-2 ${
-          payload.kind === 'edge_peek' ? 'fp-undock-spring' : 'fp-surface-enter'
+        className={`relative overflow-hidden w-full ${spec.pillHeightClass} ${spec.pxClass} rounded-full glass-capsule flex items-center justify-between gap-2 shrink-0 ${
+          payload.kind === 'edge_peek' ? 'fp-undock-spring fp-peek-care-glow' : 'fp-surface-enter'
         }`}
         style={{
           backgroundColor: `rgba(var(--fp-capsule-rgb), ${opacity})`,
-          borderColor: 'var(--fp-accent-border)',
-          backgroundImage: 'linear-gradient(96deg, var(--fp-accent-soft) 0%, transparent 60%)',
+          borderColor: payload.kind === 'edge_peek' ? 'rgba(245, 158, 11, 0.45)' : 'var(--fp-accent-border)',
+          backgroundImage:
+            payload.kind === 'edge_peek'
+              ? 'linear-gradient(96deg, rgba(245, 158, 11, 0.14) 0%, transparent 62%)'
+              : 'linear-gradient(96deg, var(--fp-accent-soft) 0%, transparent 60%)',
         }}
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -191,11 +194,11 @@ export const CapsulePreviewWindow: React.FC = () => {
           >
             {payload.kind === 'edge_peek'
               ? isZh
-                ? '贴边轻探预览 · 5秒后自动收回'
-                : 'Edge Peek · auto-hides in 5s'
+                ? '正在专注当前任务'
+                : 'Focusing current task'
               : isZh
-                ? `微澜时间胶囊 · ${spec.labelZh}`
-                : `Focus Capsule · ${spec.labelEn}`}
+                ? `微澜待办时间胶囊 · ${spec.labelZh}`
+                : `Floating Todo Capsule · ${spec.labelEn}`}
           </span>
         </div>
 
@@ -208,14 +211,35 @@ export const CapsulePreviewWindow: React.FC = () => {
         >
           {isZh ? '预览' : 'Preview'}
         </span>
+      </div>
 
-        {payload.kind === 'edge_peek' && (
+      {payload.kind === 'edge_peek' && (
+        <div
+          className="mt-1 relative overflow-hidden rounded-2xl glass-capsule px-2.5 py-1.5 flex items-center gap-1.5 text-[10.5px] fp-spring-enter"
+          style={{
+            backgroundColor: `rgba(var(--fp-capsule-rgb), ${opacity})`,
+            borderColor: 'rgba(245, 158, 11, 0.36)',
+            backgroundImage: 'linear-gradient(96deg, rgba(245, 158, 11, 0.10) 0%, transparent 72%)',
+          }}
+        >
+          <span
+            className="shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold"
+            style={{
+              backgroundColor: 'rgba(245, 158, 11, 0.16)',
+              color: 'var(--fp-amber, #b45309)',
+            }}
+          >
+            {isZh ? '探个头' : 'Peek'}
+          </span>
+          <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+            {isZh ? '探个头看看你，喝口水歇歇眼～' : 'Just peeking in — hydrate & rest your eyes'}
+          </span>
           <span
             className="pointer-events-none absolute bottom-0 left-3 right-3 h-[2px] rounded-full fp-edge-peek-bar"
-            style={{ backgroundColor: 'var(--fp-accent)' }}
+            style={{ backgroundColor: 'var(--fp-amber, #f59e0b)' }}
           />
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

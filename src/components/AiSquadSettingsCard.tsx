@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import {
   AppearancePrefs,
   loadAppearancePrefs,
@@ -14,6 +15,7 @@ import {
 interface AiSquadSettingsCardProps {
   locale: 'zh-CN' | 'en';
   aiApiEnabled: boolean;
+  extraDisplayControls?: React.ReactNode;
 }
 
 function TogglePill({
@@ -55,12 +57,14 @@ function TogglePill({
 export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
   locale,
   aiApiEnabled,
+  extraDisplayControls,
 }) => {
   const isZh = locale === 'zh-CN';
   const [prefs, setPrefs] = useState<AppearancePrefs>(() => loadAppearancePrefs());
   const [tools, setTools] = useState<DetectedAiTool[]>([]);
   const [scanning, setScanning] = useState(false);
   const [showUninstalled, setShowUninstalled] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [pulseNotice, setPulseNotice] = useState<string | null>(null);
 
   useEffect(() => subscribeAppearance(setPrefs), []);
@@ -184,49 +188,7 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
         />
       </div>
 
-      {/* Group 1: Display & Sync Dimension */}
-      <div className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-2.5 space-y-2">
-        <div className="text-[10.5px] font-semibold text-[var(--fp-accent)]">
-          {isZh ? '展示与联动维度' : 'Display & Sync'}
-        </div>
-        {displaySwitches.map((item) => (
-          <div key={item.key} className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-[11.5px] text-[var(--fp-text)]">{item.title}</div>
-              <div className="text-[10px] text-[var(--fp-text-3)]">{item.desc}</div>
-            </div>
-            <TogglePill
-              checked={Boolean(prefs[item.key])}
-              disabled={!squadActive}
-              onChange={(v) => updateToggle(item.key, v as never)}
-              label={item.title}
-            />
-          </div>
-        ))}
-      </div>
-
-      {/* Group 2: Anti-Disturbance & Filtering Dimension */}
-      <div className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-2.5 space-y-2">
-        <div className="text-[10.5px] font-semibold text-[var(--fp-accent)]">
-          {isZh ? '防打扰与静默过滤维度' : 'Anti-Disturbance & Filtering'}
-        </div>
-        {antiNoiseSwitches.map((item) => (
-          <div key={item.key} className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-[11.5px] text-[var(--fp-text)]">{item.title}</div>
-              <div className="text-[10px] text-[var(--fp-text-3)]">{item.desc}</div>
-            </div>
-            <TogglePill
-              checked={Boolean(prefs[item.key])}
-              disabled={!squadActive}
-              onChange={(v) => updateToggle(item.key, v as never)}
-              label={item.title}
-            />
-          </div>
-        ))}
-      </div>
-
-      {/* Group 3: Local AI Auto-Discovery */}
+      {/* Local AI Auto-Discovery */}
       <div className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -331,6 +293,73 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
 
         {pulseNotice && (
           <div className="text-[10.5px] text-[var(--fp-accent)]">{pulseNotice}</div>
+        )}
+      </div>
+
+      {/* Collapsible Display & Anti-Noise Granular Switches */}
+      <div className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setDetailsOpen((o) => !o)}
+          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left hover:bg-[var(--fp-card)] transition-colors"
+        >
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--fp-text)]">
+            {detailsOpen ? (
+              <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+            )}
+            <span>{isZh ? '展示与防打扰细项' : 'Display & Anti-Noise Rules'}</span>
+          </span>
+          <span className="text-[10px] font-mono text-[var(--fp-text-3)]">
+            {isZh ? '6 项策略' : '6 rules'}
+          </span>
+        </button>
+
+        {detailsOpen && (
+          <div className="px-2.5 pb-2.5 pt-1 border-t border-[var(--fp-border)] space-y-2.5">
+            {extraDisplayControls}
+
+            <div className="space-y-2">
+              <div className="text-[10.5px] font-semibold text-[var(--fp-accent)]">
+                {isZh ? '展示与联动维度' : 'Display & Sync'}
+              </div>
+              {displaySwitches.map((item) => (
+                <div key={item.key} className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11.5px] text-[var(--fp-text)]">{item.title}</div>
+                    <div className="text-[10px] text-[var(--fp-text-3)]">{item.desc}</div>
+                  </div>
+                  <TogglePill
+                    checked={Boolean(prefs[item.key])}
+                    disabled={!squadActive}
+                    onChange={(v) => updateToggle(item.key, v as never)}
+                    label={item.title}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-2 border-t border-[var(--fp-border)] space-y-2">
+              <div className="text-[10.5px] font-semibold text-[var(--fp-accent)]">
+                {isZh ? '防打扰与静默过滤维度' : 'Anti-Disturbance & Filtering'}
+              </div>
+              {antiNoiseSwitches.map((item) => (
+                <div key={item.key} className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11.5px] text-[var(--fp-text)]">{item.title}</div>
+                    <div className="text-[10px] text-[var(--fp-text-3)]">{item.desc}</div>
+                  </div>
+                  <TogglePill
+                    checked={Boolean(prefs[item.key])}
+                    disabled={!squadActive}
+                    onChange={(v) => updateToggle(item.key, v as never)}
+                    label={item.title}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
         )}
       </div>
     </div>

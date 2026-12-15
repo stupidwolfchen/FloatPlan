@@ -56,9 +56,15 @@ interface LiveProgressBarProps {
   task: Task;
   isUrgent: boolean;
   accentColor?: string;
+  suppressAmbientShimmer?: boolean;
 }
 
-export const LiveProgressBar: React.FC<LiveProgressBarProps> = ({ task, isUrgent, accentColor }) => {
+export const LiveProgressBar: React.FC<LiveProgressBarProps> = ({
+  task,
+  isUrgent,
+  accentColor,
+  suppressAmbientShimmer = false,
+}) => {
   const isRunning = task.isFocused && task.focusStartedAt !== null;
   const [now, setNow] = useState<Date>(() => new Date());
 
@@ -81,6 +87,9 @@ export const LiveProgressBar: React.FC<LiveProgressBarProps> = ({ task, isUrgent
     const elapsedSec = getTaskElapsedSec(task, now);
     ratio = Math.min(1, elapsedSec / (task.estimatedMin * 60));
   } else if (isRunning) {
+    if (suppressAmbientShimmer) {
+      return null;
+    }
     // Breathing ambient shimmer when focusing without explicit estimate or subtasks
     isAmbientShimmer = true;
   } else {

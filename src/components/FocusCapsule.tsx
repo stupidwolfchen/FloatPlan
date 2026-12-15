@@ -160,6 +160,28 @@ const CAPSULE_SIZE_MAP: Record<
   },
 };
 
+function pickAutoPeekCareMessage(
+  focusedSec: number,
+  locale: ResolvedLocale,
+  now: Date = new Date(),
+): string {
+  const isZh = locale === 'zh-CN';
+  const hour = now.getHours();
+  if (hour >= 22 || hour < 5) {
+    return isZh ? '夜深啦，注意护眼早点休息哦' : 'Getting late — rest your eyes soon';
+  }
+  if (focusedSec >= 90 * 60) {
+    return isZh ? '专注好久啦，起来伸个懒腰喝口水～' : 'Great streak — stretch & hydrate!';
+  }
+  if (focusedSec >= 35 * 60) {
+    return isZh ? '专注一阵啦，放松下肩膀慢慢来' : 'Nice flow — relax your shoulders';
+  }
+  const pool = isZh
+    ? ['探个头看看你，我在旁边陪着呢', '喝口水润润喉，按自己的节奏来']
+    : ['Just peeking in — pacing right beside you', 'Take a sip of water, steady pace'];
+  return pool[Math.floor(now.getMinutes() / 5) % pool.length];
+}
+
 export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   focusedTasks,
   todayPendingTasks = [],
@@ -257,6 +279,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [idleDrawerMode, setIdleDrawerMode] = useState<'none' | 'pick' | 'capture'>('none');
   const [idleCaptureDraft, setIdleCaptureDraft] = useState('');
   const [idleCaptureSubmitting, setIdleCaptureSubmitting] = useState(false);
+  const [peekCareMessage, setPeekCareMessage] = useState('');
 
   const [showFirstHint, setShowFirstHint] = useState<boolean>(() => {
     try {
@@ -286,6 +309,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const edgePeekHideTimerRef = useRef<number | null>(null);
   const titleClickTimerRef = useRef<number | null>(null);
   const capsuleRootRef = useRef<HTMLDivElement | null>(null);
+  const idleCaptureDrawerRef = useRef<HTMLDivElement | null>(null);
   const idleCaptureInputRef = useRef<HTMLInputElement>(null);
   const subtaskListRef = useRef<HTMLDivElement | null>(null);
   const subtaskInputRef = useRef<HTMLInputElement | null>(null);
@@ -569,9 +593,26 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       const id = window.setTimeout(() => {
         idleCaptureInputRef.current?.focus();
       }, 40);
-      return () => window.clearTimeout(id);
+      const handleOutsideMouseDown = (e: MouseEvent) => {
+        if (isImeEvent()) return;
+        const target = e.target as Node;
+        if (idleCaptureDrawerRef.current && !idleCaptureDrawerRef.current.contains(target)) {
+          setIdleDrawerMode('none');
+        }
+      };
+      const handleWindowBlur = () => {
+        if (isImeEvent()) return;
+        setIdleDrawerMode('none');
+      };
+      window.addEventListener('mousedown', handleOutsideMouseDown);
+      window.addEventListener('blur', handleWindowBlur);
+      return () => {
+        window.clearTimeout(id);
+        window.removeEventListener('mousedown', handleOutsideMouseDown);
+        window.removeEventListener('blur', handleWindowBlur);
+      };
     }
-  }, [idleDrawerMode]);
+  }, [idleDrawerMode, isImeEvent]);
 
   const startUndockAnimation = () => {
     if (undockAnimTimerRef.current) {
@@ -611,6 +652,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     undockingInFlightRef.current = true;
     if (passivePeek) {
       setHovered(false);
+      setPeekCareMessage(pickAutoPeekCareMessage(todayFocusedSec, locale, new Date()));
     }
     try {
       await api.setCapsuleCollapsed(false, passivePeek);
@@ -791,14 +833,25 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   ]);
 
   useEffect(() => {
-    if (collapsed || passivePeeking || dockingOut || expandingToPanelRef.current || draggingRef.current) return;
+    if (collapsed || dockingOut || expandingToPanelRef.current || draggingRef.current) return;
+    if (passivePeeking) {
+      void api.setCapsuleLayout(0, 40, sizeSpec.width).then(setToolbarPlacement);
+      return;
+    }
     if (activePeriodicReminder || activeTaskAlert) {
       const alertBottomExtra = Math.max(0, 40 - sizeSpec.height);
       void api.setCapsuleLayout(0, alertBottomExtra, sizeSpec.width).then(setToolbarPlacement);
       return;
     }
 
-    const topExtra = hovered && !celebrating && !activeTaskAlert ? 38 : 0;
+    const topExtra =
+      hovered &&
+      !celebrating &&
+      !activeTaskAlert &&
+      idleDrawerMode !== 'capture' &&
+      !subtasksOpen
+        ? 38
+        : 0;
     let bottomExtra = 0;
 
     if (!primaryTask) {
@@ -806,7 +859,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         const rows = Math.min(Math.max(todayPendingTasks.length, 1), 5);
         bottomExtra = rows * 32 + 76;
       } else if (idleDrawerMode === 'capture') {
-        bottomExtra = 86;
+        bottomExtra = 108;
       }
     } else if (quickSwitchOpen) {
       const subRows = Math.min(primaryTask.subtasks.length, 3);
@@ -1490,6 +1543,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                   mood={aiSquadArb.moodOverride ?? resolveAutoPetMood({ isFocusing: false, allDoneToday: false })}
                   locale={locale}
                   size={20}
+                  focusedSec={todayFocusedSec}
                 />
               ) : (
                 <span
@@ -1585,9 +1639,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         onMouseLeave={handleMouseLeave}
         className="h-full w-full p-[1px] bg-transparent flex flex-col select-none"
       >
-        {toolbarPlacement === 'top' && idleHoverToolbar}
+        {toolbarPlacement === 'top' && idleDrawerMode !== 'capture' && idleHoverToolbar}
         {idlePill}
-        {toolbarPlacement === 'bottom' && idleHoverToolbar}
+        {toolbarPlacement === 'bottom' && idleDrawerMode !== 'capture' && idleHoverToolbar}
 
         {showFirstHint && idleDrawerMode === 'none' && !celebrating && !activeTaskAlert && (
           <div
@@ -1692,7 +1746,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         )}
 
         {idleDrawerMode === 'capture' && (
-          <div className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
+          <div
+            ref={idleCaptureDrawerRef}
+            className="mt-1.5 shrink-0 rounded-2xl glass-capsule glass-capsule-hovered p-2.5 flex flex-col gap-1.5 fp-spring-enter"
+          >
             <div
               className="flex items-center justify-between text-[10px] px-0.5"
               style={{ color: 'var(--fp-text-3)' }}
@@ -2079,10 +2136,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         hovered ? 'glass-capsule-hovered' : ''
       } ${sizeSpec.pxClass} flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing ${
         dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : ''
-      } ${fState === 'needs_attention' ? 'fp-attention-pulse' : ''} ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''}`}
+      } ${passivePeeking ? 'fp-peek-care-glow' : ''} ${fState === 'needs_attention' ? 'fp-attention-pulse' : ''} ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''}`}
       style={{
-        borderColor: capsuleBorderColor,
-        backgroundImage: `linear-gradient(96deg, ${capsuleAmbientTint} 0%, transparent 58%)`,
+        borderColor: passivePeeking ? 'rgba(245, 158, 11, 0.45)' : capsuleBorderColor,
+        backgroundImage: passivePeeking
+          ? 'linear-gradient(96deg, rgba(245, 158, 11, 0.14) 0%, transparent 62%)'
+          : `linear-gradient(96deg, ${capsuleAmbientTint} 0%, transparent 58%)`,
       }}
     >
       <div
@@ -2097,9 +2156,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         {petMode === 'both' ? (
           <CompanionPetButton
             variant={petVariant}
-            mood={aiSquadArb.moodOverride ?? resolveAutoPetMood({ isFocusing: isRunning })}
+            mood={
+              passivePeeking
+                ? 'reminder'
+                : (aiSquadArb.moodOverride ?? resolveAutoPetMood({ isFocusing: isRunning }))
+            }
             locale={locale}
             size={20}
+            focusedSec={todayFocusedSec}
           />
         ) : (
           <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" accentColor={capsuleAccentColor} />
@@ -2208,8 +2272,13 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         ) : null}
       </div>
 
-      {/* Bottom 2.5px Calm 1-Minute Progress Rail */}
-      <LiveProgressBar task={primaryTask} isUrgent={isUrgent} accentColor={capsuleAccentColor} />
+      {/* Bottom 2.5px Calm 1-Minute Progress Rail (companion pet replaces ambient shimmer when enabled) */}
+      <LiveProgressBar
+        task={primaryTask}
+        isUrgent={isUrgent}
+        accentColor={capsuleAccentColor}
+        suppressAmbientShimmer={petMode === 'both'}
+      />
     </div>
   );
 
@@ -2220,9 +2289,36 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       onMouseLeave={handleMouseLeave}
       className="h-full w-full p-[1px] bg-transparent flex flex-col select-none"
     >
-      {toolbarPlacement === 'top' && floatingToolbar}
+      {toolbarPlacement === 'top' && !subtasksOpen && floatingToolbar}
       {pillBar}
-      {toolbarPlacement === 'bottom' && floatingToolbar}
+      {toolbarPlacement === 'bottom' && !subtasksOpen && floatingToolbar}
+
+      {passivePeeking && !celebrating && !activeTaskAlert && !activePeriodicReminder && (
+        <div
+          className="mt-1 relative overflow-hidden rounded-2xl glass-capsule px-2.5 py-1.5 flex items-center gap-1.5 text-[10.5px] fp-spring-enter"
+          style={{
+            borderColor: 'rgba(245, 158, 11, 0.36)',
+            backgroundImage: 'linear-gradient(96deg, rgba(245, 158, 11, 0.10) 0%, transparent 72%)',
+          }}
+        >
+          <span
+            className="shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold"
+            style={{
+              backgroundColor: 'rgba(245, 158, 11, 0.16)',
+              color: 'var(--fp-amber, #b45309)',
+            }}
+          >
+            {isZh ? '探个头' : 'Peek'}
+          </span>
+          <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+            {peekCareMessage || pickAutoPeekCareMessage(todayFocusedSec, locale)}
+          </span>
+          <span
+            className="pointer-events-none absolute bottom-0 left-3 right-3 h-[2px] rounded-full fp-peek-countdown-55"
+            style={{ backgroundColor: 'var(--fp-amber, #f59e0b)' }}
+          />
+        </div>
+      )}
 
       {showFirstHint && !quickSwitchOpen && !showSwitcherList && !subtasksOpen && !celebrating && !activeTaskAlert && (
         <div

@@ -2,6 +2,25 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { PetMood, PetVariantId } from '../lib/appearance';
 import type { ResolvedLocale } from '../lib/i18n';
 
+export type PetTimePhase = 'morning' | 'day' | 'noon' | 'afternoon' | 'evening' | 'night';
+export type PetMilestone = 'none' | 'flow45' | 'deep90';
+
+export function resolvePetTimePhase(now: Date = new Date()): PetTimePhase {
+  const hour = now.getHours();
+  if (hour >= 6 && hour < 9) return 'morning';
+  if (hour >= 9 && hour < 12) return 'day';
+  if (hour >= 12 && hour < 14) return 'noon';
+  if (hour >= 14 && hour < 18) return 'afternoon';
+  if (hour >= 18 && hour < 22) return 'evening';
+  return 'night';
+}
+
+export function resolvePetMilestone(focusedSec: number = 0): PetMilestone {
+  if (focusedSec >= 90 * 60) return 'deep90';
+  if (focusedSec >= 45 * 60) return 'flow45';
+  return 'none';
+}
+
 export interface ResolvePetMoodInput {
   isFocusing: boolean;
   isCelebrating?: boolean;
@@ -21,7 +40,7 @@ export function resolveAutoPetMood({
   if (hasReminder) return 'reminder';
   if (isFocusing) return 'focusing';
   const hour = now.getHours();
-  if (hour >= 23 || hour < 5) return 'sleepy';
+  if (hour >= 22 || hour < 6) return 'sleepy';
   if (allDoneToday) return 'celebrating';
   return 'idle';
 }
@@ -80,13 +99,54 @@ const PET_LINES_EN: Record<PetVariantId, Record<PetMood, string[]>> = {
   },
 };
 
+const PET_PHASE_LINES_ZH: Partial<Record<PetTimePhase, string>> = {
+  morning: '早安日光！伸个懒腰轻盈开跑',
+  noon: '午间小憩喝口热茶，慢慢来',
+  afternoon: '午后咖啡节奏，稳步推进中',
+  evening: '落日温柔，注意护眼别太累',
+  night: '月牙挂起啦，早点收工休息哦',
+};
+
+const PET_PHASE_LINES_EN: Partial<Record<PetTimePhase, string>> = {
+  morning: 'Morning sunbeam! Stretch & start light',
+  noon: 'Midday tea break—pace gently',
+  afternoon: 'Afternoon coffee rhythm, steady flow',
+  evening: 'Warm sunset glow—go easy on your eyes',
+  night: 'Moonlit hours—remember to wrap up',
+};
+
+export interface PetLineContext {
+  timePhase?: PetTimePhase;
+  milestone?: PetMilestone;
+}
+
 export function getPetLine(
   variant: PetVariantId,
   mood: PetMood,
   locale: ResolvedLocale,
   seed: number = 0,
+  context?: PetLineContext,
 ): string {
-  const dict = locale === 'en' ? PET_LINES_EN : PET_LINES_ZH;
+  const isEn = locale === 'en';
+  if (context?.milestone === 'deep90' && mood === 'focusing') {
+    return isEn
+      ? '90m+ deep flow! Hydrate & stretch soon'
+      : '已深度专注 90 分钟+！超稳，记得喝口水';
+  }
+  if (context?.milestone === 'flow45' && mood === 'focusing') {
+    return isEn
+      ? '45m+ steady focus! Keeping great pace'
+      : '专注已满 45 分钟，状态正好～';
+  }
+  if (context?.timePhase && (mood === 'idle' || mood === 'sleepy')) {
+    const phaseLine = isEn
+      ? PET_PHASE_LINES_EN[context.timePhase]
+      : PET_PHASE_LINES_ZH[context.timePhase];
+    if (phaseLine && Math.abs(seed) % 2 === 0) {
+      return phaseLine;
+    }
+  }
+  const dict = isEn ? PET_LINES_EN : PET_LINES_ZH;
   const list = dict[variant][mood];
   return list[Math.abs(seed) % list.length];
 }
@@ -96,10 +156,12 @@ interface PetSvgProps {
   mood: PetMood;
   size?: number;
   paused?: boolean;
+  timePhase?: PetTimePhase;
+  focusedSec?: number;
   className?: string;
 }
 
-function moodAnimClass(mood: PetMood): string {
+function moodAnimClass(mood: PetMood, timePhase?: PetTimePhase): string {
   switch (mood) {
     case 'focusing':
       return 'fp-pet-focus';
@@ -113,7 +175,7 @@ function moodAnimClass(mood: PetMood): string {
       return 'fp-pet-petted';
     case 'idle':
     default:
-      return 'fp-pet-float';
+      return timePhase === 'morning' ? 'fp-pet-morning-stretch' : 'fp-pet-float';
   }
 }
 
@@ -152,16 +214,18 @@ const DewdropSvg: React.FC<{ mood: PetMood; size: number; uid: string }> = ({
       <ellipse cx="18" cy="32.5" rx="9" ry="2.2" fill="var(--fp-accent)" fillOpacity="0.18" />
 
       {/* Sprout on top */}
-      <path
-        d="M18 9.2C18 6.8 18.4 5.2 19.6 4"
-        stroke="#10B981"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M19.4 6.5C20.2 3.4 23.2 2.4 25.8 3.2C25 6.1 22.5 7.4 19.4 6.5Z"
-        fill={`url(#${uid}-leaf)`}
-      />
+      <g className="fp-pet-ear-twitch" style={{ transformOrigin: '18px 9.2px' }}>
+        <path
+          d="M18 9.2C18 6.8 18.4 5.2 19.6 4"
+          stroke="#10B981"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+        <path
+          d="M19.4 6.5C20.2 3.4 23.2 2.4 25.8 3.2C25 6.1 22.5 7.4 19.4 6.5Z"
+          fill={`url(#${uid}-leaf)`}
+        />
+      </g>
 
       {/* Dewdrop body */}
       <path
@@ -232,11 +296,6 @@ const DewdropSvg: React.FC<{ mood: PetMood; size: number; uid: string }> = ({
           className="fp-pet-heart"
         />
       )}
-      {isSleepy && (
-        <text x="26.5" y="12.5" fill="var(--fp-accent)" fontSize="6.5" fontWeight="700" fontFamily="monospace">
-          z
-        </text>
-      )}
     </svg>
   );
 };
@@ -278,10 +337,12 @@ const CatSvg: React.FC<{ mood: PetMood; size: number; uid: string }> = ({
       />
 
       {/* Ears */}
-      <path d="M9.5 16L10.8 7.6L16.5 12.2Z" fill="#FDE6C4" stroke="#D9A373" strokeWidth="1.1" strokeLinejoin="round" />
-      <path d="M26.5 16L25.2 7.6L19.5 12.2Z" fill="#FDE6C4" stroke="#D9A373" strokeWidth="1.1" strokeLinejoin="round" />
-      <path d="M11 14.3L11.7 9.8L14.9 12.3Z" fill="#FDA4AF" fillOpacity="0.7" />
-      <path d="M25 14.3L24.3 9.8L21.1 12.3Z" fill="#FDA4AF" fillOpacity="0.7" />
+      <g className="fp-pet-ear-twitch" style={{ transformOrigin: '18px 13px' }}>
+        <path d="M9.5 16L10.8 7.6L16.5 12.2Z" fill="#FDE6C4" stroke="#D9A373" strokeWidth="1.1" strokeLinejoin="round" />
+        <path d="M26.5 16L25.2 7.6L19.5 12.2Z" fill="#FDE6C4" stroke="#D9A373" strokeWidth="1.1" strokeLinejoin="round" />
+        <path d="M11 14.3L11.7 9.8L14.9 12.3Z" fill="#FDA4AF" fillOpacity="0.7" />
+        <path d="M25 14.3L24.3 9.8L21.1 12.3Z" fill="#FDA4AF" fillOpacity="0.7" />
+      </g>
 
       {/* Round body + head */}
       <ellipse cx="18" cy="22.4" rx="11.4" ry="10.2" fill={`url(#${uid}-fur)`} stroke="#D9A373" strokeWidth="1.15" />
@@ -348,11 +409,6 @@ const CatSvg: React.FC<{ mood: PetMood; size: number; uid: string }> = ({
           className="fp-pet-heart"
         />
       )}
-      {isSleepy && (
-        <text x="27" y="12" fill="#D97706" fontSize="6.5" fontWeight="700" fontFamily="monospace">
-          z
-        </text>
-      )}
     </svg>
   );
 };
@@ -373,8 +429,10 @@ const OtterPixelSvg: React.FC<{ mood: PetMood; size: number }> = ({ mood, size }
       className="overflow-visible block"
     >
       {/* Ears */}
-      <rect x="3" y="3" width="2" height="2" fill="#8B5A2B" />
-      <rect x="11" y="3" width="2" height="2" fill="#8B5A2B" />
+      <g className="fp-pet-ear-twitch" style={{ transformOrigin: '8px 4px' }}>
+        <rect x="3" y="3" width="2" height="2" fill="#8B5A2B" />
+        <rect x="11" y="3" width="2" height="2" fill="#8B5A2B" />
+      </g>
       {/* Head & Body */}
       <rect x="4" y="3" width="8" height="2" fill="#A97142" />
       <rect x="3" y="5" width="10" height="5" fill="#A97142" />
@@ -445,11 +503,102 @@ const OtterPixelSvg: React.FC<{ mood: PetMood; size: number }> = ({ mood, size }
           <rect x="13" y="3" width="1" height="1" fill="#FB7185" />
         </g>
       )}
-      {isSleepy && (
+    </svg>
+  );
+};
+
+const PetAmbientOverlaySvg: React.FC<{
+  size: number;
+  timePhase: PetTimePhase;
+  milestone: PetMilestone;
+  mood: PetMood;
+}> = ({ size, timePhase, milestone, mood }) => {
+  if (mood === 'reminder' || mood === 'petted') return null;
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 36 36"
+      fill="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 overflow-visible block"
+    >
+      {timePhase === 'morning' && mood !== 'celebrating' && (
+        <g className="fp-pet-sun-pulse" style={{ transformOrigin: '6.5px 6.5px' }}>
+          <circle cx="6.5" cy="6.5" r="2.6" fill="#FBBF24" fillOpacity="0.92" />
+          <path
+            d="M6.5 2V3.2M6.5 9.8V11M2 6.5H3.2M9.8 6.5H11M3.4 3.4L4.3 4.3M8.7 8.7L9.6 9.6M9.6 3.4L8.7 4.3M4.3 8.7L3.4 9.6"
+            stroke="#F59E0B"
+            strokeWidth="1"
+            strokeLinecap="round"
+          />
+        </g>
+      )}
+
+      {timePhase === 'noon' && mood !== 'sleepy' && (
+        <g>
+          <path d="M27.8 25.2C27.3 24.1 28.4 23.4 28 22.4" stroke="#94A3B8" strokeWidth="1" strokeLinecap="round" className="fp-pet-steam" />
+          <path d="M30.2 25.2C29.8 24 30.8 23.2 30.4 22.1" stroke="#94A3B8" strokeWidth="1" strokeLinecap="round" className="fp-pet-steam" />
+          <rect x="26.8" y="26.5" width="5" height="4.2" rx="1.4" fill="#ECFDF5" stroke="#10B981" strokeWidth="1.05" />
+          <path d="M31.8 27.6C33 27.6 33 29.8 31.8 29.8" stroke="#10B981" strokeWidth="1.05" strokeLinecap="round" />
+        </g>
+      )}
+
+      {timePhase === 'afternoon' && mood !== 'sleepy' && (
+        <g>
+          <path d="M28.2 25C27.8 23.8 28.8 23.2 28.4 22.2" stroke="#D97706" strokeOpacity="0.7" strokeWidth="1" strokeLinecap="round" className="fp-pet-steam" />
+          <rect x="27" y="26.5" width="4.8" height="4.2" rx="1.2" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.05" />
+          <path d="M31.8 27.5C32.9 27.5 32.9 29.6 31.8 29.6" stroke="#D97706" strokeWidth="1.05" strokeLinecap="round" />
+        </g>
+      )}
+
+      {timePhase === 'evening' && mood !== 'sleepy' && (
+        <g className="fp-pet-evening-glow" style={{ transformOrigin: '6.5px 8.5px' }}>
+          <path d="M3.2 10.5A3.6 3.6 0 0 1 10.2 10.5Z" fill="#FB923C" fillOpacity="0.88" />
+          <path d="M2.2 11.4H11.2" stroke="#F97316" strokeWidth="1.1" strokeLinecap="round" strokeOpacity="0.85" />
+        </g>
+      )}
+
+      {(timePhase === 'night' || mood === 'sleepy') && (
         <>
-          <rect x="12" y="2" width="2" height="1" fill="#60A5FA" />
-          <rect x="13" y="3" width="1" height="1" fill="#60A5FA" />
-          <rect x="12" y="4" width="2" height="1" fill="#60A5FA" />
+          {timePhase === 'night' && (
+            <path
+              d="M7.8 4.2A3.3 3.3 0 1 0 10.5 8.8A2.6 2.6 0 1 1 7.8 4.2Z"
+              fill="#FDE047"
+              stroke="#EAB308"
+              strokeWidth="0.6"
+            />
+          )}
+          {(mood === 'sleepy' || mood === 'idle') && (
+            <g className="fp-pet-zzz" style={{ transformOrigin: '29px 10px' }}>
+              <text x="26.2" y="11.5" fill="var(--fp-accent)" fontSize="6.4" fontWeight="700" fontFamily="monospace">
+                z
+              </text>
+              <text x="29.6" y="7.5" fill="var(--fp-accent)" fillOpacity="0.75" fontSize="5" fontWeight="700" fontFamily="monospace">
+                Z
+              </text>
+            </g>
+          )}
+        </>
+      )}
+
+      {milestone !== 'none' && (
+        <>
+          <path
+            d="M30 4.5L30.8 6.4L32.7 7.2L30.8 8L30 9.9L29.2 8L27.3 7.2L29.2 6.4Z"
+            fill="#FBBF24"
+            className="fp-pet-sparkle"
+            style={{ transformOrigin: '30px 7.2px' }}
+          />
+          {milestone === 'deep90' && (
+            <path
+              d="M6.5 14L7.1 15.3L8.4 15.9L7.1 16.5L6.5 17.8L5.9 16.5L4.6 15.9L5.9 15.3Z"
+              fill="#34D399"
+              className="fp-pet-sparkle-delay"
+              style={{ transformOrigin: '6.5px 15.9px' }}
+            />
+          )}
         </>
       )}
     </svg>
@@ -461,13 +610,17 @@ export const CompanionPetVisual: React.FC<PetSvgProps> = ({
   mood,
   size = 24,
   paused = false,
+  timePhase,
+  focusedSec = 0,
   className = '',
 }) => {
   const uid = useId();
-  const anim = paused ? '' : moodAnimClass(mood);
+  const effectivePhase = timePhase ?? resolvePetTimePhase();
+  const milestone = resolvePetMilestone(focusedSec);
+  const anim = paused ? '' : moodAnimClass(mood, effectivePhase);
   return (
     <span
-      className={`inline-flex items-center justify-center shrink-0 select-none ${anim} ${className}`}
+      className={`relative inline-flex items-center justify-center shrink-0 select-none ${anim} ${className}`}
       style={{ width: size, height: size }}
     >
       {variant === 'cat' ? (
@@ -476,6 +629,14 @@ export const CompanionPetVisual: React.FC<PetSvgProps> = ({
         <OtterPixelSvg mood={mood} size={size} />
       ) : (
         <DewdropSvg mood={mood} size={size} uid={uid} />
+      )}
+      {!paused && (
+        <PetAmbientOverlaySvg
+          size={size}
+          timePhase={effectivePhase}
+          milestone={milestone}
+          mood={mood}
+        />
       )}
     </span>
   );
@@ -489,6 +650,8 @@ interface CompanionPetButtonProps {
   showBubble?: boolean;
   bubbleAlign?: 'left' | 'center' | 'right';
   paused?: boolean;
+  timePhase?: PetTimePhase;
+  focusedSec?: number;
   className?: string;
 }
 
@@ -500,12 +663,23 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
   showBubble = false,
   bubbleAlign = 'left',
   paused = false,
+  timePhase,
+  focusedSec = 0,
   className = '',
 }) => {
   const [petted, setPetted] = useState(false);
   const [bubbleText, setBubbleText] = useState<string | null>(null);
   const [tapCount, setTapCount] = useState(0);
+  const [clockPhase, setClockPhase] = useState<PetTimePhase>(() => resolvePetTimePhase());
   const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (timePhase) return;
+    const interval = window.setInterval(() => {
+      setClockPhase(resolvePetTimePhase());
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, [timePhase]);
 
   useEffect(() => {
     return () => {
@@ -515,11 +689,16 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
     };
   }, []);
 
+  const effectivePhase = timePhase ?? clockPhase;
+  const milestone = resolvePetMilestone(focusedSec);
   const effectiveMood: PetMood = petted ? 'petted' : mood;
   const titleHint = useMemo(() => {
-    const line = getPetLine(variant, effectiveMood, locale, tapCount);
+    const line = getPetLine(variant, effectiveMood, locale, tapCount, {
+      timePhase: effectivePhase,
+      milestone,
+    });
     return locale === 'en' ? `${line} · Click to pet` : `${line} · 点击撸一撸`;
-  }, [variant, effectiveMood, locale, tapCount]);
+  }, [variant, effectiveMood, locale, tapCount, effectivePhase, milestone]);
 
   const handlePet = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -527,7 +706,12 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
     setTapCount(nextTap);
     setPetted(true);
     if (showBubble) {
-      setBubbleText(getPetLine(variant, 'petted', locale, nextTap));
+      setBubbleText(
+        getPetLine(variant, 'petted', locale, nextTap, {
+          timePhase: effectivePhase,
+          milestone,
+        }),
+      );
     }
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
@@ -556,7 +740,14 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
         title={titleHint}
         aria-label={titleHint}
       >
-        <CompanionPetVisual variant={variant} mood={effectiveMood} size={size} paused={paused} />
+        <CompanionPetVisual
+          variant={variant}
+          mood={effectiveMood}
+          size={size}
+          paused={paused}
+          timePhase={effectivePhase}
+          focusedSec={focusedSec}
+        />
       </button>
       {showBubble && bubbleText && (
         <span
