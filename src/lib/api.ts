@@ -36,6 +36,7 @@ const DEFAULT_SETTINGS: Settings = {
       endTime: '18:00',
       weekdaysOnly: true,
       enabled: true,
+      quietRanges: [{ startTime: '12:00', endTime: '13:30' }],
     },
   ],
   shortcutQuickCapture: 'Alt+Space',
@@ -161,7 +162,7 @@ function buildDevAiIntegrationInfo(settings: Settings): AiIntegrationInfo {
   const port = settings.aiApiPort || 21740;
   const baseUrl = `http://${host}:${port}`;
   const token = settings.aiApiToken || 'dev-preview-token';
-  const binaryPath = '/Applications/FloatPlan.app/Contents/MacOS/FloatPlan';
+  const binaryPath = '/Applications/Floating Todo.app/Contents/MacOS/Floating Todo';
   const mcpConfigJson = JSON.stringify(
     {
       mcpServers: {

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "RippleDesk",
-  "version": "0.1.6",
-  "identifier": "com.floatplan.desktop",
+  "productName": "Floating Todo",
+  "version": "0.1.7",
+  "identifier": "com.floatingtodo.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -14,10 +14,10 @@
     "windows": [
       {
         "label": "main",
-        "title": "微澜 RippleDesk",
-        "width": 420,
-        "height": 660,
-        "minWidth": 400,
+        "title": "微澜待办 Floating Todo",
+        "width": 460,
+        "height": 680,
+        "minWidth": 440,
         "minHeight": 540,
         "maxWidth": 720,
         "maxHeight": 960,

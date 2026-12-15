@@ -107,8 +107,8 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
           : '手机端'
         : layout;
       const fileName = isZh
-        ? `微澜回声-${data.rangeDays}天-${layoutTag}-${data.logicalToday}.png`
-        : `RippleDesk-Echo-${data.rangeDays}d-${layoutTag}-${data.logicalToday}.png`;
+        ? `微澜待办回声-${data.rangeDays}天-${layoutTag}-${data.logicalToday}.png`
+        : `FloatingTodo-Echo-${data.rangeDays}d-${layoutTag}-${data.logicalToday}.png`;
       const saved = await api.saveShareImage(blob, fileName);
       if (saved) {
         setSaveFeedback({ kind: 'success', text: isZh ? '已保存图片' : 'Saved PNG' });

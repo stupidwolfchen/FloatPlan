@@ -16,8 +16,8 @@ export function getMessages(locale: ResolvedLocale) {
 
   return {
     app: {
-      loading: isEn ? 'Loading RippleDesk...' : '正在加载微澜...',
-      loadFailed: isEn ? 'RippleDesk failed to load' : '微澜加载失败',
+      loading: isEn ? 'Loading Floating Todo...' : '正在加载微澜待办...',
+      loadFailed: isEn ? 'Floating Todo failed to load' : '微澜待办加载失败',
       retry: isEn ? 'Retry' : '重试',
       undo: isEn ? 'Undo' : '撤销',
       completedUndo: (title: string) => (isEn ? `Completed "${title}"` : `已完成「${title}」`),
@@ -28,15 +28,15 @@ export function getMessages(locale: ResolvedLocale) {
       previewPeriodicSubtitle: (min: number) =>
         isEn ? `Periodic · Every ${min}m` : `定期提醒 · 每 ${min} 分钟`,
       previewDefaultTask: isEn
-        ? 'Ship RippleDesk parallel focus workflow'
-        : '完成微澜核心交互设计',
+        ? 'Ship Floating Todo parallel focus workflow'
+        : '完成微澜待办核心交互设计',
       previewTaskSubtitle: isEn
         ? 'Urgent task due in 10 minutes'
         : '紧急任务即将到期（10 分钟后截止）',
       previewTaskBannerSubtitle: isEn
         ? 'Preview: Urgent task due in 10 minutes'
         : '预览：紧急任务即将到期（10 分钟后截止）',
-      previewOsTitle: isEn ? 'RippleDesk Urgent Alert (Preview)' : '微澜 紧急提醒（预览）',
+      previewOsTitle: isEn ? 'Floating Todo Urgent Alert (Preview)' : '微澜待办 紧急提醒（预览）',
       previewOsBody: (title: string) =>
         isEn ? `"${title}" is due in 10 minutes` : `「${title}」将在 10 分钟后到期`,
     },
@@ -210,7 +210,7 @@ export function getMessages(locale: ResolvedLocale) {
     capsule: {
       gotIt: isEn ? 'Got it' : '知道了',
       snooze10mTitle: isEn ? 'Snooze 10 minutes' : '延后 10 分钟',
-      noFocus: isEn ? 'RippleDesk · Idle' : '微澜 · 暂无专注',
+      noFocus: isEn ? 'Floating Todo · Idle' : '微澜待办 · 暂无专注',
       expand: isEn ? 'Expand' : '展开',
       pauseFocusTitle: isEn ? 'Pause focus' : '暂停专注',
       resumeFocusTitle: isEn ? 'Resume focus' : '继续专注',
@@ -371,10 +371,10 @@ export function getMessages(locale: ResolvedLocale) {
         : '含时间胶囊、极速录入与独立提醒浮窗',
       panelSizeLabel: isEn ? 'Main Panel Size' : '主面板尺寸',
       panelSizeHint: isEn ? 'Drag window edges to resize and remember' : '拖拽边缘可自由调整并记忆',
-      resetSizeBtn: isEn ? 'Reset 420×660' : '恢复 420×660',
+      resetSizeBtn: isEn ? 'Reset 460×680' : '恢复 460×680',
       resetSizeNotice: isEn
-        ? 'Restored default window size (420×660)'
-        : '已恢复默认窗口尺寸 (420×660)',
+        ? 'Restored default window size (460×680)'
+        : '已恢复默认窗口尺寸 (460×680)',
 
       remindersStatusTitle: isEn ? 'Alerts & DND' : '提醒与免打扰',
       mutedForever: isEn ? 'Muted' : '持续屏蔽',
@@ -481,7 +481,7 @@ export function getMessages(locale: ResolvedLocale) {
     },
 
     reminderPopup: {
-      defaultSubtitle: isEn ? 'RippleDesk Reminder' : '微澜 提醒',
+      defaultSubtitle: isEn ? 'Floating Todo Reminder' : '微澜待办 提醒',
       previewBadge: isEn ? 'Preview' : '预览',
       loadingBody: isEn ? 'Loading reminder...' : '正在加载提醒内容...',
       closeTitle: isEn ? 'Dismiss (Esc)' : '关闭提醒 (Esc)',

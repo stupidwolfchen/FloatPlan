@@ -12,6 +12,41 @@ export type DarkThemeId = 'graphite' | 'apple-dark' | 'obsidian' | 'forest';
 export type ThemeId = LightThemeId | DarkThemeId;
 
 export type FontPresetId = 'apple' | 'modern' | 'humanist' | 'serif' | 'mono' | 'custom';
+export type PetDisplayMode = 'off' | 'panel' | 'both';
+export type PetVariantId = 'dewdrop' | 'cat' | 'otter';
+export type PetMood = 'idle' | 'focusing' | 'celebrating' | 'reminder' | 'sleepy' | 'petted';
+
+export interface PetVariantOption {
+  id: PetVariantId;
+  nameZh: string;
+  nameEn: string;
+  styleZh: string;
+  styleEn: string;
+}
+
+export const PET_VARIANTS: PetVariantOption[] = [
+  {
+    id: 'dewdrop',
+    nameZh: '澜仔',
+    nameEn: 'Dew',
+    styleZh: '极简水滴',
+    styleEn: 'Minimal Vector',
+  },
+  {
+    id: 'cat',
+    nameZh: '团子',
+    nameEn: 'Mochi',
+    styleZh: '暖系小猫',
+    styleEn: 'Cozy Cat',
+  },
+  {
+    id: 'otter',
+    nameZh: '阿獭',
+    nameEn: 'Pip',
+    styleZh: '复古像素',
+    styleEn: 'Pixel Art',
+  },
+];
 
 
 export interface AppearancePrefs {
@@ -25,6 +60,15 @@ export interface AppearancePrefs {
   showFocusStateBadges: boolean;
   aiAmbientFeedback: boolean;
   priorityDisplayStyle: PriorityDisplayStyle;
+  petMode: PetDisplayMode;
+  petVariant: PetVariantId;
+  aiSquadEnabled: boolean;
+  aiSquadCapsuleHud: boolean;
+  aiSquadGroupByRepo: boolean;
+  aiSquadPetSync: boolean;
+  aiSquadQuietFilter: boolean;
+  aiSquadForegroundSuppress: boolean;
+  aiSquadLongTaskCelebrate: boolean;
 }
 
 export interface ThemeOption<T extends ThemeId = ThemeId> {
@@ -215,6 +259,15 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   showFocusStateBadges: false,
   aiAmbientFeedback: true,
   priorityDisplayStyle: 'code',
+  petMode: 'both',
+  petVariant: 'dewdrop',
+  aiSquadEnabled: true,
+  aiSquadCapsuleHud: true,
+  aiSquadGroupByRepo: true,
+  aiSquadPetSync: true,
+  aiSquadQuietFilter: true,
+  aiSquadForegroundSuppress: true,
+  aiSquadLongTaskCelebrate: true,
 };
 
 export function getSystemPrefersDark(): boolean {

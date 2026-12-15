@@ -62,7 +62,7 @@ describe('trajectoryShareCard', () => {
     expect(keyStamp.badge).toBe('笃定破浪');
   });
 
-  it('respects privacy mode by omitting task titles in social captions while keeping RippleDesk branding', () => {
+  it('respects privacy mode by omitting task titles in social captions while keeping Floating Todo branding', () => {
     const data = makeSampleData();
     const publicMoments = buildSocialCaption(data, 'moments', false);
     const privateMoments = buildSocialCaption(data, 'moments', true);
@@ -70,8 +70,8 @@ describe('trajectoryShareCard', () => {
 
     expect(publicMoments).toContain('机密项目架构评审');
     expect(privateMoments).not.toContain('机密项目架构评审');
-    expect(privateMoments).toContain('微澜 RippleDesk');
-    expect(xhsCaption).toContain('#微澜RippleDesk');
+    expect(privateMoments).toContain('微澜待办 Floating Todo');
+    expect(xhsCaption).toContain('#微澜待办');
     expect(xhsCaption).not.toContain('机密项目架构评审');
   });
 });

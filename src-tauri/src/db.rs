@@ -193,6 +193,13 @@ fn task_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Task> {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct QuietTimeRange {
+    pub start_time: String,
+    pub end_time: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct PeriodicReminder {
     pub id: String,
     pub title: String,
@@ -201,6 +208,8 @@ pub struct PeriodicReminder {
     pub end_time: String,
     pub weekdays_only: bool,
     pub enabled: bool,
+    #[serde(default)]
+    pub quiet_ranges: Vec<QuietTimeRange>,
 }
 
 pub fn default_periodic_reminders() -> Vec<PeriodicReminder> {
@@ -212,6 +221,10 @@ pub fn default_periodic_reminders() -> Vec<PeriodicReminder> {
         end_time: "18:00".to_string(),
         weekdays_only: true,
         enabled: true,
+        quiet_ranges: vec![QuietTimeRange {
+            start_time: "12:00".to_string(),
+            end_time: "13:30".to_string(),
+        }],
     }]
 }
 
@@ -463,7 +476,7 @@ pub struct Database {
 impl Database {
     pub fn open(app_data_dir: &Path) -> Result<Self, String> {
         fs::create_dir_all(app_data_dir).map_err(|e| format!("create app data dir: {e}"))?;
-        let db_path = app_data_dir.join("floatplan.db");
+        let db_path = app_data_dir.join("floating-todo.db");
         let backup_dir = app_data_dir.join("backups");
         fs::create_dir_all(&backup_dir).map_err(|e| format!("create backup dir: {e}"))?;
 
@@ -615,11 +628,11 @@ impl Database {
         };
         fs::create_dir_all(backup_dir).map_err(|e| format!("create backup dir: {e}"))?;
         let today = Local::now().format("%Y-%m-%d").to_string();
-        let target = backup_dir.join(format!("floatplan-{today}.db"));
+        let target = backup_dir.join(format!("floating-todo-{today}.db"));
         if !target.exists() && self.db_path.exists() {
             // Use SQLite VACUUM INTO to a temp file and rename atomically so interrupted snapshots
             // never leave a corrupted backup that blocks regeneration on the same day.
-            let tmp_target = backup_dir.join(format!("floatplan-{today}.db.tmp"));
+            let tmp_target = backup_dir.join(format!("floating-todo-{today}.db.tmp"));
             let _ = fs::remove_file(&tmp_target);
             let tmp_str = tmp_target.to_string_lossy().replace('\'', "''");
             if let Err(e) = self.conn.execute_batch(&format!("VACUUM INTO '{tmp_str}';")) {
@@ -642,7 +655,7 @@ impl Database {
             .filter(|p| {
                 p.file_name()
                     .and_then(|n| n.to_str())
-                    .map(|n| n.starts_with("floatplan-") && n.ends_with(".db"))
+                    .map(|n| n.starts_with("floating-todo-") && n.ends_with(".db"))
                     .unwrap_or(false)
             })
             .collect();
@@ -671,12 +684,12 @@ impl Database {
                     .flatten()
                     .filter_map(|e| e.ok())
                     .filter_map(|e| e.file_name().into_string().ok())
-                    .filter(|n| n.starts_with("floatplan-") && n.ends_with(".db"))
+                    .filter(|n| n.starts_with("floating-todo-") && n.ends_with(".db"))
                     .collect();
                 names.sort();
                 let count = names.len();
                 let last = names.last().map(|name| {
-                    name.trim_start_matches("floatplan-")
+                    name.trim_start_matches("floating-todo-")
                         .trim_end_matches(".db")
                         .to_string()
                 });
@@ -1411,6 +1424,71 @@ impl Database {
             count += 1;
         }
         Ok(count)
+    }
+
+    pub fn pause_running_focus_at(&self, at: DateTime<Utc>) -> Result<Vec<String>, String> {
+        let sql = format!(
+            "SELECT {TASK_SELECT_COLS} FROM tasks WHERE deleted_at IS NULL AND status = 'pending' AND is_focused = 1 AND focus_started_at IS NOT NULL"
+        );
+        let mut stmt = self
+            .conn
+            .prepare(&sql)
+            .map_err(|e| format!("prepare pause_running_focus_at: {e}"))?;
+        let rows = stmt
+            .query_map([], task_from_row)
+            .map_err(|e| format!("query pause_running_focus_at: {e}"))?;
+        let mut running = Vec::new();
+        for r in rows {
+            running.push(r.map_err(|e| format!("read running focus task: {e}"))?);
+        }
+        drop(stmt);
+
+        if running.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let at_str = at.to_rfc3339();
+        let mut paused_ids = Vec::with_capacity(running.len());
+        for task in running {
+            let total_sec = self.settle_elapsed_and_log(&task, at);
+            self.conn
+                .execute(
+                    "UPDATE tasks SET focus_started_at = NULL, actual_sec = ?1, updated_at = ?2 WHERE id = ?3",
+                    params![total_sec, at_str, task.id],
+                )
+                .map_err(|e| format!("pause focus at timestamp: {e}"))?;
+            paused_ids.push(task.id);
+        }
+        Ok(paused_ids)
+    }
+
+    pub fn resume_focus_after_screen_unlock(
+        &self,
+        task_ids: &[String],
+    ) -> Result<Vec<String>, String> {
+        if task_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let now = Utc::now().to_rfc3339();
+        let mut resumed = Vec::new();
+        for id in task_ids {
+            if let Ok(task) = self.get_task_by_id(id) {
+                if task.deleted_at.is_none()
+                    && task.status == "pending"
+                    && task.is_focused
+                    && task.focus_started_at.is_none()
+                {
+                    self.conn
+                        .execute(
+                            "UPDATE tasks SET focus_started_at = ?1, updated_at = ?1 WHERE id = ?2",
+                            params![now, id],
+                        )
+                        .map_err(|e| format!("resume focus after unlock: {e}"))?;
+                    resumed.push(id.clone());
+                }
+            }
+        }
+        Ok(resumed)
     }
 
     pub fn set_focus_state(
@@ -2259,7 +2337,7 @@ mod tests {
         let temp_dir = std::env::temp_dir().join(format!("floatplan_test_{}", Uuid::new_v4()));
         fs::create_dir_all(&temp_dir).unwrap();
         for day in 1..=10 {
-            let file = temp_dir.join(format!("floatplan-2026-12-{day:02}.db"));
+            let file = temp_dir.join(format!("floating-todo-2026-12-{day:02}.db"));
             fs::write(file, b"sqlite").unwrap();
         }
         let db = Database::open_in_memory(Some(temp_dir.clone())).unwrap();
@@ -2655,5 +2733,77 @@ mod tests {
         assert_eq!(snap.upcoming_tasks.len(), 2);
         assert_eq!(snap.upcoming_tasks[0].id, t_tomorrow.id);
         assert_eq!(snap.upcoming_tasks[1].id, t_day7.id);
+    }
+
+    #[test]
+    fn screen_lock_pause_and_unlock_resume_focus_correctly() {
+        let db = Database::open_in_memory(None).expect("open memory db");
+        let make = |title: &str| {
+            db.create_task(CreateTaskInput {
+                title: title.to_string(),
+                priority: Some("P1".to_string()),
+                estimated_min: None,
+                start_at: None,
+                due_at: None,
+                notes: None,
+                scheduled_date: "2026-12-15".to_string(),
+                recurrence: None,
+                source_app: None,
+            })
+            .unwrap()
+        };
+
+        let running_task = make("Running Focus");
+        let paused_task = make("Manually Paused");
+        let completed_task = make("Will Complete");
+
+        db.toggle_focus(&running_task.id).unwrap();
+        db.toggle_focus(&paused_task.id).unwrap();
+        db.toggle_focus(&paused_task.id).unwrap(); // pause manually
+        db.toggle_focus(&completed_task.id).unwrap();
+
+        // Set deterministic focus_started_at = now - 120s
+        let started_at = Utc::now() - Duration::seconds(120);
+        db.conn
+            .execute(
+                "UPDATE tasks SET focus_started_at = ?1 WHERE id IN (?2, ?3)",
+                params![started_at.to_rfc3339(), running_task.id, completed_task.id],
+            )
+            .unwrap();
+
+        let lock_at = started_at + Duration::seconds(120);
+        let paused_ids = db.pause_running_focus_at(lock_at).unwrap();
+        assert_eq!(paused_ids.len(), 2);
+        assert!(paused_ids.contains(&running_task.id));
+        assert!(paused_ids.contains(&completed_task.id));
+        assert!(!paused_ids.contains(&paused_task.id));
+
+        let running_after_lock = db.get_task_by_id(&running_task.id).unwrap();
+        assert!(running_after_lock.is_focused);
+        assert!(running_after_lock.focus_started_at.is_none());
+        assert_eq!(running_after_lock.actual_sec, 120);
+
+        // Mark completed_task completed while locked so unlock skips it
+        db.toggle_complete(&completed_task.id).unwrap();
+
+        let resumed = db.resume_focus_after_screen_unlock(&paused_ids).unwrap();
+        assert_eq!(resumed, vec![running_task.id.clone()]);
+
+        let running_after_unlock = db.get_task_by_id(&running_task.id).unwrap();
+        assert!(running_after_unlock.focus_started_at.is_some());
+        let manually_paused_after_unlock = db.get_task_by_id(&paused_task.id).unwrap();
+        assert!(manually_paused_after_unlock.focus_started_at.is_none());
+    }
+
+    #[test]
+    fn periodic_reminder_deserializes_legacy_json_without_quiet_ranges() {
+        let legacy = r#"{"id":"rest","title":"Rest","intervalMin":60,"startTime":"09:00","endTime":"18:00","weekdaysOnly":true,"enabled":true}"#;
+        let parsed: PeriodicReminder = serde_json::from_str(legacy).expect("parse legacy reminder");
+        assert!(parsed.quiet_ranges.is_empty());
+
+        let defaults = default_periodic_reminders();
+        assert_eq!(defaults[0].quiet_ranges.len(), 1);
+        assert_eq!(defaults[0].quiet_ranges[0].start_time, "12:00");
+        assert_eq!(defaults[0].quiet_ranges[0].end_time, "13:30");
     }
 }

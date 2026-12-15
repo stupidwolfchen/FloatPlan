@@ -1,12 +1,12 @@
 use crate::db::{Database, Settings};
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
-pub const PANEL_WIDTH: f64 = 420.0;
-pub const PANEL_HEIGHT: f64 = 660.0;
-pub const MIN_PANEL_WIDTH: f64 = 400.0;
+pub const PANEL_WIDTH: f64 = 460.0;
+pub const PANEL_HEIGHT: f64 = 680.0;
+pub const MIN_PANEL_WIDTH: f64 = 440.0;
 pub const MIN_PANEL_HEIGHT: f64 = 540.0;
 pub const MAX_PANEL_WIDTH: f64 = 720.0;
 pub const MAX_PANEL_HEIGHT: f64 = 960.0;
@@ -55,6 +55,7 @@ static MAIN_WINDOW_FRAME_EPOCH: AtomicU64 = AtomicU64::new(0);
 static PROGRAMMATIC_MOVE_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
 static LAST_USER_MOVE_MS: AtomicU64 = AtomicU64::new(0);
 static MOVE_DEBOUNCE_EPOCH: AtomicU64 = AtomicU64::new(0);
+static CAPSULE_DRAWER_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 fn next_main_window_frame_epoch() -> u64 {
     MAIN_WINDOW_FRAME_EPOCH.fetch_add(1, Ordering::SeqCst) + 1
@@ -779,6 +780,7 @@ pub fn apply_window_mode(
     // Keep FullScreenAuxiliary + CanJoinAllSpaces in BOTH capsule and expanded panel modes
     // when fullscreen overlay is enabled, and re-assert size/position on the main thread
     // after collectionBehavior/styleMask updates so macOS Space switches never clip the panel.
+    CAPSULE_DRAWER_ACTIVE.store(false, Ordering::SeqCst);
     apply_macos_fullscreen_overlay_mode(&win, settings.capsule_show_over_fullscreen, target_mode == "capsule");
     apply_windows_nonactivating_style(&win, target_mode == "capsule");
     refresh_macos_window_frame(&win, w, h, cx, cy, Some(frame_epoch));
@@ -934,25 +936,29 @@ pub fn set_capsule_collapsed_window(
             .capsule_y
             .map(|v| v as f64)
             .unwrap_or(by + bh - base_h - 36.0);
+        let peek_extra = if passive_peek { 40.0 } else { 0.0 };
         let (cx, cy) = match settings.capsule_dock_edge.as_str() {
-            "left" => (bx + 2.0, raw_y.clamp(by + 28.0, (by + bh - base_h - 8.0).max(by + 28.0))),
+            "left" => (
+                bx + 2.0,
+                raw_y.clamp(by + 28.0, (by + bh - base_h - peek_extra - 8.0).max(by + 28.0)),
+            ),
             "right" => (
                 (bx + bw - base_w - 2.0).max(bx + 2.0),
-                raw_y.clamp(by + 28.0, (by + bh - base_h - 8.0).max(by + 28.0)),
+                raw_y.clamp(by + 28.0, (by + bh - base_h - peek_extra - 8.0).max(by + 28.0)),
             ),
             "top" => (
                 raw_x.clamp(bx + 4.0, (bx + bw - base_w - 4.0).max(bx + 4.0)),
                 by + 28.0,
             ),
-            _ => clamp_to_bounds(raw_x, raw_y, base_w, base_h, bounds),
+            _ => clamp_to_bounds(raw_x, raw_y, base_w, base_h + peek_extra, bounds),
         };
 
         let frame_epoch = next_main_window_frame_epoch();
         mark_programmatic_move(260);
-        win.set_size(LogicalSize::new(base_w, base_h))
+        win.set_size(LogicalSize::new(base_w, base_h + peek_extra))
             .map_err(|e| format!("restore capsule size: {e}"))?;
         let _ = win.set_position(LogicalPosition::new(cx, cy));
-        refresh_macos_window_frame(&win, base_w, base_h, cx, cy, Some(frame_epoch));
+        refresh_macos_window_frame(&win, base_w, base_h + peek_extra, cx, cy, Some(frame_epoch));
         let _ = app.emit("capsule-collapsed-changed", false);
         Ok(false)
     }
@@ -1041,12 +1047,40 @@ pub fn set_capsule_layout_window(
         _ => (clamped_x, clamped_y),
     };
 
-    let frame_epoch = next_main_window_frame_epoch();
-    mark_programmatic_move(240);
-    win.set_size(LogicalSize::new(clamped_w, win_h))
-        .map_err(|e| format!("set_capsule_layout size: {e}"))?;
-    let _ = win.set_position(LogicalPosition::new(cx, cy));
-    refresh_macos_window_frame(&win, clamped_w, win_h, cx, cy, Some(frame_epoch));
+    // Skip redundant native resize/reposition when the window already matches the target frame
+    // (e.g., right after undocking from the edge strip), avoiding a second OS frame flush.
+    let same_frame = if let (Ok(cur_size), Ok(cur_pos)) = (win.outer_size(), win.outer_position()) {
+        let cur_w = cur_size.width as f64 / scale;
+        let cur_h = cur_size.height as f64 / scale;
+        let cur_x = cur_pos.x as f64 / scale;
+        let cur_y = cur_pos.y as f64 / scale;
+        (cur_w - clamped_w).abs() <= 1.0
+            && (cur_h - win_h).abs() <= 1.0
+            && (cur_x - cx).abs() <= 1.0
+            && (cur_y - cy).abs() <= 1.0
+            && (last_top - new_top_extra).abs() <= 0.5
+    } else {
+        false
+    };
+
+    let is_passive_peek = app
+        .try_state::<PassiveEdgePeekState>()
+        .and_then(|s| s.0.lock().ok().map(|v| *v))
+        .unwrap_or(false);
+    let has_drawer = b_extra > 0.0 && !is_passive_peek;
+    let prev_drawer = CAPSULE_DRAWER_ACTIVE.swap(has_drawer, Ordering::SeqCst);
+    if prev_drawer != has_drawer {
+        apply_macos_fullscreen_overlay_mode(&win, settings.capsule_show_over_fullscreen, !has_drawer);
+    }
+
+    if !same_frame {
+        let frame_epoch = next_main_window_frame_epoch();
+        mark_programmatic_move(240);
+        win.set_size(LogicalSize::new(clamped_w, win_h))
+            .map_err(|e| format!("set_capsule_layout size: {e}"))?;
+        let _ = win.set_position(LogicalPosition::new(cx, cy));
+        refresh_macos_window_frame(&win, clamped_w, win_h, cx, cy, Some(frame_epoch));
+    }
 
     if let Some(layout_state) = app.try_state::<CapsuleLayoutState>() {
         if let Ok(mut lock) = layout_state.0.lock() {
@@ -1067,7 +1101,7 @@ fn ensure_quick_capture_window(app: &AppHandle) -> Result<WebviewWindow, String>
         "quick-capture",
         WebviewUrl::App("index.html?view=quick-capture".into()),
     )
-    .title("微澜 · 快速记录")
+    .title("微澜待办 · 快速记录")
     .inner_size(QUICK_CAPTURE_WIDTH, QUICK_CAPTURE_HEIGHT)
     .visible(false)
     .transparent(true)
@@ -1099,7 +1133,7 @@ fn ensure_reminder_popup_window(app: &AppHandle) -> Result<WebviewWindow, String
         "reminder-popup",
         WebviewUrl::App("index.html?view=reminder-popup".into()),
     )
-    .title("微澜 · 提醒")
+    .title("微澜待办 · 提醒")
     .inner_size(REMINDER_POPUP_WIDTH, REMINDER_POPUP_HEIGHT)
     .visible(false)
     .focused(false)
@@ -1391,10 +1425,11 @@ pub fn resolve_capsule_preview_frame(
                 "right".to_string()
             }
         };
+        let peek_h = base_h + 40.0;
         let (px, py) = match edge.as_str() {
             "right" => (
                 bx + bw - base_w - 2.0,
-                cy.clamp(by + 28.0, (by + bh - base_h - 12.0).max(by + 28.0)),
+                cy.clamp(by + 28.0, (by + bh - peek_h - 12.0).max(by + 28.0)),
             ),
             "top" => (
                 cx.clamp(bx + 12.0, (bx + bw - base_w - 12.0).max(bx + 12.0)),
@@ -1402,10 +1437,10 @@ pub fn resolve_capsule_preview_frame(
             ),
             _ => (
                 bx + 2.0,
-                cy.clamp(by + 28.0, (by + bh - base_h - 12.0).max(by + 28.0)),
+                cy.clamp(by + 28.0, (by + bh - peek_h - 12.0).max(by + 28.0)),
             ),
         };
-        return (px, py, base_w, base_h, edge);
+        return (px, py, base_w, peek_h, edge);
     }
 
     (cx, cy, base_w, base_h, settings.capsule_dock_edge.clone())
@@ -1421,7 +1456,7 @@ fn ensure_capsule_preview_window(app: &AppHandle) -> Result<WebviewWindow, Strin
         "capsule-preview",
         WebviewUrl::App("index.html?view=capsule-preview".into()),
     )
-    .title("微澜 · 胶囊预览")
+    .title("微澜待办 · 胶囊预览")
     .inner_size(CAPSULE_WIDTH, CAPSULE_HEIGHT)
     .visible(false)
     .focused(false)

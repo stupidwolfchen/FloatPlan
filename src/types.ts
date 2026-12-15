@@ -62,6 +62,11 @@ export interface Task {
   subtasks: Subtask[];
 }
 
+export interface QuietTimeRange {
+  startTime: string;
+  endTime: string;
+}
+
 export interface PeriodicReminder {
   id: string;
   title: string;
@@ -70,6 +75,7 @@ export interface PeriodicReminder {
   endTime: string;
   weekdaysOnly: boolean;
   enabled: boolean;
+  quietRanges?: QuietTimeRange[];
 }
 
 export interface Settings {

@@ -40,7 +40,10 @@ import {
   type AppearanceMode,
   getPriorityOptions,
   isPrioritySelected,
+  type PetDisplayMode,
+  type PetVariantId,
 } from '../lib/appearance';
+import { CompanionPetButton, resolveAutoPetMood } from './CompanionPet';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import {
   formatRecurrenceWithWeekday,
@@ -218,6 +221,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
     () => loadAppearancePrefs().showFocusStateBadges,
   );
+  const [petMode, setPetMode] = useState<PetDisplayMode>(
+    () => loadAppearancePrefs().petMode,
+  );
+  const [petVariant, setPetVariant] = useState<PetVariantId>(
+    () => loadAppearancePrefs().petVariant,
+  );
   const [showAiLog, setShowAiLog] = useState(false);
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   const [activeView, setActiveView] = useState<'today' | 'calendar' | 'trajectory'>('today');
@@ -296,6 +305,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setIsDarkTheme(resolved.isDark);
       setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
+      setPetMode(prefs.petMode);
+      setPetVariant(prefs.petVariant);
     });
   }, []);
 
@@ -870,14 +881,29 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           className="flex items-center justify-between gap-1.5 cursor-grab active:cursor-grabbing shrink-0 select-none"
           title={t.headerTitleTooltip}
         >
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 min-w-0">
             <FloatPlanLogo size={20} />
             <h1
-              className="font-display text-[15px] font-semibold tracking-tight whitespace-nowrap"
+              className="font-display text-[14.5px] font-semibold tracking-tight whitespace-nowrap truncate"
               style={{ color: 'var(--fp-text)' }}
             >
-              {isZh ? '微澜' : 'RippleDesk'}
+              {isZh ? '微澜待办' : 'Floating Todo'}
             </h1>
+            {petMode !== 'off' && !presentationDnd && (
+              <CompanionPetButton
+                variant={petVariant}
+                mood={resolveAutoPetMood({
+                  isFocusing: focusedTasks.some((t) => t.focusStartedAt !== null),
+                  hasReminder: Boolean(activePeriodicReminder || activeTaskAlert),
+                  allDoneToday: pendingTasks.length === 0 && completedTasks.length > 0,
+                })}
+                locale={locale}
+                size={24}
+                focusedSec={todayFocusedSec}
+                showBubble
+                bubbleAlign="left"
+              />
+            )}
             {(settings.aiApiEnabled || aiActivities.length > 0) && (
               <div ref={aiLogRef} className="relative">
                 <button
@@ -968,7 +994,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-0.5 shrink-0">
             {(() => {
               const globalShortcut = formatShortcutDisplay(settings.shortcutQuickCapture, { compact: true });
               const inPanelShortcut = isMacPlatform() ? '⌘K' : 'Ctrl+K';
@@ -1087,7 +1113,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     : 'var(--fp-text-2)',
               }}
               title={isZh ? '环境音与免打扰' : 'Ambient & DND'}
-              aria-label={isZh ? '微澜沉浸' : 'Immersion'}
+              aria-label={isZh ? '微澜待办沉浸' : 'Immersion'}
             >
               <Headphones className="w-3.5 h-3.5" />
               {presentationDnd ? (
@@ -1164,7 +1190,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 color: showExitRitual ? 'var(--fp-rose)' : 'var(--fp-text-3)',
               }}
               title={isZh ? '收工 / 退出' : 'Wrap up & Quit'}
-              aria-label={isZh ? '今日收工 / 退出微澜' : 'Wrap up & Quit'}
+              aria-label={isZh ? '今日收工 / 退出微澜待办' : 'Wrap up & Quit'}
             >
               <Power className="w-3.5 h-3.5" />
             </button>

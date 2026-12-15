@@ -9,9 +9,9 @@ use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::time::Duration as StdDuration;
 
-pub const APP_IDENTIFIER: &str = "com.floatplan.desktop";
+pub const APP_IDENTIFIER: &str = "com.floatingtodo.desktop";
 pub const APP_NOT_RUNNING_CODE: &str = "APP_NOT_RUNNING";
-pub const APP_NOT_RUNNING_MESSAGE: &str = "FloatPlan 桌面端未运行或未开启 AI 接口，请先打开 FloatPlan";
+pub const APP_NOT_RUNNING_MESSAGE: &str = "Floating Todo 桌面端未运行或未开启 AI 接口，请先打开微澜待办";
 
 pub fn resolve_app_data_dir() -> Result<PathBuf, String> {
     if let Some(custom) = std::env::var_os("FLOATPLAN_DATA_DIR") {

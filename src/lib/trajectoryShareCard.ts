@@ -302,17 +302,17 @@ export function buildSocialCaption(
 
   if (!isZh) {
     if (style === 'minimal') {
-      return `${stamp.headline}.\n${focusLabel} focused · ${data.totalCompleted} tasks completed in the last ${data.rangeDays} days.\n— tracked calmly with RippleDesk (github.com/stupidwolfchen/FloatPlan)`;
+      return `${stamp.headline}.\n${focusLabel} focused · ${data.totalCompleted} tasks completed in the last ${data.rangeDays} days.\n— tracked calmly with Floating Todo (github.com/stupidwolfchen/FloatPlan)`;
     }
     if (style === 'xiaohongshu') {
       const peakLine = data.peakWindowLabel ? `Best flow window: ${data.peakWindowLabel} (${data.peakWindowRange}).\n` : '';
-      return `My calm ${data.rangeDays}-day focus rhythm ✨\n\nFocused: ${focusLabel} | Completed: ${data.totalCompleted} | Active: ${data.activeDays} days\n${peakLine}${topTask ? `Highlight: "${topTask}"\n` : ''}\nNo streak guilt — just floating today's essentials gently on my desktop with RippleDesk (open-source & free).\n#RippleDesk #FocusRhythm #DeepWork #DesktopSetup`;
+      return `My calm ${data.rangeDays}-day focus rhythm ✨\n\nFocused: ${focusLabel} | Completed: ${data.totalCompleted} | Active: ${data.activeDays} days\n${peakLine}${topTask ? `Highlight: "${topTask}"\n` : ''}\nNo streak guilt — just floating today's essentials gently on my desktop with Floating Todo (open-source & free).\n#FloatingTodo #FocusRhythm #DeepWork #DesktopSetup`;
     }
-    return `Wrapped up the last ${data.rangeDays} days with ${focusLabel} of calm focus and ${data.totalCompleted} completed tasks.${topTask ? ` Glad I finally finished "${topTask}".` : ''}\n\nReally enjoying this lightweight floating focus companion (RippleDesk) — keeps today's tasks gently in view without nagging.`;
+    return `Wrapped up the last ${data.rangeDays} days with ${focusLabel} of calm focus and ${data.totalCompleted} completed tasks.${topTask ? ` Glad I finally finished "${topTask}".` : ''}\n\nReally enjoying this lightweight floating focus companion (Floating Todo) — keeps today's tasks gently in view without nagging.`;
   }
 
   if (style === 'minimal') {
-    return `${stamp.headline}。\n近 ${data.rangeDays} 天专注 ${focusLabel}，点亮 ${data.totalCompleted} 颗微澜嫩芽。\n—— 用「微澜 RippleDesk」记下的专注回声`;
+    return `${stamp.headline}。\n近 ${data.rangeDays} 天专注 ${focusLabel}，点亮 ${data.totalCompleted} 颗微澜嫩芽。\n—— 用「微澜待办 Floating Todo」记下的专注回声`;
   }
 
   if (style === 'xiaohongshu') {
@@ -320,17 +320,17 @@ export function buildSocialCaption(
       ? `✨ 黄金心流时段：${data.peakWindowLabel}（${data.peakWindowRange}）\n`
       : '';
     const highlightLine = topTask ? `🌱 最近最有成就感的一件事：${topTask}\n` : '';
-    return `把专注变成看得见的温柔回声 🫧｜近 ${data.rangeDays} 天复盘\n\n不数断签、不贩卖焦虑，只记录每一次真正往前走的小水花：\n⏱ 累计专注：${focusLabel}\n🌿 点亮嫩芽：${data.totalCompleted} 项${data.highPriorityDone > 0 ? `（含 ${data.highPriorityDone} 项关键事）` : ''}\n${peakLine}${highlightLine}\n最近一直在用开源免费的小工具「微澜 RippleDesk」，平常缩成桌面上一枚小小的悬浮时间胶囊，不打扰视线，却能时刻提醒自己当下在做什么。\n\n如果你也在找一款克制又治愈的桌面专注伴侣，可以在 GitHub 搜 FloatPlan 试试看～\n#微澜RippleDesk #桌面专注 #工作效率 #复盘打卡 #独立开发 #宝藏效率工具`;
+    return `把专注变成看得见的温柔回声 🫧｜近 ${data.rangeDays} 天复盘\n\n不数断签、不贩卖焦虑，只记录每一次真正往前走的小水花：\n⏱ 累计专注：${focusLabel}\n🌿 点亮嫩芽：${data.totalCompleted} 项${data.highPriorityDone > 0 ? `（含 ${data.highPriorityDone} 项关键事）` : ''}\n${peakLine}${highlightLine}\n最近一直在用开源免费的小工具「微澜待办 Floating Todo」，平常缩成桌面上一枚小小的悬浮时间胶囊，不打扰视线，却能时刻提醒自己当下在做什么。\n\n如果你也在找一款克制又治愈的桌面专注伴侣，可以在 GitHub 搜 FloatPlan 试试看～\n#微澜待办 #桌面专注 #工作效率 #复盘打卡 #独立开发 #宝藏效率工具`;
   }
 
   if (data.totalCompleted === 0 && data.totalFocusedSec === 0) {
-    return `允许自己慢半拍，也是专注的一部分。这几天给自己留了一段安静的空白期，准备重新轻盈起势。\n\n用开源免费的小工具「微澜 RippleDesk」记录日常，不数断签、不催促，把今日温柔浮在手边。🫧`;
+    return `允许自己慢半拍，也是专注的一部分。这几天给自己留了一段安静的空白期，准备重新轻盈起势。\n\n用开源免费的小工具「微澜待办 Floating Todo」记录日常，不数断签、不催促，把今日温柔浮在手边。🫧`;
   }
 
   // moments (朋友圈 / 即刻)
   const peakPart = data.peakWindowLabel ? `，最容易进入状态的是${data.peakWindowLabel}` : '';
   const taskPart = topTask ? `，尤其开心把「${topTask}」顺利收尾了` : '';
-  return `复盘了一下近 ${data.rangeDays} 天的专注轨迹：累计专注 ${focusLabel}，完成了 ${data.totalCompleted} 件小事${peakPart}${taskPart}。\n\n很喜欢「微澜 RippleDesk」这种不数断签的记录方式——把今日浮在手边，每一次不被打扰的沉浸，都值得被好好看见。🫧`;
+  return `复盘了一下近 ${data.rangeDays} 天的专注轨迹：累计专注 ${focusLabel}，完成了 ${data.totalCompleted} 件小事${peakPart}${taskPart}。\n\n很喜欢「微澜待办 Floating Todo」这种不数断签的记录方式——把今日浮在手边，每一次不被打扰的沉浸，都值得被好好看见。🫧`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1142,7 +1142,7 @@ function drawColophonFooter(
   ctx.textBaseline = 'top';
   ctx.fillStyle = theme.textPrimary;
   ctx.font = `600 18px ${FONT_SANS}`;
-  ctx.fillText('微澜 · RippleDesk', padX + 54, footerTopY + 23);
+  ctx.fillText('微澜待办 · Floating Todo', padX + 54, footerTopY + 23);
 
   ctx.fillStyle = theme.textMuted;
   ctx.font = `400 14.5px ${FONT_SANS}`;

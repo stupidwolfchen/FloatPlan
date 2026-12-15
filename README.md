@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="src-tauri/icons/128x128.png" width="76" alt="微澜 RippleDesk" />
-  <h1>微澜 · RippleDesk</h1>
+  <img src="src-tauri/icons/128x128.png" width="76" alt="微澜待办 Floating Todo" />
+  <h1>微澜待办 · Floating Todo</h1>
   <p><strong>把今日浮在手边，让专注泛起微澜。</strong></p>
   <p>一款轻量、纯本地的桌面悬浮专注与待办伴侣（macOS &amp; Windows）。<br />贴边悬浮时间胶囊、一句话速记、周期任务与日历、离线白噪音、水彩复盘海报，可选接入 AI 工具。</p>
 
@@ -14,7 +14,7 @@
     </a>
     &nbsp;
     <a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">
-      <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20v0.1.6-GitHub%20Releases-10B981?style=for-the-badge&logo=github&logoColor=white" alt="下载最新版" />
+      <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%20v0.1.7-GitHub%20Releases-10B981?style=for-the-badge&logo=github&logoColor=white" alt="下载最新版" />
     </a>
   </p>
 
