@@ -100,6 +100,7 @@ const CalendarView = React.lazy(() =>
 );
 import { FocusedStrip } from './panel/FocusedStrip';
 import { RolloverBanner } from './panel/RolloverBanner';
+import { resolveNewTaskSchedule, resolveTaskScheduleUpdate } from '../lib/taskSchedule';
 import { PRIORITY_BADGE, TaskCard, type TaskEditDraft } from './panel/TaskCard';
 const TrajectoryView = React.lazy(() =>
   import('./panel/TrajectoryView').then((m) => ({ default: m.TrajectoryView })),
@@ -107,6 +108,7 @@ const TrajectoryView = React.lazy(() =>
 
 interface MainPanelProps {
   snapshot: AppSnapshot;
+  dataVersion?: number;
   todayFocusedSec: number;
   locale: ResolvedLocale;
   clickThrough: boolean;
@@ -161,6 +163,7 @@ const EMPTY_EDIT_DRAFT: TaskEditDraft = {
 
 export const MainPanel: React.FC<MainPanelProps> = ({
   snapshot,
+  dataVersion = 0,
   todayFocusedSec,
   locale,
   clickThrough,
@@ -259,7 +262,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     const tid = window.setTimeout(warmChunks, 650);
     return () => window.clearTimeout(tid);
   }, []);
-  const [extraCalendarTasks, setExtraCalendarTasks] = useState<Task[]>([]);
 
   const [inlineInput, setInlineInput] = useState('');
   const [showRangeOptions, setShowRangeOptions] = useState(false);
@@ -391,13 +393,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     void api.getHistoryTasks(30).then((items) => {
       if (cancelled) return;
       setHistoryTasks(items);
-      const itemIds = new Set(items.map((tk) => tk.id));
-      setExtraCalendarTasks((prev) => prev.filter((tk) => !itemIds.has(tk.id)));
     });
     return () => {
       cancelled = true;
     };
-  }, [activeView, todayTasks, rolloverTasks]);
+  }, [activeView, dataVersion, todayTasks, rolloverTasks, upcomingTasks]);
 
   const trajectoryTasks = useMemo(() => {
     const byId = new Map<string, Task>();
@@ -409,13 +409,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   const calendarTasks = useMemo(() => {
     const byId = new Map<string, Task>();
-    for (const tk of extraCalendarTasks) byId.set(tk.id, tk);
     for (const tk of historyTasks) byId.set(tk.id, tk);
     for (const tk of upcomingTasks) byId.set(tk.id, tk);
     for (const tk of rolloverTasks) byId.set(tk.id, tk);
     for (const tk of todayTasks) byId.set(tk.id, tk);
     return Array.from(byId.values());
-  }, [historyTasks, upcomingTasks, todayTasks, rolloverTasks, extraCalendarTasks]);
+  }, [historyTasks, upcomingTasks, todayTasks, rolloverTasks]);
 
   const upcomingGroups = useMemo(() => {
     const [y, m, d] = logicalToday.split('-').map(Number);
@@ -572,33 +571,32 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
     const parsedHasPriority = parsed.tokens.some((tok) => tok.kind === 'priority');
     const effectivePriority = draftPriority ?? (parsedHasPriority ? parsed.priority : 'P2');
-    const manualStartAt =
-      draftStartTime.trim() !== ''
-        ? buildIsoFromLocalDateTime(draftStartDate || logicalToday, draftStartTime)
-        : null;
-    const manualDueAt =
-      draftDueTime.trim() !== ''
-        ? buildIsoFromLocalDateTime(
-            draftDueDate || draftStartDate || logicalToday,
-            draftDueTime,
-          )
-        : null;
-    const effectiveStartAt = manualStartAt ?? parsed.startAt;
-    const effectiveDueAt = manualDueAt ?? parsed.dueAt;
-    const effectiveScheduled =
-      draftStartDate || (manualDueAt && draftDueDate ? draftDueDate : parsed.scheduledDate);
+    const resolved = resolveNewTaskSchedule(
+      {
+        startDate: draftStartDate,
+        startTime: draftStartTime,
+        dueDate: draftDueDate,
+        dueTime: draftDueTime,
+      },
+      {
+        scheduledDate: parsed.scheduledDate,
+        startAt: parsed.startAt,
+        dueAt: parsed.dueAt,
+      },
+      logicalToday,
+    );
 
     const created = await api.createTask({
       title: parsed.title,
       priority: effectivePriority,
       estimatedMin: parsed.estimatedMin,
-      startAt: effectiveStartAt,
-      dueAt: effectiveDueAt,
-      scheduledDate: effectiveScheduled,
+      startAt: resolved.startAt,
+      dueAt: resolved.dueAt,
+      scheduledDate: resolved.scheduledDate,
       recurrence: draftRecurrence ?? parsed.recurrence,
     });
-    if (created.scheduledDate !== logicalToday) {
-      setExtraCalendarTasks((prev) => [...prev.filter((x) => x.id !== created.id), created]);
+    if (created.scheduledDate > logicalToday) {
+      setUpcomingListOpen(true);
     }
     setInlineInput('');
     setDraftPriority(null);
@@ -702,31 +700,35 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   };
 
   const handleSaveTaskEdit = async (task: Task) => {
-    const nextStartAt =
-      editDraft.startTime.trim() !== ''
-        ? buildIsoFromLocalDateTime(
-            editDraft.startDate || task.scheduledDate || logicalToday,
-            editDraft.startTime,
-          )
-        : null;
-    const nextDueAt =
-      editDraft.dueTime.trim() !== ''
-        ? buildIsoFromLocalDateTime(
-            editDraft.dueDate || editDraft.startDate || task.scheduledDate || logicalToday,
-            editDraft.dueTime,
-          )
-        : null;
+    const resolved = resolveTaskScheduleUpdate(
+      task,
+      {
+        startDate: editDraft.startDate,
+        startTime: editDraft.startTime,
+        dueDate: editDraft.dueDate,
+        dueTime: editDraft.dueTime,
+      },
+      logicalToday,
+    );
 
-    await api.updateTask({
+    const updated = await api.updateTask({
       id: task.id,
       priority: editDraft.priority,
       estimatedMin: editDraft.estMin,
-      startAt: nextStartAt,
-      dueAt: nextDueAt,
-      scheduledDate: editDraft.startDate || task.scheduledDate,
+      startAt: resolved.startAt,
+      dueAt: resolved.dueAt,
+      scheduledDate: resolved.scheduledDate,
       recurrence: editDraft.recurrence,
     });
     setEditingTaskId(null);
+    setHistoryTasks((prev) =>
+      prev.some((tk) => tk.id === updated.id)
+        ? prev.map((tk) => (tk.id === updated.id ? updated : tk))
+        : prev,
+    );
+    if (updated.scheduledDate > logicalToday) {
+      setUpcomingListOpen(true);
+    }
     await onRefresh();
   };
 
@@ -854,14 +856,13 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     title: string,
     kind: 'start' | 'due',
   ) => {
-    const created = await api.createTask({
+    await api.createTask({
       title,
       priority: 'P2',
       scheduledDate: dateStr,
       startAt: kind === 'start' ? buildIsoFromLocalDateTime(dateStr, '09:00') : null,
       dueAt: kind === 'due' ? buildIsoFromLocalDateTime(dateStr, '18:00') : null,
     });
-    setExtraCalendarTasks((prev) => [...prev.filter((x) => x.id !== created.id), created]);
     await onRefresh();
   };
 
@@ -2410,12 +2411,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         onAddToFocusQueue={(id) => void handleAddToFocusQueueLinked(id)}
                         onDefer1h={(id) => void api.deferTask(id, '+1h', logicalToday).then(onRefresh)}
                         onMoveTomorrow={(id) =>
-                          void api.deferTask(id, 'tomorrow', logicalToday).then((moved) => {
-                            setExtraCalendarTasks((prev) => [
-                              ...prev.filter((tk) => tk.id !== moved.id),
-                              moved,
-                            ]);
-                            onRefresh();
+                          void api.deferTask(id, 'tomorrow', logicalToday).then(() => {
+                            setUpcomingListOpen(true);
+                            return onRefresh();
                           })
                         }
                         onCopyTask={(tk) => void handleCopyTask(tk)}
@@ -2808,8 +2806,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             recurrence: payload.recurrence ?? null,
           });
           if (created.scheduledDate !== logicalToday) {
-            setExtraCalendarTasks((prev) => [...prev.filter((x) => x.id !== created.id), created]);
-          }
+                  }
           await onRefresh();
           if (payload.focusImmediately && created.scheduledDate === logicalToday) {
             await onToggleFocus(created.id);

@@ -1418,6 +1418,29 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             <span>{formatFocusedDuration(todayFocusedSec, locale)}</span>
           </span>
 
+          {hasPending && topPending && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                dismissFirstHint();
+                setIdleDrawerMode('none');
+                onToggleFocus(topPending.id);
+              }}
+              className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium shrink-0 whitespace-nowrap leading-none transition-colors hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--fp-accent-soft)',
+                border: '1px solid var(--fp-accent-border)',
+                color: 'var(--fp-accent)',
+              }}
+              title={isZh ? `开始专注：${topPending.title}` : `Start focus: ${topPending.title}`}
+              aria-label={isZh ? '开始专注' : 'Start focus'}
+            >
+              <Play className="w-2.5 h-2.5 ml-[0.5px]" />
+              {!isCompact && <span>{isZh ? '开始' : 'Start'}</span>}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setIdleDrawerMode((m) => (m === 'capture' ? 'none' : 'capture'))}
@@ -1588,47 +1611,23 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           )}
         </div>
 
-        {/* Right Quick Action Button */}
-        <div className="flex items-center gap-1 shrink-0">
-          {hasPending && topPending ? (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIdleDrawerMode('none');
-                onToggleFocus(topPending.id);
-              }}
-              className="w-6 h-6 rounded-full flex items-center justify-center transition-transform hover:scale-105 active:scale-95"
-              style={{
-                backgroundColor: 'var(--fp-accent-soft)',
-                border: '1px solid var(--fp-accent-border)',
-                color: 'var(--fp-accent)',
-              }}
-              title={isZh ? '开始专注' : 'Start focus'}
-              aria-label={isZh ? '一键开始专注' : 'Start focus'}
-            >
-              <Play className="w-2.5 h-2.5 ml-[1px]" />
-            </button>
-          ) : !allDoneToday ? (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIdleDrawerMode((m) => (m === 'capture' ? 'none' : 'capture'));
-              }}
-              className="w-6 h-6 rounded-full flex items-center justify-center transition-transform hover:scale-105 active:scale-95"
-              style={{
-                backgroundColor: 'var(--fp-accent-soft)',
-                border: '1px solid var(--fp-accent-border)',
-                color: 'var(--fp-accent)',
-              }}
-              title={isZh ? '新建任务' : 'New task'}
-              aria-label={isZh ? '新建任务' : 'New task'}
-            >
-              <Plus className="w-3 h-3" />
-            </button>
-          ) : null}
-        </div>
+        {/* Subtle pending count indicator only; Start & New actions live in the floating hover toolbar */}
+        {hasPending && sortedPending.length > 1 && (
+          <span
+            className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-mono tabular-nums leading-none"
+            style={{
+              backgroundColor: 'var(--fp-card-subtle)',
+              color: 'var(--fp-text-3)',
+            }}
+            title={
+              isZh
+                ? `今日共 ${sortedPending.length} 项待开始，单击可切换`
+                : `${sortedPending.length} pending tasks today — click to switch`
+            }
+          >
+            {sortedPending.length}
+          </span>
+        )}
       </div>
     );
 

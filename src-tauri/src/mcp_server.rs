@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 pub fn run_mcp_stdio() -> i32 {
     let client = AiHttpClient::from_env().unwrap_or_else(|e| {
-        eprintln!("[floatplan-mcp] warning resolving data dir: {e}");
+        eprintln!("[weilan-floating-todo] warning resolving data dir: {e}");
         AiHttpClient::new(PathBuf::new())
     });
 
@@ -26,17 +26,17 @@ pub fn run_mcp_stdio() -> i32 {
                 }
                 if let Some(resp) = handle_jsonrpc_line(trimmed, &client) {
                     if let Err(e) = writeln!(writer, "{resp}") {
-                        eprintln!("[floatplan-mcp] stdout write error: {e}");
+                        eprintln!("[weilan-floating-todo] stdout write error: {e}");
                         return 1;
                     }
                     if let Err(e) = writer.flush() {
-                        eprintln!("[floatplan-mcp] stdout flush error: {e}");
+                        eprintln!("[weilan-floating-todo] stdout flush error: {e}");
                         return 1;
                     }
                 }
             }
             Err(e) => {
-                eprintln!("[floatplan-mcp] stdin read error: {e}");
+                eprintln!("[weilan-floating-todo] stdin read error: {e}");
                 return 1;
             }
         }
@@ -89,7 +89,7 @@ pub fn handle_jsonrpc_line(line: &str, client: &AiHttpClient) -> Option<String> 
                         }
                     },
                     "serverInfo": {
-                        "name": "floatplan",
+                        "name": "weilan-floating-todo",
                         "version": env!("CARGO_PKG_VERSION")
                     }
                 }
@@ -563,7 +563,7 @@ mod tests {
         let init_resp: Value =
             serde_json::from_str(&handle_jsonrpc_line(init_line, &client).unwrap()).unwrap();
         assert_eq!(init_resp["id"], 1);
-        assert_eq!(init_resp["result"]["serverInfo"]["name"], "floatplan");
+        assert_eq!(init_resp["result"]["serverInfo"]["name"], "weilan-floating-todo");
         assert_eq!(init_resp["result"]["protocolVersion"], "2024-11-05");
 
         let notif = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;

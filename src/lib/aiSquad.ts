@@ -3,6 +3,8 @@ import type { AppearancePrefs, PetMood } from './appearance';
 
 export type AiAgentStatus = 'needs_approval' | 'failed' | 'completed' | 'running' | 'idle';
 
+export type AiIntegrationProtocol = 'mcp' | 'http' | 'cli';
+
 export interface AiSquadSourceMeta {
   sourceApp?: string | null;
   sourceBundleId?: string | null;
@@ -32,6 +34,7 @@ export interface AiSquadSnapshot {
   sessions: AiSquadSession[];
   filteredShortChatCount: number;
   totalTracked: number;
+  discoveredTools?: string[];
 }
 
 export interface AiSquadEventInput {
@@ -61,6 +64,23 @@ export interface DetectedAiTool {
   connected: boolean;
 }
 
+export interface CustomAiTool {
+  id: string;
+  tool: string;
+  name: string;
+  color: string;
+  protocol: AiIntegrationProtocol;
+  configPath?: string;
+  discovered?: boolean;
+  createdAt: number;
+}
+
+export interface UniversalToolSnippets {
+  mcpJson: string;
+  httpCurl: string;
+  shellHook: string;
+}
+
 export type AiSquadToggles = Pick<
   AppearancePrefs,
   | 'aiSquadEnabled'
@@ -86,29 +106,277 @@ export const AI_TOOL_COLORS: Record<string, string> = {
   claude: '#d97706',
   cursor: '#4f46e5',
   codex: '#059669',
+  antigravity: '#0ea5e9',
+  workbuddy: '#2563eb',
+  qcode: '#7c3aed',
+  trae: '#e11d48',
+  windsurf: '#14b8a6',
   opencode: '#0284c7',
   desktop: '#9333ea',
+  gemini: '#2563eb',
 };
 
+export const BUILTIN_AI_TOOL_LABELS: Record<string, string> = {
+  claude: 'Claude Code',
+  cursor: 'Cursor',
+  codex: 'Codex',
+  antigravity: 'Antigravity',
+  workbuddy: 'WorkBuddy',
+  qcode: 'QCode',
+  trae: 'Trae',
+  windsurf: 'Windsurf',
+  opencode: 'OpenCode',
+  desktop: 'Claude Desktop',
+  gemini: 'Gemini CLI',
+};
+
+/**
+ * Curated contrast-safe palette for user-defined or auto-discovered AI tools.
+ */
+export const CUSTOM_AI_TOOL_PALETTE: string[] = [
+  '#0f766e',
+  '#2563eb',
+  '#7c3aed',
+  '#d97706',
+  '#059669',
+  '#e11d48',
+  '#0284c7',
+  '#9333ea',
+  '#c2410c',
+  '#4f46e5',
+];
+
+const CUSTOM_AI_TOOLS_STORAGE_KEY = 'fp_custom_ai_tools_v1';
+const CUSTOM_AI_TOOLS_EVENT = 'fp:custom-ai-tools-changed';
+
+let customToolsCache: CustomAiTool[] | null = null;
+
+export function normalizeAiToolSlug(input: string): string {
+  return input
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+}
+
+export function formatAiToolDisplayName(slug: string): string {
+  const cleaned = slug.trim();
+  if (!cleaned) return 'AI Agent';
+  return cleaned
+    .split(/[-_.\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+export function hashAiToolColor(tool: string): string {
+  const key = tool.trim().toLowerCase();
+  if (!key) return CUSTOM_AI_TOOL_PALETTE[0];
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const idx = Math.abs(hash) % CUSTOM_AI_TOOL_PALETTE.length;
+  return CUSTOM_AI_TOOL_PALETTE[idx];
+}
+
+function readCustomToolsFromStorage(): CustomAiTool[] {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    return customToolsCache ?? [];
+  }
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_AI_TOOLS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is CustomAiTool =>
+        Boolean(item) &&
+        typeof item.tool === 'string' &&
+        item.tool.trim().length > 0 &&
+        typeof item.name === 'string' &&
+        typeof item.color === 'string',
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function loadCustomAiTools(): CustomAiTool[] {
+  if (customToolsCache === null) {
+    customToolsCache = readCustomToolsFromStorage();
+  }
+  return customToolsCache;
+}
+
+export function saveCustomAiTools(tools: CustomAiTool[]): CustomAiTool[] {
+  const deduped = new Map<string, CustomAiTool>();
+  for (const item of tools) {
+    const slug = normalizeAiToolSlug(item.tool);
+    if (!slug) continue;
+    deduped.set(slug, {
+      ...item,
+      id: item.id || `custom-${slug}`,
+      tool: slug,
+      name: item.name.trim() || formatAiToolDisplayName(slug),
+      color: item.color || hashAiToolColor(slug),
+      protocol: item.protocol || 'mcp',
+      createdAt: item.createdAt || Date.now(),
+    });
+  }
+  const next = Array.from(deduped.values());
+  customToolsCache = next;
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    try {
+      window.localStorage.setItem(CUSTOM_AI_TOOLS_STORAGE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new CustomEvent(CUSTOM_AI_TOOLS_EVENT, { detail: next }));
+    } catch {
+      // ignore quota / storage errors
+    }
+  }
+  return next;
+}
+
+export function upsertCustomAiTool(input: {
+  tool?: string;
+  name: string;
+  color?: string;
+  protocol?: AiIntegrationProtocol;
+  configPath?: string;
+  discovered?: boolean;
+}): CustomAiTool | null {
+  const slug = normalizeAiToolSlug(input.tool || input.name);
+  if (!slug) return null;
+  const current = loadCustomAiTools();
+  const existing = current.find((t) => t.tool === slug);
+  const entry: CustomAiTool = {
+    id: existing?.id ?? `custom-${slug}`,
+    tool: slug,
+    name: input.name.trim() || existing?.name || formatAiToolDisplayName(slug),
+    color: input.color || existing?.color || hashAiToolColor(slug),
+    protocol: input.protocol ?? existing?.protocol ?? 'mcp',
+    configPath: input.configPath ?? existing?.configPath,
+    discovered: input.discovered ?? existing?.discovered ?? false,
+    createdAt: existing?.createdAt ?? Date.now(),
+  };
+  const next = existing
+    ? current.map((t) => (t.tool === slug ? entry : t))
+    : [entry, ...current];
+  saveCustomAiTools(next);
+  return entry;
+}
+
+export function removeCustomAiTool(toolSlug: string): CustomAiTool[] {
+  const slug = normalizeAiToolSlug(toolSlug);
+  const next = loadCustomAiTools().filter((t) => t.tool !== slug);
+  return saveCustomAiTools(next);
+}
+
+export function subscribeCustomAiTools(listener: (tools: CustomAiTool[]) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = () => {
+    customToolsCache = readCustomToolsFromStorage();
+    listener(customToolsCache);
+  };
+  window.addEventListener(CUSTOM_AI_TOOLS_EVENT, handler);
+  window.addEventListener('storage', handler);
+  return () => {
+    window.removeEventListener(CUSTOM_AI_TOOLS_EVENT, handler);
+    window.removeEventListener('storage', handler);
+  };
+}
+
+/**
+ * Auto-registers any unknown AI tool reported via MCP/CLI/HTTP so users can
+ * plug in arbitrary agents without waiting for a built-in preset.
+ */
+export function syncDiscoveredAiTools(toolNames: string[]): CustomAiTool[] {
+  if (!toolNames.length) return loadCustomAiTools();
+  const current = loadCustomAiTools();
+  const knownCustom = new Set(current.map((t) => t.tool));
+  let changed = false;
+  const additions: CustomAiTool[] = [];
+
+  for (const raw of toolNames) {
+    const slug = normalizeAiToolSlug(raw);
+    if (!slug) continue;
+    if (slug in BUILTIN_AI_TOOL_LABELS || knownCustom.has(slug)) continue;
+    knownCustom.add(slug);
+    additions.push({
+      id: `discovered-${slug}`,
+      tool: slug,
+      name: formatAiToolDisplayName(slug),
+      color: hashAiToolColor(slug),
+      protocol: 'http',
+      discovered: true,
+      createdAt: Date.now(),
+    });
+    changed = true;
+  }
+
+  return changed ? saveCustomAiTools([...additions, ...current]) : current;
+}
+
+export function resetCustomAiToolsCacheForTests(): void {
+  customToolsCache = null;
+}
+
 export function getAiToolColor(tool: string): string {
-  return AI_TOOL_COLORS[tool.toLowerCase()] ?? '#0f766e';
+  const key = normalizeAiToolSlug(tool);
+  if (!key) return CUSTOM_AI_TOOL_PALETTE[0];
+  const custom = loadCustomAiTools().find((t) => t.tool === key);
+  if (custom?.color) return custom.color;
+  return AI_TOOL_COLORS[key] ?? hashAiToolColor(key);
 }
 
 export function getAiToolLabel(tool: string): string {
-  switch (tool.toLowerCase()) {
-    case 'claude':
-      return 'Claude Code';
-    case 'cursor':
-      return 'Cursor';
-    case 'codex':
-      return 'Codex';
-    case 'opencode':
-      return 'OpenCode';
-    case 'desktop':
-      return 'Claude Desktop';
-    default:
-      return tool || 'AI Agent';
-  }
+  const key = normalizeAiToolSlug(tool);
+  if (!key) return 'AI Agent';
+  const custom = loadCustomAiTools().find((t) => t.tool === key);
+  if (custom?.name) return custom.name;
+  return BUILTIN_AI_TOOL_LABELS[key] ?? formatAiToolDisplayName(tool);
+}
+
+export function buildUniversalToolSnippets(
+  toolInput: string,
+  displayName?: string,
+  apiPort = 21740,
+): UniversalToolSnippets {
+  const slug = normalizeAiToolSlug(toolInput) || 'my-agent';
+  const label = (displayName && displayName.trim()) || formatAiToolDisplayName(slug);
+  const endpoint = `http://127.0.0.1:${apiPort}/api/v1/agents/event`;
+
+  const mcpJson = JSON.stringify(
+    {
+      mcpServers: {
+        'weilan-floating-todo': {
+          command: 'floatplan',
+          args: ['mcp'],
+          env: {
+            FLOATPLAN_TOOL: slug,
+          },
+        },
+      },
+    },
+    null,
+    2,
+  );
+
+  const payload = JSON.stringify({
+    sessionId: `${slug}-session-1`,
+    tool: slug,
+    repo: 'my-project',
+    stage: `${label} 正在执行任务`,
+    status: 'running',
+  });
+
+  const httpCurl = `curl -sS -X POST ${endpoint} \\\n  -H "Content-Type: application/json" \\\n  -d '${payload}'`;
+
+  const shellHook = `# 在任意 AI CLI / 自动化脚本执行前后触发微澜胶囊状态\ncurl -sS -X POST ${endpoint} -H "Content-Type: application/json" -d '{"sessionId":"'${slug}'-'$$'","tool":"${slug}","repo":"'"$(basename "$PWD")"'","stage":"等待确认","status":"needs_approval"}' >/dev/null 2>&1 || true`;
+
+  return { mcpJson, httpCurl, shellHook };
 }
 
 const PRIORITY_RANK: Record<AiAgentStatus, number> = {
@@ -242,6 +510,33 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
         installed: true,
         connected: false,
       },
+      {
+        id: 'antigravity',
+        tool: 'antigravity',
+        name: 'Antigravity',
+        configPath: '~/.gemini/antigravity/mcp_config.json',
+        integrationMode: 'MCP Server',
+        installed: true,
+        connected: false,
+      },
+      {
+        id: 'workbuddy',
+        tool: 'workbuddy',
+        name: 'WorkBuddy',
+        configPath: '~/.workbuddy/mcp.json',
+        integrationMode: 'MCP + CLI',
+        installed: true,
+        connected: false,
+      },
+      {
+        id: 'qcode',
+        tool: 'qcode',
+        name: 'QCode',
+        configPath: '~/.qcode/mcp.json',
+        integrationMode: 'MCP + CLI',
+        installed: true,
+        connected: false,
+      },
     ];
   }
   return invoke<DetectedAiTool[]>('detect_local_ai_tools');
@@ -249,12 +544,21 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
 
 export async function listAiSquadSessions(quietFilter = true): Promise<AiSquadSnapshot> {
   if (!isTauriRuntime()) {
-    return { sessions: [], filteredShortChatCount: 0, totalTracked: 0 };
+    return { sessions: [], filteredShortChatCount: 0, totalTracked: 0, discoveredTools: [] };
   }
-  return invoke<AiSquadSnapshot>('list_ai_squad_sessions', { quietFilter });
+  const snap = await invoke<AiSquadSnapshot>('list_ai_squad_sessions', { quietFilter });
+  const observed = [
+    ...(snap.discoveredTools ?? []),
+    ...snap.sessions.map((s) => s.tool),
+  ];
+  if (observed.length > 0) {
+    syncDiscoveredAiTools(observed);
+  }
+  return snap;
 }
 
 export async function upsertAiSquadEvent(event: AiSquadEventInput): Promise<AiSquadSession | null> {
+  syncDiscoveredAiTools([event.tool]);
   if (!isTauriRuntime()) return null;
   return invoke<AiSquadSession>('upsert_ai_squad_event', { event });
 }

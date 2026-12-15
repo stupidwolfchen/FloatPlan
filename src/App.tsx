@@ -11,7 +11,7 @@ import type {
   Settings,
   Task,
 } from './types';
-import { api, isTauriEnv } from './lib/api';
+import { api, isTauriEnv, subscribeTasksMutated } from './lib/api';
 import { prefersReducedMotion } from './lib/useAnimatedPresence';
 import { loadAppearancePrefs, subscribeAppearance } from './lib/appearance';
 import { getMessages, resolveLocale } from './lib/i18n';
@@ -131,6 +131,7 @@ export const App: React.FC = () => {
 const MainAppView: React.FC = () => {
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [dataVersion, setDataVersion] = useState(0);
   const [clickThrough, setClickThrough] = useState(false);
   const [presentationDnd, setPresentationDnd] = useState(false);
   const presentationDndRef = useRef(false);
@@ -314,6 +315,7 @@ const MainAppView: React.FC = () => {
       retryCountRef.current = 0;
       setLoadError(null);
       setSnapshot(data);
+      setDataVersion((v) => v + 1);
       document.documentElement.style.setProperty('--panel-opacity', String(data.settings.opacity));
       const capOpacity = data.settings.capsuleOpacity ?? 0.84;
       document.documentElement.style.setProperty('--capsule-opacity', String(capOpacity));
@@ -571,6 +573,12 @@ const MainAppView: React.FC = () => {
     }
   }, [undoPaused, undoToast, startUndoTimer]);
 
+  useEffect(() => {
+    return subscribeTasksMutated(() => {
+      setDataVersion((v) => v + 1);
+    });
+  }, []);
+
   const patchTaskInSnapshot = useCallback(
     (taskId: string, updater: (task: Task) => Task) => {
       setSnapshot((prev) => {
@@ -578,6 +586,8 @@ const MainAppView: React.FC = () => {
         return {
           ...prev,
           todayTasks: prev.todayTasks.map((t) => (t.id === taskId ? updater(t) : t)),
+          rolloverTasks: prev.rolloverTasks.map((t) => (t.id === taskId ? updater(t) : t)),
+          upcomingTasks: (prev.upcomingTasks ?? []).map((t) => (t.id === taskId ? updater(t) : t)),
         };
       });
     },
@@ -1460,6 +1470,7 @@ const MainAppView: React.FC = () => {
       ) : (
         <MainPanel
           snapshot={snapshot}
+          dataVersion={dataVersion}
           todayFocusedSec={todayFocusedSec}
           locale={locale}
           clickThrough={clickThrough}

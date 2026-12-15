@@ -24,7 +24,8 @@ import {
   type ParsedToken,
 } from '../lib/nlp';
 import { DEFAULT_SHORTCUTS, formatShortcutDisplay } from '../lib/shortcuts';
-import { buildIsoFromLocalDateTime, TimeRangePicker, toLocalDateStr } from './TimeRangePicker';
+import { resolveNewTaskSchedule } from '../lib/taskSchedule';
+import { TimeRangePicker, toLocalDateStr } from './TimeRangePicker';
 import { SproutBadge } from './VisualFeedback';
 
 
@@ -140,29 +141,33 @@ export const QuickCaptureWindow: React.FC = () => {
 
   const effectivePriority = overridePriority ?? parsed.priority;
 
-  const manualStartAt =
-    manualStartTime.trim() !== ''
-      ? buildIsoFromLocalDateTime(manualStartDate || logicalToday, manualStartTime)
-      : null;
-  const manualDueAt =
-    manualDueTime.trim() !== ''
-      ? buildIsoFromLocalDateTime(
-          manualDueDate || manualStartDate || logicalToday,
-          manualDueTime,
-        )
-      : null;
-  const hasManualRange = Boolean(manualStartAt || manualDueAt);
-
-  const effectiveStartAt = hasManualRange
-    ? manualStartAt
-    : useTomorrowDue && parsed.suggestedTomorrowStartAt
-      ? parsed.suggestedTomorrowStartAt
-      : parsed.startAt;
-  const effectiveDueAt = hasManualRange
-    ? manualDueAt
-    : useTomorrowDue && parsed.suggestedTomorrowDueAt
-      ? parsed.suggestedTomorrowDueAt
-      : parsed.dueAt;
+  const parsedFallback = {
+    scheduledDate:
+      useTomorrowDue && parsed.suggestedTomorrowDueAt
+        ? toLocalDateStr(new Date(parsed.suggestedTomorrowDueAt))
+        : parsed.scheduledDate,
+    startAt:
+      useTomorrowDue && parsed.suggestedTomorrowStartAt
+        ? parsed.suggestedTomorrowStartAt
+        : parsed.startAt,
+    dueAt:
+      useTomorrowDue && parsed.suggestedTomorrowDueAt
+        ? parsed.suggestedTomorrowDueAt
+        : parsed.dueAt,
+  };
+  const resolvedSchedule = resolveNewTaskSchedule(
+    {
+      startDate: manualStartDate,
+      startTime: manualStartTime,
+      dueDate: manualDueDate,
+      dueTime: manualDueTime,
+    },
+    parsedFallback,
+    logicalToday,
+  );
+  const hasManualRange = Boolean(manualStartDate || manualStartTime || manualDueDate || manualDueTime);
+  const effectiveStartAt = resolvedSchedule.startAt;
+  const effectiveDueAt = resolvedSchedule.dueAt;
 
   const manualRangeBadge = useMemo(() => {
     if (!manualStartTime && !manualDueTime) return null;
@@ -198,11 +203,7 @@ export const QuickCaptureWindow: React.FC = () => {
     }
 
     lastSubmitRef.current = { title, at: nowMs };
-    const scheduledDate = hasManualRange
-      ? manualStartDate || manualDueDate || logicalToday
-      : useTomorrowDue && parsed.suggestedTomorrowDueAt
-        ? toLocalDateStr(new Date(parsed.suggestedTomorrowDueAt))
-        : parsed.scheduledDate;
+    const scheduledDate = resolvedSchedule.scheduledDate;
 
     const created = await api.createTask({
       title,

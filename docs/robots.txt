@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://stupidwolfchen.github.io/FloatPlan/sitemap.xml

@@ -1082,29 +1082,59 @@ impl Database {
             Some(opt) => normalize_recurrence(opt.as_deref()),
             None => existing.recurrence,
         };
-        let now = Utc::now().to_rfc3339();
+        let now_utc = Utc::now();
+        let now = now_utc.to_rfc3339();
+        let date_changed = scheduled_date != existing.scheduled_date;
 
-        self.conn
-            .execute(
-                "
-                UPDATE tasks
-                SET title = ?1, priority = ?2, estimated_min = ?3, start_at = ?4, due_at = ?5,
-                    notes = ?6, scheduled_date = ?7, recurrence = ?8, updated_at = ?9
-                WHERE id = ?10
-                ",
-                params![
-                    title,
-                    priority,
-                    estimated_min,
-                    start_at,
-                    due_at,
-                    notes,
-                    scheduled_date,
-                    recurrence,
-                    now,
-                    input.id
-                ],
-            )
+        if date_changed && existing.is_focused {
+            let total_sec = self.settle_elapsed_and_log(&existing, now_utc);
+            self.conn
+                .execute(
+                    "
+                    UPDATE tasks
+                    SET title = ?1, priority = ?2, estimated_min = ?3, start_at = ?4, due_at = ?5,
+                        notes = ?6, scheduled_date = ?7, recurrence = ?8,
+                        is_focused = 0, focus_started_at = NULL, focus_state = 'focusing',
+                        elapsed_sec = ?9, updated_at = ?10
+                    WHERE id = ?11
+                    ",
+                    params![
+                        title,
+                        priority,
+                        estimated_min,
+                        start_at,
+                        due_at,
+                        notes,
+                        scheduled_date,
+                        recurrence,
+                        total_sec,
+                        now,
+                        input.id
+                    ],
+                )
+        } else {
+            self.conn
+                .execute(
+                    "
+                    UPDATE tasks
+                    SET title = ?1, priority = ?2, estimated_min = ?3, start_at = ?4, due_at = ?5,
+                        notes = ?6, scheduled_date = ?7, recurrence = ?8, updated_at = ?9
+                    WHERE id = ?10
+                    ",
+                    params![
+                        title,
+                        priority,
+                        estimated_min,
+                        start_at,
+                        due_at,
+                        notes,
+                        scheduled_date,
+                        recurrence,
+                        now,
+                        input.id
+                    ],
+                )
+        }
             .map_err(|e| format!("update task: {e}"))?;
 
         self.get_task_by_id(&input.id)

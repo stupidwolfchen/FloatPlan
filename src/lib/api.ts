@@ -166,7 +166,7 @@ function buildDevAiIntegrationInfo(settings: Settings): AiIntegrationInfo {
   const mcpConfigJson = JSON.stringify(
     {
       mcpServers: {
-        floatplan: {
+        'weilan-floating-todo': {
           command: binaryPath,
           args: ['mcp'],
         },
@@ -191,7 +191,50 @@ function buildDevAiIntegrationInfo(settings: Settings): AiIntegrationInfo {
   };
 }
 
-export const api = {
+const TASKS_MUTATED_EVENT = 'fp:tasks-mutated';
+const tasksMutatedListeners = new Set<() => void>();
+
+export function notifyTasksMutated(): void {
+  tasksMutatedListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // ignore subscriber errors
+    }
+  });
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(TASKS_MUTATED_EVENT));
+  }
+}
+
+export function subscribeTasksMutated(listener: () => void): () => void {
+  tasksMutatedListeners.add(listener);
+  return () => {
+    tasksMutatedListeners.delete(listener);
+  };
+}
+
+const TASK_MUTATION_METHODS = new Set<string>([
+  'createTask',
+  'updateTask',
+  'toggleComplete',
+  'setTaskCompleted',
+  'toggleFocus',
+  'stopFocus',
+  'setFocusState',
+  'softDeleteTask',
+  'restoreTask',
+  'deferTask',
+  'rolloverTasks',
+  'reorderTasks',
+  'addSubtask',
+  'toggleSubtask',
+  'deleteSubtask',
+  'reorderSubtasks',
+  'importFromFile',
+]);
+
+const rawApi = {
   async getSnapshot(logicalToday: string): Promise<AppSnapshot> {
     if (isTauriEnv()) {
       return invokeTauri<AppSnapshot>('get_snapshot', { logicalToday });
@@ -201,8 +244,28 @@ export const api = {
     const dailyFocus = loadDevDailyFocus();
     return {
       logicalToday,
-      todayTasks: all.filter((t) => t.scheduledDate === logicalToday && t.status !== 'abandoned'),
-      rolloverTasks: all.filter((t) => t.scheduledDate < logicalToday && t.status === 'pending'),
+      todayTasks: all.filter((t) => {
+        if (t.scheduledDate === logicalToday && t.status !== 'abandoned') return true;
+        if (t.scheduledDate < logicalToday && t.status === 'pending' && t.dueAt) {
+          const d = new Date(t.dueAt);
+          if (!Number.isNaN(d.getTime())) {
+            const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            return ymd >= logicalToday;
+          }
+        }
+        return false;
+      }),
+      rolloverTasks: all.filter((t) => {
+        if (t.scheduledDate >= logicalToday || t.status !== 'pending') return false;
+        if (t.dueAt) {
+          const d = new Date(t.dueAt);
+          if (!Number.isNaN(d.getTime())) {
+            const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            if (ymd >= logicalToday) return false;
+          }
+        }
+        return true;
+      }),
       upcomingTasks: all
         .filter(
           (t) =>
@@ -291,6 +354,14 @@ export const api = {
       notes: input.notes !== undefined ? input.notes : tasks[idx].notes,
       scheduledDate: input.scheduledDate ?? tasks[idx].scheduledDate,
       recurrence: input.recurrence !== undefined ? normalizeRecurrence(input.recurrence) : tasks[idx].recurrence ?? null,
+      isFocused:
+        input.scheduledDate && input.scheduledDate !== tasks[idx].scheduledDate
+          ? false
+          : tasks[idx].isFocused,
+      focusStartedAt:
+        input.scheduledDate && input.scheduledDate !== tasks[idx].scheduledDate
+          ? null
+          : tasks[idx].focusStartedAt,
       updatedAt: new Date().toISOString(),
     };
     tasks[idx] = updated;
@@ -984,3 +1055,17 @@ export const api = {
     return getLogicalDateString(new Date(), 4);
   },
 };
+
+export const api: typeof rawApi = new Proxy(rawApi, {
+  get(target, prop, receiver) {
+    const val = Reflect.get(target, prop, receiver);
+    if (typeof prop === 'string' && TASK_MUTATION_METHODS.has(prop) && typeof val === 'function') {
+      return async (...args: unknown[]) => {
+        const res = await (val as (...a: unknown[]) => Promise<unknown>).apply(target, args);
+        notifyTasksMutated();
+        return res;
+      };
+    }
+    return val;
+  },
+});

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, ChevronDown, ChevronRight, Copy, Plus, Trash2 } from 'lucide-react';
 import {
   AppearancePrefs,
   loadAppearancePrefs,
@@ -7,14 +7,26 @@ import {
   subscribeAppearance,
 } from '../lib/appearance';
 import {
+  AiIntegrationProtocol,
+  CUSTOM_AI_TOOL_PALETTE,
+  CustomAiTool,
   DetectedAiTool,
+  buildUniversalToolSnippets,
   detectLocalAiTools,
+  getAiToolColor,
+  hashAiToolColor,
+  loadCustomAiTools,
+  normalizeAiToolSlug,
+  removeCustomAiTool,
+  subscribeCustomAiTools,
   upsertAiSquadEvent,
+  upsertCustomAiTool,
 } from '../lib/aiSquad';
 
 interface AiSquadSettingsCardProps {
   locale: 'zh-CN' | 'en';
   aiApiEnabled: boolean;
+  apiPort?: number;
   extraDisplayControls?: React.ReactNode;
 }
 
@@ -54,20 +66,36 @@ function TogglePill({
   );
 }
 
+const PROTOCOL_LABELS: Record<AiIntegrationProtocol, { zh: string; en: string }> = {
+  mcp: { zh: 'MCP 协议', en: 'MCP Server' },
+  http: { zh: 'HTTP Webhook', en: 'HTTP Webhook' },
+  cli: { zh: 'Shell Hook', en: 'Shell Hook' },
+};
+
 export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
   locale,
   aiApiEnabled,
+  apiPort = 21740,
   extraDisplayControls,
 }) => {
   const isZh = locale === 'zh-CN';
   const [prefs, setPrefs] = useState<AppearancePrefs>(() => loadAppearancePrefs());
   const [tools, setTools] = useState<DetectedAiTool[]>([]);
+  const [customTools, setCustomTools] = useState<CustomAiTool[]>(() => loadCustomAiTools());
   const [scanning, setScanning] = useState(false);
   const [showUninstalled, setShowUninstalled] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [pulseNotice, setPulseNotice] = useState<string | null>(null);
 
+  // Universal custom AI tool composer state
+  const [customFormOpen, setCustomFormOpen] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customProtocol, setCustomProtocol] = useState<AiIntegrationProtocol>('mcp');
+  const [customColor, setCustomColor] = useState<string>('');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
   useEffect(() => subscribeAppearance(setPrefs), []);
+  useEffect(() => subscribeCustomAiTools(setCustomTools), []);
 
   const runScan = async () => {
     setScanning(true);
@@ -90,20 +118,73 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
     setPrefs(next);
   };
 
-  const handleTestPulse = async (tool: DetectedAiTool) => {
+  const showTempNotice = (msg: string) => {
+    setPulseNotice(msg);
+    window.setTimeout(() => setPulseNotice(null), 2600);
+  };
+
+  const handleTestPulse = async (toolSlug: string, displayName: string, idKey: string) => {
     await upsertAiSquadEvent({
-      sessionId: `pulse-${tool.id}`,
-      tool: tool.tool,
+      sessionId: `pulse-${idKey}`,
+      tool: toolSlug,
       repo: 'FloatPlan',
-      stage: isZh ? `${tool.name} 连接测试脉冲` : `${tool.name} test pulse`,
+      stage: isZh ? `${displayName} 连接测试脉冲` : `${displayName} test pulse`,
       status: 'needs_approval',
       prompt: isZh ? '测试脉冲：点击胶囊或主面板验证联动' : 'Test pulse: verify capsule sync',
       toolCalls: 3,
     });
-    setPulseNotice(
-      isZh ? `已向胶囊发送 ${tool.name} 测试脉冲` : `Sent test pulse for ${tool.name}`,
+    showTempNotice(
+      isZh ? `已向胶囊发送 ${displayName} 测试脉冲` : `Sent test pulse for ${displayName}`,
     );
-    window.setTimeout(() => setPulseNotice(null), 2600);
+  };
+
+  const copySnippet = async (text: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1800);
+    } catch {
+      showTempNotice(isZh ? '复制失败，请手动选中复制' : 'Copy failed; please copy manually');
+    }
+  };
+
+  const derivedSlug = useMemo(
+    () => normalizeAiToolSlug(customName) || 'my-agent',
+    [customName],
+  );
+  const resolvedColor = customColor || hashAiToolColor(derivedSlug);
+  const liveSnippets = useMemo(
+    () => buildUniversalToolSnippets(derivedSlug, customName.trim() || 'My Agent', apiPort),
+    [derivedSlug, customName, apiPort],
+  );
+  const activeSnippet =
+    customProtocol === 'mcp'
+      ? liveSnippets.mcpJson
+      : customProtocol === 'http'
+        ? liveSnippets.httpCurl
+        : liveSnippets.shellHook;
+
+  const handleAddCustomTool = async (alsoPulse: boolean) => {
+    const trimmed = customName.trim();
+    if (!trimmed) return;
+    const saved = upsertCustomAiTool({
+      name: trimmed,
+      color: resolvedColor,
+      protocol: customProtocol,
+      discovered: false,
+    });
+    if (!saved) return;
+    setCustomName('');
+    setCustomColor('');
+    if (alsoPulse && squadActive) {
+      await handleTestPulse(saved.tool, saved.name, saved.id);
+    } else {
+      showTempNotice(
+        isZh
+          ? `已添加「${saved.name}」（标识：${saved.tool}）`
+          : `Added "${saved.name}" (tool: ${saved.tool})`,
+      );
+    }
   };
 
   const squadActive = aiApiEnabled && prefs.aiSquadEnabled;
@@ -188,32 +269,240 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
         />
       </div>
 
-      {/* Local AI Auto-Discovery */}
+      {/* Local AI Auto-Discovery + Open Universal Protocol */}
       <div className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div>
             <div className="text-[10.5px] font-semibold text-[var(--fp-text)]">
-              {isZh ? '本机已配置 AI 自动探测' : 'Detected Local AI Tools'}
+              {isZh ? 'AI 工具接入（内置探测 + 任意工具）' : 'AI Tools (Auto-Detected + Any Tool)'}
             </div>
             <div className="text-[10px] text-[var(--fp-text-3)]">
               {isZh
-                ? '仅检测 PATH 与配置文件路径，不读取任何 API Key'
-                : 'Checks PATH & config paths only; never reads API keys'}
+                ? '支持 MCP / HTTP / Shell Hook 接入任意 Agent，首次上报自动发现'
+                : 'Connect any agent via MCP, HTTP, or Shell Hook; auto-discovered on first event'}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => void runScan()}
-            disabled={scanning}
-            className="rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card)] px-2 py-0.5 text-[10.5px] text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] transition-colors"
-          >
-            {scanning ? (isZh ? '扫描中…' : 'Scanning…') : isZh ? '重新扫描' : 'Rescan'}
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCustomFormOpen((v) => !v)}
+              className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90 transition-opacity"
+            >
+              <Plus className="w-3 h-3" />
+              <span>{isZh ? '接入任意工具' : 'Add Any Tool'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void runScan()}
+              disabled={scanning}
+              className="rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card)] px-2 py-0.5 text-[10.5px] text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] transition-colors"
+            >
+              {scanning ? (isZh ? '扫描中…' : 'Scanning…') : isZh ? '扫描' : 'Scan'}
+            </button>
+          </div>
         </div>
 
+        {/* Universal Custom AI Tool Composer */}
+        {customFormOpen && (
+          <div className="rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-card)] p-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[var(--fp-text)]">
+                {isZh ? '接入自定义 AI 工具 / Agent' : 'Connect Any Custom AI Tool'}
+              </span>
+              <span className="font-mono text-[9.5px] text-[var(--fp-text-3)]">
+                tool: {derivedSlug}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={customName}
+                onChange={(e) => setCustomName(e.target.value)}
+                placeholder={
+                  isZh ? '输入工具名，如 Cline / Aider / Dify / 自研 Agent' : 'Tool name (e.g. Cline, Aider, Dify)'
+                }
+                className="flex-1 min-w-0 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[11px] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:outline-none focus:border-[var(--fp-accent)]"
+              />
+            </div>
+
+            {/* Color & Protocol Row */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5">
+                {(['mcp', 'http', 'cli'] as AiIntegrationProtocol[]).map((proto) => (
+                  <button
+                    key={proto}
+                    type="button"
+                    onClick={() => setCustomProtocol(proto)}
+                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+                      customProtocol === proto
+                        ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] shadow-sm'
+                        : 'text-[var(--fp-text-3)] hover:text-[var(--fp-text)]'
+                    }`}
+                  >
+                    {isZh ? PROTOCOL_LABELS[proto].zh : PROTOCOL_LABELS[proto].en}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1" title={isZh ? '胶囊状态色点' : 'Capsule dot color'}>
+                {CUSTOM_AI_TOOL_PALETTE.slice(0, 7).map((hex) => {
+                  const selected = resolvedColor.toLowerCase() === hex.toLowerCase();
+                  return (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => setCustomColor(hex)}
+                      aria-label={`color ${hex}`}
+                      className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                        selected ? 'scale-110 ring-2 ring-offset-1 ring-[var(--fp-accent)]' : 'opacity-75 hover:opacity-100'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Live Copyable Universal Config Snippet */}
+            <div className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-2 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[9.5px] font-medium text-[var(--fp-text-2)]">
+                  {customProtocol === 'mcp'
+                    ? isZh
+                      ? '通用 MCP 配置（任意支持 MCP 的工具均可粘贴）'
+                      : 'Universal MCP JSON (paste into any MCP-compatible tool)'
+                    : customProtocol === 'http'
+                      ? isZh
+                        ? `本地 HTTP 上报（POST 127.0.0.1:${apiPort}/api/v1/agents/event）`
+                        : `Local HTTP Webhook (POST 127.0.0.1:${apiPort}/api/v1/agents/event)`
+                      : isZh
+                        ? 'Shell Hook 一行命令（挂入任意 CLI / 脚本）'
+                        : 'Shell Hook 1-liner (any CLI or automation script)'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void copySnippet(activeSnippet, 'composer')}
+                  className="inline-flex items-center gap-0.5 rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card)] px-1.5 py-0.5 text-[9.5px] text-[var(--fp-text-2)] hover:text-[var(--fp-accent)]"
+                >
+                  {copiedKey === 'composer' ? (
+                    <>
+                      <Check className="w-2.5 h-2.5 text-[var(--fp-emerald)]" />
+                      <span>{isZh ? '已复制' : 'Copied'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-2.5 h-2.5" />
+                      <span>{isZh ? '复制' : 'Copy'}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <pre className="font-mono text-[9.5px] leading-relaxed text-[var(--fp-text-2)] overflow-x-auto whitespace-pre-wrap break-all max-h-[96px]">
+                {activeSnippet}
+              </pre>
+            </div>
+
+            <div className="flex items-center justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCustomFormOpen(false)}
+                className="rounded-lg px-2 py-1 text-[10.5px] text-[var(--fp-text-3)] hover:text-[var(--fp-text)]"
+              >
+                {isZh ? '收起' : 'Close'}
+              </button>
+              <button
+                type="button"
+                disabled={!customName.trim()}
+                onClick={() => void handleAddCustomTool(true)}
+                className="rounded-lg bg-[var(--fp-accent)] px-2.5 py-1 text-[10.5px] font-medium text-white disabled:opacity-40 hover:opacity-95 transition-opacity"
+              >
+                {isZh ? '添加并测试脉冲' : 'Add & Test Pulse'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Custom / Auto-Discovered Tools List */}
+        {customTools.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="text-[10px] font-medium text-[var(--fp-text-3)]">
+              {isZh ? `自定义 / 自动发现 (${customTools.length})` : `Custom & Discovered (${customTools.length})`}
+            </div>
+            {customTools.map((ct) => {
+              const snips = buildUniversalToolSnippets(ct.tool, ct.name, apiPort);
+              const snipText =
+                ct.protocol === 'mcp'
+                  ? snips.mcpJson
+                  : ct.protocol === 'http'
+                    ? snips.httpCurl
+                    : snips.shellHook;
+              return (
+                <div
+                  key={ct.id}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card)] px-2.5 py-1.5"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--fp-text)]">
+                      <span
+                        className="inline-block h-2 w-2 rounded-full shrink-0"
+                        style={{ backgroundColor: ct.color }}
+                      />
+                      <span className="truncate">{ct.name}</span>
+                      <span className="text-[9.5px] text-[var(--fp-text-3)] shrink-0">
+                        {ct.discovered
+                          ? isZh
+                            ? '自动发现'
+                            : 'Auto-discovered'
+                          : isZh
+                            ? PROTOCOL_LABELS[ct.protocol].zh
+                            : PROTOCOL_LABELS[ct.protocol].en}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[9.5px] text-[var(--fp-text-3)] truncate">
+                      tool: {ct.tool}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void copySnippet(snipText, ct.id)}
+                      className="rounded-md border border-[var(--fp-border)] px-1.5 py-0.5 text-[9.5px] text-[var(--fp-text-2)] hover:text-[var(--fp-accent)]"
+                      title={isZh ? '复制接入配置' : 'Copy snippet'}
+                    >
+                      {copiedKey === ct.id ? (isZh ? '已复制' : 'Copied') : isZh ? '配置' : 'Config'}
+                    </button>
+                    {squadActive && (
+                      <button
+                        type="button"
+                        onClick={() => void handleTestPulse(ct.tool, ct.name, ct.id)}
+                        className="rounded-md border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-1.5 py-0.5 text-[9.5px] font-medium text-[var(--fp-accent)]"
+                      >
+                        {isZh ? '脉冲' : 'Pulse'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => removeCustomAiTool(ct.tool)}
+                      className="p-0.5 text-[var(--fp-text-3)] hover:text-rose-500 transition-colors"
+                      title={isZh ? '移除' : 'Remove'}
+                      aria-label={isZh ? '移除自定义工具' : 'Remove custom tool'}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Built-in Local Auto-Detected Presets */}
         {installedTools.length === 0 ? (
           <div className="text-[10.5px] text-[var(--fp-text-3)] py-1">
-            {isZh ? '暂未检测到本机已安装的 CLI / IDE AI 工具' : 'No local AI CLI/IDE tools detected'}
+            {isZh
+              ? '未探测到内置预设工具，可点击上方「接入任意工具」直接配置'
+              : 'No preset tools detected; click "Add Any Tool" above to connect any agent'}
           </div>
         ) : (
           <div className="space-y-1.5">
@@ -225,9 +514,11 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--fp-text)]">
                     <span
-                      className={`inline-block h-1.5 w-1.5 rounded-full ${
-                        tool.connected ? 'bg-[var(--fp-emerald)]' : 'bg-[var(--fp-text-3)] opacity-50'
-                      }`}
+                      className="inline-block h-1.5 w-1.5 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: tool.connected ? getAiToolColor(tool.tool) : 'var(--fp-text-3)',
+                        opacity: tool.connected ? 1 : 0.45,
+                      }}
                     />
                     <span>{tool.name}</span>
                     <span className="text-[9.5px] text-[var(--fp-text-3)]">
@@ -247,7 +538,7 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
                 {tool.connected && squadActive && (
                   <button
                     type="button"
-                    onClick={() => void handleTestPulse(tool)}
+                    onClick={() => void handleTestPulse(tool.tool, tool.name, tool.id)}
                     className="shrink-0 rounded-md border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--fp-accent)]"
                   >
                     {isZh ? '测试脉冲' : 'Pulse'}
@@ -267,11 +558,11 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
             >
               {showUninstalled
                 ? isZh
-                  ? `收起未安装工具 (${uninstalledTools.length})`
-                  : `Hide uninstalled (${uninstalledTools.length})`
+                  ? `收起内置预设 (${uninstalledTools.length})`
+                  : `Hide presets (${uninstalledTools.length})`
                 : isZh
-                  ? `查看支持但未安装的工具 (${uninstalledTools.length})`
-                  : `Show other supported tools (${uninstalledTools.length})`}
+                  ? `查看其余内置预设 (${uninstalledTools.length})`
+                  : `Show other presets (${uninstalledTools.length})`}
             </button>
             {showUninstalled && (
               <div className="mt-1.5 space-y-1 opacity-65">

@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration as StdDuration;
 
 pub const APP_IDENTIFIER: &str = "com.floatingtodo.desktop";
+pub const MCP_SERVER_NAME: &str = "weilan-floating-todo";
 pub const APP_NOT_RUNNING_CODE: &str = "APP_NOT_RUNNING";
 pub const APP_NOT_RUNNING_MESSAGE: &str = "Floating Todo 桌面端未运行或未开启 AI 接口，请先打开微澜待办";
 
@@ -522,7 +523,7 @@ pub fn build_ai_integration_info(
 
     let mcp_config = json!({
         "mcpServers": {
-            "floatplan": {
+            MCP_SERVER_NAME: {
                 "command": binary_path,
                 "args": ["mcp"]
             }
@@ -640,7 +641,7 @@ mod tests {
         assert!(info.running);
         assert_eq!(info.port, 21741);
         assert_eq!(info.base_url, "http://127.0.0.1:21741");
-        assert!(info.mcp_config_json.contains("\"floatplan\""));
+        assert!(info.mcp_config_json.contains("\"weilan-floating-todo\""));
         assert!(info.mcp_config_json.contains("\"mcp\""));
         assert!(info.curl_example.contains("Bearer tok123"));
     }

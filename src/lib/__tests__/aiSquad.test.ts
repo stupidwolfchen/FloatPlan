@@ -1,9 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   AiSquadSession,
   AiSquadToggles,
   arbitrateAiSquad,
+  buildUniversalToolSnippets,
+  getAiToolColor,
+  getAiToolLabel,
   groupSessionsByRepo,
+  hashAiToolColor,
+  loadCustomAiTools,
+  normalizeAiToolSlug,
+  removeCustomAiTool,
+  resetCustomAiToolsCacheForTests,
+  saveCustomAiTools,
+  syncDiscoveredAiTools,
+  upsertCustomAiTool,
 } from '../aiSquad';
 import { DEFAULT_APPEARANCE_PREFS } from '../appearance';
 
@@ -34,6 +45,11 @@ function makeSession(overrides: Partial<AiSquadSession>): AiSquadSession {
 }
 
 describe('AI Squad feature-dimension switches & arbitration', () => {
+  beforeEach(() => {
+    resetCustomAiToolsCacheForTests();
+    saveCustomAiTools([]);
+  });
+
   it('defaults all 7 feature switches to enabled in DEFAULT_APPEARANCE_PREFS', () => {
     expect(DEFAULT_APPEARANCE_PREFS.aiSquadEnabled).toBe(true);
     expect(DEFAULT_APPEARANCE_PREFS.aiSquadCapsuleHud).toBe(true);
@@ -101,5 +117,36 @@ describe('AI Squad feature-dimension switches & arbitration', () => {
       arbitrateAiSquad([longDone], { ...BASE_TOGGLES, aiSquadLongTaskCelebrate: false })
         .moodOverride,
     ).toBeNull();
+  });
+
+  it('supports arbitrary custom AI tools, deterministic hash colors, auto-discovery, and universal snippets', () => {
+    expect(normalizeAiToolSlug('  Dify Workflow!  ')).toBe('dify-workflow');
+    expect(getAiToolLabel('dify-workflow')).toBe('Dify Workflow');
+    expect(getAiToolColor('dify-workflow')).toBe(hashAiToolColor('dify-workflow'));
+
+    // Auto-discovery registers unknown tools and ignores built-in presets
+    const discovered = syncDiscoveredAiTools(['claude', 'aider-bot', 'dify-workflow']);
+    expect(discovered.map((t) => t.tool).sort()).toEqual(['aider-bot', 'dify-workflow']);
+    expect(discovered.every((t) => t.discovered)).toBe(true);
+
+    // Custom user tool overrides label and color
+    const saved = upsertCustomAiTool({
+      name: 'My Internal Agent',
+      tool: 'my-internal-agent',
+      color: '#e11d48',
+      protocol: 'http',
+    });
+    expect(saved?.tool).toBe('my-internal-agent');
+    expect(getAiToolLabel('my-internal-agent')).toBe('My Internal Agent');
+    expect(getAiToolColor('my-internal-agent')).toBe('#e11d48');
+
+    const snippets = buildUniversalToolSnippets('my-internal-agent', 'My Internal Agent', 21740);
+    expect(snippets.mcpJson).toContain('"weilan-floating-todo"');
+    expect(snippets.mcpJson).toContain('"FLOATPLAN_TOOL": "my-internal-agent"');
+    expect(snippets.httpCurl).toContain('http://127.0.0.1:21740/api/v1/agents/event');
+    expect(snippets.shellHook).toContain('"tool":"my-internal-agent"');
+
+    removeCustomAiTool('my-internal-agent');
+    expect(loadCustomAiTools().some((t) => t.tool === 'my-internal-agent')).toBe(false);
   });
 });

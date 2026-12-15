@@ -1,6 +1,6 @@
 use crate::source_window::SourceWindowMeta;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -108,12 +108,15 @@ pub struct AiSquadSnapshot {
     pub sessions: Vec<AiSquadSession>,
     pub filtered_short_chat_count: u64,
     pub total_tracked: usize,
+    #[serde(default)]
+    pub discovered_tools: Vec<String>,
 }
 
 #[derive(Debug, Default)]
 pub struct AiSquadStore {
     sessions: HashMap<String, AiSquadSession>,
     filtered_short_chat_count: u64,
+    observed_tools: HashSet<String>,
 }
 
 impl AiSquadStore {
@@ -186,7 +189,9 @@ impl AiSquadStore {
             });
 
         if !input.tool.trim().is_empty() {
-            entry.tool = input.tool.trim().to_ascii_lowercase();
+            let normalized_tool = input.tool.trim().to_ascii_lowercase();
+            entry.tool = normalized_tool.clone();
+            self.observed_tools.insert(normalized_tool);
         }
         if !inferred_repo.is_empty() && inferred_repo != "Workspace" {
             entry.repo = inferred_repo;
@@ -276,10 +281,14 @@ impl AiSquadStore {
                 .then_with(|| b.elapsed_secs.cmp(&a.elapsed_secs))
         });
 
+        let mut discovered_tools: Vec<String> = self.observed_tools.iter().cloned().collect();
+        discovered_tools.sort();
+
         AiSquadSnapshot {
             total_tracked: self.sessions.len(),
             sessions: list,
             filtered_short_chat_count: self.filtered_short_chat_count,
+            discovered_tools,
         }
     }
 }
@@ -325,7 +334,10 @@ fn config_mentions_floatplan(path: &Path) -> bool {
         return false;
     }
     fs::read_to_string(path)
-        .map(|content| content.to_ascii_lowercase().contains("floatplan"))
+        .map(|content| {
+            let lower = content.to_ascii_lowercase();
+            lower.contains("weilan-floating-todo") || lower.contains("floating-todo") || lower.contains("floating todo") || lower.contains("floatplan")
+        })
         .unwrap_or(false)
 }
 
@@ -357,7 +369,7 @@ where
     #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
     let claude_desktop_cfg = home.join(".config/Claude/claude_desktop_config.json");
 
-    let specs: [(&str, &str, &str, Option<&str>, PathBuf, &str); 6] = [
+    let specs: [(&str, &str, &str, Option<&str>, PathBuf, &str); 11] = [
         (
             "claude-code",
             "claude",
@@ -383,6 +395,46 @@ where
             "MCP + CLI",
         ),
         (
+            "antigravity",
+            "antigravity",
+            "Antigravity",
+            Some("antigravity"),
+            home.join(".gemini/antigravity/mcp_config.json"),
+            "MCP Server",
+        ),
+        (
+            "workbuddy",
+            "workbuddy",
+            "WorkBuddy",
+            Some("workbuddy"),
+            home.join(".workbuddy/mcp.json"),
+            "MCP + CLI",
+        ),
+        (
+            "qcode",
+            "qcode",
+            "QCode",
+            Some("qcode"),
+            home.join(".qcode/mcp.json"),
+            "MCP + CLI",
+        ),
+        (
+            "trae",
+            "trae",
+            "Trae",
+            Some("trae"),
+            home.join(".trae/mcp.json"),
+            "MCP Server",
+        ),
+        (
+            "windsurf",
+            "windsurf",
+            "Windsurf",
+            Some("windsurf"),
+            home.join(".codeium/windsurf/mcp_config.json"),
+            "MCP Server",
+        ),
+        (
             "opencode",
             "opencode",
             "OpenCode",
@@ -400,7 +452,7 @@ where
         ),
         (
             "gemini-cli",
-            "opencode",
+            "gemini",
             "Gemini CLI",
             Some("gemini"),
             home.join(".gemini/settings.json"),

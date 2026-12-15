@@ -1275,6 +1275,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               <AiSquadSettingsCard
                 locale={locale}
                 aiApiEnabled={settings.aiApiEnabled}
+                apiPort={settings.aiApiPort}
                 extraDisplayControls={
                   <div className="space-y-2 pb-2 border-b border-[var(--fp-border)]">
                     <div className="flex items-center justify-between gap-2">
