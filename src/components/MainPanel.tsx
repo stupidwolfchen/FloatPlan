@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Coffee,
   Compass,
+  Download,
   ListTodo,
   Lock,
   Minimize2,
@@ -53,6 +54,7 @@ import {
   formatMinutesToHoursInput,
   isTaskOverdue,
   isTaskUrgentSoon,
+  computeCapacity,
   sortTasks,
 } from '../lib/sorting';
 const QuickCaptureModal = React.lazy(() =>
@@ -81,7 +83,9 @@ import {
 const CalendarView = React.lazy(() =>
   import('./panel/CalendarView').then((m) => ({ default: m.CalendarView })),
 );
+import { CapacityBar } from './panel/CapacityBar';
 import { FocusedStrip } from './panel/FocusedStrip';
+import { downloadTasksIcs } from '../lib/icsExport';
 import { RolloverBanner } from './panel/RolloverBanner';
 import { resolveTaskScheduleUpdate } from '../lib/taskSchedule';
 import { PRIORITY_BADGE, TaskCard, type TaskEditDraft } from './panel/TaskCard';
@@ -466,6 +470,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   // Visual rhythm bars (4-5 gentle bars representing daily accumulated focus without any cap anxiety)
   const focusMinutes = Math.max(0, Math.round(todayFocusedSec / 60));
+  const dailyCapacity = useMemo(
+    () => computeCapacity(todayTasks, settings.dailyCapacityMin),
+    [todayTasks, settings.dailyCapacityMin],
+  );
   const ringProgress = Math.min(1, focusMinutes / 180); // soft visual fill (3h = full glow, no red cap)
   const miniRingCirc = 43.98; // r=7
   const drawerRingCirc = 113.1; // r=18
@@ -738,6 +746,18 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     ids.splice(fromIdx, 1);
     ids.splice(toIdx, 0, draggedId);
     setDraggedId(null);
+    await api.reorderTasks(ids);
+    await onRefresh();
+  };
+
+  const handleManualStep = async (taskId: string, delta: -1 | 1) => {
+    if (settings.sortMode !== 'manual') return;
+    const ids = pendingTasks.map((tk) => tk.id);
+    const idx = ids.indexOf(taskId);
+    const nextIdx = idx + delta;
+    if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length) return;
+    ids.splice(idx, 1);
+    ids.splice(nextIdx, 0, taskId);
     await api.reorderTasks(ids);
     await onRefresh();
   };
@@ -1181,7 +1201,15 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   border: `1px solid ${rhythmOpen ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
                 }}
                 aria-expanded={rhythmOpen}
-                title={isZh ? '专注看板' : 'Focus Board'}
+                title={
+                  dailyCapacity.overloadMin > 0
+                    ? isZh
+                      ? '专注看板（今日工时已超负荷）'
+                      : 'Focus Board (Overload warning)'
+                    : isZh
+                      ? '专注看板'
+                      : 'Focus Board'
+                }
               >
                 {/* Mini Luminous Focus Ring + 4-Bar Energy Wave */}
                 <span className="inline-flex items-center gap-1.5">
@@ -1258,9 +1286,33 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </button>
             </div>
 
-            {/* Expandable 2-Tile Bento Rhythm Drawer (Daily Focused Duration + Completed Constellation) */}
+            {/* Expandable 2-Tile Bento Rhythm Drawer (Daily Focused Duration + Completed Constellation + Capacity Guard) */}
             <div className="fp-accordion shrink-0" data-open={rhythmOpen ? 'true' : 'false'}>
-              <div>
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  <div className="flex-1 min-w-0">
+                    <CapacityBar capacity={dailyCapacity} locale={locale} />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadTasksIcs(todayTasks, `floatplan-${logicalToday}.ics`, {
+                        calendarName: isZh ? `微澜待办 ${logicalToday}` : `FloatPlan ${logicalToday}`,
+                      });
+                    }}
+                    disabled={todayTasks.length === 0}
+                    className="shrink-0 inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-[10px] font-medium border transition-colors hover:bg-[var(--fp-card-subtle)] disabled:opacity-40"
+                    style={{
+                      backgroundColor: 'var(--fp-card-subtle)',
+                      borderColor: 'var(--fp-border)',
+                      color: 'var(--fp-text-2)',
+                    }}
+                    title={isZh ? '导出今日任务为标准 .ics 日历文件' : 'Export today tasks to .ics calendar'}
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>.ics</span>
+                  </button>
+                </div>
                 <div className="grid grid-cols-2 gap-2 pb-0.5">
                   {/* Left Tile: Daily Focused Duration Ring + Rhythm Bars */}
                   <div
@@ -1919,7 +1971,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       </div>
                     )
                   ) : (
-                    queuedTasks.map((task) => (
+                    queuedTasks.map((task, qIdx) => (
                       <TaskCard
                         key={task.id}
                         task={task}
@@ -1933,6 +1985,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         copied={copiedTaskId === task.id}
                           aiHighlighted={aiHighlightedTaskIds.has(task.id)}
                           landingHighlighted={recentlyMovedIds.has(task.id)}
+                        canMoveUp={qIdx > 0}
+                        canMoveDown={qIdx < queuedTasks.length - 1}
+                        onMoveUp={() => void handleManualStep(task.id, -1)}
+                        onMoveDown={() => void handleManualStep(task.id, 1)}
                         onDragStart={() => setDraggedId(task.id)}
                         onDrop={() => void handleManualDrop(task.id)}
                         onToggleComplete={(tk) => void handleCompleteLinked(tk)}
@@ -2290,7 +2346,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               setShowExitRitual(false);
               onCollapseCapsule();
             }}
-            onConfirmQuit={async () => {
+            onConfirmQuit={async (opts) => {
               ambientSound.setKind('off');
               const running = focusedTasks.filter((t) => t.focusStartedAt !== null);
               for (const rt of running) {
@@ -2298,6 +2354,15 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   await api.toggleFocus(rt.id);
                 } catch {
                   // Ignore if already stopped
+                }
+              }
+              if (opts?.deferPending) {
+                for (const pt of pendingTasks) {
+                  try {
+                    await api.deferTask(pt.id, 'tomorrow', logicalToday);
+                  } catch {
+                    // Best-effort defer before exit
+                  }
                 }
               }
               await api.quitApp();

@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Pause, Play, Repeat, RotateCcw } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Download, Pause, Play, Repeat, RotateCcw } from 'lucide-react';
 import type { Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
+import { downloadTasksIcs } from '../../lib/icsExport';
 import { TaskCaptureBar, type UnifiedCapturePayload } from '../TaskCaptureBar';
 import {
   formatRecurrenceWithWeekday,
@@ -394,6 +395,28 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <span className="text-xs font-semibold" style={{ color: 'var(--fp-text)' }}>
               {monthTitle}
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                const selectedDayTasks = [
+                  ...selectedBucket.start,
+                  ...selectedBucket.due,
+                ].filter((tk, idx, arr) => arr.findIndex((x) => x.id === tk.id) === idx);
+                const targetTasks = selectedDayTasks.length > 0 ? selectedDayTasks : tasks;
+                downloadTasksIcs(targetTasks, `floatplan-${selectedDate}.ics`, {
+                  calendarName: isZh ? `微澜待办 ${selectedDate}` : `FloatPlan ${selectedDate}`,
+                });
+              }}
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors hover:bg-[var(--fp-card-subtle)]"
+              style={{
+                border: '1px solid var(--fp-border)',
+                color: 'var(--fp-text-2)',
+              }}
+              title={isZh ? '导出当日或当前计划为标准 .ics 日历文件' : 'Export tasks as standard .ics calendar file'}
+            >
+              <Download className="w-2.5 h-2.5" />
+              <span>.ics</span>
+            </button>
             {(viewYear !== todayParts.year ||
               viewMonth !== todayParts.month ||
               selectedDate !== logicalToday) && (
