@@ -1,0 +1,957 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  CalendarClock,
+  CornerDownLeft,
+  Flame,
+  Paperclip,
+  Plus,
+  Repeat,
+  X,
+} from 'lucide-react';
+import type { Priority, RecurrenceRule } from '../types';
+import { getPriorityOptions, isPrioritySelected } from '../lib/appearance';
+import type { ResolvedLocale } from '../lib/i18n';
+import { useImeGuard } from '../lib/ime';
+import {
+  type ClipboardSnippet,
+  type ParsedToken,
+  parseQuickCaptureInput,
+  removeTimeTokensFromInput,
+  replacePriorityTokenInInput,
+} from '../lib/nlp';
+import {
+  formatRecurrenceWithWeekday,
+  RECURRENCE_OPTIONS,
+  shiftTaskTimestampsToDate,
+} from '../lib/recurrence';
+import { formatShortcutDisplay, isMacPlatform } from '../lib/shortcuts';
+import { formatMinutesCompact } from '../lib/sorting';
+import { buildIsoFromLocalDateTime, TimeRangePicker } from './TimeRangePicker';
+import { SproutBadge } from './VisualFeedback';
+
+export interface UnifiedCapturePayload {
+  title: string;
+  priority: Priority;
+  estimatedMin: number | null;
+  startAt: string | null;
+  dueAt: string | null;
+  scheduledDate: string;
+  recurrence: RecurrenceRule | null;
+  focusImmediately: boolean;
+  note?: string | null;
+}
+
+export interface TaskCaptureBarProps {
+  locale: ResolvedLocale;
+  rolloverHour: number;
+  logicalToday: string;
+  defaultScheduledDate?: string;
+  defaultFocusImmediately?: boolean;
+  collapsibleControls?: boolean;
+  variant?: 'inline' | 'modal' | 'window' | 'compact';
+  autoFocus?: boolean;
+  inputRef?: React.RefObject<HTMLInputElement | null>;
+  placeholder?: string;
+  shortcutLabel?: string;
+  leadingSlot?: React.ReactNode;
+  trailingSlot?: React.ReactNode;
+  clipboardSnippet?: ClipboardSnippet | null;
+  submitLabel?: string;
+  supportBatchShortcut?: boolean;
+  draftKey?: string;
+  resetSignal?: number;
+  prefillRequest?: { text: string; nonce: number } | null;
+  onRangeOpenChange?: (open: boolean) => void;
+  onEscape?: () => void;
+  onCapture: (
+    payload: UnifiedCapturePayload,
+    options: { keepOpen: boolean },
+  ) => Promise<void>;
+}
+
+interface PreservedDraftState {
+  raw: string;
+  overridePriority: Priority | null;
+  overrideRecurrence: RecurrenceRule | null;
+  manualStartDate: string;
+  manualStartTime: string;
+  manualDueDate: string;
+  manualDueTime: string;
+  attachedNote: string | null;
+  useTomorrowDue: boolean;
+  focusImmediately: boolean;
+}
+
+const preservedDraftStore = new Map<string, PreservedDraftState>();
+
+const PRIORITY_BADGE: Record<Priority, string> = {
+  P0: 'bg-[var(--fp-rose-soft)] border-[var(--fp-rose-border)] text-[var(--fp-rose)]',
+  P1: 'bg-[var(--fp-amber-soft)] border-[var(--fp-amber-border)] text-[var(--fp-amber)]',
+  P2: 'bg-[var(--fp-accent-soft)] border-[var(--fp-accent-border)] text-[var(--fp-accent)]',
+  P3: 'bg-[var(--fp-card-subtle)] border-[var(--fp-border-strong)] text-[var(--fp-text-2)]',
+};
+
+function addDaysYmd(ymd: string, delta: number): string {
+  const d = new Date(`${ymd}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return ymd;
+  d.setDate(d.getDate() + delta);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate(),
+  ).padStart(2, '0')}`;
+}
+
+export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
+  locale,
+  rolloverHour,
+  logicalToday,
+  defaultScheduledDate,
+  defaultFocusImmediately = false,
+  collapsibleControls = false,
+  variant = 'inline',
+  autoFocus = false,
+  inputRef: externalInputRef,
+  placeholder,
+  shortcutLabel,
+  leadingSlot,
+  trailingSlot,
+  clipboardSnippet = null,
+  submitLabel,
+  supportBatchShortcut = false,
+  draftKey,
+  resetSignal = 0,
+  prefillRequest = null,
+  onRangeOpenChange,
+  onEscape,
+  onCapture,
+}) => {
+  const isZh = locale === 'zh-CN';
+  const containerRef = useRef<HTMLFormElement>(null);
+  const internalInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = externalInputRef ?? internalInputRef;
+
+  const restoredDraft = draftKey ? preservedDraftStore.get(draftKey) : undefined;
+  const [raw, setRaw] = useState(() => restoredDraft?.raw ?? '');
+  const [focused, setFocused] = useState(false);
+  const [escArmedToClear, setEscArmedToClear] = useState(() => Boolean(restoredDraft?.raw.trim()));
+  const [overridePriority, setOverridePriority] = useState<Priority | null>(() => restoredDraft?.overridePriority ?? null);
+  const [overrideRecurrence, setOverrideRecurrence] = useState<RecurrenceRule | null>(() => restoredDraft?.overrideRecurrence ?? null);
+  const [manualStartDate, setManualStartDate] = useState(() => restoredDraft?.manualStartDate ?? '');
+  const [manualStartTime, setManualStartTime] = useState(() => restoredDraft?.manualStartTime ?? '');
+  const [manualDueDate, setManualDueDate] = useState(() => restoredDraft?.manualDueDate ?? '');
+  const [manualDueTime, setManualDueTime] = useState(() => restoredDraft?.manualDueTime ?? '');
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [ignoredTokens, setIgnoredTokens] = useState<Set<string>>(() => new Set());
+  const [useTomorrowDue, setUseTomorrowDue] = useState(() => restoredDraft?.useTomorrowDue ?? false);
+  const [focusImmediately, setFocusImmediately] = useState(() => restoredDraft?.focusImmediately ?? defaultFocusImmediately);
+  const [attachedNote, setAttachedNote] = useState<string | null>(() => restoredDraft?.attachedNote ?? null);
+  const [batchCount, setBatchCount] = useState(0);
+  const [blooming, setBlooming] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const { imeInputProps, isImeEvent } = useImeGuard();
+
+  const targetDefaultDate = defaultScheduledDate || logicalToday;
+
+  const setRangeOpenSynced = (next: boolean) => {
+    setRangeOpen(next);
+    onRangeOpenChange?.(next);
+  };
+
+  const resetDraft = (keepBatchCount = false) => {
+    setRaw('');
+    setEscArmedToClear(false);
+    setOverridePriority(null);
+    setOverrideRecurrence(null);
+    setManualStartDate('');
+    setManualStartTime('');
+    setManualDueDate('');
+    setManualDueTime('');
+    setIgnoredTokens(new Set());
+    setUseTomorrowDue(false);
+    setAttachedNote(null);
+    setRangeOpenSynced(false);
+    if (draftKey) {
+      preservedDraftStore.delete(draftKey);
+    }
+    if (!keepBatchCount) {
+      setBatchCount(0);
+      setFocusImmediately(defaultFocusImmediately);
+    }
+  };
+
+  useEffect(() => {
+    if (!draftKey) return;
+    if (
+      raw.trim() ||
+      overridePriority ||
+      overrideRecurrence ||
+      manualStartDate ||
+      manualStartTime ||
+      manualDueDate ||
+      manualDueTime ||
+      attachedNote
+    ) {
+      preservedDraftStore.set(draftKey, {
+        raw,
+        overridePriority,
+        overrideRecurrence,
+        manualStartDate,
+        manualStartTime,
+        manualDueDate,
+        manualDueTime,
+        attachedNote,
+        useTomorrowDue,
+        focusImmediately,
+      });
+    } else {
+      preservedDraftStore.delete(draftKey);
+    }
+  }, [
+    draftKey,
+    raw,
+    overridePriority,
+    overrideRecurrence,
+    manualStartDate,
+    manualStartTime,
+    manualDueDate,
+    manualDueTime,
+    attachedNote,
+    useTomorrowDue,
+    focusImmediately,
+  ]);
+
+  useEffect(() => {
+    if (resetSignal > 0) {
+      resetDraft(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetSignal]);
+
+  useEffect(() => {
+    if (!prefillRequest) return;
+    setRaw(prefillRequest.text);
+    setOverridePriority(null);
+    setOverrideRecurrence(null);
+    setManualStartTime('');
+    setManualDueTime('');
+    setIgnoredTokens(new Set());
+    setFocused(true);
+    window.setTimeout(() => inputRef.current?.focus(), 10);
+  }, [prefillRequest, inputRef]);
+
+  useEffect(() => {
+    if (autoFocus) {
+      const id = window.setTimeout(() => inputRef.current?.focus(), 20);
+      return () => window.clearTimeout(id);
+    }
+  }, [autoFocus, inputRef]);
+
+  const parsed = useMemo(
+    () => parseQuickCaptureInput(raw, new Date(), rolloverHour, locale, ignoredTokens),
+    [raw, rolloverHour, locale, ignoredTokens],
+  );
+
+  const effectivePriority = overridePriority ?? parsed.priority;
+  const effectiveRecurrence = overrideRecurrence ?? parsed.recurrence;
+  const hasInlinePriorityToken = parsed.tokens.some((tok) => tok.kind === 'priority');
+  const hasInlineDateToken = parsed.tokens.some((tok) => tok.kind === 'date');
+  const hasInlineTimeToken = parsed.tokens.some((tok) => tok.kind === 'timeRange');
+  const hasManualRange = Boolean(
+    manualStartDate || manualStartTime || manualDueDate || manualDueTime,
+  );
+
+  const is1800Active =
+    manualDueTime === '18:00' ||
+    (!manualDueTime &&
+      parsed.tokens.some((tok) => tok.kind === 'timeRange' && tok.label.includes('18:00')));
+
+  const manualRangeBadge = useMemo(() => {
+    if (!hasManualRange) return null;
+    const sDate = manualStartDate && manualStartDate !== targetDefaultDate ? manualStartDate.slice(5) : '';
+    const dDate = manualDueDate && manualDueDate !== (manualStartDate || targetDefaultDate) ? manualDueDate.slice(5) : '';
+    const sPart = [sDate, manualStartTime].filter(Boolean).join(' ');
+    const dPart = [dDate, manualDueTime].filter(Boolean).join(' ');
+    if (sPart && dPart) return `${sPart} → ${dPart}`;
+    if (sPart) return `${sPart}${isZh ? ' 开始' : ' start'}`;
+    if (dPart) return `${dPart}${isZh ? ' 截止' : ' due'}`;
+    return null;
+  }, [hasManualRange, manualStartDate, manualStartTime, manualDueDate, manualDueTime, targetDefaultDate, isZh]);
+
+  const visibleTokens = useMemo(
+    () => parsed.tokens.filter((tok) => tok.kind !== 'duration'),
+    [parsed.tokens],
+  );
+
+  const hasCustomDraftState = Boolean(
+    raw.trim() ||
+      overridePriority ||
+      overrideRecurrence ||
+      hasManualRange ||
+      rangeOpen ||
+      attachedNote ||
+      focusImmediately !== defaultFocusImmediately,
+  );
+
+  const controlsOpen = !collapsibleControls || focused || hasCustomDraftState;
+
+  const handleSelectPriority = (value: Priority) => {
+    const synced = replacePriorityTokenInInput(raw, value);
+    if (synced.replaced) {
+      setRaw(synced.text);
+      setOverridePriority(null);
+    } else {
+      setOverridePriority(value);
+    }
+    inputRef.current?.focus();
+  };
+
+  const handleToggle1800 = () => {
+    if (is1800Active) {
+      setManualDueTime('');
+      if (hasInlineTimeToken) {
+        setRaw(removeTimeTokensFromInput(raw));
+      }
+    } else {
+      if (hasInlineTimeToken) {
+        const stripped = removeTimeTokensFromInput(raw);
+        setRaw(stripped ? `${stripped} 18:00` : '18:00');
+      } else {
+        setRaw((prev) => (prev.trim() ? `${prev.trim()} 18:00` : '18:00'));
+      }
+      setManualStartTime('');
+      setManualDueTime('');
+      setUseTomorrowDue(false);
+    }
+    inputRef.current?.focus();
+  };
+
+  const handleCycleRecurrence = () => {
+    const idx = effectiveRecurrence ? RECURRENCE_OPTIONS.indexOf(effectiveRecurrence) : -1;
+    const nextRule = idx === RECURRENCE_OPTIONS.length - 1 ? null : RECURRENCE_OPTIONS[idx + 1];
+    setOverrideRecurrence(nextRule);
+    if (
+      nextRule &&
+      !manualStartTime &&
+      !manualDueTime &&
+      !parsed.startAt &&
+      !parsed.dueAt
+    ) {
+      setManualStartTime('09:30');
+      if (!manualStartDate) {
+        setManualStartDate(hasInlineDateToken ? parsed.scheduledDate : targetDefaultDate);
+      }
+    }
+    inputRef.current?.focus();
+  };
+
+  const submitCapture = async (forceFocus: boolean, keepOpen: boolean) => {
+    const title = parsed.title.trim();
+    if (!title || submitting) return;
+    setSubmitting(true);
+    try {
+      let scheduledDate = hasInlineDateToken ? parsed.scheduledDate : targetDefaultDate;
+      let startAt: string | null = parsed.startAt;
+      let dueAt: string | null = parsed.dueAt;
+
+      if (!hasInlineDateToken && targetDefaultDate !== parsed.scheduledDate && (startAt || dueAt)) {
+        const shifted = shiftTaskTimestampsToDate(
+          startAt,
+          dueAt,
+          parsed.scheduledDate,
+          targetDefaultDate,
+        );
+        startAt = shifted.startAt;
+        dueAt = shifted.dueAt;
+      }
+
+      if (hasManualRange) {
+        const effectiveStartDate = manualStartDate || scheduledDate;
+        const effectiveDueDate = manualDueDate || effectiveStartDate;
+        startAt = manualStartTime
+          ? buildIsoFromLocalDateTime(effectiveStartDate, manualStartTime)
+          : null;
+        dueAt = manualDueTime
+          ? buildIsoFromLocalDateTime(effectiveDueDate, manualDueTime)
+          : null;
+        scheduledDate = manualStartDate || manualDueDate || scheduledDate;
+      } else if (useTomorrowDue && parsed.suggestedTomorrowDueAt) {
+        const tomorrowDate = addDaysYmd(logicalToday, 1);
+        scheduledDate = tomorrowDate;
+        dueAt = parsed.suggestedTomorrowDueAt;
+        startAt = null;
+      }
+
+      await onCapture(
+        {
+          title,
+          priority: effectivePriority,
+          estimatedMin: parsed.estimatedMin,
+          startAt,
+          dueAt,
+          scheduledDate,
+          recurrence: effectiveRecurrence,
+          focusImmediately: forceFocus || focusImmediately,
+          note: attachedNote,
+        },
+        { keepOpen },
+      );
+
+      if (keepOpen) {
+        resetDraft(true);
+        setBatchCount((n) => n + 1);
+        setBlooming(true);
+        window.setTimeout(() => setBlooming(false), 600);
+        inputRef.current?.focus();
+      } else {
+        resetDraft(false);
+        if (variant === 'inline') {
+          inputRef.current?.focus();
+        }
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isImeEvent()) return;
+    void submitCapture(false, false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (isImeEvent(e)) return;
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      void submitCapture(true, false);
+      return;
+    }
+    if (e.key === 'Enter' && e.shiftKey && supportBatchShortcut) {
+      e.preventDefault();
+      void submitCapture(false, true);
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (rangeOpen) {
+        setRangeOpenSynced(false);
+        return;
+      }
+      if (onEscape) {
+        if (hasCustomDraftState && !escArmedToClear) {
+          // First Esc: collapse/close while preserving draft
+          setEscArmedToClear(true);
+          onEscape();
+        } else {
+          // Second Esc (on restored draft) or empty draft: clear and close
+          resetDraft(false);
+          onEscape();
+        }
+      } else {
+        if (hasCustomDraftState && escArmedToClear) {
+          resetDraft(false);
+          setFocused(false);
+          inputRef.current?.blur();
+        } else {
+          if (hasCustomDraftState) setEscArmedToClear(true);
+          setFocused(false);
+          inputRef.current?.blur();
+        }
+      }
+    }
+  };
+
+  const handleBlurCapture = (e: React.FocusEvent<HTMLFormElement>) => {
+    const nextTarget = e.relatedTarget as Node | null;
+    if (nextTarget && containerRef.current?.contains(nextTarget)) {
+      return;
+    }
+    setFocused(false);
+  };
+
+  const defaultPlaceholder = isZh
+    ? '记下一件要做的事…（支持 P0-P3 / 18:00 / 30m）'
+    : 'Add a task… (try P0-P3 / 18:00 / 30m)';
+
+  const modKey = isMacPlatform() ? '⌘' : 'Ctrl+';
+
+  const isOverlay = variant === 'modal' || variant === 'window';
+  const isCompact = variant === 'compact';
+
+  const borderColor =
+    effectivePriority === 'P0'
+      ? 'var(--fp-rose-border)'
+      : effectivePriority === 'P1'
+        ? 'var(--fp-amber-border)'
+        : effectivePriority === 'P2'
+          ? 'var(--fp-accent-border)'
+          : 'var(--fp-border-strong)';
+
+  const controlsBody = (
+    <div className={collapsibleControls ? 'pt-1.5 space-y-1.5' : 'space-y-1.5'}>
+      {/* Cancellable Live Parsed Chips & Optional Clipboard Snippet */}
+      {(visibleTokens.length > 0 || attachedNote || clipboardSnippet) && (
+        <div className="flex items-center gap-1 flex-wrap text-[11px]">
+          {visibleTokens.map((tok: ParsedToken) => {
+            const chipTone =
+              tok.kind === 'priority'
+                ? PRIORITY_BADGE[effectivePriority]
+                : tok.kind === 'date'
+                  ? 'border-[var(--fp-emerald-border)] bg-[var(--fp-emerald-soft)] text-[var(--fp-emerald)]'
+                  : 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]';
+            return (
+              <span
+                key={tok.id}
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono ${chipTone}`}
+                title={isZh ? '点击 × 取消识别，保留原文' : 'Click × to keep raw text'}
+              >
+                <span className="opacity-70">{tok.raw}</span>
+                <span>→</span>
+                <span className="font-semibold">{tok.label}</span>
+                <button
+                  type="button"
+                  onClick={() => setIgnoredTokens((prev) => { const next = new Set(prev); next.add(tok.id); return next; })}
+                  className="ml-0.5 rounded-full hover:bg-[var(--fp-card-subtle)] p-0.5"
+                  aria-label={isZh ? `取消识别 ${tok.raw}` : `Ignore ${tok.raw}`}
+                >
+                  <X className="w-2.5 h-2.5" />
+                </button>
+              </span>
+            );
+          })}
+
+          {attachedNote ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--fp-violet-border)] bg-[var(--fp-violet-soft)] px-2 py-0.5 text-[var(--fp-violet)] max-w-[240px]">
+              <Paperclip className="w-2.5 h-2.5 shrink-0" />
+              <span className="truncate">
+                {attachedNote.split(/\r?\n/)[0]?.slice(0, 28) ?? ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => setAttachedNote(null)}
+                className="ml-0.5 rounded-full hover:bg-[var(--fp-card-subtle)] p-0.5 shrink-0"
+                aria-label={isZh ? '移除附注' : 'Remove note'}
+              >
+                <X className="w-2.5 h-2.5" />
+              </button>
+            </span>
+          ) : (
+            clipboardSnippet && (
+              <button
+                type="button"
+                onClick={() => setAttachedNote(clipboardSnippet.content)}
+                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 max-w-full truncate bg-[var(--fp-card-subtle)]"
+                style={{ color: 'var(--fp-text-2)' }}
+              >
+                <Paperclip className="w-2.5 h-2.5 shrink-0" />
+                <span className="truncate">
+                  {isZh
+                    ? `附剪贴板：${clipboardSnippet.preview}`
+                    : `Attach clipboard: ${clipboardSnippet.preview}`}
+                </span>
+              </button>
+            )
+          )}
+        </div>
+      )}
+
+      {/* TimeRangePicker Drawer */}
+      {rangeOpen && (
+        <div className="fp-surface-enter">
+          <TimeRangePicker
+            compact
+            locale={locale}
+            logicalToday={logicalToday}
+            startDate={manualStartDate || (hasInlineDateToken ? parsed.scheduledDate : targetDefaultDate)}
+            startTime={manualStartTime}
+            dueDate={manualDueDate}
+            dueTime={manualDueTime}
+            estimatedMin={parsed.estimatedMin}
+            onChangeRange={(next) => {
+              setManualStartDate(next.startDate);
+              setManualStartTime(next.startTime);
+              setManualDueDate(next.dueDate);
+              setManualDueTime(next.dueTime);
+            }}
+          />
+        </div>
+      )}
+
+      {/* Unified Quick-Tag Controls Row */}
+      <div
+        className={`flex items-center justify-between gap-1 flex-wrap ${
+          isOverlay ? 'pt-1.5' : ''
+        }`}
+        style={isOverlay ? { borderTop: '1px solid var(--fp-border)' } : undefined}
+      >
+        <div className="flex items-center gap-1 flex-wrap">
+          <div
+            className="inline-flex items-center gap-0.5 rounded-lg p-0.5"
+            style={{
+              backgroundColor: 'var(--fp-card-subtle)',
+              border: '1px solid var(--fp-border)',
+            }}
+            role="radiogroup"
+            aria-label={isZh ? '任务优先级' : 'Task priority'}
+          >
+            {getPriorityOptions('code', locale).map((opt) => {
+              const active = isPrioritySelected(effectivePriority, opt.value, 'code');
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => handleSelectPriority(opt.value)}
+                  className={`rounded-md border px-1.5 py-0.5 text-[11px] font-mono transition-[background-color,border-color,color] ${
+                    active
+                      ? PRIORITY_BADGE[opt.value]
+                      : 'border-transparent text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
+                  }`}
+                  title={opt.label}
+                >
+                  {opt.short}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleToggle1800}
+            className="rounded-md border px-1.5 py-0.5 font-mono text-[11px] transition-colors"
+            style={
+              is1800Active
+                ? {
+                    backgroundColor: 'var(--fp-accent-soft)',
+                    borderColor: 'var(--fp-accent-border)',
+                    color: 'var(--fp-accent)',
+                    fontWeight: 500,
+                  }
+                : {
+                    backgroundColor: 'var(--fp-card-subtle)',
+                    borderColor: 'transparent',
+                    color: 'var(--fp-text-3)',
+                  }
+            }
+          >
+            18:00
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCycleRecurrence}
+            className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[11px] transition-colors"
+            style={
+              effectiveRecurrence
+                ? {
+                    backgroundColor: 'var(--fp-amber-soft)',
+                    borderColor: 'var(--fp-amber-border)',
+                    color: 'var(--fp-amber)',
+                    fontWeight: 500,
+                  }
+                : {
+                    backgroundColor: 'var(--fp-card-subtle)',
+                    borderColor: 'transparent',
+                    color: 'var(--fp-text-3)',
+                  }
+            }
+            title={isZh ? '点击切换重复周期（每日 / 工作日 / 每周）' : 'Cycle repeat (Daily / Weekdays / Weekly)'}
+          >
+            <Repeat className="w-2.5 h-2.5" />
+            <span>
+              {effectiveRecurrence
+                ? formatRecurrenceWithWeekday(
+                    effectiveRecurrence,
+                    manualStartDate || (hasInlineDateToken ? parsed.scheduledDate : targetDefaultDate),
+                    locale,
+                  )
+                : isZh
+                  ? '重复'
+                  : 'Repeat'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setRangeOpenSynced(!rangeOpen)}
+            className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] transition-colors"
+            style={
+              rangeOpen || hasManualRange || parsed.timeLabel
+                ? {
+                    backgroundColor: 'var(--fp-accent-soft)',
+                    borderColor: 'var(--fp-accent-border)',
+                    color: 'var(--fp-accent)',
+                    fontWeight: 500,
+                  }
+                : {
+                    backgroundColor: 'var(--fp-card-subtle)',
+                    borderColor: 'transparent',
+                    color: 'var(--fp-text-3)',
+                  }
+            }
+            title={isZh ? '设置开始/截止日期与时间' : 'Set start/due date & time'}
+          >
+            <CalendarClock className="w-2.5 h-2.5" />
+            <span>
+              {manualRangeBadge
+                ? manualRangeBadge
+                : parsed.timeLabel
+                  ? useTomorrowDue
+                    ? `${isZh ? '明天 ' : 'Tomorrow '}${parsed.timeLabel}`
+                    : parsed.timeLabel
+                  : isZh
+                    ? '起止'
+                    : 'Time'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setFocusImmediately((v) => !v);
+              inputRef.current?.focus();
+            }}
+            className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[11px] font-medium transition-colors"
+            style={
+              focusImmediately
+                ? {
+                    backgroundColor: 'var(--fp-emerald-soft)',
+                    borderColor: 'var(--fp-emerald-border)',
+                    color: 'var(--fp-emerald)',
+                  }
+                : {
+                    backgroundColor: 'var(--fp-card-subtle)',
+                    borderColor: 'transparent',
+                    color: 'var(--fp-text-3)',
+                  }
+            }
+            title={
+              isZh
+                ? `录入后立即开始专注（快捷键 ${modKey}Enter）`
+                : `Focus immediately on save (${modKey}Enter)`
+            }
+          >
+            <Flame className="w-2.5 h-2.5" />
+            <span>{isZh ? '专注' : 'Focus'}</span>
+          </button>
+
+          {!hasManualRange &&
+            parsed.isPastDueTime &&
+            !useTomorrowDue &&
+            parsed.suggestedTomorrowDueAt && (
+              <button
+                type="button"
+                onClick={() => setUseTomorrowDue(true)}
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]"
+                style={{
+                  backgroundColor: 'var(--fp-rose-soft)',
+                  color: 'var(--fp-rose)',
+                }}
+              >
+                <AlertTriangle className="w-2.5 h-2.5" />
+                {isZh ? `${parsed.timeLabel} 已过 → 明天` : `${parsed.timeLabel} passed → Tomorrow`}
+              </button>
+            )}
+        </div>
+
+        {/* Action Hint / Submit Button for Overlay Variants */}
+        {isOverlay ? (
+          <div className="flex items-center gap-1.5 ml-auto text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
+            {supportBatchShortcut && (
+              <span className="hidden sm:inline font-mono opacity-80">
+                ⇧↵ {isZh ? '连录' : 'Next'}
+              </span>
+            )}
+            <button
+              type="submit"
+              disabled={!parsed.title.trim() || submitting}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-40 transition-opacity"
+              style={{
+                backgroundColor: focusImmediately ? 'var(--fp-emerald-soft)' : 'var(--fp-accent-soft)',
+                border: `1px solid ${focusImmediately ? 'var(--fp-emerald-border)' : 'var(--fp-accent-border)'}`,
+                color: focusImmediately ? 'var(--fp-emerald)' : 'var(--fp-accent)',
+              }}
+            >
+              <CornerDownLeft className="w-3 h-3" />
+              <span>
+                {focusImmediately
+                  ? isZh
+                    ? '录入并专注'
+                    : 'Save & Focus'
+                  : isZh
+                    ? '添加'
+                    : 'Add'}
+              </span>
+            </button>
+          </div>
+        ) : (
+          !isCompact && (
+            <span className="text-[9.5px] font-mono shrink-0" style={{ color: 'var(--fp-text-3)' }}>
+              {focusImmediately
+                ? isZh
+                  ? '↵ 立即专注'
+                  : '↵ Focus'
+                : isZh
+                  ? `↵ 添加 · ${modKey}↵ 专注`
+                  : `↵ Add · ${modKey}↵ Focus`}
+            </span>
+          )
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <form
+      ref={containerRef}
+      onSubmit={handleFormSubmit}
+      onFocusCapture={() => setFocused(true)}
+      onBlurCapture={handleBlurCapture}
+      className={`shrink-0 ${isOverlay ? 'space-y-2' : 'space-y-0'} ${blooming ? 'fp-card-bloom' : ''}`}
+    >
+      {/* Primary Input Row */}
+      <div className="flex items-center gap-1.5">
+        <div
+          className={`fp-input-shell flex-1 min-w-0 flex items-center gap-1.5 transition-[border-color,box-shadow,background-color] ${
+            isOverlay
+              ? 'py-0.5'
+              : isCompact
+                ? 'rounded-xl px-2.5 py-1'
+                : 'rounded-xl px-3 py-1.5'
+          }`}
+          style={
+            isOverlay
+              ? undefined
+              : {
+                  backgroundColor: 'var(--fp-input-bg)',
+                  border: `1px solid ${borderColor}`,
+                }
+          }
+        >
+          {leadingSlot}
+          <input
+            ref={inputRef}
+            type="text"
+            value={raw}
+            onChange={(e) => {
+              const nextVal = e.target.value;
+              const nextParsed = parseQuickCaptureInput(
+                nextVal,
+                new Date(),
+                rolloverHour,
+                locale,
+                ignoredTokens,
+              );
+              const nextHasPriority = nextParsed.tokens.some((tok) => tok.kind === 'priority');
+              const nextHasTime = nextParsed.tokens.some((tok) => tok.kind === 'timeRange');
+              setRaw(nextVal);
+              if (!nextVal.trim() || nextHasPriority || hasInlinePriorityToken) {
+                setOverridePriority(null);
+              }
+              if (nextHasTime) {
+                setManualStartTime('');
+                setManualDueTime('');
+              }
+              setUseTomorrowDue(false);
+            }}
+            onKeyDown={handleKeyDown}
+            {...imeInputProps}
+            placeholder={placeholder ?? defaultPlaceholder}
+            className={`flex-1 min-w-0 bg-transparent outline-none ${
+              variant === 'window'
+                ? 'text-[15px] font-medium'
+                : variant === 'modal'
+                  ? 'text-[13.5px] font-medium'
+                  : isCompact
+                    ? 'text-[11.5px] py-0.5'
+                    : 'text-xs py-0.5'
+            }`}
+            style={{ color: 'var(--fp-text)' }}
+          />
+          {parsed.estimatedMin && (
+            <span
+              className="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[9.5px] fp-surface-enter"
+              style={{
+                backgroundColor: 'var(--fp-accent-soft)',
+                color: 'var(--fp-accent)',
+              }}
+            >
+              {formatMinutesCompact(parsed.estimatedMin)}
+            </span>
+          )}
+          {batchCount > 0 && (
+            <span
+              className="shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-mono font-semibold"
+              style={{
+                backgroundColor: 'var(--fp-emerald-soft)',
+                color: 'var(--fp-emerald)',
+              }}
+            >
+              <SproutBadge size={13} />+{batchCount}
+            </span>
+          )}
+          {shortcutLabel && (
+            <kbd
+              className="shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-mono"
+              style={{
+                backgroundColor: 'var(--fp-card-subtle)',
+                border: '1px solid var(--fp-border)',
+                color: 'var(--fp-text-3)',
+              }}
+              title={
+                isZh
+                  ? '全局快速录入快捷键（可在设置中修改）'
+                  : 'Global quick capture shortcut (editable in Settings)'
+              }
+            >
+              {formatShortcutDisplay(shortcutLabel)}
+            </kbd>
+          )}
+          {trailingSlot}
+        </div>
+
+        {!isOverlay && (
+          <button
+            type="submit"
+            disabled={!parsed.title.trim() || submitting}
+            className={`shrink-0 rounded-xl disabled:opacity-40 transition-opacity ${
+              submitLabel ? 'px-2.5 py-1 text-[11px] font-medium' : 'p-2'
+            }`}
+            style={{
+              backgroundColor: focusImmediately ? 'var(--fp-emerald-soft)' : 'var(--fp-accent-soft)',
+              border: `1px solid ${focusImmediately ? 'var(--fp-emerald-border)' : 'var(--fp-accent-border)'}`,
+              color: focusImmediately ? 'var(--fp-emerald)' : 'var(--fp-accent)',
+            }}
+            title={
+              submitLabel ||
+              (focusImmediately
+                ? isZh
+                  ? '录入并立即专注'
+                  : 'Add & Focus'
+                : isZh
+                  ? '添加任务'
+                  : 'Add task')
+            }
+          >
+            {submitLabel ? submitLabel : <Plus className="w-4 h-4" />}
+          </button>
+        )}
+      </div>
+
+      {/* Attribute Controls: Smooth Progressive Disclosure or Always Visible */}
+      {collapsibleControls ? (
+        <div className="fp-disclosure" data-open={controlsOpen ? 'true' : 'false'}>
+          <div
+            className="fp-disclosure-inner"
+            data-allow-overflow={rangeOpen ? 'true' : 'false'}
+          >
+            {controlsBody}
+          </div>
+        </div>
+      ) : (
+        controlsBody
+      )}
+    </form>
+  );
+};

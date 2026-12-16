@@ -203,7 +203,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
                   key={item.id}
                   type="button"
                   onClick={() => setLayout(item.id)}
-                  className="flex flex-col items-center justify-center rounded-lg px-2 py-1.5 transition-all"
+                  className="flex flex-col items-center justify-center rounded-lg px-2 py-1.5 transition-[background-color,border-color,color,opacity]"
                   style={{
                     backgroundColor: active ? 'var(--fp-card)' : 'transparent',
                     border: `1px solid ${active ? 'var(--fp-accent-border)' : 'transparent'}`,
@@ -236,7 +236,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
                     key={t.id}
                     type="button"
                     onClick={() => setTheme(t.id)}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-all"
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-[background-color,border-color,color,opacity]"
                     style={{
                       backgroundColor: active ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
                       border: `1px solid ${active ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
@@ -259,7 +259,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
             <button
               type="button"
               onClick={() => setHideTaskTitles((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-all"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-[background-color,border-color,color,opacity]"
               style={{
                 backgroundColor: hideTaskTitles ? 'var(--fp-emerald-soft)' : 'var(--fp-card-subtle)',
                 border: `1px solid ${hideTaskTitles ? 'var(--fp-emerald-border)' : 'var(--fp-border)'}`,

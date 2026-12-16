@@ -146,10 +146,10 @@ export const CapsulePreviewWindow: React.FC = () => {
         <div
           className={
             isTop
-              ? 'h-[6px] w-[42px] rounded-b-full transition-all duration-300'
+              ? 'h-[6px] w-[42px] rounded-b-full transition-[width,height,background-color,opacity] duration-300'
               : isRight
-                ? 'w-[6px] h-[30px] rounded-l-full transition-all duration-300'
-                : 'w-[6px] h-[30px] rounded-r-full transition-all duration-300'
+                ? 'w-[6px] h-[30px] rounded-l-full transition-[width,height,background-color,opacity] duration-300'
+                : 'w-[6px] h-[30px] rounded-r-full transition-[width,height,background-color,opacity] duration-300'
           }
           style={{
             backgroundColor: 'var(--fp-accent)',

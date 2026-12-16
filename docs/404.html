@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>微澜待办 (Floating Todo) — 页面跳转</title>
+    <meta http-equiv="refresh" content="0; url=/FloatPlan/" />
+    <style>
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+        background: #f5f1e8;
+        color: #1f2937;
+      }
+      .card {
+        max-width: 380px;
+        padding: 24px 28px;
+        border-radius: 18px;
+        background: #fbf9f4;
+        border: 1px solid rgba(31, 41, 55, 0.1);
+        text-align: center;
+      }
+      a {
+        display: inline-block;
+        margin-top: 12px;
+        padding: 8px 16px;
+        border-radius: 10px;
+        background: #2f7d6d;
+        color: #fff;
+        text-decoration: none;
+        font-size: 14px;
+      }
+    </style>
+    <script>
+      if (window.location.pathname !== '/FloatPlan/') {
+        window.location.replace('/FloatPlan/' + window.location.search + window.location.hash);
+      }
+    </script>
+  </head>
+  <body>
+    <div class="card">
+      <h1 style="font-size: 18px; margin: 0 0 8px;">微澜待办 · Floating Todo</h1>
+      <p style="font-size: 13px; color: #52606d; margin: 0;">
+        正在为你返回微澜待办主页…
+      </p>
+      <a href="/FloatPlan/">立即前往主页</a>
+    </div>
+  </body>
+</html>

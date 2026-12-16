@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Coffee, Minimize2, MoonStar, Power, Sparkles, Sun, Sunset, X } from 'lucide-react';
+import { CalendarArrowUp, Check, Coffee, Minimize2, MoonStar, Power, Sparkles, Sun, Sunset, X } from 'lucide-react';
 import type { ResolvedLocale } from '../lib/i18n';
 import { formatFocusedDuration, SproutBadge } from './VisualFeedback';
 
@@ -12,7 +12,7 @@ interface ExitRitualModalProps {
   hasRunningFocus: boolean;
   onStay: () => void;
   onSwitchToCapsule: () => void;
-  onConfirmQuit: () => Promise<void>;
+  onConfirmQuit: (options?: { deferPending?: boolean }) => Promise<void>;
 }
 
 interface FarewellCopy {
@@ -93,6 +93,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
 }) => {
   const isZh = locale === 'zh-CN';
   const [quitting, setQuitting] = useState(false);
+  const [deferPending, setDeferPending] = useState(false);
 
   const copy = useMemo(
     () =>
@@ -125,7 +126,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
     if (quitting) return;
     setQuitting(true);
     try {
-      await onConfirmQuit();
+      await onConfirmQuit({ deferPending: pendingCount > 0 && deferPending });
     } finally {
       setQuitting(false);
     }
@@ -141,6 +142,9 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
       data-no-drag="true"
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isZh ? '收工确认' : 'Wrap up confirmation'}
         className={`w-full max-w-[348px] rounded-2xl p-4 space-y-3.5 shadow-2xl ${
           exiting ? 'fp-modal-exit' : 'fp-surface-enter'
         }`}
@@ -242,6 +246,48 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
             <Sparkles className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: 'var(--fp-accent)' }} />
             <span>{copy.whisper}</span>
           </div>
+
+          {pendingCount > 0 && (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={deferPending}
+              onClick={() => setDeferPending((v) => !v)}
+              className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[11px] border transition-colors text-left"
+              style={
+                deferPending
+                  ? {
+                      backgroundColor: 'var(--fp-accent-soft)',
+                      borderColor: 'var(--fp-accent-border)',
+                      color: 'var(--fp-accent)',
+                    }
+                  : {
+                      backgroundColor: 'var(--fp-card-subtle)',
+                      borderColor: 'var(--fp-border)',
+                      color: 'var(--fp-text-2)',
+                    }
+              }
+            >
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <CalendarArrowUp className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {isZh
+                    ? `退出前将未完成的 ${pendingCount} 项顺延至明日`
+                    : `Defer ${pendingCount} remaining task${pendingCount > 1 ? 's' : ''} to tomorrow`}
+                </span>
+              </span>
+              <span
+                className="w-4 h-4 rounded-[5px] border flex items-center justify-center shrink-0"
+                style={{
+                  borderColor: deferPending ? 'var(--fp-accent)' : 'var(--fp-border-strong)',
+                  backgroundColor: deferPending ? 'var(--fp-accent)' : 'transparent',
+                  color: deferPending ? 'var(--fp-on-accent)' : 'transparent',
+                }}
+              >
+                <Check className="w-2.5 h-2.5" />
+              </span>
+            </button>
+          )}
 
           {hasRunningFocus && (
             <div

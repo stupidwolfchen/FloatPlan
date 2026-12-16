@@ -25,6 +25,7 @@ import type { Priority, RecurrenceRule, SortMode, Task } from '../../types';
 import { useImeGuard } from '../../lib/ime';
 import {
   formatRecurrenceLabel,
+  formatRecurrenceCompact,
   formatRecurrenceWithWeekday,
   getWeekdayIndex,
   RECURRENCE_OPTIONS,
@@ -80,6 +81,10 @@ interface TaskCardProps {
   copied: boolean;
   aiHighlighted?: boolean;
   landingHighlighted?: boolean;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   onDragStart: () => void;
   onDrop: () => void;
   onToggleComplete: (task: Task) => void;
@@ -115,6 +120,10 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   copied,
   aiHighlighted = false,
   landingHighlighted = false,
+  canMoveUp = false,
+  canMoveDown = false,
+  onMoveUp,
+  onMoveDown,
   onDragStart,
   onDrop,
   onToggleComplete,
@@ -138,8 +147,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 }) => {
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
-  const [completing, setCompleting] = useState(false);
-  const [collapsing, setCollapsing] = useState(false);
   const [cardBlooming, setCardBlooming] = useState(false);
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
   const [justDoneSubId, setJustDoneSubId] = useState<string | null>(null);
@@ -154,8 +161,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const subtaskInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const { imeInputProps, isImeEvent } = useImeGuard();
-  const collapseTimerRef = useRef<number | null>(null);
-  const completeCommitTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!isRenamingTitle) {
@@ -172,16 +177,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     }
   }, [isRenamingTitle]);
 
-  useEffect(() => {
-    return () => {
-      if (collapseTimerRef.current) {
-        window.clearTimeout(collapseTimerRef.current);
-      }
-      if (completeCommitTimerRef.current) {
-        window.clearTimeout(completeCommitTimerRef.current);
-      }
-    };
-  }, []);
 
   const commitTitleRename = async () => {
     const trimmed = renameDraft.trim();
@@ -235,17 +230,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     } else {
       subtaskInputRef.current?.focus();
     }
-  };
-
-  const handleCompleteClick = () => {
-    if (completing) return;
-    setCompleting(true);
-    collapseTimerRef.current = window.setTimeout(() => {
-      setCollapsing(true);
-    }, 220);
-    completeCommitTimerRef.current = window.setTimeout(() => {
-      onToggleComplete(task);
-    }, 380);
   };
 
   const handleSubtaskClick = (subId: string, currentlyCompleted: boolean) => {
@@ -308,12 +292,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     }
   };
 
-  // Radial SVG ring geometry (r=8, circumference ≈ 50.265)
-  const ringCircumference = 50.265;
-  const ringOffset = ringCircumference * (1 - (completing ? 1 : subRatio));
-
   return (
-    <div className="fp-card-collapse-wrap" data-collapsing={collapsing ? 'true' : 'false'}>
+    <div className="fp-card-collapse-wrap" data-collapsing="false">
     <div>
     <div
       draggable={sortMode === 'manual'}
@@ -332,9 +312,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         setContextMenuOpen((v) => !v);
       }}
       id={`task-card-${task.id}`}
-      className={`group relative w-full max-w-full min-w-0 overflow-visible rounded-2xl fp-bento-card pl-3 pr-2.5 py-2.5 ${
-        completing ? 'fp-complete-flash' : ''
-      } ${cardBlooming ? 'fp-card-bloom' : ''} ${aiHighlighted || landingHighlighted ? 'fp-ai-ripple' : ''}`}
+      className={`group relative w-full max-w-full min-w-0 overflow-visible rounded-[14px] fp-bento-card pl-3.5 pr-2.5 py-2.5 ${
+        cardBlooming ? 'fp-card-bloom' : ''
+      } ${aiHighlighted || landingHighlighted ? 'fp-ai-ripple' : ''}`}
       style={{
         borderColor: overdue
           ? 'var(--fp-rose-border)'
@@ -348,16 +328,17 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             : undefined,
       }}
     >
-      {/* Left 3px Semantic Priority Bar */}
+      {/* Left 3px Semantic Priority Bar (replaces redundant P0–P3 text pill) */}
       <span
         className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full transition-opacity"
         style={{ backgroundColor: PRIORITY_BAR_COLOR[task.priority] }}
+        title={formatPriorityBadge(task.priority, 'code', locale)}
       />
 
       {/* Soft Background Progress Wash (collapses to crisp 2px top bar when subtasks expanded) */}
       {totalSubs > 0 && subRatio > 0 && (
         <span
-          className={`pointer-events-none absolute left-0 transition-all duration-300 ${
+          className={`pointer-events-none absolute left-0 transition-[height,top,bottom,stroke-dashoffset,background-color,opacity] duration-300 ${
             isSubtasksExpanded
               ? 'top-0 h-[2px] rounded-tl-2xl rounded-tr-full'
               : 'inset-y-0 rounded-2xl'
@@ -377,50 +358,6 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             style={{ color: 'var(--fp-text-3)' }}
           />
         )}
-
-        {/* Radial SVG Progress-Ring Checkbox */}
-        <button
-          type="button"
-          onClick={handleCompleteClick}
-          className={`relative mt-[1px] w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-90 ${
-            completing ? 'fp-check-pop' : ''
-          }`}
-          title={t.completeTaskTitle}
-        >
-          <svg width="20" height="20" viewBox="0 0 20 20" className="absolute inset-0 -rotate-90">
-            <circle
-              cx="10"
-              cy="10"
-              r="8"
-              fill={completing ? 'var(--fp-emerald-soft)' : 'transparent'}
-              stroke="var(--fp-border-strong)"
-              strokeWidth="1.5"
-            />
-            {(subRatio > 0 || completing) && (
-              <circle
-                cx="10"
-                cy="10"
-                r="8"
-                fill="none"
-                stroke={completing ? 'var(--fp-emerald)' : 'var(--fp-accent)'}
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={ringOffset}
-                className="transition-all duration-300"
-              />
-            )}
-          </svg>
-          {completing ? (
-            <Check className="w-2.5 h-2.5 relative z-10" style={{ color: 'var(--fp-emerald)' }} />
-          ) : (
-            <Check
-              className="w-2.5 h-2.5 relative z-10 opacity-0 group-hover:opacity-45 transition-opacity"
-              style={{ color: 'var(--fp-text-2)' }}
-            />
-          )}
-          <CompletionSparks active={completing} />
-        </button>
 
         <div className="flex-1 min-w-0">
           <div className="flex items-start gap-1.5 pr-1">
@@ -454,38 +391,27 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               <span
                 onClick={(e) => {
                   e.stopPropagation();
-                  onToggleSubtaskDrawer(task.id);
+                  onToggleFocus(task.id);
                 }}
                 className={`text-[13px] font-medium ${
                   isSubtasksExpanded ? 'line-clamp-none' : 'line-clamp-2'
-                } break-words leading-snug cursor-pointer transition-colors hover:text-[var(--fp-accent)] ${
-                  completing ? 'line-through opacity-55' : ''
-                }`}
+                } break-words leading-snug cursor-pointer transition-colors hover:text-[var(--fp-accent)]`}
                 style={{ color: 'var(--fp-text)' }}
                 title={
                   isZh
                     ? `${task.title}
-单击展开完整标题与步骤 · 右键重命名`
+点击开始专注 · 右键更多操作`
                     : `${task.title}
-Click to expand full title & steps · Right-click to rename`
+Click to start focus · Right-click for more`
                 }
               >
                 {task.title}
               </span>
             )}
-            {(() => {
-              const priBadge = formatPriorityBadge(task.priority, 'code', locale);
-              return (
-                <span
-                  className={`shrink-0 mt-[2px] rounded-md border px-1 py-[0.5px] text-[9.5px] leading-tight font-mono ${PRIORITY_BADGE[task.priority]}`}
-                >
-                  {priBadge}
-                </span>
-              );
-            })()}
+
             {(aiHighlighted || (Boolean(task.sourceApp) && task.sourceApp !== 'onboarding')) && (
               <span
-                className="shrink-0 mt-[2px] inline-flex items-center gap-0.5 rounded-full px-1.5 py-[1px] text-[9px] font-medium"
+                className="shrink-0 mt-[2px] inline-flex items-center gap-0.5 rounded-full px-1.5 py-[1px] text-[11px] font-medium"
                 style={{
                   backgroundColor: 'var(--fp-accent-soft)',
                   border: '1px solid var(--fp-accent-border)',
@@ -510,7 +436,7 @@ Click to expand full title & steps · Right-click to rename`
           {/* Calm Metadata Row: Start / Due / Subtasks (Zero Duration/Timer Text; Subtask badge only when totalSubs > 0) */}
           {(startLabel || dueLabel || task.recurrence || totalSubs > 0) && (
             <div
-              className="mt-1 flex items-center gap-2 flex-wrap text-[10.5px] font-mono tabular-nums"
+              className="mt-1 flex items-center gap-2 flex-wrap text-[11px] font-mono tabular-nums"
               style={{ color: 'var(--fp-text-3)' }}
             >
               {startLabel && (
@@ -548,21 +474,54 @@ Click to expand full title & steps · Right-click to rename`
                     color: 'var(--fp-amber)',
                     fontFamily: 'inherit',
                   }}
-                  title={isZh ? '重复周期（完成后自动排入下一期）' : 'Recurring schedule'}
+                  title={`${formatRecurrenceWithWeekday(task.recurrence, task.scheduledDate, locale)}${isZh ? '（完成后自动排入下一期）' : ' (auto-schedules next)'}`}
                 >
-                  <Repeat className="w-2.5 h-2.5" />
-                  <span>{formatRecurrenceWithWeekday(task.recurrence, task.scheduledDate, locale)}</span>
+                  <Repeat className="w-2.5 h-2.5 shrink-0" />
+                  <span>{formatRecurrenceCompact(task.recurrence, task.scheduledDate, locale)}</span>
                 </button>
               )}
               {totalSubs > 0 && (
                 <button
                   type="button"
                   onClick={() => onToggleSubtaskDrawer(task.id)}
-                  className="inline-flex items-center gap-1 transition-opacity hover:opacity-85"
-                  style={{ color: 'var(--fp-accent)' }}
-                  title={isZh ? '展开或收起子步骤' : 'Toggle steps'}
+                  className="inline-flex items-center gap-1.5 py-0.5 transition-opacity hover:opacity-85"
+                  style={{ color: 'var(--fp-text-2)' }}
+                  title={
+                    isZh
+                      ? `子步骤进度 ${doneSubs}/${totalSubs}（点击展开或收起）`
+                      : `Subtasks ${doneSubs}/${totalSubs} (click to toggle)`
+                  }
+                  aria-label={isZh ? `子步骤 ${doneSubs}/${totalSubs}` : `Subtasks ${doneSubs}/${totalSubs}`}
                 >
-                  <span>
+                  {totalSubs <= 6 ? (
+                    <span className="inline-flex items-center gap-[3px]">
+                      {task.subtasks.map((s) => (
+                        <span
+                          key={s.id}
+                          className="h-[3.5px] w-3 rounded-full transition-colors"
+                          style={{
+                            backgroundColor: s.completed
+                              ? 'var(--fp-emerald)'
+                              : 'var(--fp-border-strong)',
+                          }}
+                        />
+                      ))}
+                    </span>
+                  ) : (
+                    <span
+                      className="inline-block h-[3.5px] w-14 rounded-full overflow-hidden"
+                      style={{ backgroundColor: 'var(--fp-border-strong)' }}
+                    >
+                      <span
+                        className="block h-full rounded-full transition-[width]"
+                        style={{
+                          width: `${Math.round(subRatio * 100)}%`,
+                          backgroundColor: 'var(--fp-emerald)',
+                        }}
+                      />
+                    </span>
+                  )}
+                  <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
                     {doneSubs}/{totalSubs}
                   </span>
                 </button>
@@ -572,7 +531,7 @@ Click to expand full title & steps · Right-click to rename`
 
           {task.notes && (
             <div
-              className="mt-1 flex items-start gap-1.5 text-[10.5px] min-w-0"
+              className="mt-1 flex items-start gap-1.5 text-[11px] min-w-0"
               style={{ color: 'var(--fp-text-3)' }}
             >
               <Paperclip className="w-3 h-3 mt-[2px] shrink-0 opacity-75" />
@@ -601,55 +560,59 @@ Click to expand full title & steps · Right-click to rename`
           )}
         </div>
 
-        {/* High-Frequency Right Action Cluster: [Add to Focus Queue ↑] + [Start Focus Now ▶] */}
+        {/* High-Frequency Right Action Cluster: uniform 28x28px [✓ on hover] + [↑] + [▶] */}
         <div className="shrink-0 flex items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleComplete(task);
+            }}
+            className="fp-hit-target fp-btn-icon-soft fp-btn-icon-hover-emerald opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+            style={{ color: 'var(--fp-emerald)' }}
+            title={t.completeTaskTitle}
+            aria-label={t.completeTaskTitle}
+          >
+            <Check className="w-3.5 h-3.5" strokeWidth={2.4} />
+          </button>
           {!task.isFocused && (
             <button
               type="button"
               onClick={() => onAddToFocusQueue(task.id)}
-              className="w-6 h-7 rounded-xl flex items-center justify-center opacity-50 group-hover:opacity-100 group-focus-within:opacity-100 transition-all hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]"
-              style={{
-                backgroundColor: 'var(--fp-card-subtle)',
-                border: '1px solid var(--fp-border)',
-                color: 'var(--fp-text-2)',
-              }}
+              className="fp-hit-target fp-btn-icon-soft fp-btn-icon-hover-accent opacity-55 group-hover:opacity-100 group-focus-within:opacity-100"
               title={
                 isZh
                   ? '加入上方专注列表（待命，不打断当前计时）'
                   : 'Add to Focus list (standby, keeps current timer)'
               }
             >
-              <ArrowUpToLine className="w-3 h-3" />
+              <ArrowUpToLine className="w-3.5 h-3.5" />
             </button>
           )}
           <button
             type="button"
             onClick={() => onToggleFocus(task.id)}
-            className={`w-7 h-7 rounded-xl flex items-center justify-center transition-all ${
+            className={`fp-hit-target fp-btn-icon-soft ${
               task.isFocused
-                ? 'opacity-100'
-                : 'opacity-55 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]'
+                ? 'fp-btn-icon-accent opacity-100'
+                : 'fp-btn-icon-hover-accent opacity-60 group-hover:opacity-100 group-focus-within:opacity-100'
             }`}
-            style={{
-              backgroundColor: task.isFocused ? 'var(--fp-card)' : 'var(--fp-card-subtle)',
-              border: `1px solid ${task.isFocused ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
-              color: task.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-2)',
-            }}
             title={isRunning ? t.pauseFocusTitle : t.startFocusTitle}
           >
             {task.isFocused ? (
               <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
             ) : (
-              <Play className="w-3 h-3" />
+              <Play className="w-3.5 h-3.5" />
             )}
           </button>
         </div>
       </div>
 
       {/* Slim Hover Action Dock with dynamic focus offset & soft left gradient feather */}
+      {!contextMenuOpen && (
       <div
-        className={`opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-all duration-150 flex items-center gap-0.5 absolute ${
-          task.isFocused ? 'right-[40px]' : 'right-[68px]'
+        className={`opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-[opacity,transform] duration-150 flex items-center gap-0.5 absolute ${
+          task.isFocused ? 'right-[72px]' : 'right-[104px]'
         } top-2 z-10 rounded-xl px-1 py-0.5 shadow-md backdrop-blur-md`}
         style={{
           backgroundColor: 'var(--fp-card-hover)',
@@ -663,10 +626,42 @@ Click to expand full title & steps · Right-click to rename`
             background: 'linear-gradient(90deg, transparent 0%, var(--fp-card-hover) 92%)',
           }}
         />
+        {sortMode === 'manual' && (onMoveUp || onMoveDown) && (
+          <>
+            <button
+              type="button"
+              disabled={!canMoveUp}
+              onClick={(e) => {
+                e.stopPropagation();
+                onMoveUp?.();
+              }}
+              className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors disabled:opacity-30"
+              style={{ color: 'var(--fp-text-2)' }}
+              title={isZh ? '上移一位' : 'Move up'}
+              aria-label={isZh ? '上移任务' : 'Move task up'}
+            >
+              <ArrowUp className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={!canMoveDown}
+              onClick={(e) => {
+                e.stopPropagation();
+                onMoveDown?.();
+              }}
+              className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors disabled:opacity-30"
+              style={{ color: 'var(--fp-text-2)' }}
+              title={isZh ? '下移一位' : 'Move down'}
+              aria-label={isZh ? '下移任务' : 'Move task down'}
+            >
+              <ArrowDown className="w-3.5 h-3.5" />
+            </button>
+          </>
+        )}
         <button
           type="button"
           onClick={() => onMoveTomorrow(task.id)}
-          className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+          className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
           style={{ color: 'var(--fp-text-2)' }}
           title={t.moveTomorrowTitle}
         >
@@ -675,7 +670,7 @@ Click to expand full title & steps · Right-click to rename`
         <button
           type="button"
           onClick={() => onOpenEditor(task)}
-          className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+          className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
           style={{ color: isEditing ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
           title={t.editPropsTitle}
         >
@@ -687,15 +682,17 @@ Click to expand full title & steps · Right-click to rename`
             e.stopPropagation();
             onSoftDelete(task);
           }}
-          className="p-1 rounded-lg hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)] transition-colors"
+          className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)] transition-colors"
           style={{ color: 'var(--fp-text-3)' }}
           title={t.deleteTaskTitle}
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       </div>
+      )}
 
       {/* Right-Click Bento Context Menu (Progressive Disclosure for "拆解步骤") */}
+
       {contextMenuOpen && (
         <div
           onClick={(e) => e.stopPropagation()}
@@ -785,7 +782,7 @@ Click to expand full title & steps · Right-click to rename`
         >
           <div className="flex items-center justify-between gap-1.5 flex-wrap">
             <div className="flex items-center gap-1">
-              <span style={{ color: 'var(--fp-text-3)' }} className="text-[10.5px]">
+              <span style={{ color: 'var(--fp-text-3)' }} className="text-[11px]">
                 {t.priorityLabel}
               </span>
               {getPriorityOptions('code', locale).map((opt) => {
@@ -795,7 +792,7 @@ Click to expand full title & steps · Right-click to rename`
                     key={opt.value}
                     type="button"
                     onClick={() => onChangeEditDraft((prev) => ({ ...prev, priority: opt.value }))}
-                    className={`rounded-md border px-1.5 py-0.5 text-[10.5px] font-mono transition-colors ${
+                    className={`rounded-md border px-1.5 py-0.5 text-[11px] font-mono transition-colors ${
                       selected
                         ? PRIORITY_BADGE[opt.value]
                         : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)]'
@@ -811,7 +808,7 @@ Click to expand full title & steps · Right-click to rename`
               <button
                 type="button"
                 onClick={() => onDefer1h(task.id)}
-                className="rounded-md px-1.5 py-0.5 text-[10px] font-mono bg-[var(--fp-card-subtle)]"
+                className="rounded-md px-1.5 py-0.5 text-[11px] font-mono bg-[var(--fp-card-subtle)]"
                 style={{ color: 'var(--fp-text-2)' }}
                 title={t.defer1hTitle}
               >
@@ -820,7 +817,7 @@ Click to expand full title & steps · Right-click to rename`
               <button
                 type="button"
                 onClick={() => onCopyTask(task)}
-                className="p-1 rounded-md bg-[var(--fp-card-subtle)]"
+                className="fp-hit-target p-1 rounded-md bg-[var(--fp-card-subtle)]"
                 style={{ color: copied ? 'var(--fp-emerald)' : 'var(--fp-text-2)' }}
                 title={t.copyTaskTitle}
               >
@@ -856,7 +853,7 @@ Click to expand full title & steps · Right-click to rename`
           {/* Recurrence Rule + Weekly Weekday & Reminder Time Selector */}
           <div className="space-y-1.5 px-0.5">
             <div className="flex items-center justify-between gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+              <span className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
                 <Repeat className="w-3 h-3" />
                 {isZh ? '重复周期' : 'Repeat'}
               </span>
@@ -864,7 +861,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={() => onChangeEditDraft((prev) => ({ ...prev, recurrence: null }))}
-                  className="rounded-md px-1.5 py-0.5 text-[10px] border transition-colors"
+                  className="rounded-md px-1.5 py-0.5 text-[11px] border transition-colors"
                   style={
                     !editDraft.recurrence
                       ? {
@@ -896,7 +893,7 @@ Click to expand full title & steps · Right-click to rename`
                           startTime: prev.startTime || prev.dueTime || '09:30',
                         }))
                       }
-                      className="rounded-md px-1.5 py-0.5 text-[10px] border transition-colors"
+                      className="rounded-md px-1.5 py-0.5 text-[11px] border transition-colors"
                       style={
                         active
                           ? {
@@ -929,7 +926,7 @@ Click to expand full title & steps · Right-click to rename`
               >
                 {editDraft.recurrence === 'weekly' && (
                   <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-[10px] shrink-0" style={{ color: 'var(--fp-text-2)' }}>
+                    <span className="text-[11px] shrink-0" style={{ color: 'var(--fp-text-2)' }}>
                       {isZh ? '每周提醒日' : 'Weekday'}
                     </span>
                     <div className="inline-flex items-center gap-0.5">
@@ -950,7 +947,7 @@ Click to expand full title & steps · Right-click to rename`
                                 dueDate: prev.dueTime ? nextDate : prev.dueDate,
                               }));
                             }}
-                            className="w-5 h-5 rounded-md text-[10px] font-medium transition-colors"
+                            className="w-5 h-5 rounded-md text-[11px] font-medium transition-colors"
                             style={
                               active
                                 ? {
@@ -972,7 +969,7 @@ Click to expand full title & steps · Right-click to rename`
                 )}
 
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] shrink-0" style={{ color: 'var(--fp-text-2)' }}>
+                  <span className="text-[11px] shrink-0" style={{ color: 'var(--fp-text-2)' }}>
                     {isZh ? '提醒时间' : 'Reminder time'}
                   </span>
                   <div className="flex items-center gap-1">
@@ -987,7 +984,7 @@ Click to expand full title & steps · Right-click to rename`
                             startTime: preset,
                           }))
                         }
-                        className="rounded-md px-1.5 py-0.5 font-mono text-[9.5px] transition-colors"
+                        className="rounded-md px-1.5 py-0.5 font-mono text-[11px] transition-colors"
                         style={{
                           backgroundColor:
                             editDraft.startTime === preset ? 'var(--fp-amber)' : 'var(--fp-card)',
@@ -1007,7 +1004,7 @@ Click to expand full title & steps · Right-click to rename`
                           startTime: e.target.value,
                         }))
                       }
-                      className="rounded-md px-1.5 py-0.5 font-mono text-[10px] focus:outline-none"
+                      className="rounded-md px-1.5 py-0.5 font-mono text-[11px] focus:outline-none"
                       style={{
                         backgroundColor: 'var(--fp-card)',
                         border: '1px solid var(--fp-border-strong)',
@@ -1055,7 +1052,7 @@ Click to expand full title & steps · Right-click to rename`
                   onAddSubtask(task.id);
                   if (!isSubtasksExpanded) onToggleSubtaskDrawer(task.id);
                 }}
-                className="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                className="rounded-md px-1.5 py-0.5 text-[11px] font-medium"
                 style={{
                   backgroundColor: 'var(--fp-accent-soft)',
                   color: 'var(--fp-accent)',
@@ -1073,7 +1070,7 @@ Click to expand full title & steps · Right-click to rename`
             <button
               type="button"
               onClick={onCancelEdit}
-              className="rounded-md px-2 py-0.5 text-[10.5px] bg-[var(--fp-card-subtle)]"
+              className="rounded-md px-2 py-0.5 text-[11px] bg-[var(--fp-card-subtle)]"
               style={{ color: 'var(--fp-text-2)' }}
             >
               {t.cancel}
@@ -1081,7 +1078,7 @@ Click to expand full title & steps · Right-click to rename`
             <button
               type="button"
               onClick={() => onSaveEdit(task)}
-              className="rounded-md px-2 py-0.5 text-[10.5px] font-medium"
+              className="rounded-md px-2 py-0.5 text-[11px] font-medium"
               style={{
                 backgroundColor: 'var(--fp-accent-soft)',
                 border: '1px solid var(--fp-accent-border)',
@@ -1107,7 +1104,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={() => onOpenEditor(task)}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
                   style={{ color: 'var(--fp-text-2)' }}
                 >
                   <SlidersHorizontal className="w-2.5 h-2.5" />
@@ -1116,7 +1113,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={() => onDefer1h(task.id)}
-                  className="rounded-md px-1.5 py-0.5 text-[10px] font-mono bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  className="rounded-md px-1.5 py-0.5 text-[11px] font-mono bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
                   style={{ color: 'var(--fp-text-2)' }}
                   title={t.defer1hTitle}
                 >
@@ -1125,7 +1122,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={() => onMoveTomorrow(task.id)}
-                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
                   style={{ color: 'var(--fp-text-2)' }}
                 >
                   <CalendarArrowUp className="w-2.5 h-2.5" />
@@ -1136,7 +1133,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={() => onCopyTask(task)}
-                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] bg-[var(--fp-card-subtle)]"
+                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] bg-[var(--fp-card-subtle)]"
                   style={{ color: copied ? 'var(--fp-emerald)' : 'var(--fp-text-3)' }}
                   title={t.copyTaskTitle}
                 >
@@ -1146,7 +1143,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={() => onSoftDelete(task)}
-                  className="p-1 rounded-md bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-rose-soft)] transition-colors"
+                  className="fp-hit-target p-1 rounded-md bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-rose-soft)] transition-colors"
                   style={{ color: 'var(--fp-rose)' }}
                   title={t.deleteTaskTitle}
                 >
@@ -1156,7 +1153,7 @@ Click to expand full title & steps · Right-click to rename`
             </div>
             {task.notes && task.notes.trim() && (
               <div
-                className="mx-1 rounded-lg px-2 py-1 text-[10.5px] leading-relaxed break-words"
+                className="mx-1 rounded-lg px-2 py-1 text-[11px] leading-relaxed break-words"
                 style={{
                   backgroundColor: 'var(--fp-card-subtle)',
                   color: 'var(--fp-text-2)',
@@ -1179,7 +1176,7 @@ Click to expand full title & steps · Right-click to rename`
             )}
             {subCelebrateMsg && (
               <div
-                className="mx-1 flex items-center gap-1.5 rounded-lg px-2 py-1 text-[10.5px] font-medium fp-surface-enter"
+                className="mx-1 flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium fp-surface-enter"
                 style={{
                   backgroundColor: 'var(--fp-emerald-soft)',
                   color: 'var(--fp-emerald)',
@@ -1220,7 +1217,7 @@ Click to expand full title & steps · Right-click to rename`
                     setDragSubId(null);
                     setDragOverSubId(null);
                   }}
-                  className={`group/sub flex items-start justify-between gap-1.5 rounded-xl px-1.5 py-1.5 text-xs hover:bg-[var(--fp-card-subtle)] transition-all ${
+                  className={`group/sub flex items-start justify-between gap-1.5 rounded-xl px-1.5 py-1.5 text-xs hover:bg-[var(--fp-card-subtle)] transition-[background-color,border-color,color,opacity,transform] ${
                     isJustDone ? 'fp-subtask-done-wash' : ''
                   } ${dragSubId === sub.id ? 'opacity-45' : ''}`}
                   style={{
@@ -1240,7 +1237,7 @@ Click to expand full title & steps · Right-click to rename`
                     <button
                       type="button"
                       onClick={() => handleSubtaskClick(sub.id, sub.completed)}
-                      className={`group/subchk relative mt-[1px] w-4 h-4 rounded-[6px] border flex items-center justify-center shrink-0 transition-all active:scale-90 ${
+                      className={`group/subchk fp-hit-target mt-[1px] w-4 h-4 rounded-[6px] border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity,transform] active:scale-90 ${
                         poppedSubId === sub.id ? 'fp-check-pop' : ''
                       }`}
                       style={
@@ -1334,7 +1331,7 @@ Click to expand full title & steps · Right-click to rename`
             })}
             {totalSubs > 0 && doneSubs === totalSubs && task.status === 'pending' && (
               <div
-                className="mx-1 mt-1 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[10.5px] fp-surface-enter"
+                className="mx-1 mt-1 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[11px] fp-surface-enter"
                 style={{
                   backgroundColor: 'var(--fp-emerald-soft)',
                   border: '1px solid var(--fp-emerald-border)',
@@ -1346,8 +1343,8 @@ Click to expand full title & steps · Right-click to rename`
                 </span>
                 <button
                   type="button"
-                  onClick={handleCompleteClick}
-                  className="shrink-0 rounded-lg px-2 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-90"
+                  onClick={() => onToggleComplete(task)}
+                  className="shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-90"
                   style={{
                     backgroundColor: 'var(--fp-card)',
                     color: 'var(--fp-emerald)',
@@ -1385,7 +1382,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={() => onAddSubtask(task.id)}
-                  className="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                  className="rounded-md px-1.5 py-0.5 text-[11px] font-medium"
                   style={{
                     backgroundColor: 'var(--fp-accent-soft)',
                     border: '1px solid var(--fp-accent-border)',

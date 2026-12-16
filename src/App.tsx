@@ -15,7 +15,8 @@ import { api, isTauriEnv, subscribeTasksMutated } from './lib/api';
 import { prefersReducedMotion } from './lib/useAnimatedPresence';
 import { loadAppearancePrefs, subscribeAppearance } from './lib/appearance';
 import { getMessages, resolveLocale } from './lib/i18n';
-import { getLogicalDateString, parseQuickCaptureInput } from './lib/nlp';
+import { getLogicalDateString } from './lib/nlp';
+import type { UnifiedCapturePayload } from './components/TaskCaptureBar';
 import {
   evaluatePeriodicReminders,
   type PeriodicReminderState,
@@ -549,7 +550,7 @@ const MainAppView: React.FC = () => {
     }
     undoTimerRef.current = window.setTimeout(() => {
       setUndoToast(null);
-    }, 3600);
+    }, 7000);
   }, []);
 
   const showUndo = useCallback(
@@ -1115,30 +1116,39 @@ const MainAppView: React.FC = () => {
     showInlineTaskAlertPreview(inlineAlert);
   };
 
-  const handleQuickCreateAndFocus = async (rawInput: string) => {
+  const handleQuickCreateAndFocus = async (payload: UnifiedCapturePayload) => {
     if (!snapshot) return;
-    const parsed = parseQuickCaptureInput(rawInput, new Date(), rolloverHour, locale);
-    if (!parsed.title.trim()) return;
+    if (!payload.title.trim()) return;
     const created = await api.createTask({
-      title: parsed.title,
-      priority: parsed.priority,
-      estimatedMin: parsed.estimatedMin,
-      startAt: parsed.startAt,
-      dueAt: parsed.dueAt,
-      scheduledDate: parsed.scheduledDate || snapshot.logicalToday,
+      title: payload.title,
+      priority: payload.priority,
+      estimatedMin: payload.estimatedMin,
+      startAt: payload.startAt,
+      dueAt: payload.dueAt,
+      scheduledDate: payload.scheduledDate || snapshot.logicalToday,
+      recurrence: payload.recurrence ?? null,
+      notes: payload.note ?? null,
     });
-    const runningOthers = snapshot.todayTasks.filter(
-      (t) => t.status === 'pending' && t.isFocused && t.focusStartedAt !== null,
-    );
-    for (const other of runningOthers) {
-      await api.toggleFocus(other.id);
+    if (payload.focusImmediately) {
+      const runningOthers = snapshot.todayTasks.filter(
+        (t) => t.status === 'pending' && t.isFocused && t.focusStartedAt !== null,
+      );
+      for (const other of runningOthers) {
+        await api.toggleFocus(other.id);
+      }
+      await api.toggleFocus(created.id);
     }
-    await api.toggleFocus(created.id);
     await refresh();
   };
 
   const handleFocusAlertTask = async (taskId: string) => {
     setActiveTaskAlert(null);
+    const existing =
+      snapshot?.todayTasks.find((t) => t.id === taskId) ??
+      snapshot?.rolloverTasks.find((t) => t.id === taskId);
+    if (existing && existing.isFocused && existing.focusStartedAt !== null) {
+      return;
+    }
     await handleToggleFocus(taskId);
   };
 
@@ -1465,6 +1475,8 @@ const MainAppView: React.FC = () => {
           onUpdateEstimate={handleUpdateEstimate}
           onSetFocusState={(id, st) => void handleSetFocusState(id, st)}
           onJumpToSource={(id) => void handleJumpToSource(id)}
+          rolloverHour={rolloverHour}
+          logicalToday={snapshot.logicalToday}
           onQuickCreateAndFocus={handleQuickCreateAndFocus}
         />
       ) : (
@@ -1584,7 +1596,7 @@ const MainAppView: React.FC = () => {
                 {
                   backgroundColor:
                     undoToast.kind === 'complete' ? 'var(--fp-emerald)' : 'var(--fp-accent)',
-                  '--toast-duration': '3600ms',
+                  '--toast-duration': '7000ms',
                 } as React.CSSProperties
               }
             />

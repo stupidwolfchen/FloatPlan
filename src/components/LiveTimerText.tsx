@@ -26,7 +26,16 @@ export const LiveTimerText: React.FC<LiveTimerTextProps> = ({
     // Calm 1-minute refresh for progress percentage; 1s only if explicit clock is requested
     const intervalMs = mode === 'progress-pct' ? 60_000 : 1000;
     const id = window.setInterval(() => setNow(new Date()), intervalMs);
-    return () => window.clearInterval(id);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        setNow(new Date());
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [isRunning, mode, task.focusStartedAt, task.actualSec, task.estimatedMin]);
 
   const elapsedSec = getTaskElapsedSec(task, now);
@@ -73,7 +82,16 @@ export const LiveProgressBar: React.FC<LiveProgressBarProps> = ({
     if (!isRunning || task.subtasks.length > 0 || !task.estimatedMin) return;
     // Calm 1-minute progress bar update (no anxiety-inducing per-second ticks)
     const id = window.setInterval(() => setNow(new Date()), 60_000);
-    return () => window.clearInterval(id);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        setNow(new Date());
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [isRunning, task.subtasks.length, task.estimatedMin, task.focusStartedAt, task.actualSec]);
 
   const barColor = isUrgent ? 'var(--fp-rose)' : (accentColor ?? 'var(--fp-accent)');
@@ -108,7 +126,7 @@ export const LiveProgressBar: React.FC<LiveProgressBarProps> = ({
         />
       ) : (
         <div
-          className="h-full transition-all duration-700"
+          className="h-full transition-[width,background-color] duration-700"
           style={{
             width: `${Math.round((ratio ?? 0) * 100)}%`,
             backgroundColor: barColor,

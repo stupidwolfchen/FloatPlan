@@ -131,15 +131,21 @@ export function replacePriorityTokenInInput(
 export function removeTimeTokensFromInput(raw: string): string {
   let cleaned = raw;
   cleaned = cleaned.replace(
-    /(?:^|\s)(([01]?\d|2[0-3])[:：]([0-5]\d)\s*[-~～至到]\s*([01]?\d|2[0-3])[:：]([0-5]\d))(?=\s|$)/g,
+    /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(([01]?\d|2[0-3])[:：]([0-5]\d)\s*[-~～至到]\s*([01]?\d|2[0-3])[:：]([0-5]\d))(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])/g,
     ' ',
   );
-  cleaned = cleaned.replace(/(?:^|\s)(下班前|下班|午休前|午休)(?=\s|$)/g, ' ');
   cleaned = cleaned.replace(
-    /(?:^|\s)((早上|上午|中午|下午|晚上)?([01]?\d|2[0-3])点(半|([0-5]\d)分?)?)(?=\s|$)/g,
+    /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(下班前|下班|午休前|午休)(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])/g,
     ' ',
   );
-  cleaned = cleaned.replace(/(?:^|\s)(([01]?\d|2[0-3])[:：]([0-5]\d))(?=\s|$)/g, ' ');
+  cleaned = cleaned.replace(
+    /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(?<![\d.第])((早上|上午|中午|下午|晚上)?([01]?\d|2[0-3])点(半|([0-5]\d)分?)?(?:之前|前)?)(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])/g,
+    ' ',
+  );
+  cleaned = cleaned.replace(
+    /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(?<![\d:])(([01]?\d|2[0-3])[:：]([0-5]\d))(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])(?![:\d])/g,
+    ' ',
+  );
   return cleaned.replace(/\s{2,}/g, ' ').trim();
 }
 
@@ -384,8 +390,16 @@ export function parseQuickCaptureInput(
   let dateToken: ParsedToken | null = null;
 
   text = text.replace(
-    /(?:^|(?<=\s))((?:下周|下星期|本周|这周)([一二三四五六日天])|next\s+(mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?))(?=\s|\d|$|[\u4e00-\u9fff])/gi,
-    (full, kw: string, zhDay: string | undefined, enDay: string | undefined) => {
+    /(?:(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(?<![每上])((?:下周|下星期|本周|这周|周|星期)([一二三四五六日天])(?:之前|前)?)(?=\s|\d|$|[\u4e00-\u9fff，。、！？,.;!?])|(?:^|(?<=\s))(next\s+(mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?))(?=\s|\d|$|[.,!?;:]))/gi,
+    (
+      full,
+      zhKw: string | undefined,
+      zhDay: string | undefined,
+      enKw: string | undefined,
+      enDay: string | undefined,
+    ) => {
+      const kw = zhKw ?? enKw;
+      if (!kw) return full;
       const tokenId = `date:${kw}`;
       if (ignoredTokens?.has(tokenId)) {
         return full;
@@ -412,8 +426,10 @@ export function parseQuickCaptureInput(
 
   if (!dateToken) {
     text = text.replace(
-      /(?:^|\s)(明天早上|明天上午|明早|明晚|今早|今晚|今天|今日|明天|明日|后天|today|tomorrow)(?=\s|\d|$)/gi,
-      (full, kw: string) => {
+      /(?:(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(明天早上|明天上午|明天下午(?!\d)|明天晚上(?!\d)|明早|明晚|今早|今晚|今天|今日|明天|明日|后天)(?=\s|\d|$|[\u4e00-\u9fff，。、！？,.;!?])|(?:^|(?<=\s))(today|tomorrow)(?=\s|$|[.,!?;:]))/gi,
+      (full, zhKw: string | undefined, enKw: string | undefined) => {
+        const kw = zhKw ?? enKw;
+        if (!kw) return full;
         const tokenId = `date:${kw}`;
         if (ignoredTokens?.has(tokenId)) {
           return full;
@@ -422,7 +438,10 @@ export function parseQuickCaptureInput(
         if (lower === '明天早上' || lower === '明天上午' || lower === '明早') {
           dayOffset = 1;
           defaultPeriodHours = 9;
-        } else if (lower === '明晚') {
+        } else if (lower === '明天下午') {
+          dayOffset = 1;
+          defaultPeriodHours = 15;
+        } else if (lower === '明天晚上' || lower === '明晚') {
           dayOffset = 1;
           defaultPeriodHours = 19;
         } else if (lower === '今早') {
@@ -461,7 +480,7 @@ export function parseQuickCaptureInput(
 
   // Parse time ranges (e.g. 14:00-16:00, 14:00~16:00, 14:00至16:00) before single time tokens
   text = text.replace(
-    /(?:^|\s)(([01]?\d|2[0-3])[:：]([0-5]\d)\s*[-~～至到]\s*([01]?\d|2[0-3])[:：]([0-5]\d))(?=\s|$)/g,
+    /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(([01]?\d|2[0-3])[:：]([0-5]\d)\s*[-~～至到]\s*([01]?\d|2[0-3])[:：]([0-5]\d))(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])/g,
     (full, tokenRaw: string, sh: string, sm: string, eh: string, em: string) => {
       const tokenId = `timeRange:${tokenRaw}`;
       if (ignoredTokens?.has(tokenId)) {
@@ -482,39 +501,46 @@ export function parseQuickCaptureInput(
   );
 
   if (startHours === null) {
-    text = text.replace(/(?:^|\s)(下班前|下班|午休前|午休)(?=\s|$)/g, (full, kw: string) => {
-      const tokenId = `timeRange:${kw}`;
-      if (ignoredTokens?.has(tokenId)) {
-        return full;
-      }
-      if (kw === '下班前' || kw === '下班') {
-        targetHours = 18;
-        targetMinutes = 0;
-      } else if (kw === '午休前') {
-        targetHours = 12;
-        targetMinutes = 0;
-      } else if (kw === '午休') {
-        targetHours = 12;
-        targetMinutes = 30;
-      }
-      timeToken = {
-        id: tokenId,
-        kind: 'timeRange',
-        raw: kw,
-        label: `${String(targetHours).padStart(2, '0')}:${String(targetMinutes).padStart(2, '0')}`,
-      };
-      return ' ';
-    });
+    text = text.replace(
+      /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(下班前|下班|午休前|午休)(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])/g,
+      (full, kw: string) => {
+        const tokenId = `timeRange:${kw}`;
+        if (ignoredTokens?.has(tokenId)) {
+          return full;
+        }
+        if (kw === '下班前' || kw === '下班') {
+          targetHours = 18;
+          targetMinutes = 0;
+        } else if (kw === '午休前') {
+          targetHours = 12;
+          targetMinutes = 0;
+        } else if (kw === '午休') {
+          targetHours = 12;
+          targetMinutes = 30;
+        }
+        timeToken = {
+          id: tokenId,
+          kind: 'timeRange',
+          raw: kw,
+          label: `${String(targetHours).padStart(2, '0')}:${String(targetMinutes).padStart(2, '0')}`,
+        };
+        return ' ';
+      },
+    );
 
     text = text.replace(
-      /(?:^|\s)((早上|上午|中午|下午|晚上)?([01]?\d|2[0-3])点(半|([0-5]\d)分?)?)(?=\s|$)/g,
+      /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(?<![\d.第])((早上|上午|中午|下午|晚上)?([01]?\d|2[0-3])点(半|([0-5]\d)分?)?(?:之前|前)?)(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])/g,
       (full, tokenRaw: string, meridiem: string | undefined, hhStr: string, _tail: string, mmStr: string | undefined) => {
         const tokenId = `timeRange:${tokenRaw}`;
         if (ignoredTokens?.has(tokenId)) {
           return full;
         }
         let hh = parseInt(hhStr, 10);
-        if ((meridiem === '下午' || meridiem === '晚上') && hh < 12) {
+        if (
+          ((meridiem === '下午' || meridiem === '晚上') ||
+            (!meridiem && defaultPeriodHours !== null && defaultPeriodHours >= 12)) &&
+          hh < 12
+        ) {
           hh += 12;
         }
         const mm = tokenRaw.includes('点半') ? 30 : mmStr ? parseInt(mmStr, 10) : 0;
@@ -531,7 +557,7 @@ export function parseQuickCaptureInput(
     );
 
     text = text.replace(
-      /(?:^|\s)(([01]?\d|2[0-3])[:：]([0-5]\d))(?=\s|$)/g,
+      /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(?<![\d:])(([01]?\d|2[0-3])[:：]([0-5]\d))(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])(?![:\d])/g,
       (full, tokenRaw: string, hh: string, mm: string) => {
         const tokenId = `timeRange:${tokenRaw}`;
         if (ignoredTokens?.has(tokenId)) {

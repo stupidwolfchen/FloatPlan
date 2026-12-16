@@ -1,8 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Pause, Play, Plus, Repeat, RotateCcw } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, Download, Pause, Play, Repeat, RotateCcw } from 'lucide-react';
 import type { Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
-import { useImeGuard } from '../../lib/ime';
+import { downloadTasksIcs } from '../../lib/icsExport';
 import {
   formatRecurrenceWithWeekday,
   getProjectedRecurringTasksForDate,
@@ -13,10 +13,10 @@ interface CalendarViewProps {
   tasks: Task[];
   logicalToday: string;
   locale: ResolvedLocale;
+  onSelectedDateChange?: (date: string) => void;
   onToggleComplete: (task: Task) => void;
   onRestoreTask?: (task: Task) => void;
   onToggleFocus: (taskId: string) => void;
-  onQuickAddForDate: (dateStr: string, title: string, kind: 'start' | 'due') => Promise<void>;
 }
 
 function parseYmd(ymd: string): { year: number; month: number; day: number } {
@@ -48,19 +48,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   tasks,
   logicalToday,
   locale,
+  onSelectedDateChange,
   onToggleComplete,
   onRestoreTask,
   onToggleFocus,
-  onQuickAddForDate,
 }) => {
   const isZh = locale === 'zh-CN';
   const todayParts = useMemo(() => parseYmd(logicalToday), [logicalToday]);
   const [viewYear, setViewYear] = useState(todayParts.year);
   const [viewMonth, setViewMonth] = useState(todayParts.month);
   const [selectedDate, setSelectedDate] = useState(logicalToday);
-  const [draftTitle, setDraftTitle] = useState('');
-  const [draftKind, setDraftKind] = useState<'start' | 'due'>('start');
-  const { imeInputProps, isImeEvent } = useImeGuard();
+
+  useEffect(() => {
+    onSelectedDateChange?.(selectedDate);
+  }, [selectedDate, onSelectedDateChange]);
 
   // Map date -> { start, due, completed, abandoned }
   const dateIndex = useMemo(() => {
@@ -185,14 +186,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setSelectedDate(logicalToday);
   };
 
-  const handleAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = draftTitle.trim();
-    if (!trimmed) return;
-    await onQuickAddForDate(selectedDate, trimmed, draftKind);
-    setDraftTitle('');
-  };
-
   const monthTitle = isZh
     ? `${viewYear}年 ${viewMonth + 1}月`
     : new Date(viewYear, viewMonth, 1).toLocaleDateString('en-US', {
@@ -225,7 +218,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         <div className="flex items-center gap-2 min-w-0 flex-1">
           {isAbandoned ? (
             <span
-              className="w-4 h-4 rounded-full border flex items-center justify-center shrink-0 text-[9px]"
+              className="w-4 h-4 rounded-full border flex items-center justify-center shrink-0 text-[11px]"
               style={{
                 borderColor: 'var(--fp-border-strong)',
                 color: 'var(--fp-text-3)',
@@ -259,7 +252,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </span>
           {accentType === 'history' && (
             <span
-              className="shrink-0 rounded px-1 py-0.5 text-[9.5px]"
+              className="shrink-0 rounded px-1 py-0.5 text-[11px]"
               style={{
                 backgroundColor: isAbandoned
                   ? 'var(--fp-card-subtle)'
@@ -278,7 +271,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           )}
           {task.recurrence && (
             <span
-              className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[9.5px] font-medium shrink-0"
+              className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium shrink-0"
               style={{
                 backgroundColor: 'var(--fp-amber-soft)',
                 color: 'var(--fp-amber)',
@@ -293,7 +286,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         <div className="flex items-center gap-1 shrink-0">
           {durationText && (
             <span
-              className="rounded-md px-1.5 py-0.5 text-[9.5px] font-mono tabular-nums"
+              className="rounded-md px-1.5 py-0.5 text-[11px] font-mono tabular-nums"
               style={{
                 backgroundColor: 'var(--fp-card-subtle)',
                 color: 'var(--fp-text-3)',
@@ -306,7 +299,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <button
               type="button"
               onClick={handleRestore}
-              className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-medium transition-opacity opacity-80 hover:opacity-100"
+              className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-medium transition-opacity opacity-80 hover:opacity-100"
               style={{
                 backgroundColor: 'var(--fp-card-subtle)',
                 color: 'var(--fp-text-2)',
@@ -378,7 +371,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </span>
       </div>
       <span
-        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[9.5px] font-medium shrink-0"
+        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium shrink-0"
         style={{
           backgroundColor: 'var(--fp-amber-soft)',
           color: 'var(--fp-amber)',
@@ -390,7 +383,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   );
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto fp-scroll pr-0.5 fp-surface-enter">
+    <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto fp-scroll pr-0.5 pb-16 fp-surface-enter">
       {/* Month Grid Bento Tile */}
       <div className="fp-bento-card rounded-2xl p-2.5 shrink-0">
         <div className="flex items-center justify-between mb-2">
@@ -398,13 +391,35 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <span className="text-xs font-semibold" style={{ color: 'var(--fp-text)' }}>
               {monthTitle}
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                const selectedDayTasks = [
+                  ...selectedBucket.start,
+                  ...selectedBucket.due,
+                ].filter((tk, idx, arr) => arr.findIndex((x) => x.id === tk.id) === idx);
+                const targetTasks = selectedDayTasks.length > 0 ? selectedDayTasks : tasks;
+                downloadTasksIcs(targetTasks, `floatplan-${selectedDate}.ics`, {
+                  calendarName: isZh ? `微澜待办 ${selectedDate}` : `FloatPlan ${selectedDate}`,
+                });
+              }}
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors hover:bg-[var(--fp-card-subtle)]"
+              style={{
+                border: '1px solid var(--fp-border)',
+                color: 'var(--fp-text-2)',
+              }}
+              title={isZh ? '导出当日或当前计划为标准 .ics 日历文件' : 'Export tasks as standard .ics calendar file'}
+            >
+              <Download className="w-2.5 h-2.5" />
+              <span>.ics</span>
+            </button>
             {(viewYear !== todayParts.year ||
               viewMonth !== todayParts.month ||
               selectedDate !== logicalToday) && (
               <button
                 type="button"
                 onClick={handleJumpToday}
-                className="rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors"
+                className="rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors"
                 style={{
                   backgroundColor: 'var(--fp-accent-soft)',
                   color: 'var(--fp-accent)',
@@ -418,7 +433,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <button
               type="button"
               onClick={() => shiftMonth(-1)}
-              className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+              className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
               style={{ color: 'var(--fp-text-2)' }}
               aria-label="Previous month"
             >
@@ -427,7 +442,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <button
               type="button"
               onClick={() => shiftMonth(1)}
-              className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+              className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
               style={{ color: 'var(--fp-text-2)' }}
               aria-label="Next month"
             >
@@ -440,7 +455,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           {(isZh ? WEEKDAYS_ZH : WEEKDAYS_EN).map((w, i) => (
             <div
               key={`${w}-${i}`}
-              className="text-[10px] font-medium py-0.5"
+              className="text-[11px] font-medium py-0.5"
               style={{ color: 'var(--fp-text-3)' }}
             >
               {w}
@@ -476,7 +491,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 key={cell.dateStr}
                 type="button"
                 onClick={() => setSelectedDate(cell.dateStr!)}
-                className="h-7 rounded-lg flex flex-col items-center justify-center relative transition-all text-[11px] tabular-nums"
+                className="h-7 rounded-lg flex flex-col items-center justify-center relative transition-[background-color,border-color,color] text-[11px] tabular-nums"
                 style={{
                   backgroundColor: isSelected
                     ? 'var(--fp-accent)'
@@ -533,7 +548,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
         {/* Legend */}
         <div
-          className="mt-2 pt-1.5 flex items-center justify-between text-[10px]"
+          className="mt-2 pt-1.5 flex items-center justify-between text-[11px]"
           style={{ borderTop: '1px solid var(--fp-border)', color: 'var(--fp-text-3)' }}
         >
           <div className="flex items-center gap-2 flex-wrap">
@@ -558,74 +573,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       </div>
 
-      {/* Inline Add for Selected Date */}
-      <form
-        onSubmit={(e) => {
-          if (isImeEvent()) {
-            e.preventDefault();
-            return;
-          }
-          void handleAdd(e);
-        }}
-        className="flex items-center gap-1.5 shrink-0"
-      >
-        <div
-          className="flex-1 flex items-center gap-1.5 rounded-xl px-2.5 py-1.5"
-          style={{
-            backgroundColor: 'var(--fp-input-bg)',
-            border: '1px solid var(--fp-border-strong)',
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => setDraftKind((k) => (k === 'start' ? 'due' : 'start'))}
-            className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors"
-            style={{
-              backgroundColor:
-                draftKind === 'start' ? 'var(--fp-accent-soft)' : 'var(--fp-rose-soft)',
-              color: draftKind === 'start' ? 'var(--fp-accent)' : 'var(--fp-rose)',
-            }}
-            title={isZh ? '点击切换为计划开始或当天截止' : 'Switch between start or due'}
-          >
-            {draftKind === 'start'
-              ? isZh
-                ? '开始'
-                : 'Start'
-              : isZh
-                ? '截止'
-                : 'Due'}
-          </button>
-          <input
-            type="text"
-            value={draftTitle}
-            onChange={(e) => setDraftTitle(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && isImeEvent(e)) {
-                e.preventDefault();
-              }
-            }}
-            {...imeInputProps}
-            placeholder={
-              isZh ? `为 ${selectedDate.slice(5)} 添加事项...` : `Add task for ${selectedDate.slice(5)}...`
-            }
-            className="flex-1 bg-transparent text-xs focus:outline-none"
-            style={{ color: 'var(--fp-text)' }}
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={!draftTitle.trim()}
-          className="shrink-0 rounded-xl p-2 disabled:opacity-40 transition-colors"
-          style={{
-            backgroundColor: 'var(--fp-accent-soft)',
-            border: '1px solid var(--fp-accent-border)',
-            color: 'var(--fp-accent)',
-          }}
-        >
-          <Plus className="w-3.5 h-3.5" />
-        </button>
-      </form>
-
       {/* Selected Day View: Past History vs Today/Future Planning */}
       <div className="space-y-2.5 pb-1">
         {isPastDate ? (
@@ -636,7 +583,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-emerald)' }} />
                   {isZh ? '已完成' : 'Completed'}
                 </span>
-                <span className="text-[10px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
                   {selectedBucket.completed.length}
                 </span>
               </div>
@@ -663,7 +610,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-rose)' }} />
                   {isZh ? '未完成 / 已放弃' : 'Unfinished / Abandoned'}
                 </span>
-                <span className="text-[10px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
                   {pastUnfinishedAndAbandoned.length}
                 </span>
               </div>
@@ -692,7 +639,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-accent)' }} />
                   {isZh ? '计划开始' : 'Planned to Start'}
                 </span>
-                <span className="text-[10px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
                   {selectedBucket.start.length}
                 </span>
               </div>
@@ -720,7 +667,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-amber)' }} />
                     {isZh ? '周期预计' : 'Recurring Preview'}
                   </span>
-                  <span className="text-[10px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                  <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
                     {selectedProjectedRecurring.length}
                   </span>
                 </div>
@@ -736,7 +683,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-rose)' }} />
                   {isZh ? '当天截止' : 'Due on This Day'}
                 </span>
-                <span className="text-[10px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
                   {selectedBucket.due.length}
                 </span>
               </div>
@@ -764,7 +711,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-emerald)' }} />
                     {isZh ? '已完成' : 'Completed'}
                   </span>
-                  <span className="text-[10px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                  <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
                     {selectedBucket.completed.length}
                   </span>
                 </div>

@@ -912,7 +912,7 @@ svg.lucide {
 .fp-card-collapse-wrap {
   display: grid;
   grid-template-rows: 1fr;
-  transition: grid-template-rows 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease, transform 160ms ease;
+  transition: grid-template-rows 100ms cubic-bezier(0.22, 1, 0.36, 1), opacity 95ms ease, transform 95ms ease;
 }
 
 .fp-card-collapse-wrap > div {
@@ -1301,5 +1301,326 @@ svg.lucide {
   @keyframes fp-pet-sparkle {
     0%, 100% { opacity: 0.4; transform: scale(0.75) rotate(0deg); }
     50% { opacity: 1; transform: scale(1.15) rotate(18deg); }
+  }
+}
+
+/* ==================== KEYBOARD FOCUS-VISIBLE & INTERRUPTIBLE DISCLOSURE ==================== */
+button:focus-visible,
+[role="button"]:focus-visible,
+[role="radio"]:focus-visible,
+[role="tab"]:focus-visible,
+a:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+input[type="range"]:focus-visible {
+  outline: 2px solid var(--fp-accent);
+  outline-offset: 2px;
+}
+
+.fp-input-shell:focus-within {
+  box-shadow: 0 0 0 2px var(--fp-accent-soft);
+}
+
+.fp-disclosure {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+
+.fp-disclosure[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.fp-disclosure-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.fp-disclosure[data-open="true"] > .fp-disclosure-inner[data-allow-overflow="true"] {
+  overflow: visible;
+}
+
+.fp-popover-transition {
+  transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: top right;
+}
+
+.fp-popover-transition[data-open="false"] {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.97);
+  pointer-events: none;
+}
+
+.fp-popover-transition[data-open="true"] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-spark-dot,
+  .fp-ai-ripple,
+  .fp-capsule-ai-pulse,
+  .fp-dew-ring,
+  .fp-subtask-done-wash {
+    animation: none !important;
+  }
+
+  .fp-disclosure,
+  .fp-popover-transition {
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* WCAG 2.2 SC 2.5.8: expand transparent hit target to >= 24x24px without bloating visual size */
+.fp-hit-target {
+  position: relative;
+}
+
+.fp-hit-target::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 24px;
+  min-height: 24px;
+  width: 100%;
+  height: 100%;
+}
+
+/* === Visual Polish v3: Unified Button System & Calm Focus Hierarchy === */
+@keyframes fp-pip-breathe {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.2); opacity: 0.7; }
+}
+
+/* Unified Icon & Pill Buttons across MainPanel, FocusedStrip, TaskCard & FocusCapsule */
+.fp-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--fp-text-2);
+  flex-shrink: 0;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease, opacity 150ms ease;
+}
+
+.fp-btn-icon:hover:not(:disabled) {
+  background-color: var(--fp-card-subtle);
+  border-color: var(--fp-border);
+  color: var(--fp-text);
+}
+
+.fp-btn-icon:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.fp-btn-icon-sm {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+}
+
+.fp-btn-icon-soft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  border: 1px solid var(--fp-border);
+  background-color: var(--fp-card-subtle);
+  color: var(--fp-text-2);
+  flex-shrink: 0;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease, opacity 150ms ease;
+}
+
+.fp-btn-icon-soft:hover:not(:disabled) {
+  background-color: var(--fp-card);
+  border-color: var(--fp-border-strong);
+  color: var(--fp-text);
+}
+
+.fp-btn-icon-soft:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.fp-btn-icon-accent {
+  background-color: var(--fp-accent-soft);
+  border-color: var(--fp-accent-border);
+  color: var(--fp-accent);
+}
+
+.fp-btn-icon-accent:hover:not(:disabled) {
+  background-color: var(--fp-accent-soft);
+  border-color: var(--fp-accent);
+  color: var(--fp-accent);
+}
+
+.fp-btn-icon-emerald {
+  background-color: var(--fp-emerald-soft);
+  border-color: var(--fp-emerald-border);
+  color: var(--fp-emerald);
+}
+
+.fp-btn-icon-emerald:hover:not(:disabled) {
+  background-color: var(--fp-emerald-soft);
+  border-color: var(--fp-emerald);
+  color: var(--fp-emerald);
+}
+
+.fp-btn-icon-hover-emerald:hover:not(:disabled) {
+  background-color: var(--fp-emerald-soft);
+  border-color: var(--fp-emerald-border);
+  color: var(--fp-emerald);
+}
+
+.fp-btn-icon-hover-accent:hover:not(:disabled) {
+  background-color: var(--fp-accent-soft);
+  border-color: var(--fp-accent-border);
+  color: var(--fp-accent);
+}
+
+.fp-btn-icon-hover-danger:hover:not(:disabled) {
+  background-color: var(--fp-rose-soft);
+  border-color: var(--fp-rose-border);
+  color: var(--fp-rose);
+}
+
+.fp-btn-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+  border: 1px solid var(--fp-border);
+  background-color: var(--fp-card-subtle);
+  color: var(--fp-text-2);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease;
+}
+
+.fp-btn-pill:hover:not(:disabled) {
+  background-color: var(--fp-card);
+  border-color: var(--fp-border-strong);
+  color: var(--fp-text);
+}
+
+.fp-btn-pill:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Refined Floating Action Button (squircle harmonizing with 14px cards & 22px panel) */
+.fp-fab {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--fp-accent);
+  color: var(--fp-on-accent);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.28), 0 2px 6px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, filter 150ms ease;
+}
+
+.fp-fab:hover {
+  transform: translateY(-1px) scale(1.03);
+  filter: brightness(1.06);
+  box-shadow: 0 12px 24px -6px rgba(15, 23, 42, 0.32), 0 3px 8px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+.fp-fab:active {
+  transform: scale(0.95);
+}
+
+/* Calm Recessed Neutral Focus Well (replaces discordant blue/green wash) */
+.fp-focus-well {
+  border-radius: 16px;
+  background-color: rgba(255, 255, 255, 0.026);
+  border: 1px solid var(--fp-border);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+:root[data-theme-mode='light'] .fp-focus-well {
+  background-color: rgba(15, 23, 42, 0.028);
+  border-color: rgba(15, 23, 42, 0.065);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.fp-slot-pip {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 999px;
+  transition: transform 0.2s ease, background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.fp-slot-pip-running {
+  background-color: var(--fp-emerald);
+  box-shadow: 0 0 0 2.5px var(--fp-emerald-soft);
+  animation: fp-pip-breathe 1.8s ease-in-out infinite;
+}
+
+.fp-slot-pip-paused {
+  background-color: var(--fp-text-3);
+  opacity: 0.65;
+}
+
+.fp-slot-pip-empty {
+  border: 1.5px dashed var(--fp-border-strong);
+  background-color: transparent;
+}
+
+/* Elevated Crisp Hero Focus Card */
+.fp-focus-hero {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--fp-card);
+  border: 1px solid var(--fp-border-strong);
+  box-shadow: 0 6px 18px -8px rgba(15, 23, 42, 0.16), 0 1px 3px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+:root[data-theme-mode='light'] .fp-focus-hero {
+  box-shadow: 0 6px 18px -10px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.fp-focus-hero::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--fp-emerald);
+}
+
+/* Subordinate Paused Focus Row */
+.fp-focus-compact {
+  background-color: transparent;
+  border: 1px solid transparent;
+}
+
+.fp-focus-compact:hover {
+  background-color: var(--fp-card);
+  border-color: var(--fp-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-slot-pip-running {
+    animation: none;
   }
 }

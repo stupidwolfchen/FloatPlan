@@ -109,7 +109,7 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
               key={item.id}
               type="button"
               onClick={() => handleVariantChange(item.id)}
-              className="rounded-xl p-2 text-left transition-all flex flex-col items-center gap-1"
+              className="rounded-xl p-2 text-left transition-[background-color,border-color,color,transform] flex flex-col items-center gap-1"
               style={{
                 backgroundColor: active ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
                 border: `1px solid ${active ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,

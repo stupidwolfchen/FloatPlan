@@ -39,15 +39,15 @@ export const CapacityBar: React.FC<CapacityBarProps> = ({ capacity, locale }) =>
             {(capacity.capacityMin / 60).toFixed(1)}h
           </span>
           {capacity.overloadMin > 0 ? (
-            <span className="rounded bg-[var(--fp-rose-soft)] border border-[var(--fp-rose-border)] px-1.5 py-0.5 text-[10px] text-[var(--fp-rose)] shrink-0">
+            <span className="rounded bg-[var(--fp-rose-soft)] border border-[var(--fp-rose-border)] px-1.5 py-0.5 text-[11px] text-[var(--fp-rose)] shrink-0">
               {t.overloadTag(formatMinutesCompact(capacity.overloadMin))}
             </span>
           ) : capacity.availableMin > 0 ? (
-            <span className="text-[10px] text-[var(--fp-text-3)] shrink-0">
+            <span className="text-[11px] text-[var(--fp-text-3)] shrink-0">
               {t.availableTag(formatMinutesCompact(capacity.availableMin))}
             </span>
           ) : (
-            <span className="text-[10px] text-[var(--fp-accent)] shrink-0">{t.fullTag}</span>
+            <span className="text-[11px] text-[var(--fp-accent)] shrink-0">{t.fullTag}</span>
           )}
         </div>
       </div>
@@ -55,7 +55,7 @@ export const CapacityBar: React.FC<CapacityBarProps> = ({ capacity, locale }) =>
       <div className="h-1.5 w-full rounded-full bg-[var(--fp-card-subtle)] overflow-hidden flex">
         {capSpentPct > 0 && (
           <div
-            className="h-full transition-all duration-150"
+            className="h-full transition-[width,background-color] duration-150"
             style={{
               width: `${capSpentPct}%`,
               backgroundColor:
@@ -65,7 +65,7 @@ export const CapacityBar: React.FC<CapacityBarProps> = ({ capacity, locale }) =>
         )}
         {capRemainingPct > 0 && (
           <div
-            className="h-full transition-all duration-150"
+            className="h-full transition-[width,background-color] duration-150"
             style={{
               width: `${capRemainingPct}%`,
               backgroundColor:
@@ -75,7 +75,7 @@ export const CapacityBar: React.FC<CapacityBarProps> = ({ capacity, locale }) =>
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--fp-text-3)]">
+      <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--fp-text-3)]">
         <div className="flex items-center gap-2 font-mono tabular-nums shrink-0">
           <span className="inline-flex items-center gap-1 text-[var(--fp-accent)]">
             <span
