@@ -152,7 +152,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                     <button
                       type="button"
                       onClick={() => onToggleComplete(ft)}
-                      className="group/fcheck w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,transform] hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)] active:scale-90"
+                      className="group/fcheck fp-hit-target w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,transform] hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)] active:scale-90"
                       style={{ borderColor: 'var(--fp-border-strong)' }}
                       title={t.complete}
                     >
@@ -303,7 +303,7 @@ Click to make primary focus · Double-click to expand title & steps`
                         window.setTimeout(() => setPoppedSubId((c) => (c === nextStep.id ? null : c)), 400);
                         onToggleSubtask?.(nextStep.id);
                       }}
-                      className={`group/ns w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,transform] active:scale-90 hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)] ${
+                      className={`group/ns fp-hit-target w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,transform] active:scale-90 hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)] ${
                         poppedSubId === nextStep.id ? 'fp-check-pop' : ''
                       }`}
                       style={{ borderColor: 'var(--fp-border-strong)' }}
@@ -348,7 +348,7 @@ Click to make primary focus · Double-click to expand title & steps`
                         }`}
                       >
                         <span
-                          className={`mt-[2px] w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,transform] ${
+                          className={`fp-hit-target mt-[2px] w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,transform] ${
                             poppedSubId === sub.id ? 'fp-check-pop' : ''
                           }`}
                           style={

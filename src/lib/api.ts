@@ -86,7 +86,11 @@ function loadDevTasks(): Task[] {
 }
 
 function saveDevTasks(tasks: Task[]): void {
-  localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
+  try {
+    localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
+  } catch {
+    // Ignore QuotaExceededError in browser preview mode
+  }
   window.dispatchEvent(new CustomEvent('floatplan-dev-updated'));
 }
 
@@ -146,7 +150,11 @@ function loadDevSettings(): Settings {
 }
 
 function saveDevSettings(settings: Settings): Settings {
-  localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+  try {
+    localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+  } catch {
+    // Ignore QuotaExceededError in browser preview mode
+  }
   window.dispatchEvent(new CustomEvent('floatplan-dev-updated'));
   return settings;
 }

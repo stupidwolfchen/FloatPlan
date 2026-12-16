@@ -80,6 +80,10 @@ interface TaskCardProps {
   copied: boolean;
   aiHighlighted?: boolean;
   landingHighlighted?: boolean;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   onDragStart: () => void;
   onDrop: () => void;
   onToggleComplete: (task: Task) => void;
@@ -115,6 +119,10 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   copied,
   aiHighlighted = false,
   landingHighlighted = false,
+  canMoveUp = false,
+  canMoveDown = false,
+  onMoveUp,
+  onMoveDown,
   onDragStart,
   onDrop,
   onToggleComplete,
@@ -671,6 +679,38 @@ Click to expand full title & steps · Right-click to rename`
             background: 'linear-gradient(90deg, transparent 0%, var(--fp-card-hover) 92%)',
           }}
         />
+        {sortMode === 'manual' && (onMoveUp || onMoveDown) && (
+          <>
+            <button
+              type="button"
+              disabled={!canMoveUp}
+              onClick={(e) => {
+                e.stopPropagation();
+                onMoveUp?.();
+              }}
+              className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors disabled:opacity-30"
+              style={{ color: 'var(--fp-text-2)' }}
+              title={isZh ? '上移一位' : 'Move up'}
+              aria-label={isZh ? '上移任务' : 'Move task up'}
+            >
+              <ArrowUp className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={!canMoveDown}
+              onClick={(e) => {
+                e.stopPropagation();
+                onMoveDown?.();
+              }}
+              className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors disabled:opacity-30"
+              style={{ color: 'var(--fp-text-2)' }}
+              title={isZh ? '下移一位' : 'Move down'}
+              aria-label={isZh ? '下移任务' : 'Move task down'}
+            >
+              <ArrowDown className="w-3.5 h-3.5" />
+            </button>
+          </>
+        )}
         <button
           type="button"
           onClick={() => onMoveTomorrow(task.id)}
@@ -1248,7 +1288,7 @@ Click to expand full title & steps · Right-click to rename`
                     <button
                       type="button"
                       onClick={() => handleSubtaskClick(sub.id, sub.completed)}
-                      className={`group/subchk relative mt-[1px] w-4 h-4 rounded-[6px] border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity,transform] active:scale-90 ${
+                      className={`group/subchk fp-hit-target mt-[1px] w-4 h-4 rounded-[6px] border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity,transform] active:scale-90 ${
                         poppedSubId === sub.id ? 'fp-check-pop' : ''
                       }`}
                       style={

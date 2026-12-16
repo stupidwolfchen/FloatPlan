@@ -1373,3 +1373,20 @@ input[type="range"]:focus-visible {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* WCAG 2.2 SC 2.5.8: expand transparent hit target to >= 24x24px without bloating visual size */
+.fp-hit-target {
+  position: relative;
+}
+
+.fp-hit-target::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 24px;
+  min-height: 24px;
+  width: 100%;
+  height: 100%;
+}
