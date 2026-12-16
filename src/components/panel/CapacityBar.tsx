@@ -55,7 +55,7 @@ export const CapacityBar: React.FC<CapacityBarProps> = ({ capacity, locale }) =>
       <div className="h-1.5 w-full rounded-full bg-[var(--fp-card-subtle)] overflow-hidden flex">
         {capSpentPct > 0 && (
           <div
-            className="h-full transition-all duration-150"
+            className="h-full transition-[width,background-color] duration-150"
             style={{
               width: `${capSpentPct}%`,
               backgroundColor:
@@ -65,7 +65,7 @@ export const CapacityBar: React.FC<CapacityBarProps> = ({ capacity, locale }) =>
         )}
         {capRemainingPct > 0 && (
           <div
-            className="h-full transition-all duration-150"
+            className="h-full transition-[width,background-color] duration-150"
             style={{
               width: `${capRemainingPct}%`,
               backgroundColor:

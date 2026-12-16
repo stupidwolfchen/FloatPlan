@@ -141,6 +141,9 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
       data-no-drag="true"
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isZh ? '收工确认' : 'Wrap up confirmation'}
         className={`w-full max-w-[348px] rounded-2xl p-4 space-y-3.5 shadow-2xl ${
           exiting ? 'fp-modal-exit' : 'fp-surface-enter'
         }`}

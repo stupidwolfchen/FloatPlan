@@ -239,6 +239,14 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
   const handleCompleteClick = () => {
     if (completing) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      onToggleComplete(task);
+      return;
+    }
     setCompleting(true);
     collapseTimerRef.current = window.setTimeout(() => {
       setCollapsing(true);
@@ -357,7 +365,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       {/* Soft Background Progress Wash (collapses to crisp 2px top bar when subtasks expanded) */}
       {totalSubs > 0 && subRatio > 0 && (
         <span
-          className={`pointer-events-none absolute left-0 transition-all duration-300 ${
+          className={`pointer-events-none absolute left-0 transition-[height,top,bottom,stroke-dashoffset,background-color,opacity] duration-300 ${
             isSubtasksExpanded
               ? 'top-0 h-[2px] rounded-tl-2xl rounded-tr-full'
               : 'inset-y-0 rounded-2xl'
@@ -407,7 +415,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 strokeLinecap="round"
                 strokeDasharray={ringCircumference}
                 strokeDashoffset={ringOffset}
-                className="transition-all duration-300"
+                className="transition-[height,top,bottom,stroke-dashoffset,background-color,opacity] duration-300"
               />
             )}
           </svg>
@@ -607,7 +615,7 @@ Click to expand full title & steps · Right-click to rename`
             <button
               type="button"
               onClick={() => onAddToFocusQueue(task.id)}
-              className="w-6 h-7 rounded-xl flex items-center justify-center opacity-50 group-hover:opacity-100 group-focus-within:opacity-100 transition-all hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]"
+              className="w-6 h-7 rounded-xl flex items-center justify-center opacity-50 group-hover:opacity-100 group-focus-within:opacity-100 transition-[background-color,border-color,color,opacity,transform] hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]"
               style={{
                 backgroundColor: 'var(--fp-card-subtle)',
                 border: '1px solid var(--fp-border)',
@@ -625,7 +633,7 @@ Click to expand full title & steps · Right-click to rename`
           <button
             type="button"
             onClick={() => onToggleFocus(task.id)}
-            className={`w-7 h-7 rounded-xl flex items-center justify-center transition-all ${
+            className={`w-7 h-7 rounded-xl flex items-center justify-center transition-[background-color,border-color,color,opacity,transform] ${
               task.isFocused
                 ? 'opacity-100'
                 : 'opacity-55 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]'
@@ -648,7 +656,7 @@ Click to expand full title & steps · Right-click to rename`
 
       {/* Slim Hover Action Dock with dynamic focus offset & soft left gradient feather */}
       <div
-        className={`opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-all duration-150 flex items-center gap-0.5 absolute ${
+        className={`opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-[opacity,transform] duration-150 flex items-center gap-0.5 absolute ${
           task.isFocused ? 'right-[40px]' : 'right-[68px]'
         } top-2 z-10 rounded-xl px-1 py-0.5 shadow-md backdrop-blur-md`}
         style={{
@@ -1220,7 +1228,7 @@ Click to expand full title & steps · Right-click to rename`
                     setDragSubId(null);
                     setDragOverSubId(null);
                   }}
-                  className={`group/sub flex items-start justify-between gap-1.5 rounded-xl px-1.5 py-1.5 text-xs hover:bg-[var(--fp-card-subtle)] transition-all ${
+                  className={`group/sub flex items-start justify-between gap-1.5 rounded-xl px-1.5 py-1.5 text-xs hover:bg-[var(--fp-card-subtle)] transition-[background-color,border-color,color,opacity,transform] ${
                     isJustDone ? 'fp-subtask-done-wash' : ''
                   } ${dragSubId === sub.id ? 'opacity-45' : ''}`}
                   style={{
@@ -1240,7 +1248,7 @@ Click to expand full title & steps · Right-click to rename`
                     <button
                       type="button"
                       onClick={() => handleSubtaskClick(sub.id, sub.completed)}
-                      className={`group/subchk relative mt-[1px] w-4 h-4 rounded-[6px] border flex items-center justify-center shrink-0 transition-all active:scale-90 ${
+                      className={`group/subchk relative mt-[1px] w-4 h-4 rounded-[6px] border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity,transform] active:scale-90 ${
                         poppedSubId === sub.id ? 'fp-check-pop' : ''
                       }`}
                       style={

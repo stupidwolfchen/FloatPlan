@@ -87,7 +87,7 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
             type="button"
             onClick={() => onSelect(item.id)}
             title={`${isZh ? item.nameZh : item.nameEn} · ${isZh ? item.descZh : item.descEn}`}
-            className="group rounded-xl px-1 py-1.5 text-center transition-all flex flex-col items-center gap-1.5 hover:bg-[var(--fp-card-subtle)]"
+            className="group rounded-xl px-1 py-1.5 text-center transition-[background-color,border-color,color] flex flex-col items-center gap-1.5 hover:bg-[var(--fp-card-subtle)]"
             style={{
               backgroundColor: active ? 'var(--fp-accent-soft)' : 'transparent',
               border: `1px solid ${active ? 'var(--fp-accent-border)' : 'transparent'}`,
@@ -156,7 +156,7 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
                   key={m.id}
                   type="button"
                   onClick={() => update({ mode: m.id })}
-                  className="inline-flex items-center justify-center gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-all"
+                  className="inline-flex items-center justify-center gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-[background-color,border-color,color]"
                   style={{
                     backgroundColor: active ? 'var(--fp-card)' : 'transparent',
                     color: active ? 'var(--fp-accent)' : 'var(--fp-text-2)',
@@ -227,7 +227,7 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
                 type="button"
                 onClick={() => update({ fontPreset: font.id })}
                 title={`${isZh ? font.nameZh : font.nameEn} — ${isZh ? font.descZh : font.descEn}`}
-                className="rounded-xl px-1 py-1.5 text-center transition-all flex flex-col items-center gap-0.5"
+                className="rounded-xl px-1 py-1.5 text-center transition-[background-color,border-color,color] flex flex-col items-center gap-0.5"
                 style={{
                   backgroundColor: active ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
                   border: `1px solid ${active ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,

@@ -108,7 +108,7 @@ export const LiveProgressBar: React.FC<LiveProgressBarProps> = ({
         />
       ) : (
         <div
-          className="h-full transition-all duration-700"
+          className="h-full transition-[width,background-color] duration-700"
           style={{
             width: `${Math.round((ratio ?? 0) * 100)}%`,
             backgroundColor: barColor,

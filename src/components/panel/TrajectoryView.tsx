@@ -520,7 +520,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                   key={b.dateStr}
                   type="button"
                   onClick={() => setSelectedDate(b.dateStr)}
-                  className="flex flex-col items-center gap-1 rounded-xl py-1.5 transition-all"
+                  className="flex flex-col items-center gap-1 rounded-xl py-1.5 transition-[background-color,border-color,color,opacity]"
                   style={{
                     backgroundColor: isSelected ? 'var(--fp-accent-soft)' : 'transparent',
                     border: `1px solid ${isSelected ? 'var(--fp-accent-border)' : 'transparent'}`,
@@ -528,7 +528,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                 >
                   <div className="h-7 flex items-center justify-center">
                     <span
-                      className="rounded-full transition-all duration-300"
+                      className="rounded-full transition-[height,background-color] duration-300"
                       style={{
                         width: `${orbSize}px`,
                         height: `${orbSize}px`,
@@ -561,7 +561,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                   key={b.dateStr}
                   type="button"
                   onClick={() => setSelectedDate(b.dateStr)}
-                  className="h-5 rounded-md transition-all"
+                  className="h-5 rounded-md transition-[background-color,border-color,color,opacity]"
                   style={{
                     backgroundColor:
                       b.intensity === 0 ? 'var(--fp-card-subtle)' : 'var(--fp-accent)',
