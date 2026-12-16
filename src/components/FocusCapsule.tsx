@@ -1511,7 +1511,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         if (hasPending) {
           setIdleDrawerMode((m) => (m === 'pick' ? 'none' : 'pick'));
         } else {
-          setIdleDrawerMode((m) => (m === 'capture' ? 'none' : 'capture'));
+          setIdleDrawerMode('none');
         }
       }, 210);
     };
@@ -1552,17 +1552,19 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             setIdleDrawerMode('none');
             handleExpandToPanel();
           }}
-          className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer group/idletitle"
+          className={`flex items-center gap-2 min-w-0 flex-1 group/idletitle ${
+            hasPending ? 'cursor-pointer' : 'cursor-grab'
+          }`}
           title={
             hasPending
               ? topPending?.title ?? ''
               : allDoneToday
                 ? isZh
-                  ? `已完成 ${todayCompletedCount} 项`
-                  : `${todayCompletedCount} done`
+                  ? `已完成 ${todayCompletedCount} 项 · 双击展开主面板`
+                  : `${todayCompletedCount} done · Double-click to expand`
                 : isZh
-                  ? '新建任务'
-                  : 'New task'
+                  ? '双击展开主面板'
+                  : 'Double-click to expand panel'
           }
         >
           {hasPending ? (
@@ -1609,7 +1611,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             <>
               <SproutBadge size={16} />
               <span
-                className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/idletitle:text-[var(--fp-accent)]`}
+                className={`${sizeSpec.titleClass} font-medium truncate`}
                 style={{ color: 'var(--fp-text-2)' }}
               >
                 {isZh ? '记下今日第一件小事' : 'Capture your first task today'}

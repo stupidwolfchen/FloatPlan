@@ -147,6 +147,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 }) => {
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
+  const [completing, setCompleting] = useState(false);
+  const [collapsing, setCollapsing] = useState(false);
   const [cardBlooming, setCardBlooming] = useState(false);
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
   const [justDoneSubId, setJustDoneSubId] = useState<string | null>(null);
@@ -161,6 +163,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const subtaskInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const { imeInputProps, isImeEvent } = useImeGuard();
+  const collapseTimerRef = useRef<number | null>(null);
+  const completeCommitTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!isRenamingTitle) {
@@ -177,6 +181,16 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     }
   }, [isRenamingTitle]);
 
+  useEffect(() => {
+    return () => {
+      if (collapseTimerRef.current) {
+        window.clearTimeout(collapseTimerRef.current);
+      }
+      if (completeCommitTimerRef.current) {
+        window.clearTimeout(completeCommitTimerRef.current);
+      }
+    };
+  }, []);
 
   const commitTitleRename = async () => {
     const trimmed = renameDraft.trim();
@@ -230,6 +244,25 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     } else {
       subtaskInputRef.current?.focus();
     }
+  };
+
+  const handleCompleteClick = () => {
+    if (completing) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      onToggleComplete(task);
+      return;
+    }
+    setCompleting(true);
+    collapseTimerRef.current = window.setTimeout(() => {
+      setCollapsing(true);
+    }, 30);
+    completeCommitTimerRef.current = window.setTimeout(() => {
+      onToggleComplete(task);
+    }, 115);
   };
 
   const handleSubtaskClick = (subId: string, currentlyCompleted: boolean) => {
@@ -292,8 +325,12 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     }
   };
 
+  // Radial SVG ring geometry (r=8, circumference ≈ 50.265)
+  const ringCircumference = 50.265;
+  const ringOffset = ringCircumference * (1 - (completing ? 1 : subRatio));
+
   return (
-    <div className="fp-card-collapse-wrap" data-collapsing="false">
+    <div className="fp-card-collapse-wrap" data-collapsing={collapsing ? 'true' : 'false'}>
     <div>
     <div
       draggable={sortMode === 'manual'}
@@ -312,9 +349,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         setContextMenuOpen((v) => !v);
       }}
       id={`task-card-${task.id}`}
-      className={`group relative w-full max-w-full min-w-0 overflow-visible rounded-[14px] fp-bento-card pl-3.5 pr-2.5 py-2.5 ${
-        cardBlooming ? 'fp-card-bloom' : ''
-      } ${aiHighlighted || landingHighlighted ? 'fp-ai-ripple' : ''}`}
+      className={`group relative w-full max-w-full min-w-0 overflow-visible rounded-2xl fp-bento-card pl-3 pr-2.5 py-2.5 ${
+        completing ? 'fp-complete-flash' : ''
+      } ${cardBlooming ? 'fp-card-bloom' : ''} ${aiHighlighted || landingHighlighted ? 'fp-ai-ripple' : ''}`}
       style={{
         borderColor: overdue
           ? 'var(--fp-rose-border)'
@@ -359,6 +396,50 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           />
         )}
 
+        {/* Radial SVG Progress-Ring Checkbox */}
+        <button
+          type="button"
+          onClick={handleCompleteClick}
+          className={`relative mt-[1px] w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-90 ${
+            completing ? 'fp-check-pop' : ''
+          }`}
+          title={t.completeTaskTitle}
+        >
+          <svg width="20" height="20" viewBox="0 0 20 20" className="absolute inset-0 -rotate-90">
+            <circle
+              cx="10"
+              cy="10"
+              r="8"
+              fill={completing ? 'var(--fp-emerald)' : 'transparent'}
+              stroke={completing ? 'var(--fp-emerald)' : 'var(--fp-border-strong)'}
+              strokeWidth="1.5"
+            />
+            {(subRatio > 0 || completing) && (
+              <circle
+                cx="10"
+                cy="10"
+                r="8"
+                fill="none"
+                stroke={completing ? 'var(--fp-emerald)' : 'var(--fp-accent)'}
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+                className="transition-[height,top,bottom,stroke-dashoffset,background-color,opacity] duration-300"
+              />
+            )}
+          </svg>
+          {completing ? (
+            <Check className="w-3 h-3 relative z-10 text-white" strokeWidth={2.8} />
+          ) : (
+            <Check
+              className="w-2.5 h-2.5 relative z-10 opacity-0 group-hover:opacity-45 transition-opacity"
+              style={{ color: 'var(--fp-text-2)' }}
+            />
+          )}
+          <CompletionSparks active={completing} />
+        </button>
+
         <div className="flex-1 min-w-0">
           <div className="flex items-start gap-1.5 pr-1">
             {isRenamingTitle ? (
@@ -391,18 +472,20 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               <span
                 onClick={(e) => {
                   e.stopPropagation();
-                  onToggleFocus(task.id);
+                  onToggleSubtaskDrawer(task.id);
                 }}
                 className={`text-[13px] font-medium ${
                   isSubtasksExpanded ? 'line-clamp-none' : 'line-clamp-2'
-                } break-words leading-snug cursor-pointer transition-colors hover:text-[var(--fp-accent)]`}
+                } break-words leading-snug cursor-pointer transition-colors hover:text-[var(--fp-accent)] ${
+                  completing ? 'line-through opacity-55' : ''
+                }`}
                 style={{ color: 'var(--fp-text)' }}
                 title={
                   isZh
                     ? `${task.title}
-点击开始专注 · 右键更多操作`
+单击展开完整标题与步骤 · 右键重命名`
                     : `${task.title}
-Click to start focus · Right-click for more`
+Click to expand full title & steps · Right-click to rename`
                 }
               >
                 {task.title}
@@ -560,49 +643,46 @@ Click to start focus · Right-click for more`
           )}
         </div>
 
-        {/* High-Frequency Right Action Cluster: uniform 28x28px [✓ on hover] + [↑] + [▶] */}
+        {/* High-Frequency Right Action Cluster: [Add to Focus Queue ↑] + [Start Focus Now ▶] */}
         <div className="shrink-0 flex items-center gap-1">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleComplete(task);
-            }}
-            className="fp-hit-target fp-btn-icon-soft fp-btn-icon-hover-emerald opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-            style={{ color: 'var(--fp-emerald)' }}
-            title={t.completeTaskTitle}
-            aria-label={t.completeTaskTitle}
-          >
-            <Check className="w-3.5 h-3.5" strokeWidth={2.4} />
-          </button>
           {!task.isFocused && (
             <button
               type="button"
               onClick={() => onAddToFocusQueue(task.id)}
-              className="fp-hit-target fp-btn-icon-soft fp-btn-icon-hover-accent opacity-55 group-hover:opacity-100 group-focus-within:opacity-100"
+              className="w-6 h-7 rounded-xl flex items-center justify-center opacity-50 group-hover:opacity-100 group-focus-within:opacity-100 transition-[background-color,border-color,color,opacity,transform] hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]"
+              style={{
+                backgroundColor: 'var(--fp-card-subtle)',
+                border: '1px solid var(--fp-border)',
+                color: 'var(--fp-text-2)',
+              }}
               title={
                 isZh
                   ? '加入上方专注列表（待命，不打断当前计时）'
                   : 'Add to Focus list (standby, keeps current timer)'
               }
             >
-              <ArrowUpToLine className="w-3.5 h-3.5" />
+              <ArrowUpToLine className="w-3 h-3" />
             </button>
           )}
           <button
             type="button"
             onClick={() => onToggleFocus(task.id)}
-            className={`fp-hit-target fp-btn-icon-soft ${
+            className={`w-7 h-7 rounded-xl flex items-center justify-center transition-[background-color,border-color,color,opacity,transform] ${
               task.isFocused
-                ? 'fp-btn-icon-accent opacity-100'
-                : 'fp-btn-icon-hover-accent opacity-60 group-hover:opacity-100 group-focus-within:opacity-100'
+                ? 'opacity-100'
+                : 'opacity-55 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]'
             }`}
+            style={{
+              backgroundColor: task.isFocused ? 'var(--fp-card)' : 'var(--fp-card-subtle)',
+              border: `1px solid ${task.isFocused ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
+              color: task.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+            }}
             title={isRunning ? t.pauseFocusTitle : t.startFocusTitle}
           >
             {task.isFocused ? (
               <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
             ) : (
-              <Play className="w-3.5 h-3.5" />
+              <Play className="w-3 h-3" />
             )}
           </button>
         </div>
@@ -612,7 +692,7 @@ Click to start focus · Right-click for more`
       {!contextMenuOpen && (
       <div
         className={`opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-[opacity,transform] duration-150 flex items-center gap-0.5 absolute ${
-          task.isFocused ? 'right-[72px]' : 'right-[104px]'
+          task.isFocused ? 'right-[40px]' : 'right-[68px]'
         } top-2 z-10 rounded-xl px-1 py-0.5 shadow-md backdrop-blur-md`}
         style={{
           backgroundColor: 'var(--fp-card-hover)',
@@ -1343,7 +1423,7 @@ Click to start focus · Right-click for more`
                 </span>
                 <button
                   type="button"
-                  onClick={() => onToggleComplete(task)}
+                  onClick={handleCompleteClick}
                   className="shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-90"
                   style={{
                     backgroundColor: 'var(--fp-card)',
