@@ -384,7 +384,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                 key={days}
                 type="button"
                 onClick={() => setRangeDays(days)}
-                className="rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-colors"
+                className="rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors"
                 style={{
                   backgroundColor: active ? 'var(--fp-card)' : 'transparent',
                   color: active ? 'var(--fp-accent)' : 'var(--fp-text-3)',
@@ -400,7 +400,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
           <button
             type="button"
             onClick={() => setShareOpen(true)}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-semibold transition-opacity hover:opacity-90"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-opacity hover:opacity-90"
             style={{
               backgroundColor: 'var(--fp-accent)',
               color: 'var(--fp-on-accent)',
@@ -426,7 +426,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
             <div className="text-[12px] font-semibold tracking-tight" style={{ color: 'var(--fp-text)' }}>
               {isZh ? '微澜回声' : 'Ripple Echo'}
             </div>
-            <div className="text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
+            <div className="text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
               {isZh ? '不数断签，只记录每一次向前泛起的涟漪' : 'Every calm ripple forward counts'}
             </div>
           </div>
@@ -434,7 +434,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
         </div>
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-xl px-2 py-1.5" style={{ backgroundColor: 'var(--fp-card-subtle)' }}>
-            <div className="text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
+            <div className="text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
               {isZh ? '累计专注' : 'Focused'}
             </div>
             <div
@@ -446,7 +446,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
           </div>
 
           <div className="rounded-xl px-2 py-1.5" style={{ backgroundColor: 'var(--fp-card-subtle)' }}>
-            <div className="text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
+            <div className="text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
               {isZh ? '点亮嫩芽' : 'Completed'}
             </div>
             <div
@@ -458,7 +458,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
           </div>
 
           <div className="rounded-xl px-2 py-1.5" style={{ backgroundColor: 'var(--fp-card-subtle)' }}>
-            <div className="text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
+            <div className="text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
               {isZh ? '微澜节律' : 'Rhythm'}
             </div>
             <div
@@ -504,7 +504,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
           <span className="font-medium" style={{ color: 'var(--fp-text)' }}>
             {isZh ? '微澜节律' : 'Focus Ripples'}
           </span>
-          <span className="text-[10px] font-mono" style={{ color: 'var(--fp-text-3)' }}>
+          <span className="text-[11px] font-mono" style={{ color: 'var(--fp-text-3)' }}>
             {isZh ? '点击任意一天查看当天成果' : 'Tap any day to inspect'}
           </span>
         </div>
@@ -543,7 +543,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                     />
                   </div>
                   <span
-                    className="text-[10px] font-medium"
+                    className="text-[11px] font-medium"
                     style={{ color: isToday ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
                   >
                     {isToday ? (isZh ? '今' : 'Now') : b.weekdayLabel}
@@ -592,7 +592,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                     : `Today (${activeBucket.shortLabel})`
                   : `${activeBucket.shortLabel} (${isZh ? '周' + activeBucket.weekdayLabel : activeBucket.weekdayLabel})`}
               </span>
-              <span className="font-mono text-[10.5px]" style={{ color: 'var(--fp-accent)' }}>
+              <span className="font-mono text-[11px]" style={{ color: 'var(--fp-accent)' }}>
                 {formatFocusedDuration(activeBucket.focusedSec, locale)} ·{' '}
                 {isZh
                   ? `完成 ${activeBucket.completedTasks.length} 项`
@@ -602,7 +602,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
             {activeBucket.completedTasks.length > 0 ? (
               <div className="space-y-0.5 pt-0.5">
                 {activeBucket.completedTasks.slice(0, 3).map((tk) => (
-                  <div key={tk.id} className="flex items-center gap-1.5 text-[10.5px]">
+                  <div key={tk.id} className="flex items-center gap-1.5 text-[11px]">
                     <SproutBadge size={12} />
                     <span className="truncate" style={{ color: 'var(--fp-text-2)' }}>
                       {tk.title}
@@ -610,7 +610,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                   </div>
                 ))}
                 {activeBucket.completedTasks.length > 3 && (
-                  <div className="text-[10px] pl-4" style={{ color: 'var(--fp-text-3)' }}>
+                  <div className="text-[11px] pl-4" style={{ color: 'var(--fp-text-3)' }}>
                     {isZh
                       ? `还有 ${activeBucket.completedTasks.length - 3} 项已完成`
                       : `+${activeBucket.completedTasks.length - 3} more`}
@@ -618,7 +618,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                 )}
               </div>
             ) : (
-              <div className="text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+              <div className="text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
                 {isZh ? '这一天静静留白，未记录完成事项' : 'A quiet day with no completed tasks'}
               </div>
             )}
@@ -632,7 +632,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
           <span className="font-medium" style={{ color: 'var(--fp-text)' }}>
             {isZh ? '高光时刻' : 'Highlight Moments'}
           </span>
-          <span className="text-[10px] font-mono" style={{ color: 'var(--fp-text-3)' }}>
+          <span className="text-[11px] font-mono" style={{ color: 'var(--fp-text-3)' }}>
             {isZh ? `共 ${highlights.length} 条记录` : `${highlights.length} moments`}
           </span>
         </div>
@@ -675,7 +675,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                         if (!badge || task.priority === 'P3') return null;
                         return (
                           <span
-                            className="shrink-0 rounded px-1 py-[1px] text-[9px] font-mono font-medium"
+                            className="shrink-0 rounded px-1 py-[1px] text-[11px] font-mono font-medium"
                             style={{
                               backgroundColor:
                                 task.priority === 'P0'
@@ -691,7 +691,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                       })()}
                     </div>
                     <div
-                      className="mt-0.5 flex items-center gap-2 text-[10px] font-mono"
+                      className="mt-0.5 flex items-center gap-2 text-[11px] font-mono"
                       style={{ color: 'var(--fp-text-3)' }}
                     >
                       <span>{formatHighlightDate(dateStr, task.completedAt)}</span>

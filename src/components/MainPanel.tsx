@@ -845,7 +845,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     setShowMuteMenu(false);
                     setShowAiLog((v) => !v);
                   }}
-                  className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium transition-colors"
+                  className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-medium transition-colors"
                   style={{
                     backgroundColor: activeAiRibbon ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
                     border: `1px solid ${activeAiRibbon ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
@@ -875,7 +875,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       </button>
                     </div>
                     {aiActivities.length === 0 ? (
-                      <div className="px-1 py-2 text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+                      <div className="px-1 py-2 text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
                         {isZh ? 'AI 接口已就绪，暂无后台操作记录' : 'AI API ready · no recent changes'}
                       </div>
                     ) : (
@@ -893,7 +893,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               <div className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
                                 {ev.detail || ev.title}
                               </div>
-                              <div className="text-[9.5px] font-mono" style={{ color: 'var(--fp-text-3)' }}>
+                              <div className="text-[11px] font-mono" style={{ color: 'var(--fp-text-3)' }}>
                                 {new Date(ev.timestamp).toLocaleTimeString([], {
                                   hour: '2-digit',
                                   minute: '2-digit',
@@ -908,7 +908,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                   onUndoAiActivity(ev);
                                   setShowAiLog(false);
                                 }}
-                                className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] hover:opacity-85"
+                                className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] hover:opacity-85"
                                 style={{
                                   backgroundColor: 'var(--fp-card)',
                                   color: 'var(--fp-accent)',
@@ -1031,7 +1031,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             <button
               type="button"
               onClick={onCollapseCapsule}
-              className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[10.5px] font-medium transition-opacity hover:opacity-90 whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] font-medium transition-opacity hover:opacity-90 whitespace-nowrap"
               style={{
                 backgroundColor: 'var(--fp-accent-soft)',
                 border: '1px solid var(--fp-accent-border)',
@@ -1094,7 +1094,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               <button
                 type="button"
                 onClick={onTogglePresentationDnd}
-                className="shrink-0 rounded-md px-2 py-0.5 text-[10.5px] font-medium"
+                className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium"
                 style={{ backgroundColor: 'var(--fp-card)', color: 'var(--fp-amber)' }}
               >
                 {isZh ? '退出' : 'Exit'}
@@ -1272,7 +1272,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   )}
                   {completedTasks.length > 5 && (
                     <span
-                      className="text-[9.5px] font-mono tabular-nums"
+                      className="text-[11px] font-mono tabular-nums"
                       style={{ color: 'var(--fp-emerald)' }}
                     >
                       +{completedTasks.length - 5}
@@ -1301,7 +1301,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       });
                     }}
                     disabled={todayTasks.length === 0}
-                    className="shrink-0 inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-[10px] font-medium border transition-colors hover:bg-[var(--fp-card-subtle)] disabled:opacity-40"
+                    className="shrink-0 inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-medium border transition-colors hover:bg-[var(--fp-card-subtle)] disabled:opacity-40"
                     style={{
                       backgroundColor: 'var(--fp-card-subtle)',
                       borderColor: 'var(--fp-border)',
@@ -1320,7 +1320,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     title={isZh ? '今日已专注时长' : 'Focused time today'}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-[10.5px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
+                      <span className="text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
                         {isZh ? '已专注时长' : 'Focused Time'}
                       </span>
                       <span
@@ -1367,7 +1367,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         ))}
                       </div>
                     </div>
-                    <div className="text-[9.5px] truncate" style={{ color: 'var(--fp-text-3)' }}>
+                    <div className="text-[11px] truncate" style={{ color: 'var(--fp-text-3)' }}>
                       {focusMinutes === 0
                         ? isZh
                           ? '开始专注即自动累计'
@@ -1384,7 +1384,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     title={isZh ? '已完成看板' : 'Completed board'}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-[10.5px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
+                      <span className="text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
                         {isZh ? '已专注看板' : 'Done Board'}
                       </span>
                       <span
@@ -1397,7 +1397,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
                     {completedTasks.length === 0 ? (
                       <div
-                        className="flex-1 flex items-center justify-center text-center text-[10px] leading-snug"
+                        className="flex-1 flex items-center justify-center text-center text-[11px] leading-snug"
                         style={{ color: 'var(--fp-text-3)' }}
                       >
                         {isZh ? '完成 1 项即点亮 1 颗嫩芽' : 'Finish a task to light a sprout'}
@@ -1426,7 +1426,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         {inspectedCompleted && (
                           <div className="flex items-center justify-between gap-1 pt-0.5">
                             <span
-                              className="text-[10px] truncate"
+                              className="text-[11px] truncate"
                               style={{ color: 'var(--fp-text-2)' }}
                               title={inspectedCompleted.title}
                             >
@@ -1461,7 +1461,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 <div className="flex items-center gap-2 min-w-0">
                   <Coffee className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-accent)' }} />
                   <div className="min-w-0">
-                    <div className="text-[10.5px] font-medium" style={{ color: 'var(--fp-accent)' }}>
+                    <div className="text-[11px] font-medium" style={{ color: 'var(--fp-accent)' }}>
                       {t.periodicLabel(activePeriodicReminder.intervalMin)}
                     </div>
                     <div className="text-xs truncate" style={{ color: 'var(--fp-text)' }}>
@@ -1516,7 +1516,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => onUndoAiActivity(activeAiRibbon)}
-                        className="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                        className="rounded-md px-1.5 py-0.5 text-[11px] font-medium"
                         style={{
                           backgroundColor: 'var(--fp-card)',
                           color: 'var(--fp-accent)',
@@ -1611,7 +1611,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowQuickGuide(true)}
-                    className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium"
+                    className="rounded-md px-1.5 py-0.5 text-[11px] font-medium"
                     style={{ backgroundColor: 'var(--fp-card)', color: 'var(--fp-emerald)' }}
                   >
                     {isZh ? '速查卡' : 'Guide'}
@@ -1620,7 +1620,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     <button
                       type="button"
                       onClick={onClearOnboardingTasks}
-                      className="rounded-md px-1.5 py-0.5 text-[10.5px]"
+                      className="rounded-md px-1.5 py-0.5 text-[11px]"
                       style={{ color: 'var(--fp-text-3)' }}
                     >
                       {isZh ? '清空示例' : 'Clear'}
@@ -1671,7 +1671,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     <div className="flex items-center gap-2 min-w-0">
                       <AlertTriangle className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-rose)' }} />
                       <div className="min-w-0">
-                        <div className="text-[10.5px] font-medium" style={{ color: 'var(--fp-rose)' }}>
+                        <div className="text-[11px] font-medium" style={{ color: 'var(--fp-rose)' }}>
                           {isTaskOverdue(urgentAlertTask) ? t.taskOverdue : t.taskDueSoon}
                         </div>
                         <div className="text-xs truncate" style={{ color: 'var(--fp-text)' }}>
@@ -1760,7 +1760,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     <div className="flex items-center gap-2 min-w-0">
                       <SproutBadge size={16} />
                       <div className="min-w-0">
-                        <div className="text-[10px] font-medium" style={{ color: 'var(--fp-emerald)' }}>
+                        <div className="text-[11px] font-medium" style={{ color: 'var(--fp-emerald)' }}>
                           {isZh ? '刚完成 1 项 · 顺手开始下一件？' : 'Done! Start the next one?'}
                         </div>
                         <div className="text-xs font-medium truncate" style={{ color: 'var(--fp-text)' }}>
@@ -1812,7 +1812,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden fp-scroll space-y-1.5 pr-0.5">
                   {queuedTasks.length > 0 && (
                     <div
-                      className="flex items-center justify-between px-1 pt-0.5 text-[10.5px] font-medium"
+                      className="flex items-center justify-between px-1 pt-0.5 text-[11px] font-medium"
                       style={{ color: 'var(--fp-text-3)' }}
                     >
                       <span>
@@ -1827,7 +1827,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       <button
                         type="button"
                         onClick={toggleSortMode}
-                        className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-medium transition-colors hover:bg-[var(--fp-accent-soft)]"
+                        className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-medium transition-colors hover:bg-[var(--fp-accent-soft)]"
                         style={{
                           backgroundColor:
                             settings.sortMode === 'smart'
@@ -1890,7 +1890,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                             <div className="text-[12.5px] font-semibold" style={{ color: 'var(--fp-text)' }}>
                               {isZh ? '轻记一件当下要做的事，开启今日微澜' : 'Jot down one thing to start your calm focus'}
                             </div>
-                            <div className="text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+                            <div className="text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
                               {isZh ? '点下方示例可直接试填，回车即可创建并自动识别时间与周期' : 'Tap an example below to try smart parsing right away'}
                             </div>
                           </div>
@@ -1921,7 +1921,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                 }}
                               >
                                 <span className="truncate">{sample}</span>
-                                <span className="shrink-0 text-[10px]" style={{ color: 'var(--fp-accent)' }}>
+                                <span className="shrink-0 text-[11px]" style={{ color: 'var(--fp-accent)' }}>
                                   {isZh ? '试填' : 'Try'}
                                 </span>
                               </button>
@@ -2050,7 +2050,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           {upcomingGroups.map((group) => (
                             <div key={group.dateStr} className="space-y-1">
                               <div
-                                className="px-1 text-[10px] font-medium"
+                                className="px-1 text-[11px] font-medium"
                                 style={{ color: 'var(--fp-text-3)' }}
                               >
                                 {group.label}
@@ -2078,7 +2078,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                       </button>
                                       {(ut.priority === 'P0' || ut.priority === 'P1') && (
                                         <span
-                                          className={`shrink-0 rounded px-1 py-0.5 text-[9.5px] font-semibold leading-none ${PRIORITY_BADGE[ut.priority]}`}
+                                          className={`shrink-0 rounded px-1 py-0.5 text-[11px] font-semibold leading-none ${PRIORITY_BADGE[ut.priority]}`}
                                         >
                                           {ut.priority}
                                         </span>
@@ -2092,7 +2092,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                       </span>
                                       {timeLabel && (
                                         <span
-                                          className="shrink-0 text-[10px] font-mono tabular-nums"
+                                          className="shrink-0 text-[11px] font-mono tabular-nums"
                                           style={{ color: 'var(--fp-text-3)' }}
                                         >
                                           {timeLabel}
@@ -2100,7 +2100,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                       )}
                                       {ut.recurrence && (
                                         <span
-                                          className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9.5px] shrink-0"
+                                          className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[11px] shrink-0"
                                           style={{
                                             backgroundColor: 'var(--fp-amber-soft)',
                                             color: 'var(--fp-amber)',
@@ -2117,7 +2117,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                           .updateTask({ id: ut.id, scheduledDate: logicalToday })
                                           .then(onRefresh)
                                       }
-                                      className="shrink-0 rounded-lg px-1.5 py-0.5 text-[10px] font-medium transition-opacity opacity-80 hover:opacity-100"
+                                      className="shrink-0 rounded-lg px-1.5 py-0.5 text-[11px] font-medium transition-opacity opacity-80 hover:opacity-100"
                                       style={{
                                         backgroundColor: 'var(--fp-accent-soft)',
                                         color: 'var(--fp-accent)',
@@ -2156,7 +2156,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                     </span>
                                   </div>
                                   <span
-                                    className="shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-medium"
+                                    className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium"
                                     style={{
                                       backgroundColor: 'var(--fp-amber-soft)',
                                       color: 'var(--fp-amber)',
@@ -2218,7 +2218,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               <button
                                 type="button"
                                 onClick={() => void handleCompleteLinked(ct)}
-                                className="shrink-0 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] opacity-70 hover:opacity-100 transition-opacity"
+                                className="shrink-0 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] opacity-70 hover:opacity-100 transition-opacity"
                                 style={{
                                   backgroundColor: 'var(--fp-card)',
                                   color: 'var(--fp-text-2)',
@@ -2283,7 +2283,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                     {dt.title}
                                   </span>
                                   <span
-                                    className="shrink-0 text-[9.5px] font-mono tabular-nums"
+                                    className="shrink-0 text-[11px] font-mono tabular-nums"
                                     style={{ color: 'var(--fp-text-3)' }}
                                   >
                                     {remainMin}m
@@ -2292,7 +2292,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => void handleRestoreDeletedLinked(dt.id)}
-                                  className="shrink-0 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-medium hover:opacity-90 transition-opacity"
+                                  className="shrink-0 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-medium hover:opacity-90 transition-opacity"
                                   style={{
                                     backgroundColor: 'var(--fp-accent-soft)',
                                     color: 'var(--fp-accent)',

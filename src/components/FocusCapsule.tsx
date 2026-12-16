@@ -1108,7 +1108,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     onToggleComplete(task.id);
     celebrateTimerRef.current = window.setTimeout(() => {
       setCelebrating(null);
-    }, 3200);
+    }, 7000);
   };
 
   useEffect(() => {
@@ -1358,7 +1358,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             style={
               {
                 backgroundColor: 'var(--fp-emerald)',
-                '--toast-duration': '3200ms',
+                '--toast-duration': '7000ms',
               } as React.CSSProperties
             }
           />

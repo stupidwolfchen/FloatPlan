@@ -493,7 +493,7 @@ Click to expand full title & steps · Right-click to rename`
               const priBadge = formatPriorityBadge(task.priority, 'code', locale);
               return (
                 <span
-                  className={`shrink-0 mt-[2px] rounded-md border px-1 py-[0.5px] text-[9.5px] leading-tight font-mono ${PRIORITY_BADGE[task.priority]}`}
+                  className={`shrink-0 mt-[2px] rounded-md border px-1 py-[0.5px] text-[11px] leading-tight font-mono ${PRIORITY_BADGE[task.priority]}`}
                 >
                   {priBadge}
                 </span>
@@ -501,7 +501,7 @@ Click to expand full title & steps · Right-click to rename`
             })()}
             {(aiHighlighted || (Boolean(task.sourceApp) && task.sourceApp !== 'onboarding')) && (
               <span
-                className="shrink-0 mt-[2px] inline-flex items-center gap-0.5 rounded-full px-1.5 py-[1px] text-[9px] font-medium"
+                className="shrink-0 mt-[2px] inline-flex items-center gap-0.5 rounded-full px-1.5 py-[1px] text-[11px] font-medium"
                 style={{
                   backgroundColor: 'var(--fp-accent-soft)',
                   border: '1px solid var(--fp-accent-border)',
@@ -526,7 +526,7 @@ Click to expand full title & steps · Right-click to rename`
           {/* Calm Metadata Row: Start / Due / Subtasks (Zero Duration/Timer Text; Subtask badge only when totalSubs > 0) */}
           {(startLabel || dueLabel || task.recurrence || totalSubs > 0) && (
             <div
-              className="mt-1 flex items-center gap-2 flex-wrap text-[10.5px] font-mono tabular-nums"
+              className="mt-1 flex items-center gap-2 flex-wrap text-[11px] font-mono tabular-nums"
               style={{ color: 'var(--fp-text-3)' }}
             >
               {startLabel && (
@@ -588,7 +588,7 @@ Click to expand full title & steps · Right-click to rename`
 
           {task.notes && (
             <div
-              className="mt-1 flex items-start gap-1.5 text-[10.5px] min-w-0"
+              className="mt-1 flex items-start gap-1.5 text-[11px] min-w-0"
               style={{ color: 'var(--fp-text-3)' }}
             >
               <Paperclip className="w-3 h-3 mt-[2px] shrink-0 opacity-75" />
@@ -663,6 +663,7 @@ Click to expand full title & steps · Right-click to rename`
       </div>
 
       {/* Slim Hover Action Dock with dynamic focus offset & soft left gradient feather */}
+      {!contextMenuOpen && (
       <div
         className={`opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-[opacity,transform] duration-150 flex items-center gap-0.5 absolute ${
           task.isFocused ? 'right-[40px]' : 'right-[68px]'
@@ -714,7 +715,7 @@ Click to expand full title & steps · Right-click to rename`
         <button
           type="button"
           onClick={() => onMoveTomorrow(task.id)}
-          className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+          className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
           style={{ color: 'var(--fp-text-2)' }}
           title={t.moveTomorrowTitle}
         >
@@ -723,7 +724,7 @@ Click to expand full title & steps · Right-click to rename`
         <button
           type="button"
           onClick={() => onOpenEditor(task)}
-          className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+          className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
           style={{ color: isEditing ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
           title={t.editPropsTitle}
         >
@@ -735,15 +736,17 @@ Click to expand full title & steps · Right-click to rename`
             e.stopPropagation();
             onSoftDelete(task);
           }}
-          className="p-1 rounded-lg hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)] transition-colors"
+          className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)] transition-colors"
           style={{ color: 'var(--fp-text-3)' }}
           title={t.deleteTaskTitle}
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       </div>
+      )}
 
       {/* Right-Click Bento Context Menu (Progressive Disclosure for "拆解步骤") */}
+
       {contextMenuOpen && (
         <div
           onClick={(e) => e.stopPropagation()}
@@ -833,7 +836,7 @@ Click to expand full title & steps · Right-click to rename`
         >
           <div className="flex items-center justify-between gap-1.5 flex-wrap">
             <div className="flex items-center gap-1">
-              <span style={{ color: 'var(--fp-text-3)' }} className="text-[10.5px]">
+              <span style={{ color: 'var(--fp-text-3)' }} className="text-[11px]">
                 {t.priorityLabel}
               </span>
               {getPriorityOptions('code', locale).map((opt) => {
@@ -843,7 +846,7 @@ Click to expand full title & steps · Right-click to rename`
                     key={opt.value}
                     type="button"
                     onClick={() => onChangeEditDraft((prev) => ({ ...prev, priority: opt.value }))}
-                    className={`rounded-md border px-1.5 py-0.5 text-[10.5px] font-mono transition-colors ${
+                    className={`rounded-md border px-1.5 py-0.5 text-[11px] font-mono transition-colors ${
                       selected
                         ? PRIORITY_BADGE[opt.value]
                         : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)]'
@@ -859,7 +862,7 @@ Click to expand full title & steps · Right-click to rename`
               <button
                 type="button"
                 onClick={() => onDefer1h(task.id)}
-                className="rounded-md px-1.5 py-0.5 text-[10px] font-mono bg-[var(--fp-card-subtle)]"
+                className="rounded-md px-1.5 py-0.5 text-[11px] font-mono bg-[var(--fp-card-subtle)]"
                 style={{ color: 'var(--fp-text-2)' }}
                 title={t.defer1hTitle}
               >
@@ -868,7 +871,7 @@ Click to expand full title & steps · Right-click to rename`
               <button
                 type="button"
                 onClick={() => onCopyTask(task)}
-                className="p-1 rounded-md bg-[var(--fp-card-subtle)]"
+                className="fp-hit-target p-1 rounded-md bg-[var(--fp-card-subtle)]"
                 style={{ color: copied ? 'var(--fp-emerald)' : 'var(--fp-text-2)' }}
                 title={t.copyTaskTitle}
               >
@@ -904,7 +907,7 @@ Click to expand full title & steps · Right-click to rename`
           {/* Recurrence Rule + Weekly Weekday & Reminder Time Selector */}
           <div className="space-y-1.5 px-0.5">
             <div className="flex items-center justify-between gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+              <span className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
                 <Repeat className="w-3 h-3" />
                 {isZh ? '重复周期' : 'Repeat'}
               </span>
@@ -912,7 +915,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={() => onChangeEditDraft((prev) => ({ ...prev, recurrence: null }))}
-                  className="rounded-md px-1.5 py-0.5 text-[10px] border transition-colors"
+                  className="rounded-md px-1.5 py-0.5 text-[11px] border transition-colors"
                   style={
                     !editDraft.recurrence
                       ? {
@@ -944,7 +947,7 @@ Click to expand full title & steps · Right-click to rename`
                           startTime: prev.startTime || prev.dueTime || '09:30',
                         }))
                       }
-                      className="rounded-md px-1.5 py-0.5 text-[10px] border transition-colors"
+                      className="rounded-md px-1.5 py-0.5 text-[11px] border transition-colors"
                       style={
                         active
                           ? {
@@ -977,7 +980,7 @@ Click to expand full title & steps · Right-click to rename`
               >
                 {editDraft.recurrence === 'weekly' && (
                   <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-[10px] shrink-0" style={{ color: 'var(--fp-text-2)' }}>
+                    <span className="text-[11px] shrink-0" style={{ color: 'var(--fp-text-2)' }}>
                       {isZh ? '每周提醒日' : 'Weekday'}
                     </span>
                     <div className="inline-flex items-center gap-0.5">
@@ -998,7 +1001,7 @@ Click to expand full title & steps · Right-click to rename`
                                 dueDate: prev.dueTime ? nextDate : prev.dueDate,
                               }));
                             }}
-                            className="w-5 h-5 rounded-md text-[10px] font-medium transition-colors"
+                            className="w-5 h-5 rounded-md text-[11px] font-medium transition-colors"
                             style={
                               active
                                 ? {
@@ -1020,7 +1023,7 @@ Click to expand full title & steps · Right-click to rename`
                 )}
 
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] shrink-0" style={{ color: 'var(--fp-text-2)' }}>
+                  <span className="text-[11px] shrink-0" style={{ color: 'var(--fp-text-2)' }}>
                     {isZh ? '提醒时间' : 'Reminder time'}
                   </span>
                   <div className="flex items-center gap-1">
@@ -1035,7 +1038,7 @@ Click to expand full title & steps · Right-click to rename`
                             startTime: preset,
                           }))
                         }
-                        className="rounded-md px-1.5 py-0.5 font-mono text-[9.5px] transition-colors"
+                        className="rounded-md px-1.5 py-0.5 font-mono text-[11px] transition-colors"
                         style={{
                           backgroundColor:
                             editDraft.startTime === preset ? 'var(--fp-amber)' : 'var(--fp-card)',
@@ -1055,7 +1058,7 @@ Click to expand full title & steps · Right-click to rename`
                           startTime: e.target.value,
                         }))
                       }
-                      className="rounded-md px-1.5 py-0.5 font-mono text-[10px] focus:outline-none"
+                      className="rounded-md px-1.5 py-0.5 font-mono text-[11px] focus:outline-none"
                       style={{
                         backgroundColor: 'var(--fp-card)',
                         border: '1px solid var(--fp-border-strong)',
@@ -1103,7 +1106,7 @@ Click to expand full title & steps · Right-click to rename`
                   onAddSubtask(task.id);
                   if (!isSubtasksExpanded) onToggleSubtaskDrawer(task.id);
                 }}
-                className="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                className="rounded-md px-1.5 py-0.5 text-[11px] font-medium"
                 style={{
                   backgroundColor: 'var(--fp-accent-soft)',
                   color: 'var(--fp-accent)',
@@ -1121,7 +1124,7 @@ Click to expand full title & steps · Right-click to rename`
             <button
               type="button"
               onClick={onCancelEdit}
-              className="rounded-md px-2 py-0.5 text-[10.5px] bg-[var(--fp-card-subtle)]"
+              className="rounded-md px-2 py-0.5 text-[11px] bg-[var(--fp-card-subtle)]"
               style={{ color: 'var(--fp-text-2)' }}
             >
               {t.cancel}
@@ -1129,7 +1132,7 @@ Click to expand full title & steps · Right-click to rename`
             <button
               type="button"
               onClick={() => onSaveEdit(task)}
-              className="rounded-md px-2 py-0.5 text-[10.5px] font-medium"
+              className="rounded-md px-2 py-0.5 text-[11px] font-medium"
               style={{
                 backgroundColor: 'var(--fp-accent-soft)',
                 border: '1px solid var(--fp-accent-border)',
@@ -1155,7 +1158,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={() => onOpenEditor(task)}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
                   style={{ color: 'var(--fp-text-2)' }}
                 >
                   <SlidersHorizontal className="w-2.5 h-2.5" />
@@ -1164,7 +1167,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={() => onDefer1h(task.id)}
-                  className="rounded-md px-1.5 py-0.5 text-[10px] font-mono bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  className="rounded-md px-1.5 py-0.5 text-[11px] font-mono bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
                   style={{ color: 'var(--fp-text-2)' }}
                   title={t.defer1hTitle}
                 >
@@ -1173,7 +1176,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={() => onMoveTomorrow(task.id)}
-                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
                   style={{ color: 'var(--fp-text-2)' }}
                 >
                   <CalendarArrowUp className="w-2.5 h-2.5" />
@@ -1184,7 +1187,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={() => onCopyTask(task)}
-                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] bg-[var(--fp-card-subtle)]"
+                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] bg-[var(--fp-card-subtle)]"
                   style={{ color: copied ? 'var(--fp-emerald)' : 'var(--fp-text-3)' }}
                   title={t.copyTaskTitle}
                 >
@@ -1194,7 +1197,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={() => onSoftDelete(task)}
-                  className="p-1 rounded-md bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-rose-soft)] transition-colors"
+                  className="fp-hit-target p-1 rounded-md bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-rose-soft)] transition-colors"
                   style={{ color: 'var(--fp-rose)' }}
                   title={t.deleteTaskTitle}
                 >
@@ -1204,7 +1207,7 @@ Click to expand full title & steps · Right-click to rename`
             </div>
             {task.notes && task.notes.trim() && (
               <div
-                className="mx-1 rounded-lg px-2 py-1 text-[10.5px] leading-relaxed break-words"
+                className="mx-1 rounded-lg px-2 py-1 text-[11px] leading-relaxed break-words"
                 style={{
                   backgroundColor: 'var(--fp-card-subtle)',
                   color: 'var(--fp-text-2)',
@@ -1227,7 +1230,7 @@ Click to expand full title & steps · Right-click to rename`
             )}
             {subCelebrateMsg && (
               <div
-                className="mx-1 flex items-center gap-1.5 rounded-lg px-2 py-1 text-[10.5px] font-medium fp-surface-enter"
+                className="mx-1 flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium fp-surface-enter"
                 style={{
                   backgroundColor: 'var(--fp-emerald-soft)',
                   color: 'var(--fp-emerald)',
@@ -1382,7 +1385,7 @@ Click to expand full title & steps · Right-click to rename`
             })}
             {totalSubs > 0 && doneSubs === totalSubs && task.status === 'pending' && (
               <div
-                className="mx-1 mt-1 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[10.5px] fp-surface-enter"
+                className="mx-1 mt-1 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[11px] fp-surface-enter"
                 style={{
                   backgroundColor: 'var(--fp-emerald-soft)',
                   border: '1px solid var(--fp-emerald-border)',
@@ -1395,7 +1398,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={handleCompleteClick}
-                  className="shrink-0 rounded-lg px-2 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-90"
+                  className="shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-90"
                   style={{
                     backgroundColor: 'var(--fp-card)',
                     color: 'var(--fp-emerald)',
@@ -1433,7 +1436,7 @@ Click to expand full title & steps · Right-click to rename`
                 <button
                   type="button"
                   onClick={() => onAddSubtask(task.id)}
-                  className="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                  className="rounded-md px-1.5 py-0.5 text-[11px] font-medium"
                   style={{
                     backgroundColor: 'var(--fp-accent-soft)',
                     border: '1px solid var(--fp-accent-border)',

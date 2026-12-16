@@ -550,7 +550,7 @@ const MainAppView: React.FC = () => {
     }
     undoTimerRef.current = window.setTimeout(() => {
       setUndoToast(null);
-    }, 3600);
+    }, 7000);
   }, []);
 
   const showUndo = useCallback(
@@ -1590,7 +1590,7 @@ const MainAppView: React.FC = () => {
                 {
                   backgroundColor:
                     undoToast.kind === 'complete' ? 'var(--fp-emerald)' : 'var(--fp-accent)',
-                  '--toast-duration': '3600ms',
+                  '--toast-duration': '7000ms',
                 } as React.CSSProperties
               }
             />

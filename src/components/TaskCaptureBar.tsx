@@ -59,6 +59,7 @@ export interface TaskCaptureBarProps {
   clipboardSnippet?: ClipboardSnippet | null;
   submitLabel?: string;
   supportBatchShortcut?: boolean;
+  draftKey?: string;
   resetSignal?: number;
   prefillRequest?: { text: string; nonce: number } | null;
   onRangeOpenChange?: (open: boolean) => void;
@@ -68,6 +69,21 @@ export interface TaskCaptureBarProps {
     options: { keepOpen: boolean },
   ) => Promise<void>;
 }
+
+interface PreservedDraftState {
+  raw: string;
+  overridePriority: Priority | null;
+  overrideRecurrence: RecurrenceRule | null;
+  manualStartDate: string;
+  manualStartTime: string;
+  manualDueDate: string;
+  manualDueTime: string;
+  attachedNote: string | null;
+  useTomorrowDue: boolean;
+  focusImmediately: boolean;
+}
+
+const preservedDraftStore = new Map<string, PreservedDraftState>();
 
 const PRIORITY_BADGE: Record<Priority, string> = {
   P0: 'bg-[var(--fp-rose-soft)] border-[var(--fp-rose-border)] text-[var(--fp-rose)]',
@@ -102,6 +118,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
   clipboardSnippet = null,
   submitLabel,
   supportBatchShortcut = false,
+  draftKey,
   resetSignal = 0,
   prefillRequest = null,
   onRangeOpenChange,
@@ -113,19 +130,21 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
   const internalInputRef = useRef<HTMLInputElement>(null);
   const inputRef = externalInputRef ?? internalInputRef;
 
-  const [raw, setRaw] = useState('');
+  const restoredDraft = draftKey ? preservedDraftStore.get(draftKey) : undefined;
+  const [raw, setRaw] = useState(() => restoredDraft?.raw ?? '');
   const [focused, setFocused] = useState(false);
-  const [overridePriority, setOverridePriority] = useState<Priority | null>(null);
-  const [overrideRecurrence, setOverrideRecurrence] = useState<RecurrenceRule | null>(null);
-  const [manualStartDate, setManualStartDate] = useState('');
-  const [manualStartTime, setManualStartTime] = useState('');
-  const [manualDueDate, setManualDueDate] = useState('');
-  const [manualDueTime, setManualDueTime] = useState('');
+  const [escArmedToClear, setEscArmedToClear] = useState(() => Boolean(restoredDraft?.raw.trim()));
+  const [overridePriority, setOverridePriority] = useState<Priority | null>(() => restoredDraft?.overridePriority ?? null);
+  const [overrideRecurrence, setOverrideRecurrence] = useState<RecurrenceRule | null>(() => restoredDraft?.overrideRecurrence ?? null);
+  const [manualStartDate, setManualStartDate] = useState(() => restoredDraft?.manualStartDate ?? '');
+  const [manualStartTime, setManualStartTime] = useState(() => restoredDraft?.manualStartTime ?? '');
+  const [manualDueDate, setManualDueDate] = useState(() => restoredDraft?.manualDueDate ?? '');
+  const [manualDueTime, setManualDueTime] = useState(() => restoredDraft?.manualDueTime ?? '');
   const [rangeOpen, setRangeOpen] = useState(false);
   const [ignoredTokens, setIgnoredTokens] = useState<Set<string>>(() => new Set());
-  const [useTomorrowDue, setUseTomorrowDue] = useState(false);
-  const [focusImmediately, setFocusImmediately] = useState(defaultFocusImmediately);
-  const [attachedNote, setAttachedNote] = useState<string | null>(null);
+  const [useTomorrowDue, setUseTomorrowDue] = useState(() => restoredDraft?.useTomorrowDue ?? false);
+  const [focusImmediately, setFocusImmediately] = useState(() => restoredDraft?.focusImmediately ?? defaultFocusImmediately);
+  const [attachedNote, setAttachedNote] = useState<string | null>(() => restoredDraft?.attachedNote ?? null);
   const [batchCount, setBatchCount] = useState(0);
   const [blooming, setBlooming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -140,6 +159,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
 
   const resetDraft = (keepBatchCount = false) => {
     setRaw('');
+    setEscArmedToClear(false);
     setOverridePriority(null);
     setOverrideRecurrence(null);
     setManualStartDate('');
@@ -150,11 +170,55 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     setUseTomorrowDue(false);
     setAttachedNote(null);
     setRangeOpenSynced(false);
+    if (draftKey) {
+      preservedDraftStore.delete(draftKey);
+    }
     if (!keepBatchCount) {
       setBatchCount(0);
       setFocusImmediately(defaultFocusImmediately);
     }
   };
+
+  useEffect(() => {
+    if (!draftKey) return;
+    if (
+      raw.trim() ||
+      overridePriority ||
+      overrideRecurrence ||
+      manualStartDate ||
+      manualStartTime ||
+      manualDueDate ||
+      manualDueTime ||
+      attachedNote
+    ) {
+      preservedDraftStore.set(draftKey, {
+        raw,
+        overridePriority,
+        overrideRecurrence,
+        manualStartDate,
+        manualStartTime,
+        manualDueDate,
+        manualDueTime,
+        attachedNote,
+        useTomorrowDue,
+        focusImmediately,
+      });
+    } else {
+      preservedDraftStore.delete(draftKey);
+    }
+  }, [
+    draftKey,
+    raw,
+    overridePriority,
+    overrideRecurrence,
+    manualStartDate,
+    manualStartTime,
+    manualDueDate,
+    manualDueTime,
+    attachedNote,
+    useTomorrowDue,
+    focusImmediately,
+  ]);
 
   useEffect(() => {
     if (resetSignal > 0) {
@@ -374,10 +438,25 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
         return;
       }
       if (onEscape) {
-        resetDraft(false);
-        onEscape();
+        if (hasCustomDraftState && !escArmedToClear) {
+          // First Esc: collapse/close while preserving draft
+          setEscArmedToClear(true);
+          onEscape();
+        } else {
+          // Second Esc (on restored draft) or empty draft: clear and close
+          resetDraft(false);
+          onEscape();
+        }
       } else {
-        inputRef.current?.blur();
+        if (hasCustomDraftState && escArmedToClear) {
+          resetDraft(false);
+          setFocused(false);
+          inputRef.current?.blur();
+        } else {
+          if (hasCustomDraftState) setEscArmedToClear(true);
+          setFocused(false);
+          inputRef.current?.blur();
+        }
       }
     }
   };
@@ -412,7 +491,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     <div className={collapsibleControls ? 'pt-1.5 space-y-1.5' : 'space-y-1.5'}>
       {/* Cancellable Live Parsed Chips & Optional Clipboard Snippet */}
       {(visibleTokens.length > 0 || attachedNote || clipboardSnippet) && (
-        <div className="flex items-center gap-1 flex-wrap text-[10px]">
+        <div className="flex items-center gap-1 flex-wrap text-[11px]">
           {visibleTokens.map((tok: ParsedToken) => {
             const chipTone =
               tok.kind === 'priority'
@@ -524,7 +603,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                   role="radio"
                   aria-checked={active}
                   onClick={() => handleSelectPriority(opt.value)}
-                  className={`rounded-md border px-1.5 py-0.5 text-[10px] font-mono transition-[background-color,border-color,color] ${
+                  className={`rounded-md border px-1.5 py-0.5 text-[11px] font-mono transition-[background-color,border-color,color] ${
                     active
                       ? PRIORITY_BADGE[opt.value]
                       : 'border-transparent text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
@@ -540,7 +619,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           <button
             type="button"
             onClick={handleToggle1800}
-            className="rounded-md border px-1.5 py-0.5 font-mono text-[10px] transition-colors"
+            className="rounded-md border px-1.5 py-0.5 font-mono text-[11px] transition-colors"
             style={
               is1800Active
                 ? {
@@ -562,7 +641,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           <button
             type="button"
             onClick={handleCycleRecurrence}
-            className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] transition-colors"
+            className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[11px] transition-colors"
             style={
               effectiveRecurrence
                 ? {
@@ -596,7 +675,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           <button
             type="button"
             onClick={() => setRangeOpenSynced(!rangeOpen)}
-            className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] transition-colors"
+            className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] transition-colors"
             style={
               rangeOpen || hasManualRange || parsed.timeLabel
                 ? {
@@ -633,7 +712,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
               setFocusImmediately((v) => !v);
               inputRef.current?.focus();
             }}
-            className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition-colors"
+            className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[11px] font-medium transition-colors"
             style={
               focusImmediately
                 ? {
@@ -664,7 +743,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
               <button
                 type="button"
                 onClick={() => setUseTomorrowDue(true)}
-                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px]"
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]"
                 style={{
                   backgroundColor: 'var(--fp-rose-soft)',
                   color: 'var(--fp-rose)',
@@ -678,7 +757,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
 
         {/* Action Hint / Submit Button for Overlay Variants */}
         {isOverlay ? (
-          <div className="flex items-center gap-1.5 ml-auto text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
+          <div className="flex items-center gap-1.5 ml-auto text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
             {supportBatchShortcut && (
               <span className="hidden sm:inline font-mono opacity-80">
                 ⇧↵ {isZh ? '连录' : 'Next'}
@@ -687,7 +766,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
             <button
               type="submit"
               disabled={!parsed.title.trim() || submitting}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium disabled:opacity-40 transition-opacity"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-40 transition-opacity"
               style={{
                 backgroundColor: focusImmediately ? 'var(--fp-emerald-soft)' : 'var(--fp-accent-soft)',
                 border: `1px solid ${focusImmediately ? 'var(--fp-emerald-border)' : 'var(--fp-accent-border)'}`,
@@ -803,7 +882,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           )}
           {batchCount > 0 && (
             <span
-              className="shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-mono font-semibold"
+              className="shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-mono font-semibold"
               style={{
                 backgroundColor: 'var(--fp-emerald-soft)',
                 color: 'var(--fp-emerald)',
@@ -837,7 +916,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
             type="submit"
             disabled={!parsed.title.trim() || submitting}
             className={`shrink-0 rounded-xl disabled:opacity-40 transition-opacity ${
-              submitLabel ? 'px-2.5 py-1 text-[10.5px] font-medium' : 'p-2'
+              submitLabel ? 'px-2.5 py-1 text-[11px] font-medium' : 'p-2'
             }`}
             style={{
               backgroundColor: focusImmediately ? 'var(--fp-emerald-soft)' : 'var(--fp-accent-soft)',

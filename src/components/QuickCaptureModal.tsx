@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Sparkles, X } from 'lucide-react';
 import type { Priority, RecurrenceRule } from '../types';
 import type { ResolvedLocale } from '../lib/i18n';
@@ -35,14 +35,6 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   onCapture,
 }) => {
   const isZh = locale === 'zh-CN';
-  const [resetSignal, setResetSignal] = useState(0);
-
-  useEffect(() => {
-    if (open) {
-      setResetSignal((n) => n + 1);
-    }
-  }, [open]);
-
   if (!open) return null;
 
   const handleUnifiedCapture = async (
@@ -90,7 +82,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
           autoFocus={open}
           shortcutLabel={shortcutLabel}
           supportBatchShortcut
-          resetSignal={resetSignal}
+          draftKey="quick-capture-modal"
           leadingSlot={
             <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-accent)' }} />
           }

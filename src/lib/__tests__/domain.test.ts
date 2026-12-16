@@ -200,6 +200,43 @@ describe('NLP quick capture parser', () => {
     expect(dueLocal.getDate()).toBe(6);
     expect(dueLocal.getHours()).toBe(18);
   });
+
+  it('parses natural Chinese date/time phrases without spaces and standalone weekday deadlines', () => {
+    // 2026-12-14 is Monday 10:00
+    const monday = new Date(2026, 11, 14, 10, 0, 0);
+
+    const tomorrowPm = parseQuickCaptureInput('明天下午3点 交周报', monday, 4, 'zh-CN');
+    expect(tomorrowPm.title).toBe('交周报');
+    expect(tomorrowPm.scheduledDate).toBe('2026-12-15');
+    expect(tomorrowPm.timeLabel).toBe('明天 15:00');
+    expect(new Date(tomorrowPm.dueAt!).getHours()).toBe(15);
+    expect(new Date(tomorrowPm.dueAt!).getMinutes()).toBe(0);
+
+    const halfPast = parseQuickCaptureInput('下午3点半开会', monday, 4, 'zh-CN');
+    expect(halfPast.title).toBe('开会');
+    expect(halfPast.scheduledDate).toBe('2026-12-14');
+    expect(halfPast.timeLabel).toBe('15:30');
+    expect(new Date(halfPast.dueAt!).getHours()).toBe(15);
+    expect(new Date(halfPast.dueAt!).getMinutes()).toBe(30);
+
+    const byFriday = parseQuickCaptureInput('周五前提交报销', monday, 4, 'zh-CN');
+    expect(byFriday.title).toBe('提交报销');
+    expect(byFriday.scheduledDate).toBe('2026-12-18');
+
+    const tomorrowIso = parseQuickCaptureInput('明天 15:00 交周报', monday, 4, 'zh-CN');
+    expect(tomorrowIso.title).toBe('交周报');
+    expect(tomorrowIso.scheduledDate).toBe('2026-12-15');
+    expect(tomorrowIso.timeLabel).toBe('明天 15:00');
+
+    // Guard against false positives on numbered items or compound words
+    const numbered = parseQuickCaptureInput('整理第1点总结与周会纪要', monday, 4, 'zh-CN');
+    expect(numbered.dueAt).toBeNull();
+    expect(numbered.scheduledDate).toBe('2026-12-14');
+    expect(numbered.title).toBe('整理第1点总结与周会纪要');
+
+    // removeTimeTokensFromInput also strips spaceless Chinese time tokens cleanly
+    expect(removeTimeTokensFromInput('下午3点半开会')).toBe('开会');
+  });
 });
 
 describe('Smart sorting and capacity', () => {

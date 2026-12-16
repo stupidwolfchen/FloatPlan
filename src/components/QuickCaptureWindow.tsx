@@ -18,7 +18,6 @@ export const QuickCaptureWindow: React.FC = () => {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [shortcutLabel, setShortcutLabel] = useState<string>(DEFAULT_SHORTCUTS.quickCapture);
   const [clipboardSnippet, setClipboardSnippet] = useState<ClipboardSnippet | null>(null);
-  const [resetSignal, setResetSignal] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastSubmitRef = useRef<{ title: string; at: number } | null>(null);
 
@@ -61,7 +60,6 @@ export const QuickCaptureWindow: React.FC = () => {
         listen('quick-capture-opened', () => {
           setStatusMsg(null);
           setClipboardSnippet(null);
-          setResetSignal((n) => n + 1);
           void api.setQuickCaptureExpanded(false);
           loadSettings();
           inspectClipboard();
@@ -158,7 +156,7 @@ export const QuickCaptureWindow: React.FC = () => {
           shortcutLabel={shortcutLabel}
           clipboardSnippet={clipboardSnippet}
           supportBatchShortcut
-          resetSignal={resetSignal}
+          draftKey="quick-capture-window"
           leadingSlot={
             <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-accent)' }} />
           }
@@ -171,7 +169,7 @@ export const QuickCaptureWindow: React.FC = () => {
 
         {statusMsg && (
           <div
-            className="text-[10.5px] font-medium px-1"
+            className="text-[11px] font-medium px-1"
             style={{ color: 'var(--fp-amber)' }}
             role="status"
           >

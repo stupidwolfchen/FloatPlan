@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
+  ArrowDownToLine,
   ArrowUpRight,
   Check,
   ChevronDown,
@@ -7,7 +8,6 @@ import {
   Pause,
   Play,
   Plus,
-  X,
 } from 'lucide-react';
 import type { FocusState, Task } from '../../types';
 import { shouldShowFocusState } from '../../lib/appearance';
@@ -53,7 +53,6 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   onToggleSubtask,
   onAddSubtask,
 }) => {
-  const clickTimerRef = useRef<number | null>(null);
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [subDraft, setSubDraft] = useState('');
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
@@ -84,7 +83,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
           <span className="tabular-nums shrink-0">{t.focusStripTitle(focusedTasks.length)}</span>
           {collapsed && (
             <span
-              className="truncate text-[10.5px] font-normal opacity-80"
+              className="truncate text-[11px] font-normal opacity-80"
               style={{ color: 'var(--fp-text-2)' }}
             >
               · {(focusedTasks.find((tk) => tk.focusStartedAt !== null) ?? focusedTasks[0])?.title}
@@ -164,38 +163,15 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => {
-                        if (clickTimerRef.current) {
-                          window.clearTimeout(clickTimerRef.current);
-                          clickTimerRef.current = null;
-                        }
-                        clickTimerRef.current = window.setTimeout(() => {
-                          clickTimerRef.current = null;
-                          if (!running) {
-                            onToggleFocus(ft.id);
-                          }
-                        }, 190);
-                      }}
-                      onDoubleClick={() => {
-                        if (clickTimerRef.current) {
-                          window.clearTimeout(clickTimerRef.current);
-                          clickTimerRef.current = null;
-                        }
-                        setExpandedTaskId((cur) => (cur === ft.id ? null : ft.id));
-                      }}
-                      className="flex items-center gap-1.5 min-w-0 flex-1 text-left group/ftitle cursor-pointer"
+                      onClick={() => setExpandedTaskId((cur) => (cur === ft.id ? null : ft.id))}
+                      aria-expanded={isExpanded}
+                      className="flex items-center gap-1.5 min-w-0 flex-1 text-left group/ftitle cursor-pointer py-0.5"
                       title={
                         locale === 'en'
-                          ? running
-                            ? `${ft.title}
-Currently focusing · Double-click to expand title & steps`
-                            : `${ft.title}
-Click to make primary focus · Double-click to expand title & steps`
-                          : running
-                            ? `${ft.title}
-当前主专注项｜双击展开完整标题与子步骤`
-                            : `${ft.title}
-单击切为主专注项｜双击展开完整标题与子步骤`
+                          ? `${ft.title}
+Click to expand/collapse title & steps · Use ▶/⏸ to switch timer`
+                          : `${ft.title}
+单击展开/收起完整标题与子步骤｜点右侧 ▶/⏸ 切换计时`
                       }
                     >
                       <FocusStatusGlyph focusState={fState} isRunning={running} size="sm" />
@@ -209,7 +185,7 @@ Click to make primary focus · Double-click to expand title & steps`
                       </span>
                       {ft.attentionMessage && (
                         <span
-                          className="truncate text-[10px] max-w-[110px]"
+                          className="truncate text-[11px] max-w-[110px]"
                           style={{ color: 'var(--fp-emerald)' }}
                         >
                           · {ft.attentionMessage}
@@ -223,7 +199,7 @@ Click to make primary focus · Double-click to expand title & steps`
                     <button
                       type="button"
                       onClick={() => setExpandedTaskId((cur) => (cur === ft.id ? null : ft.id))}
-                      className="rounded-md px-1.5 py-0.5 text-[9.5px] font-mono tabular-nums transition-colors"
+                      className="rounded-md px-1.5 py-0.5 text-[11px] font-mono tabular-nums transition-colors"
                       style={{
                         backgroundColor: isExpanded ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
                         color: isExpanded ? 'var(--fp-accent)' : 'var(--fp-text-2)',
@@ -237,7 +213,7 @@ Click to make primary focus · Double-click to expand title & steps`
                     <button
                       type="button"
                       onClick={() => onSetFocusState(ft.id, NEXT_STATE[fState])}
-                      className="rounded-md px-1.5 py-0.5 text-[9.5px] font-medium transition-opacity hover:opacity-85"
+                      className="rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-85"
                       style={{
                         backgroundColor:
                           fState === 'needs_attention'
@@ -265,37 +241,39 @@ Click to make primary focus · Double-click to expand title & steps`
                     <button
                       type="button"
                       onClick={() => onJumpToSource(ft.id)}
-                      className="p-1 rounded-lg hover:bg-[var(--fp-emerald-soft)]"
+                      className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-emerald-soft)]"
                       style={{ color: 'var(--fp-emerald)' }}
                       title={t.jumpSourceTitle(ft.sourceApp)}
                     >
-                      <ArrowUpRight className="w-3 h-3" />
+                      <ArrowUpRight className="w-3.5 h-3.5" />
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => onToggleFocus(ft.id)}
-                    className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)]"
+                    className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)]"
                     style={{ color: 'var(--fp-text-2)' }}
                     title={running ? t.pause : t.resume}
+                    aria-label={running ? t.pause : t.resume}
                   >
-                    {running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                    {running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                   </button>
                   <button
                     type="button"
                     onClick={() => onStopFocus(ft.id)}
-                    className="p-1 rounded-lg opacity-0 group-hover/frow:opacity-100 focus:opacity-100 hover:bg-[var(--fp-card-subtle)] transition-opacity"
+                    className="fp-hit-target p-1 rounded-lg opacity-0 group-hover/frow:opacity-100 focus:opacity-100 hover:bg-[var(--fp-card-subtle)] transition-opacity"
                     style={{ color: 'var(--fp-text-3)' }}
                     title={locale === 'en' ? 'Return to Next queue' : '退回下方待排队'}
+                    aria-label={locale === 'en' ? 'Return to Next queue' : '退回下方待排队'}
                   >
-                    <X className="w-3 h-3" />
+                    <ArrowDownToLine className="w-3.5 h-3.5" />
                   </button>
                 </div>
                 </div>
 
                 {/* 1-Click Next Subtask Preview for Active Running Primary Task */}
                 {nextStep && !isExpanded && (
-                  <div className="mt-1 pl-5 pr-1 flex items-center gap-1.5 text-[10.5px]">
+                  <div className="mt-1 pl-5 pr-1 flex items-center gap-1.5 text-[11px]">
                     <button
                       type="button"
                       onClick={() => {
