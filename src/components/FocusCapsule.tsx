@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDownToLine,
   ArrowUpRight,
   Check,
   ChevronLeft,
@@ -522,7 +523,13 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       )
     : 0;
 
-  const selectAndFocusTask = (task: Task) => {
+  // Match MainPanel/FocusedStrip: peeking or cycling tasks only changes preview selection, never toggles timer.
+  const selectTaskForPreview = (task: Task) => {
+    setSelectedId(task.id);
+  };
+
+  // Explicit start/switch action used only when user clicks a dedicated Start/Play trigger.
+  const startFocusOnTask = (task: Task) => {
     setSelectedId(task.id);
     if (task.focusStartedAt === null) {
       onToggleFocus(task.id);
@@ -533,7 +540,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     if (visibleFocused.length <= 1) return;
     const nextIdx = (activeIndex + step + visibleFocused.length) % visibleFocused.length;
     setCarouselDir(step > 0 ? 'up' : 'down');
-    selectAndFocusTask(visibleFocused[nextIdx]);
+    selectTaskForPreview(visibleFocused[nextIdx]);
   };
 
   // Multi-task 6-second auto-carousel (pauses on hover, subtasksOpen, collapsed, celebrating)
@@ -1708,11 +1715,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                       </span>
                     </div>
                     <span
-                      className="shrink-0 inline-flex items-center gap-0.5 text-[9.5px] font-medium"
+                      className="shrink-0 inline-flex items-center gap-0.5 text-[11px] font-medium"
                       style={{ color: 'var(--fp-accent)' }}
                     >
                       <Play className="w-2.5 h-2.5" />
-                      {isZh ? '开跑' : 'Start'}
+                      {isZh ? '开始' : 'Start'}
                     </span>
                   </button>
                 );
@@ -1722,7 +1729,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               <button
                 type="button"
                 onClick={() => setIdleDrawerMode('capture')}
-                className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl py-1 text-[10.5px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl py-1 text-[11px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
                 style={{ color: 'var(--fp-accent)' }}
               >
                 <Plus className="w-2.5 h-2.5" />
@@ -1734,7 +1741,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                   setIdleDrawerMode('none');
                   handleExpandToPanel();
                 }}
-                className="inline-flex items-center justify-center gap-1 rounded-xl px-2.5 py-1 text-[10.5px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-card-hover)]"
+                className="inline-flex items-center justify-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-card-hover)]"
                 style={{ color: 'var(--fp-text-2)' }}
               >
                 <Maximize2 className="w-2.5 h-2.5" />
@@ -1915,22 +1922,35 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
         <button
           type="button"
-          onClick={() => onToggleFocus(primaryTask.id)}
-          className={`${activeToolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
-          style={{ color: 'var(--fp-text)' }}
-          title={isRunning ? c.pauseFocusTitle : c.resumeFocusTitle}
+          onClick={() => handleCapsuleComplete(primaryTask)}
+          className={`${activeToolbarIconBtnClass} fp-hit-target transition-colors active:scale-90`}
+          style={{
+            backgroundColor: 'var(--fp-emerald-soft)',
+            border: '1px solid var(--fp-emerald-border)',
+            color: 'var(--fp-emerald)',
+          }}
+          title={c.completeTitle}
+          aria-label={c.completeTitle}
         >
-          {isRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+          <Check className="w-3 h-3" strokeWidth={2.5} />
         </button>
 
         <button
           type="button"
-          onClick={() => handleCapsuleComplete(primaryTask)}
-          className={`${activeToolbarIconBtnClass} hover:bg-[var(--fp-emerald-soft)]`}
-          style={{ color: 'var(--fp-emerald)' }}
-          title={c.completeTitle}
+          onClick={() => onToggleFocus(primaryTask.id)}
+          className={`${activeToolbarIconBtnClass} fp-hit-target transition-colors hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]`}
+          style={
+            isRunning
+              ? {
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  color: 'var(--fp-accent)',
+                }
+              : { color: 'var(--fp-text-2)' }
+          }
+          title={isRunning ? c.pauseFocusTitle : c.resumeFocusTitle}
+          aria-label={isRunning ? c.pauseFocusTitle : c.resumeFocusTitle}
         >
-          <Check className="w-3.5 h-3.5" />
+          {isRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
         </button>
 
         {toolbarLayout.showSubtasksButton && (
@@ -2066,13 +2086,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       ? 'var(--fp-emerald-border)'
       : isUrgent
         ? 'var(--fp-rose-border)'
-        : priorityPalette.border;
-  const capsuleAmbientTint =
-    fState === 'needs_attention'
-      ? 'var(--fp-emerald-soft)'
-      : isUrgent
-        ? 'var(--fp-rose-soft)'
-        : priorityPalette.soft;
+        : 'var(--glass-border)';
 
   // ==================== RESTING PURE-VISUAL CAPSULE PILL ====================
   const pillBar = (
@@ -2106,10 +2120,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : ''
       } ${passivePeeking ? 'fp-peek-care-glow' : ''} ${fState === 'needs_attention' ? 'fp-attention-pulse' : ''} ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''}`}
       style={{
-        borderColor: passivePeeking ? 'rgba(245, 158, 11, 0.45)' : capsuleBorderColor,
+        borderColor: passivePeeking ? 'var(--fp-amber-border)' : capsuleBorderColor,
         backgroundImage: passivePeeking
-          ? 'linear-gradient(96deg, rgba(245, 158, 11, 0.14) 0%, transparent 62%)'
-          : `linear-gradient(96deg, ${capsuleAmbientTint} 0%, transparent 58%)`,
+          ? 'linear-gradient(96deg, var(--fp-amber-soft) 0%, transparent 55%)'
+          : 'none',
       }}
     >
       <div
@@ -2212,7 +2226,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => selectAndFocusTask(t)}
+                  onClick={() => selectTaskForPreview(t)}
                   className="h-1.5 rounded-full transition-[width,background-color] duration-250"
                   style={{
                     width: active ? '12px' : '5px',
@@ -2316,7 +2330,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           {primaryTask.subtasks.length > 0 && (
             <div className="space-y-1 pb-1.5" style={{ borderBottom: '1px solid var(--fp-border)' }}>
               <div
-                className="flex items-center justify-between text-[10px] px-1"
+                className="flex items-center justify-between text-[11px] px-1"
                 style={{ color: 'var(--fp-text-3)' }}
               >
                 <span>{isZh ? `当前步骤 (${doneSubs}/${totalSubs})` : `Steps (${doneSubs}/${totalSubs})`}</span>
@@ -2362,7 +2376,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           )}
 
           <div
-            className="flex items-center justify-between text-[10px] px-1"
+            className="flex items-center justify-between text-[11px] px-1"
             style={{ color: 'var(--fp-text-3)' }}
           >
             <span>{isZh ? '快切专注任务' : 'Quick Switch Task'}</span>
@@ -2384,20 +2398,24 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                     key={cand.id}
                     type="button"
                     onClick={() => {
-                      selectAndFocusTask(cand);
+                      startFocusOnTask(cand);
                       setQuickSwitchOpen(false);
                     }}
                     className="w-full flex items-center justify-between gap-2 rounded-xl px-2 py-1 text-[11px] text-left hover:bg-[var(--fp-accent-soft)] transition-colors"
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
-                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        className="w-[3px] h-3.5 rounded-full shrink-0"
                         style={{
                           backgroundColor: cand.isFocused
-                            ? 'var(--fp-accent)'
+                            ? 'var(--fp-emerald)'
                             : cand.priority === 'P0'
                               ? 'var(--fp-rose)'
-                              : 'var(--fp-text-3)',
+                              : cand.priority === 'P1'
+                                ? 'var(--fp-amber)'
+                                : cand.priority === 'P2'
+                                  ? 'var(--fp-accent)'
+                                  : 'var(--fp-border-strong)',
                         }}
                       />
                       <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }} title={cand.title}>
@@ -2405,7 +2423,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                       </span>
                     </div>
                     <span
-                      className="shrink-0 text-[9.5px] font-mono"
+                      className="shrink-0 text-[11px] font-mono"
                       style={{ color: cand.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
                     >
                       {cand.isFocused ? (isZh ? '切换' : 'Switch') : isZh ? '开始' : 'Start'}
@@ -2426,7 +2444,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               setQuickSwitchOpen(false);
               handleExpandToPanel();
             }}
-            className="mt-0.5 w-full inline-flex items-center justify-center gap-1 rounded-xl py-1 text-[10.5px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+            className="mt-0.5 w-full inline-flex items-center justify-center gap-1 rounded-xl py-1 text-[11px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
             style={{ color: 'var(--fp-accent)' }}
           >
             <Maximize2 className="w-2.5 h-2.5" />
@@ -2436,90 +2454,132 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       )}
 
       {showSwitcherList && (
-        <div className="mt-1 min-h-0 flex-1 rounded-2xl glass-capsule glass-capsule-hovered p-1.5 flex flex-col gap-1 fp-scroll overflow-y-auto fp-spring-enter">
-          {visibleFocused.map((t) => {
-            const running = t.focusStartedAt !== null;
-            const slotState: FocusState = t.focusState ?? 'focusing';
-            const slotHasSource = Boolean(
-              t.sourceApp || t.sourceBundleId || t.sourceWindowTitle || t.sourcePid,
-            );
-            const selected = t.id === primaryTask.id;
-            return (
-              <div
-                key={t.id}
-                className="flex items-center justify-between gap-1.5 rounded-xl px-2 py-1 text-[11px] transition-colors"
-                style={{
-                  backgroundColor: selected
-                    ? 'var(--fp-accent-soft)'
-                    : slotState === 'needs_attention'
-                      ? 'var(--fp-emerald-soft)'
-                      : 'transparent',
-                  border: selected
-                    ? '1px solid var(--fp-accent-border)'
-                    : '1px solid transparent',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => selectAndFocusTask(t)}
-                  className="flex items-start gap-1.5 min-w-0 flex-1 text-left"
-                  title={t.title}
+        <div className="mt-1 min-h-0 flex-1 rounded-2xl glass-capsule glass-capsule-hovered p-1.5 flex flex-col gap-1.5 fp-scroll overflow-y-auto fp-spring-enter">
+          {[...visibleFocused]
+            .sort((a, b) => (b.focusStartedAt !== null ? 1 : 0) - (a.focusStartedAt !== null ? 1 : 0))
+            .map((t) => {
+              const running = t.focusStartedAt !== null;
+              const slotState: FocusState = t.focusState ?? 'focusing';
+              const slotHasSource = Boolean(
+                t.sourceApp || t.sourceBundleId || t.sourceWindowTitle || t.sourcePid,
+              );
+              const selected = t.id === primaryTask.id;
+              return (
+                <div
+                  key={t.id}
+                  className={`group/crow flex items-center justify-between gap-1.5 text-[11px] transition-[background-color,border-color,color,transform] ${
+                    running
+                      ? 'fp-focus-hero rounded-[12px] pl-3 pr-2 py-1.5'
+                      : 'fp-focus-compact rounded-[10px] px-2 py-1.5'
+                  }`}
+                  style={
+                    slotState === 'needs_attention'
+                      ? {
+                          backgroundColor: 'var(--fp-emerald-soft)',
+                          border: '1px solid var(--fp-emerald-border)',
+                        }
+                      : selected && !running
+                        ? {
+                            borderColor: 'var(--fp-accent-border)',
+                          }
+                        : undefined
+                  }
                 >
-                  <span className="mt-[2px] shrink-0">
-                    <FocusStatusGlyph focusState={slotState} isRunning={running} size="sm" />
-                  </span>
-                  <span
-                    className={`${
-                      selected ? 'line-clamp-2 whitespace-normal break-words leading-snug' : 'truncate'
-                    } select-text`}
-                    style={{ color: 'var(--fp-text)' }}
+                  <button
+                    type="button"
+                    onClick={() => selectTaskForPreview(t)}
+                    className="flex items-start gap-1.5 min-w-0 flex-1 text-left cursor-pointer"
+                    title={
+                      isZh
+                        ? `${t.title}
+单击切换预览｜点右侧 ▶/⏸ 控制计时`
+                        : `${t.title}
+Click to preview · Use ▶/⏸ to start/pause timer`
+                    }
                   >
-                    {t.title}
-                  </span>
-                </button>
-                <div className="flex items-center gap-0.5 shrink-0">
-                  {slotHasSource && (
+                    {!running && (
+                      <span className="mt-[2px] shrink-0">
+                        <FocusStatusGlyph focusState={slotState} isRunning={running} size="sm" />
+                      </span>
+                    )}
+                    <span
+                      className={`${
+                        selected ? 'line-clamp-2 whitespace-normal break-words leading-snug' : 'truncate'
+                      } ${running ? 'font-semibold' : 'font-medium'} select-text`}
+                      style={{ color: running ? 'var(--fp-text)' : 'var(--fp-text-2)' }}
+                    >
+                      {t.title}
+                    </span>
+                  </button>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    {slotHasSource && (
+                      <button
+                        type="button"
+                        onClick={() => onJumpToSource(t.id)}
+                        className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-emerald-soft)]"
+                        style={{ color: 'var(--fp-emerald)' }}
+                        title={c.jumpSourceTitle(t.sourceApp)}
+                        aria-label={c.jumpSourceTitle(t.sourceApp)}
+                      >
+                        <ArrowUpRight className="w-3 h-3" />
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => onJumpToSource(t.id)}
-                      className="p-0.5 rounded hover:bg-[var(--fp-emerald-soft)]"
-                      style={{ color: 'var(--fp-emerald)' }}
-                      title={c.jumpSourceTitle(t.sourceApp)}
+                      onClick={() => handleCapsuleComplete(t)}
+                      className={`fp-hit-target p-1 rounded-lg transition-[background-color,border-color,color,opacity,transform] active:scale-90 ${
+                        running
+                          ? 'opacity-100 hover:brightness-95'
+                          : 'opacity-0 group-hover/crow:opacity-100 focus:opacity-100 hover:bg-[var(--fp-emerald-soft)]'
+                      }`}
+                      style={
+                        running
+                          ? {
+                              backgroundColor: 'var(--fp-emerald-soft)',
+                              border: '1px solid var(--fp-emerald-border)',
+                              color: 'var(--fp-emerald)',
+                            }
+                          : { color: 'var(--fp-emerald)' }
+                      }
+                      title={c.complete}
+                      aria-label={c.complete}
                     >
-                      <ArrowUpRight className="w-3 h-3" />
+                      <Check className="w-3 h-3" strokeWidth={2.5} />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onToggleFocus(t.id)}
-                    className="p-0.5 rounded hover:bg-[var(--fp-card-subtle)]"
-                    style={{ color: 'var(--fp-text-2)' }}
-                    title={running ? c.pause : c.resume}
-                  >
-                    {running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleCapsuleComplete(t)}
-                    className="p-0.5 rounded hover:bg-[var(--fp-emerald-soft)]"
-                    style={{ color: 'var(--fp-emerald)' }}
-                    title={c.complete}
-                  >
-                    <Check className="w-3 h-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onStopFocus(t.id)}
-                    className="p-0.5 rounded hover:bg-[var(--fp-rose-soft)]"
-                    style={{ color: 'var(--fp-rose)' }}
-                    title={c.unfocus}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedId(t.id);
+                        onToggleFocus(t.id);
+                      }}
+                      className="fp-hit-target p-1 rounded-lg transition-colors hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]"
+                      style={
+                        running
+                          ? {
+                              backgroundColor: 'var(--fp-accent-soft)',
+                              color: 'var(--fp-accent)',
+                            }
+                          : { color: 'var(--fp-text-2)' }
+                      }
+                      title={running ? c.pause : c.resume}
+                      aria-label={running ? c.pause : c.resume}
+                    >
+                      {running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onStopFocus(t.id)}
+                      className="fp-hit-target p-1 rounded-lg opacity-0 group-hover/crow:opacity-100 focus:opacity-100 hover:bg-[var(--fp-card-subtle)] transition-opacity"
+                      style={{ color: 'var(--fp-text-3)' }}
+                      title={isZh ? '退回下方待排队' : 'Return to Next queue'}
+                      aria-label={isZh ? '退回下方待排队' : 'Return to Next queue'}
+                    >
+                      <ArrowDownToLine className="w-3 h-3" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
         </div>
       )}
 

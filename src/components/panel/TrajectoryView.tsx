@@ -367,7 +367,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
   );
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto fp-scroll space-y-2.5 pr-0.5 fp-surface-enter">
+    <div className="flex-1 min-h-0 overflow-y-auto fp-scroll space-y-2.5 pr-0.5 pb-16 fp-surface-enter">
       {/* Top Controls: 7d / 30d Range + One-Click Copy Digest */}
       <div className="flex items-center justify-between gap-2 px-0.5">
         <div

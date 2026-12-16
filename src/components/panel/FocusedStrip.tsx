@@ -8,6 +8,7 @@ import {
   Pause,
   Play,
   Plus,
+  Trash2,
 } from 'lucide-react';
 import type { FocusState, Task } from '../../types';
 import { shouldShowFocusState } from '../../lib/appearance';
@@ -26,6 +27,7 @@ interface FocusedStripProps {
   onToggleFocus: (taskId: string) => void;
   onToggleComplete: (task: Task) => void;
   onStopFocus: (taskId: string) => void;
+  onDelete?: (task: Task) => void;
   onSetFocusState: (taskId: string, state: FocusState) => void;
   onJumpToSource: (taskId: string) => void;
   onToggleSubtask?: (subtaskId: string) => void;
@@ -40,7 +42,7 @@ const NEXT_STATE: Record<FocusState, FocusState> = {
   needs_attention: 'focusing',
 };
 
-function formatLiveElapsed(task: Task, nowMs: number): string {
+function computeFocusedSeconds(task: Task, nowMs: number): number {
   let totalSec = Math.max(0, Math.floor(task.actualSec ?? 0));
   if (task.focusStartedAt) {
     const startedMs = new Date(task.focusStartedAt).getTime();
@@ -48,13 +50,38 @@ function formatLiveElapsed(task: Task, nowMs: number): string {
       totalSec += Math.floor((nowMs - startedMs) / 1000);
     }
   }
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  if (h > 0) {
-    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return Math.max(0, totalSec);
+}
+
+function formatCalmFocusDuration(totalSec: number, isZh: boolean): string {
+  const mins = Math.floor(totalSec / 60);
+  if (mins < 1) {
+    return isZh ? '刚刚开始专注' : 'Just started';
   }
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  if (mins < 60) {
+    return isZh ? `已专注 ${mins} 分钟` : `Focused ${mins}m`;
+  }
+  const h = Math.floor(mins / 60);
+  const rem = mins % 60;
+  if (rem === 0) {
+    return isZh ? `已专注 ${h} 小时` : `Focused ${h}h`;
+  }
+  return isZh ? `已专注 ${h}h ${rem}m` : `Focused ${h}h ${rem}m`;
+}
+
+function formatCompactDuration(totalSec: number): string {
+  const mins = Math.floor(totalSec / 60);
+  if (mins < 60) return `${mins}m`;
+  const h = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem === 0 ? `${h}h` : `${h}h${rem}m`;
+}
+
+function getFocusDepthStage(mins: number, isZh: boolean): string {
+  if (mins < 15) return isZh ? '浅流' : 'Warming up';
+  if (mins < 30) return isZh ? '渐入' : 'In rhythm';
+  if (mins < 60) return isZh ? '深潜' : 'Deep focus';
+  return isZh ? '心流' : 'Flow state';
 }
 
 export const FocusedStrip: React.FC<FocusedStripProps> = ({
@@ -67,6 +94,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   onToggleFocus,
   onToggleComplete,
   onStopFocus,
+  onDelete,
   onSetFocusState,
   onJumpToSource,
   onToggleSubtask,
@@ -80,10 +108,11 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
 
   const hasRunning = focusedTasks.some((tk) => tk.focusStartedAt !== null);
 
+  // Refresh every 15s (minute-level visual bar heights, zero per-second ticking)
   useEffect(() => {
     if (!hasRunning) return;
     setNowMs(Date.now());
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
     return () => window.clearInterval(timer);
   }, [hasRunning]);
 
@@ -109,15 +138,8 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   );
 
   return (
-    <div
-      className="rounded-2xl px-2.5 py-2 space-y-2 shrink-0 transition-colors"
-      style={{
-        background:
-          'linear-gradient(155deg, var(--fp-accent-soft) 0%, rgba(5, 150, 105, 0.04) 100%)',
-        border: '1px solid var(--fp-accent-border)',
-      }}
-    >
-      <div className="flex items-center justify-between gap-2 text-[11.5px]" style={{ color: 'var(--fp-accent)' }}>
+    <div className="fp-focus-well px-2.5 py-2 space-y-2 shrink-0 transition-colors">
+      <div className="flex items-center justify-between gap-2 text-[11.5px]" style={{ color: 'var(--fp-text-2)' }}>
         <button
           type="button"
           onClick={onToggleCollapse}
@@ -129,7 +151,10 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
           ) : (
             <ChevronDown className="w-3.5 h-3.5 shrink-0" />
           )}
-          <span className="shrink-0">{isZh ? '专注中' : 'Focus'}</span>
+          <span className="inline-flex items-center gap-1.5 shrink-0" style={{ color: 'var(--fp-text)' }}>
+            {hasRunning && <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-emerald)' }} />}
+            <span>{isZh ? '专注中' : 'Focus'}</span>
+          </span>
           {collapsed && (
             <span
               className="truncate text-[11px] font-normal opacity-80"
@@ -149,7 +174,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
           }}
           title={
             isZh
-              ? `并行专注槽位：已占 ${focusedTasks.length}/${MAX_FOCUS_SLOTS}（${runningCount} 项计时中，${focusedTasks.length - runningCount} 项待切换）`
+              ? `并行专注槽位：已占 ${focusedTasks.length}/${MAX_FOCUS_SLOTS}（${runningCount} 项专注中，${focusedTasks.length - runningCount} 项待切换）`
               : `Parallel focus slots: ${focusedTasks.length}/${MAX_FOCUS_SLOTS} (${runningCount} running)`
           }
           aria-label={
@@ -175,7 +200,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
 
       {!collapsed && (
         <div
-          className={`space-y-1.5 overflow-y-auto fp-scroll ${
+          className={`space-y-1.5 overflow-y-auto fp-scroll p-0.5 -m-0.5 ${
             expandedTaskId ? 'max-h-[240px]' : 'max-h-[168px]'
           }`}
         >
@@ -213,13 +238,21 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
             const isHighlighted = highlightedTaskIds?.has(ft.id) ?? false;
             const isHero = running;
 
+            const focusedSec = computeFocusedSeconds(ft, nowMs);
+            const focusedMins = Math.floor(focusedSec / 60);
+            const estMin = ft.estimatedMin && ft.estimatedMin > 0 ? ft.estimatedMin : null;
+            const estProgressPct = estMin
+              ? Math.min(100, Math.max(focusedSec > 0 ? 8 : 4, Math.round((focusedSec / (estMin * 60)) * 100)))
+              : 0;
+            const overtimeMins = estMin && focusedMins > estMin ? focusedMins - estMin : 0;
+
             return (
               <div
                 key={ft.id}
                 className={`group/frow transition-[background-color,border-color,color,transform] ${
                   isHero
-                    ? 'fp-focus-hero rounded-[13px] pl-3 pr-2 py-2'
-                    : 'fp-focus-compact rounded-[11px] px-2 py-1.5'
+                    ? 'fp-focus-hero rounded-[14px] pl-3 pr-2 py-2'
+                    : 'fp-focus-compact rounded-[12px] px-2 py-1.5'
                 } ${fState === 'waiting' && !isHero ? 'opacity-75' : ''} ${
                   isHighlighted ? 'fp-ai-ripple' : ''
                 }`}
@@ -234,29 +267,19 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
               >
                 <div className="flex items-center justify-between gap-1.5">
                   <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                    {/* Unified Left Completion Circle */}
+                    {/* Click task row to toggle focus state */}
                     <button
                       type="button"
-                      onClick={() => onToggleComplete(ft)}
-                      className="group/fcheck fp-hit-target w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,transform] hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)] active:scale-90"
-                      style={{ borderColor: 'var(--fp-border-strong)' }}
-                      title={t.complete}
-                    >
-                      <Check
-                        className="w-2.5 h-2.5 opacity-0 group-hover/fcheck:opacity-100 transition-opacity"
-                        style={{ color: 'var(--fp-emerald)' }}
-                      />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setExpandedTaskId((cur) => (cur === ft.id ? null : ft.id))}
-                      aria-expanded={isExpanded}
+                      onClick={() => onToggleFocus(ft.id)}
                       className="flex items-center gap-1.5 min-w-0 flex-1 text-left group/ftitle cursor-pointer py-0.5"
                       title={
-                        locale === 'en'
-                          ? `${ft.title}\nClick to expand/collapse title & steps · Use ▶/⏸ to switch timer`
-                          : `${ft.title}\n单击展开/收起完整标题与子步骤｜点右侧 ▶/⏸ 切换计时`
+                        isHero
+                          ? isZh
+                            ? `${ft.title}\n点击暂停当前专注`
+                            : `${ft.title}\nClick to pause focus`
+                          : isZh
+                            ? `${ft.title}\n点击切换为当前专注任务`
+                            : `${ft.title}\nClick to switch focus here`
                       }
                     >
                       {!isHero && <FocusStatusGlyph focusState={fState} isRunning={running} size="sm" />}
@@ -282,112 +305,285 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
-                    {/* Live Timer Pill on Active Running Hero Card */}
-                    {isHero && (
-                      <span
-                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold tabular-nums shrink-0"
-                        style={{
-                          backgroundColor: 'var(--fp-emerald-soft)',
-                          border: '1px solid var(--fp-emerald-border)',
-                          color: 'var(--fp-emerald)',
-                        }}
-                        title={isZh ? '当前任务累计专注计时' : 'Live focus timer'}
-                      >
-                        <span className="fp-slot-pip fp-slot-pip-running !w-[6px] !h-[6px]" />
-                        <span>{formatLiveElapsed(ft, nowMs)}</span>
-                      </span>
-                    )}
-
-                    {!isHero && totalSubs > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setExpandedTaskId((cur) => (cur === ft.id ? null : ft.id))}
-                        className="rounded-md px-1.5 py-0.5 text-[11px] font-mono tabular-nums transition-colors"
-                        style={{
-                          backgroundColor: isExpanded ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
-                          color: isExpanded ? 'var(--fp-accent)' : 'var(--fp-text-3)',
-                        }}
-                        title={locale === 'en' ? 'Toggle subtasks' : '展开/收起子步骤'}
-                      >
-                        {doneSubs}/{totalSubs}
-                      </button>
-                    )}
-
-                    {showStateBadge && (
-                      <button
-                        type="button"
-                        onClick={() => onSetFocusState(ft.id, NEXT_STATE[fState])}
-                        className="rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-85"
-                        style={{
-                          backgroundColor:
-                            fState === 'needs_attention'
-                              ? 'var(--fp-emerald-soft)'
-                              : fState === 'waiting'
-                                ? 'var(--fp-card-subtle)'
-                                : 'var(--fp-accent-soft)',
-                          color:
-                            fState === 'needs_attention'
-                              ? 'var(--fp-emerald)'
-                              : fState === 'waiting'
-                                ? 'var(--fp-indigo)'
-                                : 'var(--fp-accent)',
-                        }}
-                        title={
-                          locale === 'en'
-                            ? 'Click to switch state: Focusing → Waiting → Needs Review'
-                            : '点击切换协同状态：专注中 → 等待回复/AI → 待确认'
-                        }
-                      >
-                        {stateLabel}
-                      </button>
-                    )}
-
-                    {hasSource && (
-                      <button
-                        type="button"
-                        onClick={() => onJumpToSource(ft.id)}
-                        className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-emerald-soft)]"
-                        style={{ color: 'var(--fp-emerald)' }}
-                        title={t.jumpSourceTitle(ft.sourceApp)}
-                      >
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => onToggleFocus(ft.id)}
-                      className="fp-hit-target p-1 rounded-lg transition-colors"
-                      style={
-                        isHero
-                          ? {
-                              backgroundColor: 'var(--fp-accent-soft)',
-                              color: 'var(--fp-accent)',
+                    {/* Hero (Running): Focus Intensity Bar Chart (zero seconds) + Persistent Complete ✓ + Pause ⏸ + Return ↓ */}
+                    {isHero ? (
+                      <>
+                        {showStateBadge && (
+                          <button
+                            type="button"
+                            onClick={() => onSetFocusState(ft.id, NEXT_STATE[fState])}
+                            className="rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-85"
+                            style={{
+                              backgroundColor:
+                                fState === 'needs_attention'
+                                  ? 'var(--fp-emerald-soft)'
+                                  : fState === 'waiting'
+                                    ? 'var(--fp-card-subtle)'
+                                    : 'var(--fp-accent-soft)',
+                              color:
+                                fState === 'needs_attention'
+                                  ? 'var(--fp-emerald)'
+                                  : fState === 'waiting'
+                                    ? 'var(--fp-indigo)'
+                                    : 'var(--fp-accent)',
+                            }}
+                            title={
+                              locale === 'en'
+                                ? 'Click to switch state: Focusing → Waiting → Needs Review'
+                                : '点击切换协同状态：专注中 → 等待回复/AI → 待确认'
                             }
-                          : { color: 'var(--fp-text-2)' }
-                      }
-                      title={running ? t.pause : t.resume}
-                      aria-label={running ? t.pause : t.resume}
-                    >
-                      {running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                    </button>
+                          >
+                            {stateLabel}
+                          </button>
+                        )}
 
-                    <button
-                      type="button"
-                      onClick={() => onStopFocus(ft.id)}
-                      className="fp-hit-target p-1 rounded-lg opacity-0 group-hover/frow:opacity-100 focus:opacity-100 hover:bg-[var(--fp-card-subtle)] transition-opacity"
-                      style={{ color: 'var(--fp-text-3)' }}
-                      title={locale === 'en' ? 'Return to Next queue' : '退回下方待排队'}
-                      aria-label={locale === 'en' ? 'Return to Next queue' : '退回下方待排队'}
-                    >
-                      <ArrowDownToLine className="w-3.5 h-3.5" />
-                    </button>
+                        {hasSource && (
+                          <button
+                            type="button"
+                            onClick={() => onJumpToSource(ft.id)}
+                            className="fp-hit-target fp-btn-icon fp-btn-icon-sm fp-btn-icon-hover-emerald"
+                            style={{ color: 'var(--fp-emerald)' }}
+                            title={t.jumpSourceTitle(ft.sourceApp)}
+                          >
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
+                        {/* Always-visible Complete ✓ (ONLY on actively running focus task) */}
+                        <button
+                          type="button"
+                          onClick={() => onToggleComplete(ft)}
+                          className="fp-hit-target fp-btn-icon fp-btn-icon-sm fp-btn-icon-emerald" 
+                          title={t.complete}
+                          aria-label={t.complete}
+                        >
+                          <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onToggleFocus(ft.id)}
+                          className="fp-hit-target fp-btn-icon fp-btn-icon-sm fp-btn-icon-accent" 
+                          title={t.pause}
+                          aria-label={t.pause}
+                        >
+                          <Pause className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onStopFocus(ft.id)}
+                          className="fp-hit-target fp-btn-icon fp-btn-icon-sm opacity-0 group-hover/frow:opacity-100 focus:opacity-100"
+                          style={{ color: 'var(--fp-text-3)' }}
+                          title={locale === 'en' ? 'Cancel focus (return to queue)' : '取消专注（退回待办）'}
+                          aria-label={locale === 'en' ? 'Cancel focus' : '取消专注'}
+                        >
+                          <ArrowDownToLine className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    ) : (
+                      /* Paused / Standby task in Focus list: quiet duration + Start Focus ▶, Cancel ↓, Delete 🗑 */
+                      <>
+                        {focusedMins >= 1 && (
+                          <span
+                            className="rounded-md px-1.5 py-0.5 text-[11px] font-mono tabular-nums"
+                            style={{
+                              backgroundColor: 'var(--fp-card-subtle)',
+                              color: 'var(--fp-text-3)',
+                            }}
+                            title={formatCalmFocusDuration(focusedSec, isZh)}
+                          >
+                            {formatCompactDuration(focusedSec)}
+                          </span>
+                        )}
+                        {totalSubs > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setExpandedTaskId((cur) => (cur === ft.id ? null : ft.id));
+                            }}
+                            className="rounded-md px-1.5 py-0.5 text-[11px] font-mono tabular-nums transition-colors"
+                            style={{
+                              backgroundColor: isExpanded ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+                              color: isExpanded ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                            }}
+                            title={locale === 'en' ? 'Toggle subtasks' : '展开/收起子步骤'}
+                          >
+                            {doneSubs}/{totalSubs}
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => onToggleFocus(ft.id)}
+                          className="fp-hit-target p-1 rounded-lg transition-colors hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]"
+                          style={{ color: 'var(--fp-text-2)' }}
+                          title={isZh ? '开始专注' : 'Start focus'}
+                          aria-label={isZh ? '开始专注' : 'Start focus'}
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onStopFocus(ft.id)}
+                          className="fp-hit-target p-1 rounded-lg opacity-65 group-hover/frow:opacity-100 focus:opacity-100 hover:bg-[var(--fp-card-subtle)] transition-opacity"
+                          style={{ color: 'var(--fp-text-3)' }}
+                          title={isZh ? '取消（退回待办队列）' : 'Cancel (return to queue)'}
+                          aria-label={isZh ? '取消专注' : 'Cancel focus'}
+                        >
+                          <ArrowDownToLine className="w-3.5 h-3.5" />
+                        </button>
+
+                        {onDelete && (
+                          <button
+                            type="button"
+                            onClick={() => onDelete(ft)}
+                            className="fp-hit-target p-1 rounded-lg opacity-0 group-hover/frow:opacity-100 focus:opacity-100 hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)] transition-[opacity,background-color,color]"
+                            style={{ color: 'var(--fp-text-3)' }}
+                            title={isZh ? '删除任务（可撤销）' : 'Delete task (undoable)'}
+                            aria-label={isZh ? '删除任务' : 'Delete task'}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </>
+                    )}
                   </div>
                 </div>
 
+                {/* Crafted Hero Focus Progress Telemetry Strip (calm minute-level, zero anxious seconds) */}
+                {isHero && (
+                  <div
+                    className="mt-2 rounded-[10px] px-2.5 py-2 space-y-1.5"
+                    style={{
+                      backgroundColor: 'var(--fp-card-subtle)',
+                      border: '1px solid var(--fp-border)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <div className="inline-flex items-center gap-1.5 min-w-0">
+                        <span
+                          className="fp-ripple-dot w-2 h-2 rounded-full shrink-0"
+                          style={{
+                            backgroundColor: overtimeMins > 0 ? 'var(--fp-amber)' : 'var(--fp-emerald)',
+                          }}
+                        />
+                        <span
+                          className="font-medium tabular-nums truncate"
+                          style={{ color: 'var(--fp-text)' }}
+                        >
+                          {formatCalmFocusDuration(focusedSec, isZh)}
+                        </span>
+                        {estMin && (
+                          <span
+                            className="font-mono tabular-nums shrink-0"
+                            style={{
+                              color: overtimeMins > 0 ? 'var(--fp-amber)' : 'var(--fp-text-3)',
+                            }}
+                          >
+                            {overtimeMins > 0
+                              ? isZh
+                                ? `· 超出 ${overtimeMins}m`
+                                : `· +${overtimeMins}m`
+                              : `/ ${estMin}m`}
+                          </span>
+                        )}
+                      </div>
+
+                      <span
+                        className="shrink-0 rounded-md px-1.5 py-[1px] text-[11px] font-medium tabular-nums"
+                        style={
+                          overtimeMins > 0
+                            ? {
+                                backgroundColor: 'var(--fp-amber-soft)',
+                                color: 'var(--fp-amber)',
+                              }
+                            : {
+                                backgroundColor: 'var(--fp-emerald-soft)',
+                                color: 'var(--fp-emerald)',
+                              }
+                        }
+                      >
+                        {estMin
+                          ? `${Math.min(999, Math.round((focusedSec / (estMin * 60)) * 100))}%`
+                          : getFocusDepthStage(focusedMins, isZh)}
+                      </span>
+                    </div>
+
+                    {estMin ? (
+                      /* Continuous Luminous Progress Rail when estimatedMin is set */
+                      <div
+                        className="h-[6px] w-full rounded-full overflow-hidden"
+                        style={{
+                          backgroundColor: 'var(--fp-border)',
+                        }}
+                      >
+                        <div
+                          className="fp-focus-shimmer h-full rounded-full transition-[width] duration-700"
+                          style={{
+                            width: `${estProgressPct}%`,
+                            background:
+                              overtimeMins > 0
+                                ? 'linear-gradient(90deg, var(--fp-emerald) 0%, var(--fp-amber) 100%)'
+                                : 'linear-gradient(90deg, var(--fp-accent) 0%, var(--fp-emerald) 100%)',
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      /* 4 x 15-Minute Rhythm Depth Capsules when no estimate is set */
+                      <div
+                        className="grid grid-cols-4 gap-1.5"
+                        title={
+                          isZh
+                            ? '每格代表 15 分钟专注深度（浅流 → 渐入 → 深潜 → 心流）'
+                            : 'Each block represents 15m of focus depth'
+                        }
+                      >
+                        {[0, 1, 2, 3].map((segIdx) => {
+                          const segStartSec = segIdx * 900;
+                          const segEndSec = (segIdx + 1) * 900;
+                          const isCompletedSeg = focusedSec >= segEndSec;
+                          const isActiveSeg =
+                            focusedSec >= segStartSec && focusedSec < segEndSec;
+                          const isOverflowLast = segIdx === 3 && focusedSec >= 3600;
+                          const fillPct = isCompletedSeg || isOverflowLast
+                            ? 100
+                            : isActiveSeg
+                              ? Math.max(18, Math.round(((focusedSec - segStartSec) / 900) * 100))
+                              : 0;
+
+                          return (
+                            <div
+                              key={segIdx}
+                              className="h-[6px] rounded-full overflow-hidden"
+                              style={{ backgroundColor: 'var(--fp-border)' }}
+                            >
+                              {fillPct > 0 && (
+                                <div
+                                  className={`h-full rounded-full transition-[width] duration-700 ${
+                                    isActiveSeg || isOverflowLast ? 'fp-focus-shimmer' : ''
+                                  }`}
+                                  style={{
+                                    width: `${fillPct}%`,
+                                    background:
+                                      'linear-gradient(90deg, var(--fp-accent) 0%, var(--fp-emerald) 100%)',
+                                    opacity: isCompletedSeg ? 0.88 : 1,
+                                  }}
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Hero Card Next Subtask Strip + Micro Segmented Progress Bars */}
                 {isHero && totalSubs > 0 && !isExpanded && (
-                  <div className="mt-1.5 pl-5 pr-0.5 flex items-center justify-between gap-2 text-[11px]">
+                  <div className="mt-1.5 pl-0.5 pr-0.5 flex items-center justify-between gap-2 text-[11px]">
                     {nextStep ? (
                       <div className="flex items-center gap-1.5 min-w-0 flex-1">
                         <button
