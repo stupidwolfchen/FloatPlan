@@ -2,8 +2,6 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import {
   AlertTriangle,
   ArrowDownUp,
-  Bell,
-  BellOff,
   Calendar,
   CalendarClock,
   Check,
@@ -18,7 +16,6 @@ import {
   Moon,
   Repeat,
   Play,
-  Plus,
   Power,
   RotateCcw,
   Settings as SettingsIcon,
@@ -26,11 +23,9 @@ import {
   Sun,
   Trash2,
   X,
-  Zap,
 } from 'lucide-react';
-import type { AiActivityEvent, AppSnapshot, FocusState, InlineTaskAlert, PeriodicReminder, Priority, RecurrenceRule, Settings, Task } from '../types';
+import type { AiActivityEvent, AppSnapshot, FocusState, InlineTaskAlert, PeriodicReminder, Settings, Task } from '../types';
 import { api } from '../lib/api';
-import { useImeGuard } from '../lib/ime';
 import { useAnimatedPresence } from '../lib/useAnimatedPresence';
 import {
   loadAppearancePrefs,
@@ -38,8 +33,6 @@ import {
   saveAppearancePrefs,
   subscribeAppearance,
   type AppearanceMode,
-  getPriorityOptions,
-  isPrioritySelected,
   type PetDisplayMode,
   type PetVariantId,
 } from '../lib/appearance';
@@ -48,28 +41,19 @@ import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import {
   formatRecurrenceWithWeekday,
   getProjectedRecurringTasksForDate,
-  getWeekdayIndex,
-  RECURRENCE_OPTIONS,
-  resolveDateForWeekday,
-  WEEKDAY_OPTIONS,
 } from '../lib/recurrence';
 import { ambientSound, type AmbientSoundState } from '../lib/ambientSound';
 import { hasPendingOnboardingTasks } from '../lib/onboarding';
 import { AmbientSoundPopover } from './AmbientSoundPopover';
-import {
-  parseQuickCaptureInput,
-  removeTimeTokensFromInput,
-  replacePriorityTokenInInput,
-} from '../lib/nlp';
+import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
 import { isRemindersMuted } from '../lib/reminders';
-import { formatShortcutDisplay, isMacPlatform } from '../lib/shortcuts';
+import { formatShortcutDisplay } from '../lib/shortcuts';
 import {
   formatDueTime,
   formatMinutesToHoursInput,
   isTaskOverdue,
   isTaskUrgentSoon,
   sortTasks,
-  formatMinutesCompact,
 } from '../lib/sorting';
 const QuickCaptureModal = React.lazy(() =>
   import('./QuickCaptureModal').then((m) => ({ default: m.QuickCaptureModal })),
@@ -85,7 +69,6 @@ const ExitRitualModal = React.lazy(() =>
 );
 import {
   buildIsoFromLocalDateTime,
-  TimeRangePicker,
   toLocalDateStr,
   toLocalTimeStr,
 } from './TimeRangePicker';
@@ -100,7 +83,7 @@ const CalendarView = React.lazy(() =>
 );
 import { FocusedStrip } from './panel/FocusedStrip';
 import { RolloverBanner } from './panel/RolloverBanner';
-import { resolveNewTaskSchedule, resolveTaskScheduleUpdate } from '../lib/taskSchedule';
+import { resolveTaskScheduleUpdate } from '../lib/taskSchedule';
 import { PRIORITY_BADGE, TaskCard, type TaskEditDraft } from './panel/TaskCard';
 const TrajectoryView = React.lazy(() =>
   import('./panel/TrajectoryView').then((m) => ({ default: m.TrajectoryView })),
@@ -211,7 +194,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [showAmbientPopover, setShowAmbientPopover] = useState(false);
   const [ambientState, setAmbientState] = useState<AmbientSoundState>(() => ambientSound.getState());
   useEffect(() => ambientSound.subscribe(setAmbientState), []);
-  const [draftRecurrence, setDraftRecurrence] = useState<RecurrenceRule | null>(null);
   const [appearanceMode, setAppearanceMode] = useState<AppearanceMode>(
     () => loadAppearancePrefs().mode,
   );
@@ -263,13 +245,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     return () => window.clearTimeout(tid);
   }, []);
 
-  const [inlineInput, setInlineInput] = useState('');
-  const [showRangeOptions, setShowRangeOptions] = useState(false);
-  const [draftPriority, setDraftPriority] = useState<Priority | null>(null);
-  const [draftStartDate, setDraftStartDate] = useState('');
-  const [draftStartTime, setDraftStartTime] = useState('');
-  const [draftDueDate, setDraftDueDate] = useState('');
-  const [draftDueTime, setDraftDueTime] = useState('');
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<TaskEditDraft>(EMPTY_EDIT_DRAFT);
   const [copiedTaskId, setCopiedTaskId] = useState<string | null>(null);
@@ -277,7 +252,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
   const [focusStripCollapsed, setFocusStripCollapsed] = useState(false);
   const [completedListOpen, setCompletedListOpen] = useState(false);
-  const [upcomingListOpen, setUpcomingListOpen] = useState(true);
+  const [upcomingListOpen, setUpcomingListOpen] = useState(false);
   const [deletedListOpen, setDeletedListOpen] = useState(false);
   const [recentlyMovedIds, setRecentlyMovedIds] = useState<Set<string>>(new Set());
   const [relayCandidate, setRelayCandidate] = useState<Task | null>(null);
@@ -286,7 +261,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [draggedId, setDraggedId] = useState<string | null>(null);
 
   const inlineInputRef = useRef<HTMLInputElement>(null);
-  const { imeInputProps, isImeEvent } = useImeGuard();
+  const [inlinePrefill, setInlinePrefill] = useState<{ text: string; nonce: number } | null>(null);
   const aiLogRef = useRef<HTMLDivElement>(null);
   const muteMenuRef = useRef<HTMLDivElement>(null);
   const viewTabRefs = useRef<Record<'today' | 'calendar' | 'trajectory', HTMLButtonElement | null>>({
@@ -510,103 +485,24 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     void api.startWindowDrag();
   };
 
-  const inlineParsed = useMemo(
-    () => parseQuickCaptureInput(inlineInput, new Date(), settings.rolloverHour, locale),
-    [inlineInput, settings.rolloverHour, locale],
-  );
-  const hasInlinePriorityToken = inlineParsed.tokens.some((tok) => tok.kind === 'priority');
-  const effectiveDraftPriority: Priority =
-    draftPriority ?? (hasInlinePriorityToken ? inlineParsed.priority : 'P2');
-
-
-  const inlineScheduleSummary = useMemo(() => {
-    if (draftStartTime && draftDueTime) return `${draftStartTime}→${draftDueTime}`;
-    if (draftStartTime) return `${draftStartDate && draftStartDate !== logicalToday ? `${draftStartDate.slice(5)} ` : ''}${draftStartTime}`;
-    if (draftDueTime) return `${draftDueDate && draftDueDate !== logicalToday ? `${draftDueDate.slice(5)} ` : ''}${draftDueTime}`;
-    const timeTok = inlineParsed.tokens.find((tok) => tok.kind === 'timeRange');
-    const dateTok = inlineParsed.tokens.find((tok) => tok.kind === 'date');
-    if (dateTok && timeTok) return `${dateTok.label} ${timeTok.label}`;
-    if (timeTok) return timeTok.label;
-    if (dateTok) return dateTok.label;
-    return null;
-  }, [draftStartDate, draftStartTime, draftDueDate, draftDueTime, logicalToday, inlineParsed.tokens]);
-
-  const is1800Active =
-    draftDueTime === '18:00' ||
-    (!draftDueTime && inlineParsed.tokens.some((tok) => tok.kind === 'timeRange' && tok.label.includes('18:00')));
-
-  const handleSelectDraftPriority = (target: Priority) => {
-    const synced = replacePriorityTokenInInput(inlineInput, target);
-    if (synced.replaced) {
-      setInlineInput(synced.text);
-      setDraftPriority(null);
-    } else {
-      setDraftPriority(target);
-    }
-    inlineInputRef.current?.focus();
-  };
-
-  const handleToggle1800 = () => {
-    const hasInlineTime = inlineParsed.tokens.some((tok) => tok.kind === 'timeRange');
-    if (is1800Active) {
-      setDraftDueTime('');
-      if (hasInlineTime) {
-        setInlineInput(removeTimeTokensFromInput(inlineInput));
-      }
-    } else {
-      if (hasInlineTime) {
-        setInlineInput(removeTimeTokensFromInput(inlineInput));
-      }
-      setDraftDueTime('18:00');
-      if (!draftDueDate) setDraftDueDate(draftStartDate || logicalToday);
-    }
-    inlineInputRef.current?.focus();
-  };
-
-  const handleInlineSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isImeEvent()) return;
-    const parsed = parseQuickCaptureInput(inlineInput, new Date(), settings.rolloverHour, locale);
-    if (!parsed.title.trim()) return;
-
-    const parsedHasPriority = parsed.tokens.some((tok) => tok.kind === 'priority');
-    const effectivePriority = draftPriority ?? (parsedHasPriority ? parsed.priority : 'P2');
-    const resolved = resolveNewTaskSchedule(
-      {
-        startDate: draftStartDate,
-        startTime: draftStartTime,
-        dueDate: draftDueDate,
-        dueTime: draftDueTime,
-      },
-      {
-        scheduledDate: parsed.scheduledDate,
-        startAt: parsed.startAt,
-        dueAt: parsed.dueAt,
-      },
-      logicalToday,
-    );
-
+  const handleInlineUnifiedCapture = async (payload: UnifiedCapturePayload) => {
     const created = await api.createTask({
-      title: parsed.title,
-      priority: effectivePriority,
-      estimatedMin: parsed.estimatedMin,
-      startAt: resolved.startAt,
-      dueAt: resolved.dueAt,
-      scheduledDate: resolved.scheduledDate,
-      recurrence: draftRecurrence ?? parsed.recurrence,
+      title: payload.title,
+      priority: payload.priority,
+      estimatedMin: payload.estimatedMin,
+      startAt: payload.startAt,
+      dueAt: payload.dueAt,
+      scheduledDate: payload.scheduledDate,
+      recurrence: payload.recurrence ?? null,
+      notes: payload.note ?? null,
     });
     if (created.scheduledDate > logicalToday) {
       setUpcomingListOpen(true);
     }
-    setInlineInput('');
-    setDraftPriority(null);
-    setDraftRecurrence(null);
-    setDraftStartDate('');
-    setDraftStartTime('');
-    setDraftDueDate('');
-    setDraftDueTime('');
-    setShowRangeOptions(false);
     await onRefresh();
+    if (payload.focusImmediately && created.scheduledDate === logicalToday) {
+      await onToggleFocus(created.id);
+    }
   };
 
   const applyQuickMute = (mode: '1h' | '2h' | 'today' | 'forever' | 'off') => {
@@ -852,18 +748,34 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   };
 
   const handleCalendarQuickAdd = async (
-    dateStr: string,
-    title: string,
+    payload: UnifiedCapturePayload,
     kind: 'start' | 'due',
   ) => {
-    await api.createTask({
-      title,
-      priority: 'P2',
-      scheduledDate: dateStr,
-      startAt: kind === 'start' ? buildIsoFromLocalDateTime(dateStr, '09:00') : null,
-      dueAt: kind === 'due' ? buildIsoFromLocalDateTime(dateStr, '18:00') : null,
+    const hasExplicitTime = Boolean(payload.startAt || payload.dueAt);
+    const startAt = hasExplicitTime
+      ? payload.startAt
+      : kind === 'start'
+        ? buildIsoFromLocalDateTime(payload.scheduledDate, '09:00')
+        : null;
+    const dueAt = hasExplicitTime
+      ? payload.dueAt
+      : kind === 'due'
+        ? buildIsoFromLocalDateTime(payload.scheduledDate, '18:00')
+        : null;
+    const created = await api.createTask({
+      title: payload.title,
+      priority: payload.priority,
+      estimatedMin: payload.estimatedMin,
+      scheduledDate: payload.scheduledDate,
+      startAt,
+      dueAt,
+      recurrence: payload.recurrence ?? null,
+      notes: payload.note ?? null,
     });
     await onRefresh();
+    if (payload.focusImmediately) {
+      await onToggleFocus(created.id);
+    }
   };
 
   return (
@@ -996,27 +908,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
-            {(() => {
-              const globalShortcut = formatShortcutDisplay(settings.shortcutQuickCapture, { compact: true });
-              const inPanelShortcut = isMacPlatform() ? '⌘K' : 'Ctrl+K';
-              const displayKey = globalShortcut || inPanelShortcut;
-              return (
-                <button
-                  type="button"
-                  onClick={() => setQuickCaptureOpen(true)}
-                  className="p-1.5 rounded-lg transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
-                  style={{ color: 'var(--fp-accent)' }}
-                  title={
-                    isZh
-                      ? `快速录入 (${displayKey})`
-                      : `Quick Capture (${displayKey})`
-                  }
-                  aria-label={isZh ? '快速录入' : 'Quick Capture'}
-                >
-                  <Zap className="w-3.5 h-3.5" />
-                </button>
-              );
-            })()}
             {(enableClickThroughLock || clickThrough) && (
               <button
                 type="button"
@@ -1031,96 +922,50 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 <Lock className="w-3.5 h-3.5" />
               </button>
             )}
-            <div ref={muteMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAiLog(false);
-                  setShowMuteMenu((m) => !m);
-                }}
-                className="p-1.5 rounded-lg transition-colors"
-                style={{
-                  backgroundColor: muted ? 'var(--fp-rose-soft)' : 'transparent',
-                  color: muted ? 'var(--fp-rose)' : 'var(--fp-text-2)',
-                }}
-                title={muted ? t.muteTitleMuted : t.muteTitleActive}
-              >
-                {muted ? <BellOff className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
-              </button>
-              {showMuteMenu && (
-                <div className="absolute right-0 top-8 z-30 w-36 rounded-xl glass-surface p-1.5 shadow-xl flex flex-col gap-0.5 text-[11px] fp-surface-enter">
-                  <button
-                    type="button"
-                    onClick={() => applyQuickMute('1h')}
-                    className="rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
-                    style={{ color: 'var(--fp-text)' }}
-                  >
-                    {t.mute1h}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyQuickMute('2h')}
-                    className="rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
-                    style={{ color: 'var(--fp-text)' }}
-                  >
-                    {t.mute2h}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyQuickMute('today')}
-                    className="rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
-                    style={{ color: 'var(--fp-text)' }}
-                  >
-                    {t.muteToday}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyQuickMute('forever')}
-                    className="rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
-                    style={{ color: 'var(--fp-text)' }}
-                  >
-                    {t.muteForever}
-                  </button>
-                  {muted && (
-                    <button
-                      type="button"
-                      onClick={() => applyQuickMute('off')}
-                      className="rounded-lg px-2 py-1 text-left mt-0.5 font-medium"
-                      style={{
-                        backgroundColor: 'var(--fp-accent-soft)',
-                        color: 'var(--fp-accent)',
-                      }}
-                    >
-                      {t.muteOff}
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
             <button
               type="button"
-              onClick={() => setShowAmbientPopover((v) => !v)}
+              onClick={() => {
+                setShowAiLog(false);
+                setShowAmbientPopover((v) => !v);
+              }}
               className="relative p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)]"
               style={{
                 backgroundColor: presentationDnd
                   ? 'var(--fp-amber-soft)'
-                  : showAmbientPopover || ambientState.kind !== 'off'
-                    ? 'var(--fp-emerald-soft)'
-                    : 'transparent',
+                  : muted
+                    ? 'var(--fp-rose-soft)'
+                    : showAmbientPopover || ambientState.kind !== 'off'
+                      ? 'var(--fp-emerald-soft)'
+                      : 'transparent',
                 color: presentationDnd
                   ? 'var(--fp-amber)'
-                  : ambientState.kind !== 'off'
-                    ? 'var(--fp-emerald)'
-                    : 'var(--fp-text-2)',
+                  : muted
+                    ? 'var(--fp-rose)'
+                    : ambientState.kind !== 'off'
+                      ? 'var(--fp-emerald)'
+                      : 'var(--fp-text-2)',
               }}
-              title={isZh ? '环境音与免打扰' : 'Ambient & DND'}
-              aria-label={isZh ? '微澜待办沉浸' : 'Immersion'}
+              title={
+                muted
+                  ? isZh
+                    ? '专注氛围与免打扰（提醒已静音）'
+                    : 'Ambient & Quiet Mode (Alerts muted)'
+                  : isZh
+                    ? '专注氛围、提醒静音与投屏免打扰'
+                    : 'Ambient sound, quiet mode & DND'
+              }
+              aria-label={isZh ? '专注氛围与免打扰' : 'Ambient & DND'}
             >
               <Headphones className="w-3.5 h-3.5" />
               {presentationDnd ? (
                 <span
                   className="absolute right-1 bottom-1 w-1.5 h-1.5 rounded-full"
                   style={{ backgroundColor: 'var(--fp-amber)' }}
+                />
+              ) : muted ? (
+                <span
+                  className="absolute right-1 bottom-1 w-1.5 h-1.5 rounded-full"
+                  style={{ backgroundColor: 'var(--fp-rose)' }}
                 />
               ) : ambientState.kind !== 'off' && !ambientState.mutedByDnd ? (
                 <span
@@ -1323,45 +1168,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   <span>{isZh ? '轨迹' : 'Journey'}</span>
                 </button>
               </div>
-              {activeView === 'today' && (
-                <button
-                  type="button"
-                  onClick={toggleSortMode}
-                  className="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-[10.5px] font-medium transition-colors shrink-0 hover:bg-[var(--fp-accent-soft)]"
-                  style={{
-                    backgroundColor:
-                      settings.sortMode === 'smart'
-                        ? 'var(--fp-accent-soft)'
-                        : 'var(--fp-card-subtle)',
-                    border: `1px solid ${
-                      settings.sortMode === 'smart'
-                        ? 'var(--fp-accent-border)'
-                        : 'var(--fp-border)'
-                    }`,
-                    color: settings.sortMode === 'smart' ? 'var(--fp-accent)' : 'var(--fp-text-3)',
-                  }}
-                  title={t.sortTitle}
-                  aria-label={t.sortTitle}
-                >
-                  <ArrowDownUp className="w-3 h-3" />
-                  <span>
-                    {settings.sortMode === 'smart'
-                      ? isZh
-                        ? '智能'
-                        : 'Smart'
-                      : isZh
-                        ? '手动'
-                        : 'Manual'}
-                  </span>
-                </button>
-              )}
+
               </div>
 
               {/* Interactive Pure-Graphic Dual Trigger: Focus Ring + Wave | Completed Gems */}
               <button
                 type="button"
                 onClick={() => setRhythmOpen((o) => !o)}
-                className="inline-flex items-center gap-2 rounded-xl px-2.5 py-1 transition-all"
+                className="inline-flex items-center gap-2 rounded-xl px-2.5 py-1 transition-[background-color,border-color,color,opacity]"
                 style={{
                   backgroundColor: rhythmOpen ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
                   border: `1px solid ${rhythmOpen ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
@@ -1396,7 +1210,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     {rhythmBars.slice(0, 4).map((pct, i) => (
                       <span
                         key={i}
-                        className="w-[2.5px] rounded-full transition-all duration-300"
+                        className="w-[2.5px] rounded-full transition-[height,background-color] duration-300"
                         style={{
                           height: `${Math.max(28, pct)}%`,
                           backgroundColor: 'var(--fp-accent)',
@@ -1484,14 +1298,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           strokeLinecap="round"
                           strokeDasharray={drawerRingCirc}
                           strokeDashoffset={drawerRingCirc * (1 - Math.max(0.06, ringProgress))}
-                          className="transition-all duration-500"
+                          className="transition-[stroke-dashoffset,height,background-color] duration-500"
                         />
                       </svg>
                       <div className="flex-1 flex items-end justify-end gap-1.5 h-9 pr-1">
                         {rhythmBars.map((pct, idx) => (
                           <span
                             key={idx}
-                            className="w-[6px] rounded-full transition-all duration-500"
+                            className="w-[6px] rounded-full transition-[stroke-dashoffset,height,background-color] duration-500"
                             style={{
                               height: `${pct}%`,
                               backgroundColor: 'var(--fp-accent)',
@@ -1770,6 +1584,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   <CalendarView
                     tasks={calendarTasks}
                     logicalToday={logicalToday}
+                    rolloverHour={settings.rolloverHour}
                     locale={locale}
                     onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
                     onRestoreTask={(tk) => void api.setTaskCompleted(tk.id, false).then(onRefresh)}
@@ -1929,345 +1744,60 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 )}
 
                 {/* Inline Capture with Persistent Hints Below Input */}
-                <form onSubmit={handleInlineSubmit} className="space-y-1.5 shrink-0">
-                  <div className="flex items-center gap-1.5">
-                    <div
-                      className="flex-1 min-w-0 flex items-center gap-1.5 rounded-xl px-3 py-1.5 transition-all"
-                      style={{
-                        backgroundColor: 'var(--fp-input-bg)',
-                        border: `1px solid ${
-                          effectiveDraftPriority === 'P0'
-                            ? 'var(--fp-rose-border)'
-                            : effectiveDraftPriority === 'P1'
-                              ? 'var(--fp-amber-border)'
-                              : effectiveDraftPriority === 'P2'
-                                ? 'var(--fp-accent-border)'
-                                : 'var(--fp-border-strong)'
-                        }`,
-                      }}
-                    >
-                      <input
-                        ref={inlineInputRef}
-                        type="text"
-                        value={inlineInput}
-                        onChange={(e) => {
-                          const nextVal = e.target.value;
-                          const nextParsed = parseQuickCaptureInput(
-                            nextVal,
-                            new Date(),
-                            settings.rolloverHour,
-                            locale,
-                          );
-                          const nextHasPriority = nextParsed.tokens.some(
-                            (tok) => tok.kind === 'priority',
-                          );
-                          const nextHasTime = nextParsed.tokens.some(
-                            (tok) => tok.kind === 'timeRange',
-                          );
-                          setInlineInput(nextVal);
-                          if (!nextVal.trim() || nextHasPriority || hasInlinePriorityToken) {
-                            setDraftPriority(null);
-                          }
-                          if (nextHasTime) {
-                            setDraftStartTime('');
-                            setDraftDueTime('');
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && isImeEvent(e)) {
-                            e.preventDefault();
-                          }
-                        }}
-                        {...imeInputProps}
-                        placeholder={isZh ? '记下一件要做的事…（支持 P0-P3 / 18:00 / 30m）' : 'Add a task… (try P0-P3 / 18:00 / 30m)'}
-                        className="flex-1 min-w-0 bg-transparent py-0.5 text-xs focus:outline-none"
-                        style={{ color: 'var(--fp-text)' }}
-                      />
-                      {inlineParsed.estimatedMin && (
-                        <span
-                          className="shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[9.5px] fp-surface-enter"
-                          style={{
-                            backgroundColor: 'var(--fp-accent-soft)',
-                            color: 'var(--fp-accent)',
-                          }}
-                        >
-                          {formatMinutesCompact(inlineParsed.estimatedMin)}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={!inlineInput.trim()}
-                      className="shrink-0 rounded-xl p-2 disabled:opacity-40 transition-opacity"
-                      style={{
-                        backgroundColor: 'var(--fp-accent-soft)',
-                        border: '1px solid var(--fp-accent-border)',
-                        color: 'var(--fp-accent)',
-                      }}
-                      title={t.addTaskBtn}
-                    >
-                      <Plus className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {/* Live Bidirectional Quick-Tag Bar (Input ↔ Tags stay in sync) */}
-                  <div className="flex items-center justify-between gap-1">
-                    <div className="flex items-center gap-1 flex-wrap">
-                      <div
-                        className="inline-flex items-center gap-0.5 rounded-lg p-0.5"
-                        style={{
-                          backgroundColor: 'var(--fp-card-subtle)',
-                          border: '1px solid var(--fp-border)',
-                        }}
-                        role="radiogroup"
-                        aria-label={isZh ? '任务优先级' : 'Task priority'}
-                      >
-                        {getPriorityOptions('code', locale).map((opt) => {
-                          const active = isPrioritySelected(
-                            effectiveDraftPriority,
-                            opt.value,
-                            'code',
-                          );
-                          return (
-                            <button
-                              key={opt.value}
-                              type="button"
-                              role="radio"
-                              aria-checked={active}
-                              onClick={() => handleSelectDraftPriority(opt.value)}
-                              className={`rounded-md border px-1.5 py-0.5 text-[10px] font-mono transition-all ${
-                                active
-                                  ? PRIORITY_BADGE[opt.value]
-                                  : 'border-transparent text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
-                              }`}
-                              title={opt.label}
-                            >
-                              {opt.short}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleToggle1800}
-                        className="rounded-md border px-1.5 py-0.5 font-mono text-[10px] transition-colors"
-                        style={
-                          is1800Active
-                            ? {
-                                backgroundColor: 'var(--fp-accent-soft)',
-                                borderColor: 'var(--fp-accent-border)',
-                                color: 'var(--fp-accent)',
-                                fontWeight: 500,
-                              }
-                            : {
-                                backgroundColor: 'var(--fp-card-subtle)',
-                                borderColor: 'transparent',
-                                color: 'var(--fp-text-3)',
-                              }
-                        }
-                      >
-                        18:00
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const cur = draftRecurrence ?? inlineParsed.recurrence;
-                          const idx = cur ? RECURRENCE_OPTIONS.indexOf(cur) : -1;
-                          const nextRule =
-                            idx === RECURRENCE_OPTIONS.length - 1 ? null : RECURRENCE_OPTIONS[idx + 1];
-                          setDraftRecurrence(nextRule);
-                          if (nextRule && !draftStartTime && !draftDueTime && !inlineParsed.startAt && !inlineParsed.dueAt) {
-                            setDraftStartTime('09:30');
-                            if (!draftStartDate) setDraftStartDate(inlineParsed.scheduledDate || logicalToday);
-                          }
-                        }}
-                        className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] transition-colors"
-                        style={
-                          (draftRecurrence ?? inlineParsed.recurrence)
-                            ? {
-                                backgroundColor: 'var(--fp-amber-soft)',
-                                borderColor: 'var(--fp-amber-border)',
-                                color: 'var(--fp-amber)',
-                                fontWeight: 500,
-                              }
-                            : {
-                                backgroundColor: 'var(--fp-card-subtle)',
-                                borderColor: 'transparent',
-                                color: 'var(--fp-text-3)',
-                              }
-                        }
-                        title={isZh ? '点击切换重复周期（每日 / 工作日 / 每周）' : 'Cycle repeat (Daily / Weekdays / Weekly)'}
-                      >
-                        <Repeat className="w-2.5 h-2.5" />
-                        <span>
-                          {(draftRecurrence ?? inlineParsed.recurrence)
-                            ? formatRecurrenceWithWeekday(
-                                draftRecurrence ?? inlineParsed.recurrence,
-                                draftStartDate || inlineParsed.scheduledDate || logicalToday,
-                                locale,
-                              )
-                            : isZh
-                              ? '重复'
-                              : 'Repeat'}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowRangeOptions((v) => !v)}
-                        className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] transition-colors"
-                        style={
-                          showRangeOptions || inlineScheduleSummary
-                            ? {
-                                backgroundColor: 'var(--fp-accent-soft)',
-                                borderColor: 'var(--fp-accent-border)',
-                                color: 'var(--fp-accent)',
-                                fontWeight: 500,
-                              }
-                            : {
-                                backgroundColor: 'var(--fp-card-subtle)',
-                                borderColor: 'transparent',
-                                color: 'var(--fp-text-3)',
-                              }
-                        }
-                      >
-                        <CalendarClock className="w-2.5 h-2.5" />
-                        <span>{inlineScheduleSummary ?? (isZh ? '起止' : 'Schedule')}</span>
-                      </button>
-                    </div>
-                    <span className="text-[10px] font-mono shrink-0" style={{ color: 'var(--fp-text-3)' }}>
-                      ↵ {isZh ? '回车添加' : 'Enter'}
-                    </span>
-                  </div>
-
-                  {(draftRecurrence ?? inlineParsed.recurrence) && (
-                    <div
-                      className="rounded-xl px-2.5 py-1.5 space-y-1.5"
-                      style={{
-                        backgroundColor: 'var(--fp-amber-soft)',
-                        border: '1px solid var(--fp-amber-border)',
-                      }}
-                    >
-                      {(draftRecurrence ?? inlineParsed.recurrence) === 'weekly' && (
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-[10px] font-medium shrink-0" style={{ color: 'var(--fp-text-2)' }}>
-                            {isZh ? '每周提醒日' : 'Weekly day'}
-                          </span>
-                          <div className="inline-flex items-center gap-0.5">
-                            {WEEKDAY_OPTIONS.map((wd) => {
-                              const active =
-                                getWeekdayIndex(draftStartDate || inlineParsed.scheduledDate || logicalToday) === wd.value;
-                              return (
-                                <button
-                                  key={wd.value}
-                                  type="button"
-                                  onClick={() => {
-                                    const nextDate = resolveDateForWeekday(logicalToday, wd.value);
-                                    setDraftStartDate(nextDate);
-                                    if (draftDueTime) setDraftDueDate(nextDate);
-                                  }}
-                                  className="w-5 h-5 rounded-md text-[10px] font-medium transition-colors"
-                                  style={
-                                    active
-                                      ? {
-                                          backgroundColor: 'var(--fp-amber)',
-                                          color: 'var(--fp-on-amber)',
-                                        }
-                                      : {
-                                          backgroundColor: 'var(--fp-card)',
-                                          color: 'var(--fp-text-2)',
-                                        }
-                                  }
-                                >
-                                  {isZh ? wd.zh : wd.en.slice(0, 2)}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="text-[10px] font-medium shrink-0" style={{ color: 'var(--fp-text-2)' }}>
-                          {isZh ? '提醒时间' : 'Reminder'}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          {(['09:00', '14:00', '18:00'] as const).map((preset) => (
-                            <button
-                              key={preset}
-                              type="button"
-                              onClick={() => {
-                                setDraftStartTime(preset);
-                                if (!draftStartDate) setDraftStartDate(logicalToday);
-                              }}
-                              className="rounded-md px-1.5 py-0.5 font-mono text-[9.5px] transition-colors"
-                              style={{
-                                backgroundColor:
-                                  draftStartTime === preset ? 'var(--fp-amber)' : 'var(--fp-card)',
-                                color: draftStartTime === preset ? 'var(--fp-on-amber)' : 'var(--fp-text-2)',
-                              }}
-                            >
-                              {preset}
-                            </button>
-                          ))}
-                          <input
-                            type="time"
-                            value={draftStartTime}
-                            onChange={(e) => {
-                              setDraftStartTime(e.target.value);
-                              if (!draftStartDate) setDraftStartDate(logicalToday);
-                            }}
-                            className="rounded-md px-1.5 py-0.5 font-mono text-[10px] focus:outline-none"
-                            style={{
-                              backgroundColor: 'var(--fp-card)',
-                              border: '1px solid var(--fp-border-strong)',
-                              color: 'var(--fp-text)',
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {showRangeOptions && (
-                    <div
-                      className="rounded-xl p-2 space-y-1.5 text-[11px] fp-surface-enter"
-                      style={{
-                        backgroundColor: 'var(--fp-card)',
-                        border: '1px solid var(--fp-border-strong)',
-                      }}
-                    >
-                      <TimeRangePicker
-                        locale={locale}
-                        logicalToday={logicalToday}
-                        startDate={draftStartDate}
-                        startTime={draftStartTime}
-                        dueDate={draftDueDate}
-                        dueTime={draftDueTime}
-                        estimatedMin={null}
-                        onChangeRange={(next) => {
-                          if (
-                            (next.startTime || next.dueTime) &&
-                            inlineParsed.tokens.some((tok) => tok.kind === 'timeRange')
-                          ) {
-                            setInlineInput(removeTimeTokensFromInput(inlineInput));
-                          }
-                          setDraftStartDate(next.startDate);
-                          setDraftStartTime(next.startTime);
-                          setDraftDueDate(next.dueDate);
-                          setDraftDueTime(next.dueTime);
-                        }}
-                      />
-                    </div>
-                  )}
-                </form>
+                {/* Unified Inline Capture Bar with Progressive Disclosure */}
+                <TaskCaptureBar
+                  variant="inline"
+                  collapsibleControls
+                  locale={locale}
+                  rolloverHour={settings.rolloverHour}
+                  logicalToday={logicalToday}
+                  inputRef={inlineInputRef}
+                  prefillRequest={inlinePrefill}
+                  onCapture={handleInlineUnifiedCapture}
+                />
 
                 {/* Scrollable Queued Task List (Next — zero duplication with FocusedStrip) + Collapsible Completed */}
                 <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden fp-scroll space-y-1.5 pr-0.5">
-                  {focusedTasks.length > 0 && queuedTasks.length > 0 && (
+                  {queuedTasks.length > 0 && (
                     <div
                       className="flex items-center justify-between px-1 pt-0.5 text-[10.5px] font-medium"
                       style={{ color: 'var(--fp-text-3)' }}
                     >
-                      <span>{isZh ? `接下来 · ${queuedTasks.length}` : `Next · ${queuedTasks.length}`}</span>
+                      <span>
+                        {focusedTasks.length > 0
+                          ? isZh
+                            ? `接下来 · ${queuedTasks.length}`
+                            : `Next · ${queuedTasks.length}`
+                          : isZh
+                            ? `待办 · ${queuedTasks.length}`
+                            : `Queue · ${queuedTasks.length}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={toggleSortMode}
+                        className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10px] font-medium transition-colors hover:bg-[var(--fp-accent-soft)]"
+                        style={{
+                          backgroundColor:
+                            settings.sortMode === 'smart'
+                              ? 'var(--fp-accent-soft)'
+                              : 'var(--fp-card-subtle)',
+                          color:
+                            settings.sortMode === 'smart' ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                        }}
+                        title={t.sortTitle}
+                        aria-label={t.sortTitle}
+                      >
+                        <ArrowDownUp className="w-2.5 h-2.5" />
+                        <span>
+                          {settings.sortMode === 'smart'
+                            ? isZh
+                              ? '智能排序'
+                              : 'Smart'
+                            : isZh
+                              ? '手动排序'
+                              : 'Manual'}
+                        </span>
+                      </button>
                     </div>
                   )}
 
@@ -2329,8 +1859,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                 key={sample}
                                 type="button"
                                 onClick={() => {
-                                  setInlineInput(sample);
-                                  inlineInputRef.current?.focus();
+                                  setInlinePrefill({ text: sample, nonce: Date.now() });
                                 }}
                                 className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[11px] transition-colors hover:bg-[var(--fp-card-hover)]"
                                 style={{
@@ -2459,7 +1988,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         </span>
                       </button>
 
-                      {upcomingListOpen && (
+                      <div className="fp-disclosure" data-open={upcomingListOpen ? 'true' : 'false'}>
+                        <div className="fp-disclosure-inner">
                         <div className="mt-1.5 space-y-2 pl-1">
                           {upcomingGroups.map((group) => (
                             <div key={group.dateStr} className="space-y-1">
@@ -2583,7 +2113,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                             </div>
                           ))}
                         </div>
-                      )}
+                        </div>
+                      </div>
                     </div>
                   )}
 
@@ -2732,9 +2263,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         open={showAmbientPopover}
         locale={locale}
         state={ambientState}
+        muted={muted}
         presentationDnd={presentationDnd}
         onSelectKind={(k) => ambientSound.setKind(k)}
         onChangeVolume={(v) => ambientSound.setVolume(v)}
+        onApplyQuickMute={(preset) => {
+          applyQuickMute(preset);
+          setShowAmbientPopover(false);
+        }}
         onTogglePresentationDnd={onTogglePresentationDnd}
         onOpenQuickGuide={() => setShowQuickGuide(true)}
         onClose={() => setShowAmbientPopover(false)}
