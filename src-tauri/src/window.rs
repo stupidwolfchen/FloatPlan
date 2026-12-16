@@ -994,7 +994,7 @@ pub fn set_capsule_layout_window(
     let _ = width;
     let clamped_w = base_w.clamp(MIN_CAPSULE_WIDTH, MAX_CAPSULE_WIDTH);
     let t_extra = top_extra.clamp(0.0, 60.0);
-    let b_extra = bottom_extra.clamp(0.0, 240.0);
+    let b_extra = bottom_extra.clamp(0.0, 360.0);
 
     let last_top = app
         .try_state::<CapsuleLayoutState>()

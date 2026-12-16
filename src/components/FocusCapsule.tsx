@@ -872,16 +872,17 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         bottomExtra = 108;
       }
     } else if (quickSwitchOpen) {
-      const subRows = Math.min(primaryTask.subtasks.length, 3);
+      const subRows = Math.min(primaryTask.subtasks.length, 4);
+      const subSectionH = subRows > 0 ? Math.min(130, subRows * 26 + 34) : 0;
       const taskRows = Math.max(1, Math.min(quickSwitchCandidates.length, 5));
-      bottomExtra = Math.min(240, (subRows > 0 ? subRows * 26 + 26 : 0) + taskRows * 32 + 54);
+      bottomExtra = Math.min(340, subSectionH + taskRows * 32 + 68);
     } else if (showSwitcherList) {
-      bottomExtra = Math.min(visibleFocused.length, 4) * 34 + 16;
+      bottomExtra = Math.min(260, Math.min(visibleFocused.length, 4) * 46 + 24);
     } else if (subtasksOpen) {
       const rows = Math.min(Math.max(primaryTask.subtasks.length, 1), 5);
       const allDone =
         primaryTask.subtasks.length > 0 && primaryTask.subtasks.every((s) => s.completed);
-      bottomExtra = Math.min(232, rows * 28 + 72 + (allDone ? 34 : 0));
+      bottomExtra = Math.min(280, rows * 30 + 80 + (allDone ? 34 : 0));
     }
 
     if (bottomExtra === 0 && showFirstHint && !celebrating && !activeTaskAlert) {
@@ -2328,11 +2329,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       )}
 
       {quickSwitchOpen && (
-        <div className="mt-1 min-h-0 flex-1 overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
+        <div className="mt-1 min-h-0 flex-1 max-h-[336px] overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
           {primaryTask.subtasks.length > 0 && (
-            <div className="space-y-1 pb-1.5" style={{ borderBottom: '1px solid var(--fp-border)' }}>
+            <div className="shrink-0 space-y-1 pb-1.5" style={{ borderBottom: '1px solid var(--fp-border)' }}>
               <div
-                className="flex items-center justify-between text-[11px] px-1"
+                className="flex items-center justify-between text-[11px] px-1 shrink-0"
                 style={{ color: 'var(--fp-text-3)' }}
               >
                 <span>{isZh ? `当前步骤 (${doneSubs}/${totalSubs})` : `Steps (${doneSubs}/${totalSubs})`}</span>
@@ -2348,37 +2349,40 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                   {isZh ? '管理步骤' : 'Manage'}
                 </button>
               </div>
-              {primaryTask.subtasks.slice(0, 3).map((sub) => (
-                <button
-                  key={sub.id}
-                  type="button"
-                  onClick={() => onToggleSubtask(sub.id)}
-                  className="w-full flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-[11px] text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
-                >
-                  <span
-                    className="w-3 h-3 rounded-full border flex items-center justify-center shrink-0"
-                    style={{
-                      backgroundColor: sub.completed ? 'var(--fp-emerald-soft)' : 'transparent',
-                      borderColor: sub.completed ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
-                    }}
+              <div className="max-h-[96px] overflow-y-auto fp-scroll space-y-0.5 pr-0.5">
+                {primaryTask.subtasks.map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => onToggleSubtask(sub.id)}
+                    className="w-full flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-[11px] text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
                   >
-                    {sub.completed && (
-                      <Check className="w-2 h-2" style={{ color: 'var(--fp-emerald)' }} />
-                    )}
-                  </span>
-                  <span
-                    className={`truncate ${sub.completed ? 'line-through opacity-50' : ''}`}
-                    style={{ color: 'var(--fp-text)' }}
-                  >
-                    {sub.title}
-                  </span>
-                </button>
-              ))}
+                    <span
+                      className="w-3 h-3 rounded-full border flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: sub.completed ? 'var(--fp-emerald-soft)' : 'transparent',
+                        borderColor: sub.completed ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
+                      }}
+                    >
+                      {sub.completed && (
+                        <Check className="w-2 h-2" style={{ color: 'var(--fp-emerald)' }} />
+                      )}
+                    </span>
+                    <span
+                      className={`truncate ${sub.completed ? 'line-through opacity-50' : ''}`}
+                      style={{ color: 'var(--fp-text)' }}
+                      title={sub.title}
+                    >
+                      {sub.title}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
           <div
-            className="flex items-center justify-between text-[11px] px-1"
+            className="flex items-center justify-between text-[11px] px-1 shrink-0"
             style={{ color: 'var(--fp-text-3)' }}
           >
             <span>{isZh ? '快切专注任务' : 'Quick Switch Task'}</span>
@@ -2393,7 +2397,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           </div>
 
           {quickSwitchCandidates.length > 0 ? (
-            <div className="space-y-0.5 min-h-0 flex-1 overflow-y-auto fp-scroll">
+            <div className="space-y-0.5 min-h-[68px] flex-1 overflow-y-auto fp-scroll pr-0.5">
               {quickSwitchCandidates.map((cand) => {
                 return (
                   <button
@@ -2446,7 +2450,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               setQuickSwitchOpen(false);
               handleExpandToPanel();
             }}
-            className="mt-0.5 w-full inline-flex items-center justify-center gap-1 rounded-xl py-1 text-[11px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+            className="mt-0.5 shrink-0 w-full inline-flex items-center justify-center gap-1 rounded-xl py-1 text-[11px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
             style={{ color: 'var(--fp-accent)' }}
           >
             <Maximize2 className="w-2.5 h-2.5" />
@@ -2456,7 +2460,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       )}
 
       {showSwitcherList && (
-        <div className="mt-1 min-h-0 flex-1 rounded-2xl glass-capsule glass-capsule-hovered p-1.5 flex flex-col gap-1.5 fp-scroll overflow-y-auto fp-spring-enter">
+        <div className="mt-1 min-h-0 flex-1 max-h-[252px] rounded-2xl glass-capsule glass-capsule-hovered p-1.5 flex flex-col gap-1.5 fp-scroll overflow-y-auto fp-spring-enter">
           {[...visibleFocused]
             .sort((a, b) => (b.focusStartedAt !== null ? 1 : 0) - (a.focusStartedAt !== null ? 1 : 0))
             .map((t) => {
@@ -2587,7 +2591,7 @@ Click to preview · Use ▶/⏸ to start/pause timer`
 
       {subtasksOpen && !showSwitcherList && (
         <div
-          className={`mt-1 min-h-0 flex-1 overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 ${
+          className={`mt-1 min-h-0 flex-1 max-h-[276px] overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 ${
             subtasksClosing ? 'fp-capsule-popover-exit' : 'fp-capsule-popover-enter'
           }`}
         >
