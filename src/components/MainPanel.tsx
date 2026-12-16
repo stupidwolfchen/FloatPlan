@@ -17,6 +17,7 @@ import {
   Moon,
   Repeat,
   Play,
+  Plus,
   Power,
   RotateCcw,
   Settings as SettingsIcon,
@@ -46,7 +47,6 @@ import {
 import { ambientSound, type AmbientSoundState } from '../lib/ambientSound';
 import { hasPendingOnboardingTasks } from '../lib/onboarding';
 import { AmbientSoundPopover } from './AmbientSoundPopover';
-import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
 import { isRemindersMuted } from '../lib/reminders';
 import { formatShortcutDisplay } from '../lib/shortcuts';
 import {
@@ -70,7 +70,6 @@ const ExitRitualModal = React.lazy(() =>
   import('./ExitRitualModal').then((m) => ({ default: m.ExitRitualModal })),
 );
 import {
-  buildIsoFromLocalDateTime,
   toLocalDateStr,
   toLocalTimeStr,
 } from './TimeRangePicker';
@@ -223,6 +222,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [rhythmOpen, setRhythmOpen] = useState(false);
   const [inspectedCompletedId, setInspectedCompletedId] = useState<string | null>(null);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [calendarSelectedDate, setCalendarSelectedDate] = useState(snapshot.logicalToday);
   const exitRitualPresence = useAnimatedPresence(showExitRitual, 165);
   const quickGuidePresence = useAnimatedPresence(showQuickGuide, 165);
   const quickCapturePresence = useAnimatedPresence(quickCaptureOpen, 165);
@@ -265,7 +265,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const relayTimerRef = useRef<number | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
 
-  const inlineInputRef = useRef<HTMLInputElement>(null);
   const [inlinePrefill, setInlinePrefill] = useState<{ text: string; nonce: number } | null>(null);
   const aiLogRef = useRef<HTMLDivElement>(null);
   const muteMenuRef = useRef<HTMLDivElement>(null);
@@ -502,26 +501,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     const target = e.target as HTMLElement;
     if (target.closest('button, input, textarea, select, [data-no-drag="true"]')) return;
     void api.startWindowDrag();
-  };
-
-  const handleInlineUnifiedCapture = async (payload: UnifiedCapturePayload) => {
-    const created = await api.createTask({
-      title: payload.title,
-      priority: payload.priority,
-      estimatedMin: payload.estimatedMin,
-      startAt: payload.startAt,
-      dueAt: payload.dueAt,
-      scheduledDate: payload.scheduledDate,
-      recurrence: payload.recurrence ?? null,
-      notes: payload.note ?? null,
-    });
-    if (created.scheduledDate > logicalToday) {
-      setUpcomingListOpen(true);
-    }
-    await onRefresh();
-    if (payload.focusImmediately && created.scheduledDate === logicalToday) {
-      await onToggleFocus(created.id);
-    }
   };
 
   const applyQuickMute = (mode: '1h' | '2h' | 'today' | 'forever' | 'off') => {
@@ -778,36 +757,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     void onSaveSettings({ ...settings, sortMode: nextMode });
   };
 
-  const handleCalendarQuickAdd = async (
-    payload: UnifiedCapturePayload,
-    kind: 'start' | 'due',
-  ) => {
-    const hasExplicitTime = Boolean(payload.startAt || payload.dueAt);
-    const startAt = hasExplicitTime
-      ? payload.startAt
-      : kind === 'start'
-        ? buildIsoFromLocalDateTime(payload.scheduledDate, '09:00')
-        : null;
-    const dueAt = hasExplicitTime
-      ? payload.dueAt
-      : kind === 'due'
-        ? buildIsoFromLocalDateTime(payload.scheduledDate, '18:00')
-        : null;
-    const created = await api.createTask({
-      title: payload.title,
-      priority: payload.priority,
-      estimatedMin: payload.estimatedMin,
-      scheduledDate: payload.scheduledDate,
-      startAt,
-      dueAt,
-      recurrence: payload.recurrence ?? null,
-      notes: payload.note ?? null,
-    });
-    await onRefresh();
-    if (payload.focusImmediately) {
-      await onToggleFocus(created.id);
-    }
-  };
 
   return (
     <div className="relative h-full w-full min-w-[392px] min-h-[520px] p-1 bg-transparent">
@@ -959,7 +908,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 setShowAiLog(false);
                 setShowAmbientPopover((v) => !v);
               }}
-              className="relative p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)]"
+              className="relative fp-btn-icon"
               style={{
                 backgroundColor: presentationDnd
                   ? 'var(--fp-amber-soft)'
@@ -1012,7 +961,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 e.preventDefault();
                 saveAppearancePrefs({ mode: 'system' });
               }}
-              className="relative p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)]"
+              className="relative fp-btn-icon"
               style={{
                 color: isDarkTheme ? 'var(--fp-amber)' : 'var(--fp-accent)',
               }}
@@ -1030,11 +979,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             <button
               type="button"
               onClick={() => setShowSettings((s) => !s)}
-              className="p-1.5 rounded-lg transition-colors"
-              style={{
-                backgroundColor: showSettings ? 'var(--fp-accent-soft)' : 'transparent',
-                color: showSettings ? 'var(--fp-accent)' : 'var(--fp-text-2)',
-              }}
+              className={`fp-btn-icon ${showSettings ? 'fp-btn-icon-accent' : ''}`}
               title={t.settingsTitle}
             >
               <SettingsIcon className="w-3.5 h-3.5" />
@@ -1042,10 +987,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             <button
               type="button"
               onClick={onCollapseCapsule}
-              className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[11px] font-medium transition-opacity hover:opacity-90 whitespace-nowrap"
+              className="fp-btn-pill"
               style={{
                 backgroundColor: 'var(--fp-accent-soft)',
-                border: '1px solid var(--fp-accent-border)',
+                borderColor: 'var(--fp-accent-border)',
                 color: 'var(--fp-accent)',
               }}
               title={t.collapseCapsuleTitle}
@@ -1061,11 +1006,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             <button
               type="button"
               onClick={() => setShowExitRitual(true)}
-              className="p-1.5 rounded-lg transition-colors hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)]"
-              style={{
-                backgroundColor: showExitRitual ? 'var(--fp-rose-soft)' : 'transparent',
-                color: showExitRitual ? 'var(--fp-rose)' : 'var(--fp-text-3)',
-              }}
+              className="fp-btn-icon fp-btn-icon-hover-danger"
+              style={showExitRitual ? { backgroundColor: 'var(--fp-rose-soft)', color: 'var(--fp-rose)' } : { color: 'var(--fp-text-3)' }}
               title={isZh ? '收工 / 退出' : 'Wrap up & Quit'}
               aria-label={isZh ? '今日收工 / 退出微澜待办' : 'Wrap up & Quit'}
             >
@@ -1628,12 +1570,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   <CalendarView
                     tasks={calendarTasks}
                     logicalToday={logicalToday}
-                    rolloverHour={settings.rolloverHour}
                     locale={locale}
+                    onSelectedDateChange={setCalendarSelectedDate}
                     onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
                     onRestoreTask={(tk) => void api.setTaskCompleted(tk.id, false).then(onRefresh)}
                     onToggleFocus={(id) => void onToggleFocus(id)}
-                    onQuickAddForDate={handleCalendarQuickAdd}
                   />
                 </React.Suspense>
               </div>
@@ -1751,6 +1692,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   onToggleFocus={(id) => void handleToggleFocusLinked(id)}
                   onToggleComplete={(task) => void handleCompleteLinked(task)}
                   onStopFocus={(id) => void handleStopFocusLinked(id)}
+                  onDelete={(task) => void onSoftDeleteWithUndo(task)}
                   onSetFocusState={(id, st) => void onSetFocusState(id, st)}
                   onJumpToSource={(id) => void onJumpToSource(id)}
                   onToggleSubtask={(subId) => void onToggleSubtask(subId)}
@@ -1809,7 +1751,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 )}
 
                 {/* Scrollable Queued Task List (Next — zero duplication with FocusedStrip) + Collapsible Completed */}
-                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden fp-scroll space-y-1.5 pr-0.5">
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden fp-scroll space-y-1.5 pr-0.5 pb-16">
                   {queuedTasks.length > 0 && (
                     <div
                       className="flex items-center justify-between px-1 pt-0.5 text-[11px] font-medium"
@@ -1930,6 +1872,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                 type="button"
                                 onClick={() => {
                                   setInlinePrefill({ text: sample, nonce: Date.now() });
+                                  setQuickCaptureOpen(true);
                                 }}
                                 className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[11px] transition-colors hover:bg-[var(--fp-card-hover)]"
                                 style={{
@@ -2328,22 +2271,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   )}
                 </div>
 
-                {/* Bottom-Docked Inline Capture Bar (Option B: anchored at bottom, zero layout jump) */}
-                <div
-                  className="shrink-0 pt-2"
-                  style={{ borderTop: '1px solid var(--fp-border)' }}
-                >
-                  <TaskCaptureBar
-                    variant="inline"
-                    collapsibleControls
-                    locale={locale}
-                    rolloverHour={settings.rolloverHour}
-                    logicalToday={logicalToday}
-                    inputRef={inlineInputRef}
-                    prefillRequest={inlinePrefill}
-                    onCapture={handleInlineUnifiedCapture}
-                  />
-                </div>
+
               </div>
             )}
           </>
@@ -2420,35 +2348,52 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         </React.Suspense>
       )}
 
-      {/* In-Panel Spotlight Quick Capture Modal (⌘K / Ctrl+K) */}
+      {/* Fixed Bottom-Right Floating '+' Capture Entry — unified across Today, Calendar & Trajectory */}
+      {!showSettings && !quickCaptureOpen && (
+        <button
+          type="button"
+          onClick={() => setQuickCaptureOpen(true)}
+          className="fp-fab absolute right-4 bottom-4 z-30"
+          title={isZh ? '新建任务（支持自然语言时间与优先级 · ⌘K）' : 'New task (smart NLP · ⌘K)'}
+          aria-label={isZh ? '新建任务' : 'New task'}
+        >
+          <Plus className="w-5 h-5" strokeWidth={2.4} />
+        </button>
+      )}
+
+      {/* In-Panel Spotlight Quick Capture Modal (⌘K / Ctrl+K & Floating '+' FAB) */}
       {quickCapturePresence.mounted && (
         <React.Suspense fallback={null}>
           <QuickCaptureModal
             open={quickCapturePresence.mounted}
             exiting={quickCapturePresence.exiting}
-        locale={locale}
-        rolloverHour={settings.rolloverHour}
-        logicalToday={logicalToday}
-        shortcutLabel={settings.shortcutQuickCapture}
-        onClose={() => setQuickCaptureOpen(false)}
-        onCapture={async (payload) => {
-          const created = await api.createTask({
-            title: payload.title,
-            priority: payload.priority,
-            estimatedMin: payload.estimatedMin,
-            startAt: payload.startAt,
-            dueAt: payload.dueAt,
-            scheduledDate: payload.scheduledDate,
-            recurrence: payload.recurrence ?? null,
-          });
-          if (created.scheduledDate !== logicalToday) {
-                  }
-          await onRefresh();
-          if (payload.focusImmediately && created.scheduledDate === logicalToday) {
-            await onToggleFocus(created.id);
-          }
-        }}
-      />
+            locale={locale}
+            rolloverHour={settings.rolloverHour}
+            logicalToday={logicalToday}
+            defaultScheduledDate={activeView === 'calendar' ? calendarSelectedDate : undefined}
+            shortcutLabel={settings.shortcutQuickCapture}
+            prefillRequest={inlinePrefill}
+            onClose={() => setQuickCaptureOpen(false)}
+            onCapture={async (payload) => {
+              const created = await api.createTask({
+                title: payload.title,
+                priority: payload.priority,
+                estimatedMin: payload.estimatedMin,
+                startAt: payload.startAt,
+                dueAt: payload.dueAt,
+                scheduledDate: payload.scheduledDate,
+                recurrence: payload.recurrence ?? null,
+                notes: payload.note ?? null,
+              });
+              if (created.scheduledDate > logicalToday) {
+                setUpcomingListOpen(true);
+              }
+              await onRefresh();
+              if (payload.focusImmediately && created.scheduledDate === logicalToday) {
+                await onToggleFocus(created.id);
+              }
+            }}
+          />
         </React.Suspense>
       )}
     </div>

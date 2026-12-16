@@ -1,9 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Download, Pause, Play, Repeat, RotateCcw } from 'lucide-react';
 import type { Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
 import { downloadTasksIcs } from '../../lib/icsExport';
-import { TaskCaptureBar, type UnifiedCapturePayload } from '../TaskCaptureBar';
 import {
   formatRecurrenceWithWeekday,
   getProjectedRecurringTasksForDate,
@@ -13,12 +12,11 @@ import { FocusStatusGlyph, formatFocusedDuration } from '../VisualFeedback';
 interface CalendarViewProps {
   tasks: Task[];
   logicalToday: string;
-  rolloverHour?: number;
   locale: ResolvedLocale;
+  onSelectedDateChange?: (date: string) => void;
   onToggleComplete: (task: Task) => void;
   onRestoreTask?: (task: Task) => void;
   onToggleFocus: (taskId: string) => void;
-  onQuickAddForDate: (payload: UnifiedCapturePayload, kind: 'start' | 'due') => Promise<void>;
 }
 
 function parseYmd(ymd: string): { year: number; month: number; day: number } {
@@ -49,19 +47,21 @@ const WEEKDAYS_EN = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 export const CalendarView: React.FC<CalendarViewProps> = ({
   tasks,
   logicalToday,
-  rolloverHour = 4,
   locale,
+  onSelectedDateChange,
   onToggleComplete,
   onRestoreTask,
   onToggleFocus,
-  onQuickAddForDate,
 }) => {
   const isZh = locale === 'zh-CN';
   const todayParts = useMemo(() => parseYmd(logicalToday), [logicalToday]);
   const [viewYear, setViewYear] = useState(todayParts.year);
   const [viewMonth, setViewMonth] = useState(todayParts.month);
   const [selectedDate, setSelectedDate] = useState(logicalToday);
-  const [draftKind, setDraftKind] = useState<'start' | 'due'>('start');
+
+  useEffect(() => {
+    onSelectedDateChange?.(selectedDate);
+  }, [selectedDate, onSelectedDateChange]);
 
   // Map date -> { start, due, completed, abandoned }
   const dateIndex = useMemo(() => {
@@ -184,10 +184,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setViewYear(todayParts.year);
     setViewMonth(todayParts.month);
     setSelectedDate(logicalToday);
-  };
-
-  const handleUnifiedAdd = async (payload: UnifiedCapturePayload) => {
-    await onQuickAddForDate(payload, draftKind);
   };
 
   const monthTitle = isZh
@@ -387,7 +383,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   );
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto fp-scroll pr-0.5 fp-surface-enter">
+    <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto fp-scroll pr-0.5 pb-16 fp-surface-enter">
       {/* Month Grid Bento Tile */}
       <div className="fp-bento-card rounded-2xl p-2.5 shrink-0">
         <div className="flex items-center justify-between mb-2">
@@ -576,43 +572,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           <span className="font-mono tabular-nums">{selectedDate}</span>
         </div>
       </div>
-
-      {/* Unified Inline Add for Selected Date */}
-      <TaskCaptureBar
-        variant="inline"
-        collapsibleControls
-        locale={locale}
-        rolloverHour={rolloverHour}
-        logicalToday={logicalToday}
-        defaultScheduledDate={selectedDate}
-        placeholder={
-          isZh
-            ? `为 ${selectedDate.slice(5)} 记下一件事…（支持 P0-P3 / 18:00 / 30m）`
-            : `Add task for ${selectedDate.slice(5)}… (try P0-P3 / 18:00 / 30m)`
-        }
-        leadingSlot={
-          <button
-            type="button"
-            onClick={() => setDraftKind((k) => (k === 'start' ? 'due' : 'start'))}
-            className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors"
-            style={{
-              backgroundColor:
-                draftKind === 'start' ? 'var(--fp-accent-soft)' : 'var(--fp-rose-soft)',
-              color: draftKind === 'start' ? 'var(--fp-accent)' : 'var(--fp-rose)',
-            }}
-            title={isZh ? '无明确时间时默认设为计划开始或当天截止' : 'Default to start or due when no time is specified'}
-          >
-            {draftKind === 'start'
-              ? isZh
-                ? '开始'
-                : 'Start'
-              : isZh
-                ? '截止'
-                : 'Due'}
-          </button>
-        }
-        onCapture={handleUnifiedAdd}
-      />
 
       {/* Selected Day View: Past History vs Today/Future Planning */}
       <div className="space-y-2.5 pb-1">

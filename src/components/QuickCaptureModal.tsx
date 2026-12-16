@@ -10,7 +10,9 @@ interface QuickCaptureModalProps {
   locale: ResolvedLocale;
   rolloverHour: number;
   logicalToday: string;
+  defaultScheduledDate?: string;
   shortcutLabel?: string;
+  prefillRequest?: { text: string; nonce: number } | null;
   onClose: () => void;
   onCapture: (payload: {
     title: string;
@@ -20,6 +22,7 @@ interface QuickCaptureModalProps {
     dueAt: string | null;
     scheduledDate: string;
     recurrence?: RecurrenceRule | null;
+    note?: string | null;
     focusImmediately: boolean;
   }) => Promise<void>;
 }
@@ -30,7 +33,9 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   locale,
   rolloverHour,
   logicalToday,
+  defaultScheduledDate,
   shortcutLabel,
+  prefillRequest,
   onClose,
   onCapture,
 }) => {
@@ -49,6 +54,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
       dueAt: payload.dueAt,
       scheduledDate: payload.scheduledDate,
       recurrence: payload.recurrence,
+      note: payload.note ?? null,
       focusImmediately: payload.focusImmediately,
     });
     if (!options.keepOpen) {
@@ -74,13 +80,31 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
           exiting ? 'fp-modal-exit' : 'fp-spring-enter'
         }`}
       >
+        {defaultScheduledDate && defaultScheduledDate !== logicalToday && (
+          <div
+            className="mb-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+            style={{
+              backgroundColor: 'var(--fp-accent-soft)',
+              border: '1px solid var(--fp-accent-border)',
+              color: 'var(--fp-accent)',
+            }}
+          >
+            <span>
+              {isZh
+                ? `默认录入至 ${defaultScheduledDate.slice(5)}（也可输入其他日期覆盖）`
+                : `Defaults to ${defaultScheduledDate.slice(5)} (type any date to override)`}
+            </span>
+          </div>
+        )}
         <TaskCaptureBar
           variant="modal"
           locale={locale}
           rolloverHour={rolloverHour}
           logicalToday={logicalToday}
+          defaultScheduledDate={defaultScheduledDate}
           autoFocus={open}
           shortcutLabel={shortcutLabel}
+          prefillRequest={prefillRequest}
           supportBatchShortcut
           draftKey="quick-capture-modal"
           leadingSlot={
