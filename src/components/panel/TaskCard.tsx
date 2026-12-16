@@ -25,6 +25,7 @@ import type { Priority, RecurrenceRule, SortMode, Task } from '../../types';
 import { useImeGuard } from '../../lib/ime';
 import {
   formatRecurrenceLabel,
+  formatRecurrenceCompact,
   formatRecurrenceWithWeekday,
   getWeekdayIndex,
   RECURRENCE_OPTIONS,
@@ -258,10 +259,10 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     setCompleting(true);
     collapseTimerRef.current = window.setTimeout(() => {
       setCollapsing(true);
-    }, 220);
+    }, 30);
     completeCommitTimerRef.current = window.setTimeout(() => {
       onToggleComplete(task);
-    }, 380);
+    }, 115);
   };
 
   const handleSubtaskClick = (subId: string, currentlyCompleted: boolean) => {
@@ -364,10 +365,11 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             : undefined,
       }}
     >
-      {/* Left 3px Semantic Priority Bar */}
+      {/* Left 3px Semantic Priority Bar (replaces redundant P0–P3 text pill) */}
       <span
         className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full transition-opacity"
         style={{ backgroundColor: PRIORITY_BAR_COLOR[task.priority] }}
+        title={formatPriorityBadge(task.priority, 'code', locale)}
       />
 
       {/* Soft Background Progress Wash (collapses to crisp 2px top bar when subtasks expanded) */}
@@ -408,8 +410,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
               cx="10"
               cy="10"
               r="8"
-              fill={completing ? 'var(--fp-emerald-soft)' : 'transparent'}
-              stroke="var(--fp-border-strong)"
+              fill={completing ? 'var(--fp-emerald)' : 'transparent'}
+              stroke={completing ? 'var(--fp-emerald)' : 'var(--fp-border-strong)'}
               strokeWidth="1.5"
             />
             {(subRatio > 0 || completing) && (
@@ -428,7 +430,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             )}
           </svg>
           {completing ? (
-            <Check className="w-2.5 h-2.5 relative z-10" style={{ color: 'var(--fp-emerald)' }} />
+            <Check className="w-3 h-3 relative z-10 text-white" strokeWidth={2.8} />
           ) : (
             <Check
               className="w-2.5 h-2.5 relative z-10 opacity-0 group-hover:opacity-45 transition-opacity"
@@ -489,16 +491,7 @@ Click to expand full title & steps · Right-click to rename`
                 {task.title}
               </span>
             )}
-            {(() => {
-              const priBadge = formatPriorityBadge(task.priority, 'code', locale);
-              return (
-                <span
-                  className={`shrink-0 mt-[2px] rounded-md border px-1 py-[0.5px] text-[11px] leading-tight font-mono ${PRIORITY_BADGE[task.priority]}`}
-                >
-                  {priBadge}
-                </span>
-              );
-            })()}
+
             {(aiHighlighted || (Boolean(task.sourceApp) && task.sourceApp !== 'onboarding')) && (
               <span
                 className="shrink-0 mt-[2px] inline-flex items-center gap-0.5 rounded-full px-1.5 py-[1px] text-[11px] font-medium"
@@ -564,21 +557,54 @@ Click to expand full title & steps · Right-click to rename`
                     color: 'var(--fp-amber)',
                     fontFamily: 'inherit',
                   }}
-                  title={isZh ? '重复周期（完成后自动排入下一期）' : 'Recurring schedule'}
+                  title={`${formatRecurrenceWithWeekday(task.recurrence, task.scheduledDate, locale)}${isZh ? '（完成后自动排入下一期）' : ' (auto-schedules next)'}`}
                 >
-                  <Repeat className="w-2.5 h-2.5" />
-                  <span>{formatRecurrenceWithWeekday(task.recurrence, task.scheduledDate, locale)}</span>
+                  <Repeat className="w-2.5 h-2.5 shrink-0" />
+                  <span>{formatRecurrenceCompact(task.recurrence, task.scheduledDate, locale)}</span>
                 </button>
               )}
               {totalSubs > 0 && (
                 <button
                   type="button"
                   onClick={() => onToggleSubtaskDrawer(task.id)}
-                  className="inline-flex items-center gap-1 transition-opacity hover:opacity-85"
-                  style={{ color: 'var(--fp-accent)' }}
-                  title={isZh ? '展开或收起子步骤' : 'Toggle steps'}
+                  className="inline-flex items-center gap-1.5 py-0.5 transition-opacity hover:opacity-85"
+                  style={{ color: 'var(--fp-text-2)' }}
+                  title={
+                    isZh
+                      ? `子步骤进度 ${doneSubs}/${totalSubs}（点击展开或收起）`
+                      : `Subtasks ${doneSubs}/${totalSubs} (click to toggle)`
+                  }
+                  aria-label={isZh ? `子步骤 ${doneSubs}/${totalSubs}` : `Subtasks ${doneSubs}/${totalSubs}`}
                 >
-                  <span>
+                  {totalSubs <= 6 ? (
+                    <span className="inline-flex items-center gap-[3px]">
+                      {task.subtasks.map((s) => (
+                        <span
+                          key={s.id}
+                          className="h-[3.5px] w-3 rounded-full transition-colors"
+                          style={{
+                            backgroundColor: s.completed
+                              ? 'var(--fp-emerald)'
+                              : 'var(--fp-border-strong)',
+                          }}
+                        />
+                      ))}
+                    </span>
+                  ) : (
+                    <span
+                      className="inline-block h-[3.5px] w-14 rounded-full overflow-hidden"
+                      style={{ backgroundColor: 'var(--fp-border-strong)' }}
+                    >
+                      <span
+                        className="block h-full rounded-full transition-[width]"
+                        style={{
+                          width: `${Math.round(subRatio * 100)}%`,
+                          backgroundColor: 'var(--fp-emerald)',
+                        }}
+                      />
+                    </span>
+                  )}
+                  <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
                     {doneSubs}/{totalSubs}
                   </span>
                 </button>

@@ -272,3 +272,27 @@ export function formatNextDateFriendly(
   const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
   return `${nextDate.slice(5)} ${weekdays[d.getDay()]}`;
 }
+
+
+export function formatRecurrenceCompact(
+  rule: RecurrenceRule | null | undefined,
+  scheduledDate?: string | null,
+  locale: ResolvedLocale = 'zh-CN',
+): string {
+  if (!rule) return '';
+  if (rule === 'weekly' && scheduledDate) {
+    const wd = getWeekdayIndex(scheduledDate);
+    const opt = WEEKDAY_OPTIONS.find((o) => o.value === wd);
+    if (opt) {
+      return locale === 'en' ? opt.en : `周${opt.zh}`;
+    }
+  }
+  if (locale === 'en') {
+    if (rule === 'daily') return 'Daily';
+    if (rule === 'weekdays') return 'Wkdy';
+    return 'Wkly';
+  }
+  if (rule === 'daily') return '每日';
+  if (rule === 'weekdays') return '工作日';
+  return '每周';
+}

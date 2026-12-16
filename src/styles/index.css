@@ -912,7 +912,7 @@ svg.lucide {
 .fp-card-collapse-wrap {
   display: grid;
   grid-template-rows: 1fr;
-  transition: grid-template-rows 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease, transform 160ms ease;
+  transition: grid-template-rows 100ms cubic-bezier(0.22, 1, 0.36, 1), opacity 95ms ease, transform 95ms ease;
 }
 
 .fp-card-collapse-wrap > div {
@@ -1389,4 +1389,74 @@ input[type="range"]:focus-visible {
   min-height: 24px;
   width: 100%;
   height: 100%;
+}
+
+
+/* === Visual Polish v2: Focus Capacity Pips & Spotlight Hierarchy === */
+@keyframes fp-pip-breathe {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.22); opacity: 0.72; }
+}
+
+.fp-slot-pip {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  transition: transform 0.2s ease, background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.fp-slot-pip-running {
+  background-color: var(--fp-emerald);
+  box-shadow: 0 0 0 2.5px var(--fp-emerald-soft);
+  animation: fp-pip-breathe 1.8s ease-in-out infinite;
+}
+
+.fp-slot-pip-paused {
+  background-color: var(--fp-accent);
+  opacity: 0.72;
+}
+
+.fp-slot-pip-empty {
+  border: 1.5px dashed var(--fp-border-strong);
+  background-color: transparent;
+}
+
+.fp-focus-hero {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--fp-card);
+  border: 1px solid var(--fp-accent-border);
+  box-shadow: 0 8px 22px -12px rgba(37, 99, 235, 0.32), 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+.fp-focus-hero::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3.5px;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(180deg, var(--fp-accent), var(--fp-emerald));
+}
+
+.fp-focus-compact {
+  background-color: rgba(255, 255, 255, 0.52);
+  border: 1px solid var(--fp-border);
+}
+
+[data-theme="dark"] .fp-focus-compact,
+.dark .fp-focus-compact {
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+.fp-focus-compact:hover {
+  background-color: var(--fp-card);
+  border-color: var(--fp-border-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-slot-pip-running {
+    animation: none;
+  }
 }

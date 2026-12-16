@@ -1143,6 +1143,12 @@ const MainAppView: React.FC = () => {
 
   const handleFocusAlertTask = async (taskId: string) => {
     setActiveTaskAlert(null);
+    const existing =
+      snapshot?.todayTasks.find((t) => t.id === taskId) ??
+      snapshot?.rolloverTasks.find((t) => t.id === taskId);
+    if (existing && existing.isFocused && existing.focusStartedAt !== null) {
+      return;
+    }
     await handleToggleFocus(taskId);
   };
 

@@ -255,6 +255,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [expandedSubtaskIds, setExpandedSubtaskIds] = useState<Set<string>>(new Set());
   const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
   const [focusStripCollapsed, setFocusStripCollapsed] = useState(false);
+  const [dismissedUrgentIds, setDismissedUrgentIds] = useState<Set<string>>(new Set());
   const [completedListOpen, setCompletedListOpen] = useState(false);
   const [upcomingListOpen, setUpcomingListOpen] = useState(false);
   const [deletedListOpen, setDeletedListOpen] = useState(false);
@@ -457,16 +458,27 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   const muted = isRemindersMuted(settings);
 
-  const urgentAlertTask = useMemo(
-    () =>
-      muted
-        ? null
-        : (pendingTasks.find(
-            (tk) =>
-              isTaskOverdue(tk) || (tk.priority === 'P0' && isTaskUrgentSoon(tk, new Date(), 10)),
-          ) ?? null),
-    [pendingTasks, muted],
-  );
+  const { urgentAlertTask, urgentPendingCount } = useMemo(() => {
+    if (muted) return { urgentAlertTask: null as Task | null, urgentPendingCount: 0 };
+    const now = new Date();
+    const isUrgent = (tk: Task) =>
+      isTaskOverdue(tk, now) || (tk.priority === 'P0' && isTaskUrgentSoon(tk, now, 10));
+    // Quiet the banner while user is already actively focusing an overdue/urgent task (prevents ping-ponging)
+    const alreadyFocusingUrgent = focusedTasks.some(
+      (tk) => tk.focusStartedAt !== null && isUrgent(tk),
+    );
+    if (alreadyFocusingUrgent) {
+      return { urgentAlertTask: null as Task | null, urgentPendingCount: 0 };
+    }
+    // Exclude tasks already in FocusedStrip (running or paused) or dismissed
+    const candidates = pendingTasks.filter(
+      (tk) => !tk.isFocused && !dismissedUrgentIds.has(tk.id) && isUrgent(tk),
+    );
+    return {
+      urgentAlertTask: candidates[0] ?? null,
+      urgentPendingCount: candidates.length,
+    };
+  }, [pendingTasks, focusedTasks, dismissedUrgentIds, muted]);
 
   // Visual rhythm bars (4-5 gentle bars representing daily accumulated focus without any cap anxiety)
   const focusMinutes = Math.max(0, Math.round(todayFocusedSec / 60));
@@ -475,7 +487,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     [todayTasks, settings.dailyCapacityMin],
   );
   const ringProgress = Math.min(1, focusMinutes / 180); // soft visual fill (3h = full glow, no red cap)
-  const miniRingCirc = 43.98; // r=7
   const drawerRingCirc = 113.1; // r=18
   const rhythmBars = useMemo(() => {
     const weights = [0.42, 0.72, 0.95, 0.65, 0.84];
@@ -1191,11 +1202,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
               </div>
 
-              {/* Interactive Pure-Graphic Dual Trigger: Focus Ring + Wave | Completed Gems */}
+              {/* Compact Circular Progress Ring (completed/total) + Focused Duration Trigger */}
               <button
                 type="button"
                 onClick={() => setRhythmOpen((o) => !o)}
-                className="inline-flex items-center gap-2 rounded-xl px-2.5 py-1 transition-[background-color,border-color,color,opacity]"
+                className="inline-flex items-center gap-1.5 rounded-xl px-2 py-1 transition-[background-color,border-color,color,opacity]"
                 style={{
                   backgroundColor: rhythmOpen ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
                   border: `1px solid ${rhythmOpen ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
@@ -1204,80 +1215,61 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 title={
                   dailyCapacity.overloadMin > 0
                     ? isZh
-                      ? '专注看板（今日工时已超负荷）'
-                      : 'Focus Board (Overload warning)'
+                      ? `今日已完成 ${completedTasks.length}/${todayTasks.length} · 已专注 ${formatFocusedDuration(todayFocusedSec, locale)}（工时超负荷，点击展开看板）`
+                      : `Done ${completedTasks.length}/${todayTasks.length} · Focused ${formatFocusedDuration(todayFocusedSec, locale)} (Overload)`
                     : isZh
-                      ? '专注看板'
-                      : 'Focus Board'
+                      ? `今日已完成 ${completedTasks.length}/${todayTasks.length} · 已专注 ${formatFocusedDuration(todayFocusedSec, locale)}（点击展开看板）`
+                      : `Done ${completedTasks.length}/${todayTasks.length} · Focused ${formatFocusedDuration(todayFocusedSec, locale)}`
                 }
               >
-                {/* Mini Luminous Focus Ring + 4-Bar Energy Wave */}
-                <span className="inline-flex items-center gap-1.5">
-                  <svg width="16" height="16" viewBox="0 0 18 18" className="-rotate-90">
-                    <circle
-                      cx="9"
-                      cy="9"
-                      r="7"
-                      fill="none"
-                      stroke="var(--fp-border-strong)"
-                      strokeWidth="2"
-                    />
-                    <circle
-                      cx="9"
-                      cy="9"
-                      r="7"
-                      fill="none"
-                      stroke="var(--fp-accent)"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeDasharray={miniRingCirc}
-                      strokeDashoffset={miniRingCirc * (1 - Math.max(0.08, ringProgress))}
-                    />
-                  </svg>
-                  <span className="inline-flex items-end gap-[2px] h-3">
-                    {rhythmBars.slice(0, 4).map((pct, i) => (
+                {(() => {
+                  const totalCount = todayTasks.length;
+                  const doneCount = completedTasks.length;
+                  const completionRatio = totalCount > 0 ? doneCount / totalCount : 0;
+                  const ringStroke = doneCount > 0 && doneCount === totalCount ? 'var(--fp-emerald)' : 'var(--fp-accent)';
+                  return (
+                    <>
+                      <span className="relative inline-flex items-center justify-center w-5 h-5 shrink-0">
+                        <svg width="20" height="20" viewBox="0 0 20 20" className="-rotate-90">
+                          <circle
+                            cx="10"
+                            cy="10"
+                            r="7.5"
+                            fill="none"
+                            stroke="var(--fp-border-strong)"
+                            strokeWidth="2.1"
+                          />
+                          <circle
+                            cx="10"
+                            cy="10"
+                            r="7.5"
+                            fill="none"
+                            stroke={ringStroke}
+                            strokeWidth="2.3"
+                            strokeLinecap="round"
+                            strokeDasharray={2 * Math.PI * 7.5}
+                            strokeDashoffset={2 * Math.PI * 7.5 * (1 - Math.max(completionRatio > 0 ? 0.08 : 0, completionRatio))}
+                            className="transition-[stroke-dashoffset] duration-300"
+                          />
+                        </svg>
+                      </span>
                       <span
-                        key={i}
-                        className="w-[2.5px] rounded-full transition-[height,background-color] duration-300"
-                        style={{
-                          height: `${Math.max(28, pct)}%`,
-                          backgroundColor: 'var(--fp-accent)',
-                          opacity: 0.55 + i * 0.12,
-                        }}
-                      />
-                    ))}
-                  </span>
-                </span>
+                        className="text-[11px] font-mono font-semibold tabular-nums"
+                        style={{ color: ringStroke }}
+                      >
+                        {doneCount}/{totalCount}
+                      </span>
+                    </>
+                  );
+                })()}
 
                 <span className="w-[1px] h-3" style={{ backgroundColor: 'var(--fp-border-strong)' }} />
 
-                {/* Growing Emerald Completion Gems */}
-                <span className="inline-flex items-center gap-1">
-                  {completedTasks.length === 0 ? (
-                    <span
-                      className="w-2 h-2 rounded-full border"
-                      style={{ borderColor: 'var(--fp-border-strong)' }}
-                    />
-                  ) : (
-                    completedTasks.slice(0, 5).map((ct) => (
-                      <span
-                        key={ct.id}
-                        className="w-2 h-2 rounded-full"
-                        style={{
-                          backgroundColor: 'var(--fp-emerald)',
-                          boxShadow: '0 0 6px var(--fp-emerald-border)',
-                        }}
-                      />
-                    ))
-                  )}
-                  {completedTasks.length > 5 && (
-                    <span
-                      className="text-[11px] font-mono tabular-nums"
-                      style={{ color: 'var(--fp-emerald)' }}
-                    >
-                      +{completedTasks.length - 5}
-                    </span>
-                  )}
+                <span
+                  className="text-[11px] font-mono tabular-nums"
+                  style={{ color: 'var(--fp-text-2)' }}
+                >
+                  {formatFocusedDuration(todayFocusedSec, locale)}
                 </span>
                 <ChevronDown
                   className={`w-3 h-3 transition-transform duration-200 ${rhythmOpen ? 'rotate-180' : ''}`}
@@ -1673,6 +1665,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       <div className="min-w-0">
                         <div className="text-[11px] font-medium" style={{ color: 'var(--fp-rose)' }}>
                           {isTaskOverdue(urgentAlertTask) ? t.taskOverdue : t.taskDueSoon}
+                          {urgentPendingCount > 1
+                            ? isZh
+                              ? `（共 ${urgentPendingCount} 项）`
+                              : ` (${urgentPendingCount} total)`
+                            : ''}
                         </div>
                         <div className="text-xs truncate" style={{ color: 'var(--fp-text)' }}>
                           {urgentAlertTask.title}
@@ -1696,10 +1693,26 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         onClick={() =>
                           void api.deferTask(urgentAlertTask.id, '+1h', logicalToday).then(onRefresh)
                         }
-                        className="rounded-lg px-2 py-1 text-[11px] bg-[var(--fp-card-subtle)]"
+                        className="fp-hit-target rounded-lg px-2 py-1 text-[11px] bg-[var(--fp-card-subtle)]"
                         style={{ color: 'var(--fp-text-2)' }}
                       >
                         {t.defer1h}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDismissedUrgentIds((prev) => {
+                            const next = new Set(prev);
+                            next.add(urgentAlertTask.id);
+                            return next;
+                          })
+                        }
+                        className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+                        style={{ color: 'var(--fp-text-3)' }}
+                        title={isZh ? '暂时收起此提醒' : 'Dismiss alert'}
+                        aria-label={isZh ? '暂时收起此提醒' : 'Dismiss alert'}
+                      >
+                        <X className="w-3 h-3" />
                       </button>
                     </div>
                   </div>
@@ -1795,19 +1808,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   </div>
                 )}
 
-                {/* Inline Capture with Persistent Hints Below Input */}
-                {/* Unified Inline Capture Bar with Progressive Disclosure */}
-                <TaskCaptureBar
-                  variant="inline"
-                  collapsibleControls
-                  locale={locale}
-                  rolloverHour={settings.rolloverHour}
-                  logicalToday={logicalToday}
-                  inputRef={inlineInputRef}
-                  prefillRequest={inlinePrefill}
-                  onCapture={handleInlineUnifiedCapture}
-                />
-
                 {/* Scrollable Queued Task List (Next — zero duplication with FocusedStrip) + Collapsible Completed */}
                 <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden fp-scroll space-y-1.5 pr-0.5">
                   {queuedTasks.length > 0 && (
@@ -1824,32 +1824,50 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                             ? `待办 · ${queuedTasks.length}`
                             : `Queue · ${queuedTasks.length}`}
                       </span>
-                      <button
-                        type="button"
-                        onClick={toggleSortMode}
-                        className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-medium transition-colors hover:bg-[var(--fp-accent-soft)]"
+                      <div
+                        className="inline-flex items-center p-[2px] rounded-lg gap-[2px]"
                         style={{
-                          backgroundColor:
-                            settings.sortMode === 'smart'
-                              ? 'var(--fp-accent-soft)'
-                              : 'var(--fp-card-subtle)',
-                          color:
-                            settings.sortMode === 'smart' ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                          backgroundColor: 'var(--fp-card-subtle)',
+                          border: '1px solid var(--fp-border)',
                         }}
-                        title={t.sortTitle}
-                        aria-label={t.sortTitle}
+                        role="group"
+                        aria-label={isZh ? '排序方式' : 'Sort mode'}
                       >
-                        <ArrowDownUp className="w-2.5 h-2.5" />
-                        <span>
-                          {settings.sortMode === 'smart'
-                            ? isZh
-                              ? '智能排序'
-                              : 'Smart'
-                            : isZh
-                              ? '手动排序'
-                              : 'Manual'}
-                        </span>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (settings.sortMode !== 'smart') toggleSortMode();
+                          }}
+                          className="fp-hit-target w-6 h-[22px] rounded-md inline-flex items-center justify-center transition-colors"
+                          style={{
+                            backgroundColor: settings.sortMode === 'smart' ? 'var(--fp-card)' : 'transparent',
+                            color: settings.sortMode === 'smart' ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                            boxShadow: settings.sortMode === 'smart' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                          }}
+                          title={isZh ? '智能排序（按截止时间与优先级自动排布）' : 'Smart sort (by urgency & priority)'}
+                          aria-label={isZh ? '智能排序' : 'Smart sort'}
+                          aria-pressed={settings.sortMode === 'smart'}
+                        >
+                          <Sparkles className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (settings.sortMode !== 'manual') toggleSortMode();
+                          }}
+                          className="fp-hit-target w-6 h-[22px] rounded-md inline-flex items-center justify-center transition-colors"
+                          style={{
+                            backgroundColor: settings.sortMode === 'manual' ? 'var(--fp-card)' : 'transparent',
+                            color: settings.sortMode === 'manual' ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                            boxShadow: settings.sortMode === 'manual' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                          }}
+                          title={isZh ? '手动排序（支持拖拽或上移/下移调整顺序）' : 'Manual sort (drag or move up/down)'}
+                          aria-label={isZh ? '手动排序' : 'Manual sort'}
+                          aria-pressed={settings.sortMode === 'manual'}
+                        >
+                          <ArrowDownUp className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -2308,6 +2326,23 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       )}
                     </div>
                   )}
+                </div>
+
+                {/* Bottom-Docked Inline Capture Bar (Option B: anchored at bottom, zero layout jump) */}
+                <div
+                  className="shrink-0 pt-2"
+                  style={{ borderTop: '1px solid var(--fp-border)' }}
+                >
+                  <TaskCaptureBar
+                    variant="inline"
+                    collapsibleControls
+                    locale={locale}
+                    rolloverHour={settings.rolloverHour}
+                    logicalToday={logicalToday}
+                    inputRef={inlineInputRef}
+                    prefillRequest={inlinePrefill}
+                    onCapture={handleInlineUnifiedCapture}
+                  />
                 </div>
               </div>
             )}
