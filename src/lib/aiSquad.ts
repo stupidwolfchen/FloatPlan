@@ -240,6 +240,7 @@ export function saveCustomAiTools(tools: CustomAiTool[]): CustomAiTool[] {
 }
 
 export function upsertCustomAiTool(input: {
+  previousTool?: string;
   tool?: string;
   name: string;
   color?: string;
@@ -249,21 +250,23 @@ export function upsertCustomAiTool(input: {
 }): CustomAiTool | null {
   const slug = normalizeAiToolSlug(input.tool || input.name);
   if (!slug) return null;
+  const prevSlug = input.previousTool ? normalizeAiToolSlug(input.previousTool) : '';
   const current = loadCustomAiTools();
-  const existing = current.find((t) => t.tool === slug);
+  const existing = current.find((t) => t.tool === (prevSlug || slug)) ?? current.find((t) => t.tool === slug);
+  const cleanedPath =
+    input.configPath !== undefined ? input.configPath.trim() || undefined : existing?.configPath;
   const entry: CustomAiTool = {
     id: existing?.id ?? `custom-${slug}`,
     tool: slug,
     name: input.name.trim() || existing?.name || formatAiToolDisplayName(slug),
     color: input.color || existing?.color || hashAiToolColor(slug),
     protocol: input.protocol ?? existing?.protocol ?? 'mcp',
-    configPath: input.configPath ?? existing?.configPath,
+    configPath: cleanedPath,
     discovered: input.discovered ?? existing?.discovered ?? false,
     createdAt: existing?.createdAt ?? Date.now(),
   };
-  const next = existing
-    ? current.map((t) => (t.tool === slug ? entry : t))
-    : [entry, ...current];
+  const filtered = current.filter((t) => t.tool !== slug && (!prevSlug || t.tool !== prevSlug));
+  const next = existing ? [entry, ...filtered] : [entry, ...current];
   saveCustomAiTools(next);
   return entry;
 }
@@ -566,4 +569,111 @@ export async function upsertAiSquadEvent(event: AiSquadEventInput): Promise<AiSq
 export async function dismissAiSquadSession(sessionId: string): Promise<boolean> {
   if (!isTauriRuntime()) return false;
   return invoke<boolean>('dismiss_ai_squad_session', { sessionId });
+}
+
+export interface AiToolProbePrefs {
+  /** Built-in tool slugs hidden by the user from the detection list. */
+  hiddenTools: string[];
+  /** User-customized config/probe paths keyed by tool slug. */
+  pathOverrides: Record<string, string>;
+  /** Whether the detection panel starts collapsed to save vertical space. */
+  collapsed: boolean;
+}
+
+const AI_TOOL_PROBE_PREFS_KEY = 'fp_ai_tool_probe_prefs_v1';
+const AI_TOOL_PROBE_PREFS_EVENT = 'fp:ai-tool-probe-prefs-changed';
+
+const DEFAULT_AI_TOOL_PROBE_PREFS: AiToolProbePrefs = {
+  hiddenTools: [],
+  pathOverrides: {},
+  collapsed: false,
+};
+
+let probePrefsCache: AiToolProbePrefs | null = null;
+
+function sanitizeProbePrefs(raw: unknown): AiToolProbePrefs {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_AI_TOOL_PROBE_PREFS };
+  const obj = raw as Record<string, unknown>;
+  const hiddenTools = Array.isArray(obj.hiddenTools)
+    ? Array.from(
+        new Set(
+          obj.hiddenTools
+            .filter((x): x is string => typeof x === 'string')
+            .map((x) => normalizeAiToolSlug(x))
+            .filter(Boolean),
+        ),
+      )
+    : [];
+  const pathOverrides: Record<string, string> = {};
+  if (obj.pathOverrides && typeof obj.pathOverrides === 'object' && !Array.isArray(obj.pathOverrides)) {
+    for (const [k, v] of Object.entries(obj.pathOverrides as Record<string, unknown>)) {
+      const slug = normalizeAiToolSlug(k);
+      if (slug && typeof v === 'string' && v.trim()) {
+        pathOverrides[slug] = v.trim();
+      }
+    }
+  }
+  return {
+    hiddenTools,
+    pathOverrides,
+    collapsed: Boolean(obj.collapsed),
+  };
+}
+
+export function loadAiToolProbePrefs(): AiToolProbePrefs {
+  if (probePrefsCache !== null) return probePrefsCache;
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    probePrefsCache = { ...DEFAULT_AI_TOOL_PROBE_PREFS };
+    return probePrefsCache;
+  }
+  try {
+    const raw = window.localStorage.getItem(AI_TOOL_PROBE_PREFS_KEY);
+    probePrefsCache = raw ? sanitizeProbePrefs(JSON.parse(raw)) : { ...DEFAULT_AI_TOOL_PROBE_PREFS };
+  } catch {
+    probePrefsCache = { ...DEFAULT_AI_TOOL_PROBE_PREFS };
+  }
+  return probePrefsCache;
+}
+
+export function saveAiToolProbePrefs(patch: Partial<AiToolProbePrefs>): AiToolProbePrefs {
+  const current = loadAiToolProbePrefs();
+  const next = sanitizeProbePrefs({
+    ...current,
+    ...patch,
+  });
+  probePrefsCache = next;
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    try {
+      window.localStorage.setItem(AI_TOOL_PROBE_PREFS_KEY, JSON.stringify(next));
+      window.dispatchEvent(new CustomEvent(AI_TOOL_PROBE_PREFS_EVENT, { detail: next }));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return next;
+}
+
+export function subscribeAiToolProbePrefs(listener: (prefs: AiToolProbePrefs) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = () => {
+    probePrefsCache = null;
+    listener(loadAiToolProbePrefs());
+  };
+  window.addEventListener(AI_TOOL_PROBE_PREFS_EVENT, handler);
+  window.addEventListener('storage', handler);
+  return () => {
+    window.removeEventListener(AI_TOOL_PROBE_PREFS_EVENT, handler);
+    window.removeEventListener('storage', handler);
+  };
+}
+
+export function resetAiToolProbePrefsForTests(): void {
+  probePrefsCache = null;
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    try {
+      window.localStorage.removeItem(AI_TOOL_PROBE_PREFS_KEY);
+    } catch {
+      // ignore
+    }
+  }
 }
