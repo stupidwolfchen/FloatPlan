@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Pause, Play, Plus, Repeat, RotateCcw } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Pause, Play, Repeat, RotateCcw } from 'lucide-react';
 import type { Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
-import { useImeGuard } from '../../lib/ime';
+import { TaskCaptureBar, type UnifiedCapturePayload } from '../TaskCaptureBar';
 import {
   formatRecurrenceWithWeekday,
   getProjectedRecurringTasksForDate,
@@ -12,11 +12,12 @@ import { FocusStatusGlyph, formatFocusedDuration } from '../VisualFeedback';
 interface CalendarViewProps {
   tasks: Task[];
   logicalToday: string;
+  rolloverHour?: number;
   locale: ResolvedLocale;
   onToggleComplete: (task: Task) => void;
   onRestoreTask?: (task: Task) => void;
   onToggleFocus: (taskId: string) => void;
-  onQuickAddForDate: (dateStr: string, title: string, kind: 'start' | 'due') => Promise<void>;
+  onQuickAddForDate: (payload: UnifiedCapturePayload, kind: 'start' | 'due') => Promise<void>;
 }
 
 function parseYmd(ymd: string): { year: number; month: number; day: number } {
@@ -47,6 +48,7 @@ const WEEKDAYS_EN = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 export const CalendarView: React.FC<CalendarViewProps> = ({
   tasks,
   logicalToday,
+  rolloverHour = 4,
   locale,
   onToggleComplete,
   onRestoreTask,
@@ -58,9 +60,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [viewYear, setViewYear] = useState(todayParts.year);
   const [viewMonth, setViewMonth] = useState(todayParts.month);
   const [selectedDate, setSelectedDate] = useState(logicalToday);
-  const [draftTitle, setDraftTitle] = useState('');
   const [draftKind, setDraftKind] = useState<'start' | 'due'>('start');
-  const { imeInputProps, isImeEvent } = useImeGuard();
 
   // Map date -> { start, due, completed, abandoned }
   const dateIndex = useMemo(() => {
@@ -185,12 +185,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setSelectedDate(logicalToday);
   };
 
-  const handleAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = draftTitle.trim();
-    if (!trimmed) return;
-    await onQuickAddForDate(selectedDate, trimmed, draftKind);
-    setDraftTitle('');
+  const handleUnifiedAdd = async (payload: UnifiedCapturePayload) => {
+    await onQuickAddForDate(payload, draftKind);
   };
 
   const monthTitle = isZh
@@ -476,7 +472,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 key={cell.dateStr}
                 type="button"
                 onClick={() => setSelectedDate(cell.dateStr!)}
-                className="h-7 rounded-lg flex flex-col items-center justify-center relative transition-all text-[11px] tabular-nums"
+                className="h-7 rounded-lg flex flex-col items-center justify-center relative transition-[background-color,border-color,color] text-[11px] tabular-nums"
                 style={{
                   backgroundColor: isSelected
                     ? 'var(--fp-accent)'
@@ -558,24 +554,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       </div>
 
-      {/* Inline Add for Selected Date */}
-      <form
-        onSubmit={(e) => {
-          if (isImeEvent()) {
-            e.preventDefault();
-            return;
-          }
-          void handleAdd(e);
-        }}
-        className="flex items-center gap-1.5 shrink-0"
-      >
-        <div
-          className="flex-1 flex items-center gap-1.5 rounded-xl px-2.5 py-1.5"
-          style={{
-            backgroundColor: 'var(--fp-input-bg)',
-            border: '1px solid var(--fp-border-strong)',
-          }}
-        >
+      {/* Unified Inline Add for Selected Date */}
+      <TaskCaptureBar
+        variant="inline"
+        collapsibleControls
+        locale={locale}
+        rolloverHour={rolloverHour}
+        logicalToday={logicalToday}
+        defaultScheduledDate={selectedDate}
+        placeholder={
+          isZh
+            ? `为 ${selectedDate.slice(5)} 记下一件事…（支持 P0-P3 / 18:00 / 30m）`
+            : `Add task for ${selectedDate.slice(5)}… (try P0-P3 / 18:00 / 30m)`
+        }
+        leadingSlot={
           <button
             type="button"
             onClick={() => setDraftKind((k) => (k === 'start' ? 'due' : 'start'))}
@@ -585,7 +577,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 draftKind === 'start' ? 'var(--fp-accent-soft)' : 'var(--fp-rose-soft)',
               color: draftKind === 'start' ? 'var(--fp-accent)' : 'var(--fp-rose)',
             }}
-            title={isZh ? '点击切换为计划开始或当天截止' : 'Switch between start or due'}
+            title={isZh ? '无明确时间时默认设为计划开始或当天截止' : 'Default to start or due when no time is specified'}
           >
             {draftKind === 'start'
               ? isZh
@@ -595,36 +587,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 ? '截止'
                 : 'Due'}
           </button>
-          <input
-            type="text"
-            value={draftTitle}
-            onChange={(e) => setDraftTitle(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && isImeEvent(e)) {
-                e.preventDefault();
-              }
-            }}
-            {...imeInputProps}
-            placeholder={
-              isZh ? `为 ${selectedDate.slice(5)} 添加事项...` : `Add task for ${selectedDate.slice(5)}...`
-            }
-            className="flex-1 bg-transparent text-xs focus:outline-none"
-            style={{ color: 'var(--fp-text)' }}
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={!draftTitle.trim()}
-          className="shrink-0 rounded-xl p-2 disabled:opacity-40 transition-colors"
-          style={{
-            backgroundColor: 'var(--fp-accent-soft)',
-            border: '1px solid var(--fp-accent-border)',
-            color: 'var(--fp-accent)',
-          }}
-        >
-          <Plus className="w-3.5 h-3.5" />
-        </button>
-      </form>
+        }
+        onCapture={handleUnifiedAdd}
+      />
 
       {/* Selected Day View: Past History vs Today/Future Planning */}
       <div className="space-y-2.5 pb-1">

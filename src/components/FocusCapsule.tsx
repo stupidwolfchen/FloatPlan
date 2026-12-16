@@ -30,6 +30,7 @@ import type {
   Task,
 } from '../types';
 import { api, isTauriEnv } from '../lib/api';
+import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
 import {
   loadAppearancePrefs,
   shouldShowFocusState,
@@ -118,7 +119,9 @@ interface FocusCapsuleProps {
   onUpdateEstimate?: (taskId: string, nextMin: number) => void;
   onSetFocusState: (id: string, state: FocusState) => void;
   onJumpToSource: (id: string) => void;
-  onQuickCreateAndFocus?: (rawInput: string) => Promise<void>;
+  rolloverHour?: number;
+  logicalToday?: string;
+  onQuickCreateAndFocus?: (payload: UnifiedCapturePayload) => Promise<void>;
 }
 
 const CAPSULE_FIRST_HINT_KEY = 'floatplan_capsule_first_hint_v1';
@@ -206,6 +209,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   onAddSubtask,
   onSetFocusState,
   onJumpToSource,
+  rolloverHour = 4,
+  logicalToday,
   onQuickCreateAndFocus,
 }) => {
   const c = getMessages(locale).capsule;
@@ -277,7 +282,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [celebrating, setCelebrating] = useState<{ taskId: string; title: string } | null>(null);
   const [spaceSyncTick, setSpaceSyncTick] = useState(0);
   const [idleDrawerMode, setIdleDrawerMode] = useState<'none' | 'pick' | 'capture'>('none');
-  const [idleCaptureDraft, setIdleCaptureDraft] = useState('');
   const [idleCaptureSubmitting, setIdleCaptureSubmitting] = useState(false);
   const [peekCareMessage, setPeekCareMessage] = useState('');
 
@@ -584,7 +588,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }
     if (primaryTask && idleDrawerMode !== 'none') {
       setIdleDrawerMode('none');
-      setIdleCaptureDraft('');
     }
   }, [primaryTask, subtasksOpen, idleDrawerMode]);
 
@@ -1144,7 +1147,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       >
         <div
           data-dock-edge={dockEdge}
-          className={`fp-edge-handle-in glass-capsule flex items-center justify-center gap-1 transition-all duration-200 ease-out ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''} ${
+          className={`fp-edge-handle-in glass-capsule flex items-center justify-center gap-1 transition-[width,height,background-color,border-color,opacity,transform] duration-200 ease-out ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''} ${
             isTop
               ? 'h-[12px] group-hover:h-[14px] w-[88px] rounded-b-xl px-2 flex-row'
               : `w-[12px] group-hover:w-[14px] h-[78px] ${isRight ? 'rounded-l-xl' : 'rounded-r-xl'} py-2 flex-col`
@@ -1371,16 +1374,13 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     const allDoneToday = !hasPending && todayCompletedCount > 0;
     const topPending = sortedPending[0] ?? null;
 
-    const handleIdleCaptureSubmit = async (e: React.FormEvent) => {
-      e.preventDefault();
-      const trimmed = idleCaptureDraft.trim();
-      if (!trimmed || idleCaptureSubmitting) return;
+    const handleIdleUnifiedCapture = async (payload: UnifiedCapturePayload) => {
+      if (idleCaptureSubmitting) return;
       setIdleCaptureSubmitting(true);
       try {
         if (onQuickCreateAndFocus) {
-          await onQuickCreateAndFocus(trimmed);
+          await onQuickCreateAndFocus(payload);
         }
-        setIdleCaptureDraft('');
         setIdleDrawerMode('none');
       } finally {
         setIdleCaptureSubmitting(false);
@@ -1763,50 +1763,19 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 <X className="w-3 h-3" />
               </button>
             </div>
-            <form
-              onSubmit={(e) => {
-                if (isImeEvent()) {
-                  e.preventDefault();
-                  return;
-                }
-                void handleIdleCaptureSubmit(e);
-              }}
-              className="flex items-center gap-1.5"
-            >
-              <input
-                ref={idleCaptureInputRef}
-                type="text"
-                value={idleCaptureDraft}
-                onChange={(e) => setIdleCaptureDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (isImeEvent(e)) return;
-                  if (e.key === 'Escape') {
-                    e.preventDefault();
-                    setIdleDrawerMode('none');
-                  }
-                }}
-                {...imeInputProps}
-                placeholder={isZh ? '例如：必做 写周报 30m…' : 'e.g. Must draft report 30m…'}
-                className="flex-1 min-w-0 rounded-xl px-2.5 py-1 text-[11.5px] focus:outline-none"
-                style={{
-                  backgroundColor: 'var(--fp-input-bg)',
-                  border: '1px solid var(--fp-accent-border)',
-                  color: 'var(--fp-text)',
-                }}
-              />
-              <button
-                type="submit"
-                disabled={!idleCaptureDraft.trim() || idleCaptureSubmitting}
-                className="shrink-0 rounded-xl px-2 py-1 text-[10.5px] font-medium disabled:opacity-40 transition-opacity"
-                style={{
-                  backgroundColor: 'var(--fp-accent-soft)',
-                  border: '1px solid var(--fp-accent-border)',
-                  color: 'var(--fp-accent)',
-                }}
-              >
-                {isZh ? '开跑' : 'Go'}
-              </button>
-            </form>
+            <TaskCaptureBar
+              variant="compact"
+              collapsibleControls
+              defaultFocusImmediately
+              locale={locale}
+              rolloverHour={rolloverHour}
+              logicalToday={logicalToday || api.getDefaultLogicalToday()}
+              autoFocus
+              inputRef={idleCaptureInputRef}
+              submitLabel={isZh ? '开跑' : 'Go'}
+              onEscape={() => setIdleDrawerMode('none')}
+              onCapture={handleIdleUnifiedCapture}
+            />
           </div>
         )}
       </div>
@@ -2244,7 +2213,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                   key={t.id}
                   type="button"
                   onClick={() => selectAndFocusTask(t)}
-                  className="h-1.5 rounded-full transition-all duration-250"
+                  className="h-1.5 rounded-full transition-[width,background-color] duration-250"
                   style={{
                     width: active ? '12px' : '5px',
                     backgroundColor: dotColor,
@@ -2597,7 +2566,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                       }
                       onToggleSubtask(sub.id);
                     }}
-                    className={`w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-all active:scale-90 ${
+                    className={`w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,transform] active:scale-90 ${
                       poppedSubId === sub.id ? 'fp-check-pop' : ''
                     }`}
                     style={
