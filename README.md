@@ -37,16 +37,18 @@
 
 > 前往 **[GitHub Releases 最新版](https://github.com/stupidwolfchen/FloatPlan/releases/latest)** 下载对应平台安装包，免注册开箱即用；也可以先在 **[在线试玩页](https://stupidwolfchen.github.io/FloatPlan)** 免安装体验。
 
-| 平台 | 安装包 | 首次打开说明（开源未签名提示） |
+| 平台 | 直链安装包（v0.1.7） | 首次打开说明（开源未签名提示） |
 | --- | --- | --- |
-| **macOS**（Apple 芯片 & Intel 通用） | `Floating Todo_*_universal.dmg` | 拖入「应用程序」后若系统提示无法验证开发者，打开终端执行下方 1 行命令即可放行 |
-| **Windows**（Win 10 / 11 x64） | `Floating Todo_*_x64-setup.exe` 或 `.msi` | 若 Windows Defender SmartScreen 弹出提示，点击 **「更多信息 → 仍要运行」** |
+| **macOS**（Apple 芯片 & Intel 通用） | [`Floating.Todo_0.1.7_universal.dmg`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.7/Floating.Todo_0.1.7_universal.dmg) | 按下方 **3 步放行引导** 即可打开（开源免费暂未购买 Apple `$99/年` 公证证书） |
+| **Windows**（Win 10 / 11 x64） | [`Floating.Todo_0.1.7_x64-setup.exe`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.7/Floating.Todo_0.1.7_x64-setup.exe) / [`.msi`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.7/Floating.Todo_0.1.7_x64_en-US.msi) | 若 Windows Defender SmartScreen 弹出提示，点击 **「更多信息 → 仍要运行」** |
 
-**macOS 首次放行一键命令**（复制到终端回车即可）：
-
-```bash
-xattr -cr "/Applications/Floating Todo.app"
-```
+**macOS 首次打开 3 步放行引导**（二选一，10 秒搞定）：
+1. **拖入应用**：打开 `.dmg` 后，将 **Floating Todo** 拖进 **「应用程序（Applications）」** 文件夹。
+2. **系统设置放行（免终端）**：双击启动若提示「无法验证开发者」或「已损坏」，点击取消后前往 **系统设置 → 隐私与安全性**，滑到底部点击 **「仍要打开」** 即可永久放行。
+3. **或终端一行放行**（复制回车即可）：
+   ```bash
+   xattr -cr "/Applications/Floating Todo.app"
+   ```
 
 ---
 

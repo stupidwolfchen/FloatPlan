@@ -37,16 +37,18 @@ Desktop to-do apps usually fail in one of two ways: **cluttering your workspace 
 
 > Grab the latest installer from **[GitHub Releases](https://github.com/stupidwolfchen/FloatPlan/releases/latest)** — free, zero-account, and ready out of the box, or try the **[Live Web Demo](https://stupidwolfchen.github.io/FloatPlan)** with zero install.
 
-| Platform | Installer | First-Launch Tip (Unsigned Open-Source Build) |
+| Platform | Direct Installer (v0.1.7) | First-Launch Tip (Unsigned Open-Source Build) |
 | --- | --- | --- |
-| **macOS** (Apple Silicon & Intel Universal) | `Floating Todo_*_universal.dmg` | Drag to **Applications**. If Gatekeeper blocks first launch, run the 1-line command below in Terminal |
-| **Windows** (Windows 10 / 11 x64) | `Floating Todo_*_x64-setup.exe` or `.msi` | If Windows SmartScreen prompts, click **More info → Run anyway** |
+| **macOS** (Apple Silicon & Intel Universal) | [`Floating.Todo_0.1.7_universal.dmg`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.7/Floating.Todo_0.1.7_universal.dmg) | Follow the **3-step Gatekeeper unblock** below (open-source build prior to Apple notarization) |
+| **Windows** (Windows 10 / 11 x64) | [`Floating.Todo_0.1.7_x64-setup.exe`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.7/Floating.Todo_0.1.7_x64-setup.exe) / [`.msi`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.7/Floating.Todo_0.1.7_x64_en-US.msi) | If Windows SmartScreen prompts, click **More info → Run anyway** |
 
-**macOS Gatekeeper 1-line unblock**:
-
-```bash
-xattr -cr "/Applications/Floating Todo.app"
-```
+**macOS First-Launch 3-Step Unblock**:
+1. **Install**: Open the `.dmg` and drag **Floating Todo** into **Applications**.
+2. **Allow in System Settings (no Terminal)**: If macOS says the developer cannot be verified, dismiss the dialog, open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
+3. **Or 1-line Terminal unblock**:
+   ```bash
+   xattr -cr "/Applications/Floating Todo.app"
+   ```
 
 ---
 
