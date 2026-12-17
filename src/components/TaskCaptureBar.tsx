@@ -2,11 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
+  Clock,
   CornerDownLeft,
   Flame,
   Paperclip,
   Plus,
   Repeat,
+  Sparkles,
+  Timer,
   X,
 } from 'lucide-react';
 import type { Priority, RecurrenceRule } from '../types';
@@ -285,10 +288,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     return null;
   }, [hasManualRange, manualStartDate, manualStartTime, manualDueDate, manualDueTime, targetDefaultDate, isZh]);
 
-  const visibleTokens = useMemo(
-    () => parsed.tokens.filter((tok) => tok.kind !== 'duration'),
-    [parsed.tokens],
-  );
+  const visibleTokens = useMemo(() => parsed.tokens, [parsed.tokens]);
 
   const hasCustomDraftState = Boolean(
     raw.trim() ||
@@ -502,37 +502,9 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
 
   const controlsBody = (
     <div className={collapsibleControls ? 'pt-1.5 space-y-1.5' : 'space-y-1.5'}>
-      {/* Cancellable Live Parsed Chips & Optional Clipboard Snippet */}
-      {(visibleTokens.length > 0 || attachedNote || clipboardSnippet) && (
+      {/* Optional Clipboard / Note Attachment Row */}
+      {(attachedNote || clipboardSnippet) && (
         <div className="flex items-center gap-1 flex-wrap text-[11px]">
-          {visibleTokens.map((tok: ParsedToken) => {
-            const chipTone =
-              tok.kind === 'priority'
-                ? PRIORITY_BADGE[effectivePriority]
-                : tok.kind === 'date'
-                  ? 'border-[var(--fp-emerald-border)] bg-[var(--fp-emerald-soft)] text-[var(--fp-emerald)]'
-                  : 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]';
-            return (
-              <span
-                key={tok.id}
-                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono ${chipTone}`}
-                title={isZh ? '点击 × 取消识别，保留原文' : 'Click × to keep raw text'}
-              >
-                <span className="opacity-70">{tok.raw}</span>
-                <span>→</span>
-                <span className="font-semibold">{tok.label}</span>
-                <button
-                  type="button"
-                  onClick={() => setIgnoredTokens((prev) => { const next = new Set(prev); next.add(tok.id); return next; })}
-                  className="ml-0.5 rounded-full hover:bg-[var(--fp-card-subtle)] p-0.5"
-                  aria-label={isZh ? `取消识别 ${tok.raw}` : `Ignore ${tok.raw}`}
-                >
-                  <X className="w-2.5 h-2.5" />
-                </button>
-              </span>
-            );
-          })}
-
           {attachedNote ? (
             <span className="inline-flex items-center gap-1 rounded-full border border-[var(--fp-violet-border)] bg-[var(--fp-violet-soft)] px-2 py-0.5 text-[var(--fp-violet)] max-w-[240px]">
               <Paperclip className="w-2.5 h-2.5 shrink-0" />
@@ -1019,6 +991,73 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           </button>
         )}
       </div>
+
+      {/* Instant Live NLP Semantic Pills (always visible the moment tokens are typed) */}
+      {visibleTokens.length > 0 && (
+        <div
+          className="pt-1.5 flex items-center gap-1 flex-wrap text-[10.5px] fp-surface-enter"
+          aria-live="polite"
+          aria-label={isZh ? '实时识别的语义标签' : 'Live parsed semantic tags'}
+        >
+          <span
+            className="inline-flex items-center gap-0.5 pr-0.5 text-[10px] select-none"
+            style={{ color: 'var(--fp-text-3)' }}
+          >
+            <Sparkles className="w-2.5 h-2.5 text-[var(--fp-accent)]" />
+            <span>{isZh ? '已识别' : 'Parsed'}</span>
+          </span>
+          {visibleTokens.map((tok: ParsedToken) => {
+            const chipTone =
+              tok.kind === 'priority'
+                ? PRIORITY_BADGE[effectivePriority]
+                : tok.kind === 'date'
+                  ? 'border-[var(--fp-emerald-border)] bg-[var(--fp-emerald-soft)] text-[var(--fp-emerald)]'
+                  : tok.kind === 'recurrence'
+                    ? 'border-[var(--fp-amber-border)] bg-[var(--fp-amber-soft)] text-[var(--fp-amber)]'
+                    : 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]';
+            const TokenIcon =
+              tok.kind === 'priority'
+                ? Flame
+                : tok.kind === 'date'
+                  ? CalendarClock
+                  : tok.kind === 'recurrence'
+                    ? Repeat
+                    : tok.kind === 'duration'
+                      ? Timer
+                      : Clock;
+            return (
+              <span
+                key={tok.id}
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono transition-all fp-surface-enter ${chipTone}`}
+                title={isZh ? '点击 × 取消识别，保留原文' : 'Click × to keep raw text'}
+              >
+                <TokenIcon className="w-2.5 h-2.5 shrink-0 opacity-85" />
+                <span className="opacity-70">{tok.raw}</span>
+                {tok.raw.toLowerCase() !== tok.label.toLowerCase() && (
+                  <>
+                    <span className="opacity-50">→</span>
+                    <span className="font-semibold">{tok.label}</span>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setIgnoredTokens((prev) => {
+                      const next = new Set(prev);
+                      next.add(tok.id);
+                      return next;
+                    })
+                  }
+                  className="ml-0.5 rounded-full hover:bg-[var(--fp-card-subtle)] p-0.5"
+                  aria-label={isZh ? `取消识别 ${tok.raw}` : `Ignore ${tok.raw}`}
+                >
+                  <X className="w-2.5 h-2.5" />
+                </button>
+              </span>
+            );
+          })}
+        </div>
+      )}
 
       {/* Attribute Controls: Smooth Progressive Disclosure or Always Visible */}
       {collapsibleControls ? (

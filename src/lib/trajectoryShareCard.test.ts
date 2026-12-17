@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildColophonCopy,
   buildEmotionalMoodStamp,
   buildSocialCaption,
+  resolveShowBrandColophon,
   getShareLayout,
   SHARE_CARD_LAYOUTS,
   SHARE_CARD_THEMES,
@@ -73,5 +75,20 @@ describe('trajectoryShareCard', () => {
     expect(privateMoments).toContain('微澜待办 Floating Todo');
     expect(xhsCaption).toContain('#微澜待办');
     expect(xhsCaption).not.toContain('机密项目架构评审');
+  });
+
+  it('enables minimal brand colophon by default and allows 1-click disabling', () => {
+    expect(resolveShowBrandColophon()).toBe(true);
+    expect(resolveShowBrandColophon({ showBrandColophon: undefined })).toBe(true);
+    expect(resolveShowBrandColophon({ showBrandColophon: true })).toBe(true);
+    expect(resolveShowBrandColophon({ showBrandColophon: false })).toBe(false);
+
+    const zhCopy = buildColophonCopy('zh-CN');
+    expect(zhCopy.brand).toBe('微澜待办 · Floating Todo');
+    expect(zhCopy.searchHint).toContain('微澜待办');
+
+    const enCopy = buildColophonCopy('en');
+    expect(enCopy.brand).toBe('微澜待办 · Floating Todo');
+    expect(enCopy.searchHint).toContain('FloatPlan');
   });
 });

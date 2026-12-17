@@ -937,3 +937,16 @@ export function buildIdeMcpConfig(
     cliCommand,
   };
 }
+
+/**
+ * Progressive disclosure helper for AI Squad settings:
+ * Hide the 7 granular supervisor toggles by default when no local AI coding agent
+ * is detected, unless the user explicitly expands the advanced section.
+ */
+export function shouldAutoRevealAiSquadControls(params: {
+  installedBuiltinCount: number;
+  customToolCount: number;
+  userExpanded: boolean;
+}): boolean {
+  return params.installedBuiltinCount > 0 || params.customToolCount > 0 || params.userExpanded;
+}
