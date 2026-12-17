@@ -11,6 +11,7 @@ interface QuickCaptureModalProps {
   rolloverHour: number;
   logicalToday: string;
   defaultScheduledDate?: string;
+  defaultFocusImmediately?: boolean;
   shortcutLabel?: string;
   prefillRequest?: { text: string; nonce: number } | null;
   onClose: () => void;
@@ -34,6 +35,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   rolloverHour,
   logicalToday,
   defaultScheduledDate,
+  defaultFocusImmediately = false,
   shortcutLabel,
   prefillRequest,
   onClose,
@@ -64,10 +66,9 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
 
   return (
     <div
-      className={`absolute inset-0 z-40 flex items-start justify-center pt-12 px-3 backdrop-blur-sm ${
+      className={`absolute top-[52px] inset-x-0 bottom-0 z-40 flex items-start justify-center pt-5 px-3 fp-capture-backdrop ${
         exiting ? 'fp-backdrop-exit' : 'fp-backdrop-enter'
       }`}
-      style={{ backgroundColor: 'rgba(0, 0, 0, 0.28)' }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -76,17 +77,18 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={isZh ? '快速录入任务' : 'Quick capture task'}
-        className={`w-full max-w-[392px] rounded-2xl glass-surface p-3.5 shadow-2xl ${
+        className={`w-full max-w-[440px] rounded-2xl glass-surface px-4 py-3.5 shadow-2xl ${
           exiting ? 'fp-modal-exit' : 'fp-spring-enter'
         }`}
+        style={{ borderColor: 'var(--fp-border-strong)' }}
       >
         {defaultScheduledDate && defaultScheduledDate !== logicalToday && (
           <div
             className="mb-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
             style={{
-              backgroundColor: 'var(--fp-accent-soft)',
-              border: '1px solid var(--fp-accent-border)',
-              color: 'var(--fp-accent)',
+              backgroundColor: 'var(--fp-card-subtle)',
+              border: '1px solid var(--fp-border)',
+              color: 'var(--fp-text-2)',
             }}
           >
             <span>
@@ -102,13 +104,14 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
           rolloverHour={rolloverHour}
           logicalToday={logicalToday}
           defaultScheduledDate={defaultScheduledDate}
+          defaultFocusImmediately={defaultFocusImmediately}
           autoFocus={open}
           shortcutLabel={shortcutLabel}
           prefillRequest={prefillRequest}
           supportBatchShortcut
           draftKey="quick-capture-modal"
           leadingSlot={
-            <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-accent)' }} />
+            <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
           }
           trailingSlot={
             <button

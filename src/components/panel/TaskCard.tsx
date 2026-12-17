@@ -197,6 +197,11 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const subRatio = totalSubs > 0 ? doneSubs / totalSubs : 0;
   const isRunning = task.isFocused && task.focusStartedAt !== null;
   const fState = task.focusState ?? 'focusing';
+  const isCompactSingleRow =
+    !(startLabel || dueLabel || task.recurrence || totalSubs > 0) &&
+    !task.notes &&
+    !isSubtasksExpanded &&
+    !isRenamingTitle;
 
   useEffect(() => {
     if (!contextMenuOpen) return;
@@ -312,7 +317,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         setContextMenuOpen((v) => !v);
       }}
       id={`task-card-${task.id}`}
-      className={`group relative w-full max-w-full min-w-0 overflow-visible rounded-[14px] fp-bento-card pl-3.5 pr-2.5 py-2.5 ${
+      className={`group relative w-full max-w-full min-w-0 overflow-visible rounded-[14px] fp-bento-card pl-3.5 pr-2.5 ${
+        isCompactSingleRow ? 'py-2' : 'py-2.5'
+      } ${
         cardBlooming ? 'fp-card-bloom' : ''
       } ${aiHighlighted || landingHighlighted ? 'fp-ai-ripple' : ''}`}
       style={{
@@ -328,12 +335,14 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             : undefined,
       }}
     >
-      {/* Left 3px Semantic Priority Bar (replaces redundant P0–P3 text pill) */}
-      <span
-        className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full transition-opacity"
-        style={{ backgroundColor: PRIORITY_BAR_COLOR[task.priority] }}
-        title={formatPriorityBadge(task.priority, 'code', locale)}
-      />
+      {/* Left 2.5px Semantic Priority Bar (shown only for urgent P0/P1 so normal tasks stay clean) */}
+      {(task.priority === 'P0' || task.priority === 'P1') && (
+        <span
+          className="absolute left-0 top-2.5 bottom-2.5 w-[2.5px] rounded-r-full opacity-85 group-hover:opacity-100 transition-opacity"
+          style={{ backgroundColor: PRIORITY_BAR_COLOR[task.priority] }}
+          title={formatPriorityBadge(task.priority, 'code', locale)}
+        />
+      )}
 
       {/* Soft Background Progress Wash (collapses to crisp 2px top bar when subtasks expanded) */}
       {totalSubs > 0 && subRatio > 0 && (
@@ -351,7 +360,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         />
       )}
 
-      <div className="relative flex items-start gap-2.5 min-w-0">
+      <div className={`relative flex ${isCompactSingleRow ? 'items-center' : 'items-start'} gap-2.5 min-w-0`}>
         {sortMode === 'manual' && (
           <GripVertical
             className="w-3.5 h-3.5 mt-0.5 cursor-grab shrink-0"
@@ -556,15 +565,15 @@ Click to start focus · Right-click for more`
           )}
         </div>
 
-        {/* High-Frequency Right Action Cluster: uniform 28x28px [✓ on hover] + [↑] + [▶] */}
-        <div className="shrink-0 flex items-center gap-1">
+        {/* High-Frequency Right Action Cluster: quiet ghost icons at rest, crisp surface on hover */}
+        <div className="shrink-0 flex items-center gap-0.5">
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               onToggleComplete(task);
             }}
-            className="fp-hit-target fp-btn-icon-soft fp-btn-icon-hover-emerald opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+            className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-hover-emerald opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
             style={{ color: 'var(--fp-emerald)' }}
             title={t.completeTaskTitle}
             aria-label={t.completeTaskTitle}
@@ -575,7 +584,7 @@ Click to start focus · Right-click for more`
             <button
               type="button"
               onClick={() => onAddToFocusQueue(task.id)}
-              className="fp-hit-target fp-btn-icon-soft fp-btn-icon-hover-accent opacity-55 group-hover:opacity-100 group-focus-within:opacity-100"
+              className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-hover-accent opacity-45 group-hover:opacity-100 group-focus-within:opacity-100"
               title={
                 isZh
                   ? '加入上方专注列表（待命，不打断当前计时）'
@@ -588,10 +597,10 @@ Click to start focus · Right-click for more`
           <button
             type="button"
             onClick={() => onToggleFocus(task.id)}
-            className={`fp-hit-target fp-btn-icon-soft ${
+            className={`fp-hit-target ${
               task.isFocused
-                ? 'fp-btn-icon-accent opacity-100'
-                : 'fp-btn-icon-hover-accent opacity-60 group-hover:opacity-100 group-focus-within:opacity-100'
+                ? 'fp-btn-icon-soft fp-btn-icon-accent opacity-100'
+                : 'fp-btn-icon-ghost fp-btn-icon-hover-accent opacity-55 group-hover:opacity-100 group-focus-within:opacity-100'
             }`}
             title={isRunning ? t.pauseFocusTitle : t.startFocusTitle}
           >
@@ -608,8 +617,8 @@ Click to start focus · Right-click for more`
       {!contextMenuOpen && (
       <div
         className={`opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-[opacity,transform] duration-150 flex items-center gap-0.5 absolute ${
-          task.isFocused ? 'right-[72px]' : 'right-[104px]'
-        } top-2 z-10 rounded-xl px-1 py-0.5 shadow-md backdrop-blur-md`}
+          task.isFocused ? 'right-[70px]' : 'right-[100px]'
+        } ${isCompactSingleRow ? 'top-1.5' : 'top-2'} z-10 rounded-xl px-1 py-0.5 shadow-md backdrop-blur-md`}
         style={{
           backgroundColor: 'var(--fp-card-hover)',
           border: '1px solid var(--fp-border-strong)',

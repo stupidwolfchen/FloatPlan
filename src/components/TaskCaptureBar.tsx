@@ -61,6 +61,7 @@ export interface TaskCaptureBarProps {
   supportBatchShortcut?: boolean;
   draftKey?: string;
   resetSignal?: number;
+  launchNonce?: number;
   prefillRequest?: { text: string; nonce: number } | null;
   onRangeOpenChange?: (open: boolean) => void;
   onEscape?: () => void;
@@ -120,6 +121,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
   supportBatchShortcut = false,
   draftKey,
   resetSignal = 0,
+  launchNonce = 0,
   prefillRequest = null,
   onRangeOpenChange,
   onEscape,
@@ -219,6 +221,12 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     useTomorrowDue,
     focusImmediately,
   ]);
+
+  useEffect(() => {
+    if (launchNonce > 0) {
+      setFocusImmediately(defaultFocusImmediately);
+    }
+  }, [launchNonce, defaultFocusImmediately]);
 
   useEffect(() => {
     if (resetSignal > 0) {
@@ -469,14 +477,19 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     setFocused(false);
   };
 
-  const defaultPlaceholder = isZh
-    ? '记下一件要做的事…（支持 P0-P3 / 18:00 / 30m）'
-    : 'Add a task… (try P0-P3 / 18:00 / 30m)';
-
-  const modKey = isMacPlatform() ? '⌘' : 'Ctrl+';
-
   const isOverlay = variant === 'modal' || variant === 'window';
   const isCompact = variant === 'compact';
+
+  const defaultPlaceholder = isOverlay
+    ? isZh
+      ? '记下一件要做的事…（支持 P0-P3 / 18:00）'
+      : 'Capture a task… (P0-P3, 18:00)'
+    : isZh
+      ? '记下一件要做的事…（支持 P0-P3 / 18:00 / 30m）'
+      : 'Add a task… (try P0-P3 / 18:00 / 30m)';
+
+  const modKey = isMacPlatform() ? '⌘' : 'Ctrl+';
+  const canSubmit = Boolean(parsed.title.trim()) && !submitting;
 
   const borderColor =
     effectivePriority === 'P0'
@@ -579,12 +592,11 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
 
       {/* Unified Quick-Tag Controls Row */}
       <div
-        className={`flex items-center justify-between gap-1 flex-wrap ${
-          isOverlay ? 'pt-1.5' : ''
+        className={`flex items-center justify-between gap-1.5 flex-wrap ${
+          isOverlay ? 'pt-0.5' : ''
         }`}
-        style={isOverlay ? { borderTop: '1px solid var(--fp-border)' } : undefined}
       >
-        <div className="flex items-center gap-1 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <div
             className="inline-flex items-center gap-0.5 rounded-lg p-0.5"
             style={{
@@ -619,7 +631,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           <button
             type="button"
             onClick={handleToggle1800}
-            className="rounded-md border px-1.5 py-0.5 font-mono text-[11px] transition-colors"
+            className="rounded-lg border px-2 py-0.5 font-mono text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
             style={
               is1800Active
                 ? {
@@ -629,7 +641,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                     fontWeight: 500,
                   }
                 : {
-                    backgroundColor: 'var(--fp-card-subtle)',
+                    backgroundColor: isOverlay ? 'transparent' : 'var(--fp-card-subtle)',
                     borderColor: 'transparent',
                     color: 'var(--fp-text-3)',
                   }
@@ -641,7 +653,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           <button
             type="button"
             onClick={handleCycleRecurrence}
-            className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[11px] transition-colors"
+            className="inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
             style={
               effectiveRecurrence
                 ? {
@@ -651,7 +663,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                     fontWeight: 500,
                   }
                 : {
-                    backgroundColor: 'var(--fp-card-subtle)',
+                    backgroundColor: isOverlay ? 'transparent' : 'var(--fp-card-subtle)',
                     borderColor: 'transparent',
                     color: 'var(--fp-text-3)',
                   }
@@ -675,7 +687,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           <button
             type="button"
             onClick={() => setRangeOpenSynced(!rangeOpen)}
-            className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] transition-colors"
+            className="inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
             style={
               rangeOpen || hasManualRange || parsed.timeLabel
                 ? {
@@ -685,7 +697,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                     fontWeight: 500,
                   }
                 : {
-                    backgroundColor: 'var(--fp-card-subtle)',
+                    backgroundColor: isOverlay ? 'transparent' : 'var(--fp-card-subtle)',
                     borderColor: 'transparent',
                     color: 'var(--fp-text-3)',
                   }
@@ -706,35 +718,37 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setFocusImmediately((v) => !v);
-              inputRef.current?.focus();
-            }}
-            className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[11px] font-medium transition-colors"
-            style={
-              focusImmediately
-                ? {
-                    backgroundColor: 'var(--fp-emerald-soft)',
-                    borderColor: 'var(--fp-emerald-border)',
-                    color: 'var(--fp-emerald)',
-                  }
-                : {
-                    backgroundColor: 'var(--fp-card-subtle)',
-                    borderColor: 'transparent',
-                    color: 'var(--fp-text-3)',
-                  }
-            }
-            title={
-              isZh
-                ? `录入后立即开始专注（快捷键 ${modKey}Enter）`
-                : `Focus immediately on save (${modKey}Enter)`
-            }
-          >
-            <Flame className="w-2.5 h-2.5" />
-            <span>{isZh ? '专注' : 'Focus'}</span>
-          </button>
+          {!isOverlay && (
+            <button
+              type="button"
+              onClick={() => {
+                setFocusImmediately((v) => !v);
+                inputRef.current?.focus();
+              }}
+              className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[11px] font-medium transition-colors"
+              style={
+                focusImmediately
+                  ? {
+                      backgroundColor: 'var(--fp-emerald-soft)',
+                      borderColor: 'var(--fp-emerald-border)',
+                      color: 'var(--fp-emerald)',
+                    }
+                  : {
+                      backgroundColor: 'var(--fp-card-subtle)',
+                      borderColor: 'transparent',
+                      color: 'var(--fp-text-3)',
+                    }
+              }
+              title={
+                isZh
+                  ? `录入后立即开始专注（快捷键 ${modKey}Enter）`
+                  : `Focus immediately on save (${modKey}Enter)`
+              }
+            >
+              <Flame className="w-2.5 h-2.5" />
+              <span>{isZh ? '专注' : 'Focus'}</span>
+            </button>
+          )}
 
           {!hasManualRange &&
             parsed.isPastDueTime &&
@@ -755,50 +769,117 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
             )}
         </div>
 
-        {/* Action Hint / Submit Button for Overlay Variants */}
-        {isOverlay ? (
-          <div className="flex items-center gap-1.5 ml-auto text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
+        {/* Inline / Compact Action Hint */}
+        {!isOverlay && !isCompact && (
+          <span className="text-[9.5px] font-mono shrink-0" style={{ color: 'var(--fp-text-3)' }}>
+            {focusImmediately
+              ? isZh
+                ? '↵ 立即专注'
+                : '↵ Focus'
+              : isZh
+                ? `↵ 添加 · ${modKey}↵ 专注`
+                : `↵ Add · ${modKey}↵ Focus`}
+          </span>
+        )}
+      </div>
+
+      {/* Dedicated Overlay Footer Bar: Focus Switch + Shortcut Hints (Left) & Primary CTA (Right) */}
+      {isOverlay && (
+        <div
+          className="pt-2 mt-0.5 flex items-center justify-between gap-2"
+          style={{ borderTop: '1px solid var(--fp-border)' }}
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                setFocusImmediately((v) => !v);
+                inputRef.current?.focus();
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--fp-card-subtle)]"
+              style={
+                focusImmediately
+                  ? {
+                      backgroundColor: 'var(--fp-emerald-soft)',
+                      borderColor: 'var(--fp-emerald-border)',
+                      color: 'var(--fp-emerald)',
+                    }
+                  : {
+                      backgroundColor: 'transparent',
+                      borderColor: 'transparent',
+                      color: 'var(--fp-text-2)',
+                    }
+              }
+              title={
+                isZh
+                  ? `录入后立即开始专注（快捷键 ${modKey}Enter）`
+                  : `Focus immediately on save (${modKey}Enter)`
+              }
+            >
+              <Flame className="w-3 h-3" />
+              <span>{isZh ? '立即专注' : 'Focus now'}</span>
+            </button>
+
+            {shortcutLabel && (
+              <kbd
+                className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-mono"
+                style={{
+                  backgroundColor: 'var(--fp-card-subtle)',
+                  color: 'var(--fp-text-3)',
+                }}
+                title={
+                  isZh
+                    ? '全局快速录入快捷键（可在设置中修改）'
+                    : 'Global quick capture shortcut (editable in Settings)'
+                }
+              >
+                {formatShortcutDisplay(shortcutLabel)}
+              </kbd>
+            )}
+
             {supportBatchShortcut && (
-              <span className="hidden sm:inline font-mono opacity-80">
+              <span
+                className="hidden sm:inline font-mono text-[10.5px] opacity-80 truncate"
+                style={{ color: 'var(--fp-text-3)' }}
+              >
                 ⇧↵ {isZh ? '连录' : 'Next'}
               </span>
             )}
-            <button
-              type="submit"
-              disabled={!parsed.title.trim() || submitting}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-40 transition-opacity"
-              style={{
-                backgroundColor: focusImmediately ? 'var(--fp-emerald-soft)' : 'var(--fp-accent-soft)',
-                border: `1px solid ${focusImmediately ? 'var(--fp-emerald-border)' : 'var(--fp-accent-border)'}`,
-                color: focusImmediately ? 'var(--fp-emerald)' : 'var(--fp-accent)',
-              }}
-            >
-              <CornerDownLeft className="w-3 h-3" />
-              <span>
-                {focusImmediately
-                  ? isZh
-                    ? '录入并专注'
-                    : 'Save & Focus'
-                  : isZh
-                    ? '添加'
-                    : 'Add'}
-              </span>
-            </button>
           </div>
-        ) : (
-          !isCompact && (
-            <span className="text-[9.5px] font-mono shrink-0" style={{ color: 'var(--fp-text-3)' }}>
+
+          <button
+            type="submit"
+            disabled={!canSubmit}
+            className="shrink-0 inline-flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-[12px] font-semibold transition-[background-color,color,opacity,transform,box-shadow] active:scale-[0.97]"
+            style={
+              canSubmit
+                ? {
+                    backgroundColor: focusImmediately ? 'var(--fp-emerald)' : 'var(--fp-ink-btn)',
+                    color: focusImmediately ? 'var(--fp-on-emerald)' : 'var(--fp-ink-btn-text)',
+                    border: '1px solid transparent',
+                    boxShadow: '0 2px 8px -2px rgba(15, 23, 42, 0.22)',
+                  }
+                : {
+                    backgroundColor: 'var(--fp-card-subtle)',
+                    border: '1px solid var(--fp-border)',
+                    color: 'var(--fp-text-3)',
+                    opacity: 0.65,
+                  }
+            }
+          >
+            <CornerDownLeft className="w-3 h-3" />
+            <span>
               {focusImmediately
                 ? isZh
-                  ? '↵ 立即专注'
-                  : '↵ Focus'
+                  ? '录入并专注'
+                  : 'Save & Focus'
                 : isZh
-                  ? `↵ 添加 · ${modKey}↵ 专注`
-                  : `↵ Add · ${modKey}↵ Focus`}
+                  ? '添加'
+                  : 'Add'}
             </span>
-          )
-        )}
-      </div>
+          </button>
+        </div>
+      )}
     </div>
   );
 
@@ -813,12 +894,12 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
       {/* Primary Input Row */}
       <div className="flex items-center gap-1.5">
         <div
-          className={`fp-input-shell flex-1 min-w-0 flex items-center gap-1.5 transition-[border-color,box-shadow,background-color] ${
+          className={`flex-1 min-w-0 flex items-center transition-[border-color,box-shadow,background-color] ${
             isOverlay
-              ? 'py-0.5'
+              ? 'gap-2 py-1'
               : isCompact
-                ? 'rounded-xl px-2.5 py-1'
-                : 'rounded-xl px-3 py-1.5'
+                ? 'fp-input-shell gap-1.5 rounded-xl px-2.5 py-1'
+                : 'fp-input-shell gap-1.5 rounded-xl px-3 py-1.5'
           }`}
           style={
             isOverlay
@@ -860,9 +941,9 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
             placeholder={placeholder ?? defaultPlaceholder}
             className={`flex-1 min-w-0 bg-transparent outline-none ${
               variant === 'window'
-                ? 'text-[15px] font-medium'
+                ? 'text-[16px] font-medium'
                 : variant === 'modal'
-                  ? 'text-[13.5px] font-medium'
+                  ? 'text-[15px] font-medium'
                   : isCompact
                     ? 'text-[11.5px] py-0.5'
                     : 'text-xs py-0.5'
@@ -891,7 +972,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
               <SproutBadge size={13} />+{batchCount}
             </span>
           )}
-          {shortcutLabel && (
+          {!isOverlay && shortcutLabel && (
             <kbd
               className="shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-mono"
               style={{

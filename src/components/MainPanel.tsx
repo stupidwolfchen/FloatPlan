@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownUp,
@@ -27,7 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AiActivityEvent, AppSnapshot, FocusState, InlineTaskAlert, PeriodicReminder, Settings, Task } from '../types';
-import { api } from '../lib/api';
+import { api, isTauriEnv } from '../lib/api';
 import { useAnimatedPresence } from '../lib/useAnimatedPresence';
 import {
   loadAppearancePrefs,
@@ -267,15 +267,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   const [inlinePrefill, setInlinePrefill] = useState<{ text: string; nonce: number } | null>(null);
   const muteMenuRef = useRef<HTMLDivElement>(null);
-  const viewTabRefs = useRef<Record<'today' | 'calendar' | 'trajectory', HTMLButtonElement | null>>({
-    today: null,
-    calendar: null,
-    trajectory: null,
-  });
-  const [viewPillStyle, setViewPillStyle] = useState<{ left: number; width: number }>({
-    left: 2,
-    width: 54,
-  });
 
   const { settings, todayTasks, rolloverTasks, upcomingTasks = [], logicalToday, backupStatus } = snapshot;
 
@@ -294,17 +285,42 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     saveAppearancePrefs({ mode: isDarkTheme ? 'light' : 'dark' });
   };
 
-  // Cmd+K / Ctrl+K opens Spotlight Quick Capture Modal inside MainPanel
+  const openUnifiedCapture = (opts?: {
+    defaultScheduledDate?: string;
+    prefillText?: string;
+  }) => {
+    const defaultScheduledDate =
+      opts?.defaultScheduledDate ?? (activeView === 'calendar' ? calendarSelectedDate : undefined);
+    if (isTauriEnv()) {
+      void api.openQuickCapture({
+        defaultScheduledDate,
+        prefillText: opts?.prefillText,
+      });
+      return;
+    }
+    if (opts?.prefillText) {
+      setInlinePrefill({ text: opts.prefillText, nonce: Date.now() });
+    }
+    setQuickCaptureOpen(true);
+  };
+
+  // Cmd+K / Ctrl+K opens unified Spotlight Quick Capture
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setQuickCaptureOpen((open) => !open);
+        if (isTauriEnv()) {
+          void api.openQuickCapture({
+            defaultScheduledDate: activeView === 'calendar' ? calendarSelectedDate : undefined,
+          });
+        } else {
+          setQuickCaptureOpen((open) => !open);
+        }
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, []);
+  }, [activeView, calendarSelectedDate]);
 
   // Close top-bar popovers (AI activity log & mute menu) on outside click or Escape
   useEffect(() => {
@@ -327,15 +343,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [showMuteMenu]);
-
-  // Measure active segmented view button for smooth sliding pill indicator
-  useLayoutEffect(() => {
-    if (showSettings) return;
-    const btn = viewTabRefs.current[activeView];
-    if (btn) {
-      setViewPillStyle({ left: btn.offsetLeft, width: btn.offsetWidth });
-    }
-  }, [activeView, locale, showSettings]);
 
   const pendingTasks = useMemo(
     () =>
@@ -894,16 +901,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             <button
               type="button"
               onClick={onCollapseCapsule}
-              className="fp-btn-pill"
-              style={{
-                backgroundColor: 'var(--fp-accent-soft)',
-                borderColor: 'var(--fp-accent-border)',
-                color: 'var(--fp-accent)',
-              }}
+              className="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[11.5px] font-medium transition-colors hover:bg-[var(--fp-card-subtle)] shrink-0"
+              style={{ color: 'var(--fp-text-2)' }}
               title={t.collapseCapsuleTitle}
             >
               <Minimize2 className="w-3 h-3" />
-              {t.collapseCapsule}
+              <span>{t.collapseCapsule}</span>
             </button>
             <span
               aria-hidden="true"
@@ -981,84 +984,58 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           </React.Suspense>
         ) : (
           <>
-            {/* Navigation & Pure-Graphic Focus Rhythm Trigger Row */}
-            <div className="flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-1.5 min-w-0">
-              {/* Today / Calendar / Trajectory Segmented Switch with Sliding Pill */}
-              <div
-                className="relative inline-flex items-center rounded-xl p-0.5"
-                style={{
-                  backgroundColor: 'var(--fp-card-subtle)',
-                  border: '1px solid var(--fp-border)',
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-lg"
-                  style={{
-                    width: `${viewPillStyle.width}px`,
-                    transform: `translateX(${viewPillStyle.left}px)`,
-                    transition:
-                      'transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1)',
-                    backgroundColor: 'var(--fp-card)',
-                    boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
-                  }}
-                />
-                <button
-                  ref={(el) => {
-                    viewTabRefs.current.today = el;
-                  }}
-                  type="button"
-                  onClick={() => setActiveView('today')}
-                  className="relative z-10 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors"
-                  style={{
-                    color: activeView === 'today' ? 'var(--fp-text)' : 'var(--fp-text-3)',
-                  }}
-                >
-                  <ListTodo className="w-3 h-3" />
-                  <span>{isZh ? '今日' : 'Today'}</span>
-                </button>
-                <button
-                  ref={(el) => {
-                    viewTabRefs.current.calendar = el;
-                  }}
-                  type="button"
-                  onClick={() => setActiveView('calendar')}
-                  className="relative z-10 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors"
-                  style={{
-                    color: activeView === 'calendar' ? 'var(--fp-text)' : 'var(--fp-text-3)',
-                  }}
-                >
-                  <Calendar className="w-3 h-3" />
-                  <span>{isZh ? '日历' : 'Calendar'}</span>
-                </button>
-                <button
-                  ref={(el) => {
-                    viewTabRefs.current.trajectory = el;
-                  }}
-                  type="button"
-                  onClick={() => setActiveView('trajectory')}
-                  className="relative z-10 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors"
-                  style={{
-                    color: activeView === 'trajectory' ? 'var(--fp-accent)' : 'var(--fp-text-3)',
-                  }}
-                  title={isZh ? '查看你的专注节律、高光时刻与复盘' : 'View focus trajectory & insights'}
-                >
-                  <Compass className="w-3 h-3" />
-                  <span>{isZh ? '轨迹' : 'Journey'}</span>
-                </button>
+            {/* Navigation & Borderless Focus Rhythm Trigger Row */}
+            <div className="flex items-center justify-between gap-2 shrink-0 px-0.5 pb-0.5">
+              <div className="flex items-center gap-4 min-w-0">
+                {(
+                  [
+                    { id: 'today', label: isZh ? '今日' : 'Today', icon: ListTodo },
+                    { id: 'calendar', label: isZh ? '日历' : 'Calendar', icon: Calendar },
+                    { id: 'trajectory', label: isZh ? '轨迹' : 'Journey', icon: Compass },
+                  ] as const
+                ).map((tab) => {
+                  const active = activeView === tab.id;
+                  const Icon = tab.icon;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveView(tab.id)}
+                      className={`relative inline-flex items-center gap-1.5 py-1.5 text-[12px] transition-colors ${
+                        active ? 'font-semibold' : 'font-medium hover:opacity-85'
+                      }`}
+                      style={{
+                        color: active ? 'var(--fp-text)' : 'var(--fp-text-3)',
+                      }}
+                      title={
+                        tab.id === 'trajectory'
+                          ? isZh
+                            ? '查看你的专注节律、高光时刻与复盘'
+                            : 'View focus trajectory & insights'
+                          : undefined
+                      }
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{tab.label}</span>
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-x-0 bottom-0 h-[2px] rounded-full"
+                          style={{ backgroundColor: 'var(--fp-text)' }}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
 
-              </div>
-
-              {/* Compact Circular Progress Ring (completed/total) + Focused Duration Trigger */}
+              {/* Borderless Progress Ring + Focused Duration Trigger */}
               <button
                 type="button"
                 onClick={() => setRhythmOpen((o) => !o)}
-                className="inline-flex items-center gap-1.5 rounded-xl px-2 py-1 transition-[background-color,border-color,color,opacity]"
+                className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-[var(--fp-card-subtle)]"
                 style={{
-                  backgroundColor: rhythmOpen ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
-                  border: `1px solid ${rhythmOpen ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
+                  backgroundColor: rhythmOpen ? 'var(--fp-card-subtle)' : 'transparent',
                 }}
                 aria-expanded={rhythmOpen}
                 title={
@@ -1075,18 +1052,18 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   const totalCount = todayTasks.length;
                   const doneCount = completedTasks.length;
                   const completionRatio = totalCount > 0 ? doneCount / totalCount : 0;
-                  const ringStroke = doneCount > 0 && doneCount === totalCount ? 'var(--fp-emerald)' : 'var(--fp-accent)';
+                  const ringStroke = doneCount > 0 && doneCount === totalCount ? 'var(--fp-emerald)' : 'var(--fp-text)';
                   return (
                     <>
-                      <span className="relative inline-flex items-center justify-center w-5 h-5 shrink-0">
-                        <svg width="20" height="20" viewBox="0 0 20 20" className="-rotate-90">
+                      <span className="relative inline-flex items-center justify-center w-4 h-4 shrink-0">
+                        <svg width="16" height="16" viewBox="0 0 20 20" className="-rotate-90">
                           <circle
                             cx="10"
                             cy="10"
                             r="7.5"
                             fill="none"
                             stroke="var(--fp-border-strong)"
-                            strokeWidth="2.1"
+                            strokeWidth="2.2"
                           />
                           <circle
                             cx="10"
@@ -1094,7 +1071,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                             r="7.5"
                             fill="none"
                             stroke={ringStroke}
-                            strokeWidth="2.3"
+                            strokeWidth="2.4"
                             strokeLinecap="round"
                             strokeDasharray={2 * Math.PI * 7.5}
                             strokeDashoffset={2 * Math.PI * 7.5 * (1 - Math.max(completionRatio > 0 ? 0.08 : 0, completionRatio))}
@@ -1103,8 +1080,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         </svg>
                       </span>
                       <span
-                        className="text-[11px] font-mono font-semibold tabular-nums"
-                        style={{ color: ringStroke }}
+                        className="text-[11.5px] font-mono font-medium tabular-nums"
+                        style={{ color: doneCount > 0 && doneCount === totalCount ? 'var(--fp-emerald)' : 'var(--fp-text-2)' }}
                       >
                         {doneCount}/{totalCount}
                       </span>
@@ -1112,17 +1089,19 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   );
                 })()}
 
-                <span className="w-[1px] h-3" style={{ backgroundColor: 'var(--fp-border-strong)' }} />
+                <span className="text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
+                  ·
+                </span>
 
                 <span
-                  className="text-[11px] font-mono tabular-nums"
-                  style={{ color: 'var(--fp-text-2)' }}
+                  className="text-[11.5px] font-mono tabular-nums"
+                  style={{ color: 'var(--fp-text-3)' }}
                 >
                   {formatFocusedDuration(todayFocusedSec, locale)}
                 </span>
                 <ChevronDown
                   className={`w-3 h-3 transition-transform duration-200 ${rhythmOpen ? 'rotate-180' : ''}`}
-                  style={{ color: rhythmOpen ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
+                  style={{ color: rhythmOpen ? 'var(--fp-text)' : 'var(--fp-text-3)' }}
                 />
               </button>
             </div>
@@ -1618,7 +1597,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden fp-scroll space-y-1.5 pr-0.5 pb-16">
                   {queuedTasks.length > 0 && (
                     <div
-                      className="flex items-center justify-between px-1 pt-0.5 text-[11px] font-medium"
+                      className="flex items-center justify-between px-1 pt-1 pb-0.5 text-[11px] font-medium"
                       style={{ color: 'var(--fp-text-3)' }}
                     >
                       <span>
@@ -1631,11 +1610,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                             : `Queue · ${queuedTasks.length}`}
                       </span>
                       <div
-                        className="inline-flex items-center p-[2px] rounded-lg gap-[2px]"
-                        style={{
-                          backgroundColor: 'var(--fp-card-subtle)',
-                          border: '1px solid var(--fp-border)',
-                        }}
+                        className="inline-flex items-center gap-0.5"
                         role="group"
                         aria-label={isZh ? '排序方式' : 'Sort mode'}
                       >
@@ -1644,11 +1619,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           onClick={() => {
                             if (settings.sortMode !== 'smart') toggleSortMode();
                           }}
-                          className="fp-hit-target w-6 h-[22px] rounded-md inline-flex items-center justify-center transition-colors"
+                          className="fp-hit-target w-6 h-6 rounded-md inline-flex items-center justify-center transition-colors hover:bg-[var(--fp-card-subtle)]"
                           style={{
-                            backgroundColor: settings.sortMode === 'smart' ? 'var(--fp-card)' : 'transparent',
-                            color: settings.sortMode === 'smart' ? 'var(--fp-accent)' : 'var(--fp-text-3)',
-                            boxShadow: settings.sortMode === 'smart' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                            backgroundColor: settings.sortMode === 'smart' ? 'var(--fp-card-subtle)' : 'transparent',
+                            color: settings.sortMode === 'smart' ? 'var(--fp-text)' : 'var(--fp-text-3)',
                           }}
                           title={isZh ? '智能排序（按截止时间与优先级自动排布）' : 'Smart sort (by urgency & priority)'}
                           aria-label={isZh ? '智能排序' : 'Smart sort'}
@@ -1661,11 +1635,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           onClick={() => {
                             if (settings.sortMode !== 'manual') toggleSortMode();
                           }}
-                          className="fp-hit-target w-6 h-[22px] rounded-md inline-flex items-center justify-center transition-colors"
+                          className="fp-hit-target w-6 h-6 rounded-md inline-flex items-center justify-center transition-colors hover:bg-[var(--fp-card-subtle)]"
                           style={{
-                            backgroundColor: settings.sortMode === 'manual' ? 'var(--fp-card)' : 'transparent',
-                            color: settings.sortMode === 'manual' ? 'var(--fp-accent)' : 'var(--fp-text-3)',
-                            boxShadow: settings.sortMode === 'manual' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                            backgroundColor: settings.sortMode === 'manual' ? 'var(--fp-card-subtle)' : 'transparent',
+                            color: settings.sortMode === 'manual' ? 'var(--fp-text)' : 'var(--fp-text-3)',
                           }}
                           title={isZh ? '手动排序（支持拖拽或上移/下移调整顺序）' : 'Manual sort (drag or move up/down)'}
                           aria-label={isZh ? '手动排序' : 'Manual sort'}
@@ -1734,10 +1707,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               <button
                                 key={sample}
                                 type="button"
-                                onClick={() => {
-                                  setInlinePrefill({ text: sample, nonce: Date.now() });
-                                  setQuickCaptureOpen(true);
-                                }}
+                                onClick={() => openUnifiedCapture({ prefillText: sample })}
                                 className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[11px] transition-colors hover:bg-[var(--fp-card-hover)]"
                                 style={{
                                   backgroundColor: 'var(--fp-card-subtle)',
@@ -2023,18 +1993,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       </button>
 
                       {completedListOpen && (
-                        <div className="mt-1 space-y-1 pl-1">
+                        <div className="mt-1 space-y-0.5 pl-1">
                           {completedTasks.map((ct) => (
                             <div
                               key={ct.id}
-                              className="group/done flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs transition-colors"
-                              style={{
-                                backgroundColor: 'var(--fp-card-subtle)',
-                                border: '1px solid var(--fp-border)',
-                              }}
+                              className="group/done flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-[var(--fp-card-subtle)]"
                             >
                               <span
-                                className="truncate line-through opacity-60"
+                                className="truncate line-through opacity-55"
                                 style={{ color: 'var(--fp-text-2)' }}
                                 title={ct.title}
                               >
@@ -2043,11 +2009,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               <button
                                 type="button"
                                 onClick={() => void handleCompleteLinked(ct)}
-                                className="shrink-0 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] opacity-70 hover:opacity-100 transition-opacity"
-                                style={{
-                                  backgroundColor: 'var(--fp-card)',
-                                  color: 'var(--fp-text-2)',
-                                }}
+                                className="shrink-0 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] opacity-0 group-hover/done:opacity-100 focus:opacity-100 hover:bg-[var(--fp-card)] transition-[opacity,background-color]"
+                                style={{ color: 'var(--fp-text-2)' }}
                                 title={t.restorePendingTitle}
                               >
                                 <RotateCcw className="w-2.5 h-2.5" />
@@ -2216,12 +2179,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       {!showSettings && !quickCaptureOpen && (
         <button
           type="button"
-          onClick={() => setQuickCaptureOpen(true)}
+          onClick={() => openUnifiedCapture()}
           className="fp-fab absolute right-4 bottom-4 z-30"
           title={isZh ? '新建任务（支持自然语言时间与优先级 · ⌘K）' : 'New task (smart NLP · ⌘K)'}
           aria-label={isZh ? '新建任务' : 'New task'}
         >
-          <Plus className="w-5 h-5" strokeWidth={2.4} />
+          <Plus className="w-5 h-5" strokeWidth={2.2} />
         </button>
       )}
 
