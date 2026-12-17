@@ -152,6 +152,93 @@
         gap: 44px;
         align-items: center;
       }
+      .lp-persona-tabs {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 4px;
+        border-radius: 999px;
+        background: var(--lp-surface-soft);
+        border: 1px solid var(--lp-border);
+        margin-bottom: 18px;
+      }
+      .lp-persona-tab {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        color: var(--lp-ink-2);
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 6px 13px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: all 0.16s ease;
+      }
+      .lp-persona-tab:hover {
+        color: var(--lp-ink);
+      }
+      .lp-persona-tab.is-active {
+        background: #ffffff;
+        color: var(--lp-accent-dark);
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(16, 185, 129, 0.22);
+      }
+      .lp-hero-points {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 24px;
+        display: grid;
+        gap: 8px;
+      }
+      .lp-hero-points li {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--lp-ink-2);
+      }
+      .lp-hero-points li::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--lp-accent);
+        margin-top: 8px;
+        flex-shrink: 0;
+      }
+      .lp-hero-mcp {
+        display: none;
+        margin-bottom: 22px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: #0f172a;
+        color: #e2e8f0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.5;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .lp-hero-mcp.is-visible {
+        display: flex;
+      }
+      .lp-hero-mcp code {
+        overflow-x: auto;
+        white-space: nowrap;
+        color: #a7f3d0;
+      }
+      .lp-star-count {
+        display: inline-flex;
+        align-items: center;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.06);
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--lp-ink);
+      }
       .lp-eyebrow {
         display: inline-flex;
         align-items: center;
@@ -455,17 +542,32 @@
       <section class="lp-hero">
         <div class="lp-container lp-hero-grid">
           <div>
-            <div class="lp-eyebrow">开源免费 · MIT 协议 · macOS &amp; Windows · 纯本地 SQLite</div>
-            <h1 class="lp-h1">把今日浮在手边，<br />让专注泛起微澜。</h1>
-            <p class="lp-lead">
-              告别传统待办「摊在桌面太占屏、缩进托盘又彻底忘掉」的两难。微澜待办既是<strong>多窗口与 ADHD 友好的反焦虑贴边时间胶囊</strong>，也是 <strong>Claude Code / Cursor / Codex / Antigravity / WorkBuddy / QCode 等多 AI Agent 并行时的原生悬浮监工 HUD</strong>。
+            <div class="lp-eyebrow">MIT 开源免费 · 纯本地 SQLite · 零账号零订阅 · macOS &amp; Windows</div>
+            <div class="lp-persona-tabs" role="tablist" aria-label="按使用场景切换介绍">
+              <button type="button" class="lp-persona-tab is-active" role="tab" aria-selected="true" data-persona="focus">日常专注 / ADHD</button>
+              <button type="button" class="lp-persona-tab" role="tab" aria-selected="false" data-persona="ai">多 AI 编程监工</button>
+              <button type="button" class="lp-persona-tab" role="tab" aria-selected="false" data-persona="todo">Microsoft To Do 替代</button>
+            </div>
+            <h1 class="lp-h1" id="lp-hero-h1">贴在屏幕边缘的轻量待办，<br />不占屏、忘不掉。</h1>
+            <p class="lp-lead" id="lp-hero-lead">
+              平时收成半透明时间胶囊静静贴边，不抢全屏焦点；按 <strong>Alt + Space</strong> 一句话速记，搭配离线白噪音、全天时段桌面萌宠（澜仔 / 团子 / 阿獭）与下班水彩复盘卡，告别红点压迫与断签焦虑。
             </p>
+            <ul class="lp-hero-points" id="lp-hero-points">
+              <li>全屏置顶不挡屏，定时轻探 3 秒柔和提醒</li>
+              <li>亮屏非锁屏真实专注统计，午休时段自动免打扰</li>
+              <li>柔和 4 档优先级标签，未完任务一键顺延明天</li>
+            </ul>
+            <div class="lp-hero-mcp" id="lp-hero-mcp">
+              <code id="lp-hero-mcp-code">{"mcpServers":{"weilan-floating-todo":{"command":"floatplan","args":["mcp"]}}}</code>
+              <button type="button" class="lp-copy-btn" id="lp-copy-mcp">复制 MCP</button>
+            </div>
             <div class="lp-cta-row">
-              <a class="lp-btn lp-btn-primary lp-btn-lg" href="https://github.com/stupidwolfchen/FloatPlan/releases/latest" target="_blank" rel="noopener noreferrer">
-                立即免费下载 v0.1.7（macOS / Windows）
+              <a class="lp-btn lp-btn-primary lp-btn-lg" id="lp-primary-dl" href="https://github.com/stupidwolfchen/FloatPlan/releases/latest" target="_blank" rel="noopener noreferrer">
+                免费下载 v0.1.7（macOS / Windows）
               </a>
               <a class="lp-btn lp-btn-star lp-btn-lg" href="https://github.com/stupidwolfchen/FloatPlan" target="_blank" rel="noopener noreferrer">
-                ⭐ Star on GitHub
+                <span>⭐ Star on GitHub</span>
+                <span class="lp-star-count" id="lp-star-count" style="display:none;"></span>
               </a>
             </div>
             <div class="lp-trust">
@@ -473,8 +575,8 @@
               <span><i class="lp-trust-dot"></i>Rust + Tauri v2 极速轻量</span>
               <span><i class="lp-trust-dot"></i>本地 SQLite 7 天自动快照</span>
             </div>
-            <div class="lp-mini-note">
-              <strong>右侧即是完整可交互实机预览：</strong>你可以直接体验一句速记、子步骤拆解、切换贴边时间胶囊、8 套护眼主题、桌面萌宠与水彩复盘海报。所有操作仅保存在当前浏览器本地，无需注册。
+            <div class="lp-mini-note" id="lp-hero-note">
+              <strong>右侧即是完整可交互实机预览：</strong>可以直接试玩一句速记、子步骤拖拽、切换贴边时间胶囊、8 套护眼主题、桌面萌宠与 3:4 水彩复盘海报。所有操作仅保存在当前浏览器本地，无需注册。
             </div>
           </div>
 
@@ -581,6 +683,108 @@
               setTimeout(function () { copyBtn.textContent = '复制'; }, 1800);
             });
           });
+        }
+
+        // Persona switcher
+        var personas = {
+          focus: {
+            h1: '贴在屏幕边缘的轻量待办，<br />不占屏、忘不掉。',
+            lead: '平时收成半透明时间胶囊静静贴边，不抢全屏焦点；按 <strong>Alt + Space</strong> 一句话速记，搭配离线白噪音、全天时段桌面萌宠（澜仔 / 团子 / 阿獭）与下班水彩复盘卡，告别红点压迫与断签焦虑。',
+            points: [
+              '全屏置顶不挡屏，定时轻探 3 秒柔和提醒',
+              '亮屏非锁屏真实专注统计，午休时段自动免打扰',
+              '柔和 4 档优先级标签，未完任务一键顺延明天'
+            ],
+            note: '<strong>右侧即是完整可交互实机预览：</strong>可以直接试玩一句速记、子步骤拖拽、切换贴边时间胶囊、8 套护眼主题、桌面萌宠与 3:4 水彩复盘海报。所有操作仅保存在当前浏览器本地，无需注册。',
+            showMcp: false
+          },
+          ai: {
+            h1: '贴边悬浮的本地待办，<br />也是你的多 AI Agent 监工条。',
+            lead: '同时跑多个 <strong>Claude Code、Cursor、Codex 或 Windsurf</strong> 会话总忘切回审批？开启「设置 → AI」自动探测本机 11 款编码工具，等待确认时在屏幕边缘柔和脉冲提示，点击直接跳回源窗口。',
+            points: [
+              '自动监听运行中 / 待确认状态，提供 7 项防刷屏独立开关',
+              '内置 13 工具 MCP Server + CLI + 本地 REST API，零 SQLite 锁冲突',
+              '基于 Rust + Tauri v2 轻量底座，跨 macOS 与 Windows 双端运行'
+            ],
+            note: '<strong>支持即插即用：</strong>在桌面端「设置 → AI」可一键复制带绝对路径的 MCP JSON 配置，也可直接用 <code>floatplan notify</code> 接入你的 Agent Hooks。',
+            showMcp: true
+          },
+          todo: {
+            h1: 'Microsoft To Do 2027 退场后的<br />纯本地避风港。',
+            lead: '微软已宣布全平台 Microsoft To Do 应用将于 <strong>2027 年 6 月 30 日退役</strong>，且个人账号不提供 Planner 替代。微澜待办数据 100% 存在本机 SQLite 并自动保留 7 天快照，永不强制登录、永不云端停服。',
+            points: [
+              '100% 离线原生客户端，支持 macOS（Apple / Intel 通用）与 Windows',
+              '零账号、零订阅、MIT 开源透明，随时导出本地备份与 Markdown',
+              '保留轻盈清单体验，补齐日历跨天排期、周期任务与 1 小时误删找回'
+            ],
+            note: '<strong>无需注册，下载即用：</strong>所有待办、子步骤与专注轨迹完全保存在你自己的电脑里，点击右侧实机预览即可先体验日常排期与顺延流程。',
+            showMcp: false
+          }
+        };
+
+        var tabs = document.querySelectorAll('.lp-persona-tab');
+        var h1El = document.getElementById('lp-hero-h1');
+        var leadEl = document.getElementById('lp-hero-lead');
+        var pointsEl = document.getElementById('lp-hero-points');
+        var noteEl = document.getElementById('lp-hero-note');
+        var mcpBox = document.getElementById('lp-hero-mcp');
+
+        tabs.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var key = btn.getAttribute('data-persona');
+            var data = personas[key];
+            if (!data) return;
+            tabs.forEach(function (t) {
+              var active = t === btn;
+              t.classList.toggle('is-active', active);
+              t.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            if (h1El) h1El.innerHTML = data.h1;
+            if (leadEl) leadEl.innerHTML = data.lead;
+            if (pointsEl) {
+              pointsEl.innerHTML = data.points.map(function (p) { return '<li>' + p + '</li>'; }).join('');
+            }
+            if (noteEl) noteEl.innerHTML = data.note;
+            if (mcpBox) mcpBox.classList.toggle('is-visible', !!data.showMcp);
+          });
+        });
+
+        var copyMcpBtn = document.getElementById('lp-copy-mcp');
+        var mcpCodeEl = document.getElementById('lp-hero-mcp-code');
+        if (copyMcpBtn && mcpCodeEl && navigator.clipboard) {
+          copyMcpBtn.addEventListener('click', function () {
+            navigator.clipboard.writeText(mcpCodeEl.textContent || '').then(function () {
+              copyMcpBtn.textContent = '已复制';
+              setTimeout(function () { copyMcpBtn.textContent = '复制 MCP'; }, 1800);
+            });
+          });
+        }
+
+        // OS-aware primary download CTA label
+        var dlBtn = document.getElementById('lp-primary-dl');
+        if (dlBtn) {
+          var ua = (navigator.userAgent || '').toLowerCase();
+          if (ua.indexOf('mac') !== -1) {
+            dlBtn.textContent = '免费下载 macOS 版 (v0.1.7)';
+          } else if (ua.indexOf('win') !== -1) {
+            dlBtn.textContent = '免费下载 Windows 版 (v0.1.7)';
+          }
+        }
+
+        // Dynamic GitHub Star count (graceful fallback if offline/rate-limited)
+        var starEl = document.getElementById('lp-star-count');
+        if (starEl && typeof fetch === 'function') {
+          fetch('https://api.github.com/repos/stupidwolfchen/FloatPlan')
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) {
+              if (d && typeof d.stargazers_count === 'number' && d.stargazers_count > 0) {
+                starEl.textContent = d.stargazers_count >= 1000
+                  ? (d.stargazers_count / 1000).toFixed(1) + 'k'
+                  : String(d.stargazers_count);
+                starEl.style.display = 'inline-flex';
+              }
+            })
+            .catch(function () {});
         }
       })();
     </script>
