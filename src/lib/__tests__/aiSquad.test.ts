@@ -23,6 +23,7 @@ import {
   buildAiSessionTitle,
   buildAiStatusMeta,
   buildIdeMcpConfig,
+  shouldAutoRevealAiSquadControls,
   extractAiSessionPreviewLines,
   formatAiElapsed,
 } from '../aiSquad';
@@ -344,5 +345,36 @@ describe('AI Supervisor HUD peek helpers & IDE MCP config builder', () => {
     );
     expect(codexWin.snippet).toContain('args = ["mcp"]');
     expect(codexWin.snippet).toContain('FLOATPLAN_TOOL = "codex"');
+  });
+
+  it('hides granular AI supervisor controls by default when no local agents are detected', () => {
+    expect(
+      shouldAutoRevealAiSquadControls({
+        installedBuiltinCount: 0,
+        customToolCount: 0,
+        userExpanded: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldAutoRevealAiSquadControls({
+        installedBuiltinCount: 1,
+        customToolCount: 0,
+        userExpanded: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldAutoRevealAiSquadControls({
+        installedBuiltinCount: 0,
+        customToolCount: 1,
+        userExpanded: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldAutoRevealAiSquadControls({
+        installedBuiltinCount: 0,
+        customToolCount: 0,
+        userExpanded: true,
+      }),
+    ).toBe(true);
   });
 });

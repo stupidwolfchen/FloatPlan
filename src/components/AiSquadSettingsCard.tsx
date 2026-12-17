@@ -34,6 +34,7 @@ import {
   normalizeAiToolSlug,
   removeCustomAiTool,
   saveAiToolProbePrefs,
+  shouldAutoRevealAiSquadControls,
   subscribeAiToolProbePrefs,
   subscribeCustomAiTools,
   upsertAiSquadEvent,
@@ -121,6 +122,10 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
   // Built-in tool custom config path inline editor
   const [editingBuiltinTool, setEditingBuiltinTool] = useState<string | null>(null);
   const [builtinPathDraft, setBuiltinPathDraft] = useState('');
+  // Progressive disclosure: hide granular AI monitor toggles when no local AI agent is found
+  const [userExpandedSquad, setUserExpandedSquad] = useState(false);
+  const [granularRulesOpen, setGranularRulesOpen] = useState(false);
+  const [scanCompleted, setScanCompleted] = useState(false);
 
   useEffect(() => subscribeAppearance(setPrefs), []);
   useEffect(() => subscribeCustomAiTools(setCustomTools), []);
@@ -135,6 +140,7 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
       setTools([]);
     } finally {
       setScanning(false);
+      setScanCompleted(true);
     }
   };
 
@@ -339,10 +345,99 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
   const hiddenCount = tools.filter(
     (t) => t.installed && hiddenSet.has(normalizeAiToolSlug(t.tool)),
   ).length;
+  const showSquadControls = shouldAutoRevealAiSquadControls({
+    installedBuiltinCount: installedBuiltinTools.length,
+    customToolCount: customTools.length,
+    userExpanded: userExpandedSquad,
+  });
+
+  const granularToggleItems: Array<{
+    key:
+      | 'aiSquadCapsuleHud'
+      | 'aiSquadGroupByRepo'
+      | 'aiSquadPetSync'
+      | 'aiSquadQuietFilter'
+      | 'aiSquadForegroundSuppress'
+      | 'aiSquadLongTaskCelebrate';
+    labelZh: string;
+    labelEn: string;
+    descZh: string;
+    descEn: string;
+  }> = [
+    {
+      key: 'aiSquadCapsuleHud',
+      labelZh: '胶囊边缘实时徽章',
+      labelEn: 'Capsule edge status badge',
+      descZh: '在贴边时间胶囊上展示 AI 会话脉动点与悬停轻探卡',
+      descEn: 'Show AI session pulse dot & hover peek card on Focus Capsule',
+    },
+    {
+      key: 'aiSquadQuietFilter',
+      labelZh: '短对话静默防刷屏',
+      labelEn: 'Quiet short-chat filter',
+      descZh: '过滤不足 45 秒的短交互，仅在耗时任务或需审批时浮现',
+      descEn: 'Hide quick chats under 45s; surface long runs or approvals only',
+    },
+    {
+      key: 'aiSquadForegroundSuppress',
+      labelZh: '当前窗口前台免打扰',
+      labelEn: 'Foreground window suppress',
+      descZh: '正在看对应 IDE/终端窗口时自动静默，不重复打扰',
+      descEn: 'Auto-mute alerts when the source IDE/terminal is already focused',
+    },
+    {
+      key: 'aiSquadGroupByRepo',
+      labelZh: '同仓库会话自动合并',
+      labelEn: 'Group sessions by repo',
+      descZh: '同一项目多 Agent 并行时归并展示，减少视觉碎片',
+      descEn: 'Merge parallel agent sessions under the same repository',
+    },
+    {
+      key: 'aiSquadPetSync',
+      labelZh: '桌面萌宠情绪联动',
+      labelEn: 'Companion pet mood sync',
+      descZh: 'AI 等待审批或完成长任务时同步联动萌宠陪伴状态',
+      descEn: 'Sync desktop companion pet mood with AI approval/completion',
+    },
+    {
+      key: 'aiSquadLongTaskCelebrate',
+      labelZh: '长任务完成轻庆祝',
+      labelEn: 'Long-task completion glow',
+      descZh: '超过 5 分钟的后台构建/重构完成后给予柔和收工提示',
+      descEn: 'Show a gentle completion cue after 5m+ background AI runs',
+    },
+  ];
+
+  if (scanCompleted && !showSquadControls) {
+    return (
+      <div className="pt-2.5 border-t border-[var(--fp-border)]">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-2">
+          <div className="min-w-0">
+            <div className="text-[11.5px] font-medium text-[var(--fp-text)] truncate">
+              {isZh ? 'AI 编程监工（未检测到本机工具）' : 'AI Coding Monitor (No local agent detected)'}
+            </div>
+            <div className="text-[10.5px] text-[var(--fp-text-3)]">
+              {isZh
+                ? '日常待办无需配置；若使用 Claude Code / Cursor / Codex 可随时展开'
+                : 'Not needed for everyday tasks; expand anytime for Claude Code / Cursor / Codex'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setUserExpandedSquad(true)}
+            className="fp-hit-target shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card)] px-2 py-1 text-[11px] font-medium text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] transition-colors"
+          >
+            <ChevronRight className="w-3 h-3" />
+            <span>{isZh ? '展开配置' : 'Configure'}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="pt-2.5 border-t border-[var(--fp-border)] space-y-2.5">
-      {/* Single Master Switch (all 6 anti-noise rules internalized as smart defaults) */}
+      {/* Master Switch */}
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="text-[12px] font-semibold text-[var(--fp-text)]">
@@ -360,6 +455,53 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
           onChange={(v) => updateToggle('aiSquadEnabled', v)}
           label={isZh ? 'AI 协作监听' : 'AI Collaboration Monitor'}
         />
+      </div>
+
+      {/* Collapsible 6 Granular Anti-Noise & Sync Rules (7 toggles total with master switch) */}
+      <div className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setGranularRulesOpen((v) => !v)}
+          aria-expanded={granularRulesOpen}
+          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-left hover:opacity-90"
+        >
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--fp-text-2)]">
+            {granularRulesOpen ? (
+              <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+            )}
+            <span>
+              {isZh ? '细粒度降噪与联动开关（6 项默认已调优）' : 'Granular anti-noise & sync rules (6 smart defaults)'}
+            </span>
+          </span>
+          <span className="text-[10px] font-mono text-[var(--fp-text-3)]">
+            {granularToggleItems.filter((item) => prefs[item.key]).length}/6
+          </span>
+        </button>
+
+        {granularRulesOpen && (
+          <div className="px-2.5 pb-2 pt-1.5 border-t border-[var(--fp-border)] space-y-1.5">
+            {granularToggleItems.map((item) => (
+              <div key={item.key} className="flex items-center justify-between gap-2 py-0.5">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium text-[var(--fp-text)]">
+                    {isZh ? item.labelZh : item.labelEn}
+                  </div>
+                  <div className="text-[10px] text-[var(--fp-text-3)] leading-snug">
+                    {isZh ? item.descZh : item.descEn}
+                  </div>
+                </div>
+                <TogglePill
+                  checked={prefs[item.key]}
+                  disabled={!squadActive}
+                  onChange={(v) => updateToggle(item.key, v)}
+                  label={isZh ? item.labelZh : item.labelEn}
+                />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Collapsible, Height-Bounded MCP Tool Detection & One-Click Connect + Custom Config */}
