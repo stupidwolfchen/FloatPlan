@@ -35,6 +35,7 @@ import type {
 import { api } from '../lib/api';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { isRemindersMuted } from '../lib/reminders';
+import { parseBatchImportText } from '../lib/batchImport';
 import { ThemeTypographySection } from './settings/ThemeTypographySection';
 import { AiSquadSettingsCard } from './AiSquadSettingsCard';
 import { CompactTimeSelect } from './TimeRangePicker';
@@ -168,6 +169,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [aiFeedback, setAiFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [aiDevOpen, setAiDevOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
+  const [batchImportOpen, setBatchImportOpen] = useState(false);
+  const [batchImportText, setBatchImportText] = useState('');
+  const [batchIncludeCompleted, setBatchIncludeCompleted] = useState(false);
+  const [batchImporting, setBatchImporting] = useState(false);
+  const [batchImportNotice, setBatchImportNotice] = useState<string | null>(null);
   const [capsuleMoreOpen, setCapsuleMoreOpen] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -341,6 +347,53 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     if (count > 0) {
       setNotice(s.importedNotice(count));
       await onImported();
+    }
+  };
+
+  const batchPreview = batchImportText.trim()
+    ? parseBatchImportText(batchImportText, {
+        logicalToday,
+        rolloverHour: settings.rolloverHour,
+        locale,
+        includeCompleted: batchIncludeCompleted,
+      })
+    : null;
+
+  const handleBatchPasteImport = async () => {
+    if (!batchPreview || batchPreview.tasks.length === 0 || batchImporting) return;
+    setBatchImporting(true);
+    setBatchImportNotice(null);
+    try {
+      let createdTasks = 0;
+      let createdSubtasks = 0;
+      for (const item of batchPreview.tasks) {
+        const created = await api.createTask({
+          title: item.title,
+          priority: item.priority,
+          estimatedMin: item.estimatedMin,
+          startAt: item.startAt,
+          dueAt: item.dueAt,
+          notes: item.notes,
+          scheduledDate: item.scheduledDate || logicalToday,
+          recurrence: item.recurrence,
+        });
+        createdTasks += 1;
+        for (const subTitle of item.subtasks) {
+          await api.addSubtask(created.id, subTitle);
+          createdSubtasks += 1;
+        }
+      }
+      setBatchImportText('');
+      setBatchImportNotice(
+        isZh
+          ? `已导入 ${createdTasks} 条任务${createdSubtasks > 0 ? `（含 ${createdSubtasks} 个子步骤）` : ''}`
+          : `Imported ${createdTasks} task${createdTasks === 1 ? '' : 's'}${createdSubtasks > 0 ? ` (${createdSubtasks} subtasks)` : ''}`,
+      );
+      await onImported();
+    } catch (err) {
+      setBatchImportNotice(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBatchImporting(false);
     }
   };
 
@@ -1562,6 +1615,102 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   }`}
                 >
                   {shortcutFeedback.msg}
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setBatchImportOpen((o) => !o)}
+                className="w-full flex items-center justify-between gap-2 p-2.5 text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
+              >
+                <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
+                  {batchImportOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                  )}
+                  <Upload className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
+                  <span>{isZh ? '批量粘贴导入（文本 / Markdown / CSV）' : 'Batch Paste Import (Text / Markdown / CSV)'}</span>
+                </span>
+                <span className="text-[10.5px] text-[var(--fp-text-3)] shrink-0">
+                  {isZh ? '迁移入口' : 'Migrate'}
+                </span>
+              </button>
+              {batchImportOpen && (
+                <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-2">
+                  <div className="text-[11px] leading-relaxed text-[var(--fp-text-3)]">
+                    {isZh
+                      ? '可直接粘贴 Microsoft To Do / 备忘录 / Markdown 清单或 CSV 表格；每行一条，缩进行自动识别为子步骤，支持自动解析「必做 / P0-P3 / 18:00 / 30m」。'
+                      : 'Paste from Microsoft To Do, notes, Markdown checklists, or CSV tables. Indented lines become subtasks; inline priority/time/duration tokens are parsed automatically.'}
+                  </div>
+                  <textarea
+                    value={batchImportText}
+                    onChange={(e) => {
+                      setBatchImportText(e.target.value);
+                      if (batchImportNotice) setBatchImportNotice(null);
+                    }}
+                    rows={5}
+                    placeholder={
+                      isZh
+                        ? '- [ ] 整理周报 必做 18:00 30m\n  - 汇总本周进度\n- [ ] 预约体检'
+                        : '- [ ] Ship weekly notes !high 18:00 30m\n  - Summarize highlights\n- [ ] Book checkup'
+                    }
+                    className="w-full rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-input-bg)] px-2.5 py-2 text-[11.5px] leading-relaxed text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:outline-none focus:border-[var(--fp-accent)] font-mono"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <label className="inline-flex items-center gap-1.5 text-[var(--fp-text-2)] cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={batchIncludeCompleted}
+                        onChange={(e) => setBatchIncludeCompleted(e.target.checked)}
+                        className="accent-[var(--fp-accent)]"
+                      />
+                      <span>{isZh ? '包含已完成项' : 'Include completed'}</span>
+                    </label>
+                    {batchPreview && (
+                      <span className="text-[10.5px] text-[var(--fp-text-3)]">
+                        {isZh
+                          ? `识别为 ${batchPreview.format.toUpperCase()} · ${batchPreview.tasks.length} 条任务${batchPreview.totalSubtasks > 0 ? ` · ${batchPreview.totalSubtasks} 子步骤` : ''}${batchPreview.skippedCompleted > 0 ? `（已跳过 ${batchPreview.skippedCompleted} 条已完成）` : ''}`
+                          : `${batchPreview.format.toUpperCase()} · ${batchPreview.tasks.length} tasks${batchPreview.totalSubtasks > 0 ? ` · ${batchPreview.totalSubtasks} subtasks` : ''}`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    {batchImportText && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBatchImportText('');
+                          setBatchImportNotice(null);
+                        }}
+                        className="rounded-lg border border-[var(--fp-border-strong)] px-2.5 py-1.5 text-[11px] text-[var(--fp-text-2)] hover:text-[var(--fp-text)]"
+                      >
+                        {isZh ? '清空' : 'Clear'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={!batchPreview || batchPreview.tasks.length === 0 || batchImporting}
+                      onClick={handleBatchPasteImport}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-3 py-1.5 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <Upload className="w-3 h-3" />
+                      {batchImporting
+                        ? isZh
+                          ? '正在导入...'
+                          : 'Importing...'
+                        : isZh
+                          ? `导入 ${batchPreview?.tasks.length ?? 0} 条任务`
+                          : `Import ${batchPreview?.tasks.length ?? 0} Tasks`}
+                    </button>
+                  </div>
+                  {batchImportNotice && (
+                    <div className="text-[11px] text-[var(--fp-accent)] break-all">
+                      {batchImportNotice}
+                    </div>
+                  )}
                 </div>
               )}
             </section>

@@ -755,6 +755,45 @@
         color: var(--lp-ink-2);
         margin: 0;
       }
+      .lp-compare-wrap {
+        background: var(--lp-surface);
+        border: 1px solid var(--lp-border);
+        border-radius: 18px;
+        overflow-x: auto;
+        box-shadow: 0 4px 18px -10px rgba(15, 23, 42, 0.08);
+      }
+      .lp-compare-table {
+        width: 100%;
+        min-width: 560px;
+        border-collapse: collapse;
+        font-size: 13.5px;
+      }
+      .lp-compare-table th,
+      .lp-compare-table td {
+        padding: 14px 18px;
+        text-align: left;
+        border-bottom: 1px solid var(--lp-border);
+        vertical-align: top;
+        line-height: 1.6;
+      }
+      .lp-compare-table tr:last-child td {
+        border-bottom: 0;
+      }
+      .lp-compare-table th {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--lp-ink-2);
+        background: #faf9f5;
+      }
+      .lp-compare-table th.is-highlight {
+        color: var(--lp-accent-dark);
+        background: rgba(16, 185, 129, 0.08);
+      }
+      .lp-compare-table td.is-highlight {
+        background: rgba(16, 185, 129, 0.035);
+        color: var(--lp-ink);
+        font-weight: 500;
+      }
       .lp-install-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1004,6 +1043,7 @@
         </a>
         <nav class="lp-nav-links" aria-label="页面导航">
           <a href="#features">核心亮点</a>
+          <a href="#migration">To Do 迁移</a>
           <a href="#install">下载与安装</a>
           <a href="diagram.html">交互架构图</a>
         </nav>
@@ -1177,6 +1217,48 @@
               <h3>多 AI Agent 原生悬浮监工 HUD</h3>
               <p>内置 AI 小队监工、floatplan mcp（13 个工具）、CLI 与本机回环 REST API。自动探测本机 Claude Code、Cursor、Codex 等工具会话，在胶囊边缘呈现运行中 / 待确认状态并一键跳回源窗口，配 7 项独立开关防刷屏。</p>
             </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="lp-section" id="migration">
+        <div class="lp-container">
+          <div class="lp-section-head">
+            <h2>Microsoft To Do 2027 退场？30 秒无痛迁入微澜待办</h2>
+            <p>微软已宣布全平台 Microsoft To Do 应用将于 2027 年 6 月 30 日退役，且个人账号不提供 Planner 替代。微澜内置纯文本 / Markdown / CSV 批量粘贴导入，让你的清单永远留在自己手里。</p>
+          </div>
+          <div class="lp-compare-wrap">
+            <table class="lp-compare-table">
+              <thead>
+                <tr>
+                  <th style="width:20%;">对比维度</th>
+                  <th style="width:38%;">Microsoft To Do（2027.06.30 退役）</th>
+                  <th class="is-highlight" style="width:42%;">微澜待办 Floating Todo（MIT 开源）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>数据归属与离线</strong></td>
+                  <td>依赖微软账号与云端服务；个人账号无 Planner 原生桌面替代</td>
+                  <td class="is-highlight">100% 本机 SQLite + 7 天自动快照，零账号、断网完整可用，永不云端停服</td>
+                </tr>
+                <tr>
+                  <td><strong>桌面防遗忘形态</strong></td>
+                  <td>独立大窗口，最小化后极易遗忘</td>
+                  <td class="is-highlight">贴边半透明时间胶囊全屏置顶不抢焦点，定时轻探 3 秒柔和提醒</td>
+                </tr>
+                <tr>
+                  <td><strong>迁移与导入导出</strong></td>
+                  <td>导出格式尚未定稿，跨工具迁移不便</td>
+                  <td class="is-highlight">「设置 → 通用」支持纯文本 / Markdown / CSV 批量粘贴导入（自动识别子步骤与优先级），随时导出 JSON / Markdown</td>
+                </tr>
+                <tr>
+                  <td><strong>费用与扩展生态</strong></td>
+                  <td>封闭生态，缺少 AI 编程工作流联动</td>
+                  <td class="is-highlight">MIT 永久免费开源，内置 13 工具 MCP Server 与 11 款 AI 编码工具悬浮监工 HUD</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
