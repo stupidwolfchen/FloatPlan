@@ -13,7 +13,7 @@ export function formatFocusedDuration(totalSec: number, locale: ResolvedLocale =
 }
 
 /**
- * Fresh botanical & water-ripple brand icon for 微澜 (RippleDesk):
+ * Fresh botanical & water-ripple brand icon for 微澜待办 (Floating Todo):
  * Soft pastel watercolor pebble with gentle concentric ripples & a floating tender leaf.
  */
 export const FloatPlanLogo: React.FC<{ size?: number; className?: string }> = ({

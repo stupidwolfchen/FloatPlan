@@ -348,17 +348,331 @@
         color: var(--lp-ink);
         border-color: rgba(24, 33, 47, 0.24);
       }
-      .lp-demo-frame {
+      .lp-desk-shell {
         position: relative;
         width: 100%;
-        max-width: 460px;
-        height: 680px;
-        border-radius: 22px;
+        max-width: 500px;
+        border-radius: 24px;
+        padding: 12px 12px 14px;
+        background:
+          radial-gradient(280px 200px at 14% 20%, rgba(14, 165, 233, 0.14), transparent 70%),
+          radial-gradient(260px 220px at 88% 82%, rgba(16, 185, 129, 0.14), transparent 70%),
+          linear-gradient(155deg, #e7edf5 0%, #eff3f8 52%, #e9efe9 100%);
+        border: 1px solid rgba(24, 33, 47, 0.10);
+        box-shadow: 0 24px 60px -22px rgba(15, 23, 42, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      }
+      .lp-desk-menubar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 0 6px 10px;
+        font-size: 11.5px;
+        color: #475569;
+        user-select: none;
+      }
+      .lp-desk-dots {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .lp-desk-dots i {
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        display: inline-block;
+      }
+      .lp-desk-stage {
+        position: relative;
+        width: 100%;
+        height: 660px;
+        border-radius: 18px;
+        overflow: hidden;
+        background: linear-gradient(145deg, #f8fafc 0%, #eef2f7 100%);
+        border: 1px solid rgba(15, 23, 42, 0.08);
+      }
+      .lp-desk-backdrop {
+        position: absolute;
+        inset: 0;
+        padding: 18px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        pointer-events: none;
+        user-select: none;
+        opacity: 0.92;
+      }
+      .lp-desk-editor-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 11px;
+        font-weight: 600;
+        color: #64748b;
+      }
+      .lp-desk-editor-tab {
+        padding: 3px 9px;
+        border-radius: 7px;
+        background: rgba(255, 255, 255, 0.85);
+        border: 1px solid rgba(15, 23, 42, 0.06);
+        color: #334155;
+      }
+      .lp-desk-code-lines {
+        display: grid;
+        gap: 8px;
+        padding: 14px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.72);
+        border: 1px solid rgba(15, 23, 42, 0.06);
+      }
+      .lp-desk-line {
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(100, 116, 139, 0.16);
+      }
+      .lp-desk-caption {
+        margin-top: auto;
+        font-size: 12px;
+        line-height: 1.6;
+        color: #475569;
+        background: rgba(255, 255, 255, 0.82);
+        border: 1px dashed rgba(16, 185, 129, 0.35);
+        border-radius: 12px;
+        padding: 10px 12px;
+      }
+      .lp-desk-stage.is-docked .lp-demo-frame {
+        transform: translateX(calc(100% + 24px)) scale(0.94);
+        opacity: 0;
+        pointer-events: none;
+      }
+      .lp-edge-capsule {
+        position: absolute;
+        top: 20px;
+        right: 0;
+        z-index: 15;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 14px 10px 12px;
+        border-radius: 999px 0 0 999px;
+        background: rgba(255, 255, 255, 0.94);
+        border: 1px solid rgba(16, 185, 129, 0.34);
+        border-right: 0;
+        box-shadow: -6px 12px 28px -8px rgba(15, 23, 42, 0.22);
+        color: #18212f;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transform: translateX(115%);
+        opacity: 0;
+        transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+      }
+      .lp-desk-stage.is-docked .lp-edge-capsule {
+        transform: translateX(0);
+        opacity: 1;
+      }
+      .lp-edge-capsule-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: #10b981;
+        box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.20);
+      }
+      .lp-ai-peek-card {
+        position: absolute;
+        right: 10px;
+        top: 74px;
+        z-index: 25;
+        width: min(306px, calc(100% - 20px));
+        border-radius: 16px;
+        padding: 13px 14px;
+        background: rgba(15, 23, 42, 0.95);
+        color: #f8fafc;
+        border: 1px solid rgba(251, 191, 36, 0.45);
+        box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.48);
+        transform: translateX(120%);
+        opacity: 0;
+        pointer-events: none;
+        transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+      }
+      .lp-ai-peek-card.is-open {
+        transform: translateX(0);
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .lp-ai-peek-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #fcd34d;
+        margin-bottom: 6px;
+      }
+      .lp-ai-peek-body {
+        font-size: 12.5px;
+        line-height: 1.55;
+        color: #e2e8f0;
+        margin-bottom: 10px;
+      }
+      .lp-ai-peek-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .lp-ai-peek-btn {
+        border: 0;
+        border-radius: 8px;
+        padding: 5px 10px;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .lp-ai-peek-btn-primary {
+        background: #10b981;
+        color: #ffffff;
+      }
+      .lp-ai-peek-btn-ghost {
+        background: rgba(255, 255, 255, 0.10);
+        color: #cbd5e1;
+      }
+      .lp-poster-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 30;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: rgba(15, 23, 42, 0.44);
+        backdrop-filter: blur(4px);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.22s ease;
+      }
+      .lp-poster-overlay.is-open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .lp-poster-card {
+        width: min(320px, 100%);
+        border-radius: 20px;
+        padding: 20px 18px 16px;
+        background:
+          radial-gradient(220px 160px at 88% 12%, rgba(16, 185, 129, 0.16), transparent 70%),
+          radial-gradient(200px 150px at 12% 88%, rgba(14, 165, 233, 0.14), transparent 70%),
+          #fbf8f1;
+        border: 1px solid rgba(15, 118, 110, 0.16);
+        box-shadow: 0 24px 50px -14px rgba(15, 23, 42, 0.35);
+        color: #1e293b;
+      }
+      .lp-poster-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        color: #0f766e;
+        font-weight: 700;
+        margin-bottom: 10px;
+      }
+      .lp-poster-title {
+        font-size: 18px;
+        font-weight: 800;
+        line-height: 1.35;
+        margin: 0 0 6px;
+        color: #0f172a;
+      }
+      .lp-poster-sub {
+        font-size: 12px;
+        color: #64748b;
+        margin: 0 0 14px;
+      }
+      .lp-poster-stats {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .lp-poster-stat {
+        background: rgba(255, 255, 255, 0.85);
+        border: 1px solid rgba(15, 23, 42, 0.06);
+        border-radius: 12px;
+        padding: 9px 10px;
+      }
+      .lp-poster-stat strong {
+        display: block;
+        font-size: 16px;
+        color: #059669;
+      }
+      .lp-poster-stat span {
+        font-size: 11px;
+        color: #64748b;
+      }
+      .lp-poster-list {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 12px;
+        display: grid;
+        gap: 6px;
+        font-size: 12px;
+        color: #334155;
+      }
+      .lp-poster-list li {
+        padding: 6px 9px;
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.78);
+      }
+      .lp-poster-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 10px;
+        border-top: 1px dashed rgba(15, 23, 42, 0.12);
+        font-size: 11px;
+        color: #64748b;
+      }
+      .lp-script-bar {
+        width: 100%;
+        max-width: 500px;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .lp-script-btn {
+        border: 1px solid var(--lp-border);
+        background: #ffffff;
+        color: var(--lp-ink-2);
+        border-radius: 11px;
+        padding: 8px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.16s ease;
+        text-align: center;
+      }
+      .lp-script-btn:hover {
+        color: var(--lp-ink);
+        border-color: rgba(16, 185, 129, 0.45);
+        background: #f8fffe;
+      }
+      .lp-script-btn.is-active {
+        color: var(--lp-accent-dark);
+        border-color: rgba(16, 185, 129, 0.50);
+        background: var(--lp-accent-soft);
+      }
+      .lp-demo-frame {
+        position: relative;
+        z-index: 10;
+        width: 100%;
+        height: 100%;
+        border-radius: 18px;
         overflow: hidden;
         background: #ffffff;
-        border: 1px solid rgba(24, 33, 47, 0.10);
-        box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.22), 0 4px 16px -4px rgba(15, 23, 42, 0.08);
+        box-shadow: 0 14px 36px -14px rgba(15, 23, 42, 0.22);
         transform: translateZ(0);
+        transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
       }
       .lp-demo-frame.lp-demo-fullscreen {
         position: fixed;
@@ -636,10 +950,22 @@
           font-size: 12px;
           padding: 0 2px;
         }
+        .lp-desk-shell {
+          padding: 8px;
+          border-radius: 20px;
+        }
+        .lp-desk-stage {
+          height: min(580px, 76vh);
+          border-radius: 14px;
+        }
         .lp-demo-frame {
           max-width: 100%;
-          height: min(600px, 78vh);
-          border-radius: 18px;
+          height: 100%;
+          border-radius: 14px;
+        }
+        .lp-script-bar {
+          grid-template-columns: 1fr;
+          gap: 6px;
         }
         /* Prevent embedded desktop app min-w-[392px] from clipping on narrow phones */
         #root,
@@ -735,11 +1061,95 @@
 
           <div class="lp-demo-col">
             <div class="lp-demo-bar">
-              <span class="lp-demo-live"><i class="lp-live-dot"></i>在线交互预览 · 460×680 桌面实机比例</span>
+              <span class="lp-demo-live"><i class="lp-live-dot"></i>拟真桌面工作区 · 实时可交互</span>
               <button type="button" class="lp-expand-btn" id="lp-fs-toggle">全屏试玩</button>
             </div>
-            <div class="lp-demo-frame" id="lp-demo-frame">
-              <div id="root"></div>
+            <div class="lp-desk-shell">
+              <div class="lp-desk-menubar">
+                <span class="lp-desk-dots" aria-hidden="true">
+                  <i style="background:#f87171;"></i>
+                  <i style="background:#fbbf24;"></i>
+                  <i style="background:#34d399;"></i>
+                </span>
+                <span>工作区 · 代码编辑器 / 文档</span>
+                <span style="font-variant-numeric:tabular-nums;">14:30</span>
+              </div>
+              <div class="lp-desk-stage" id="lp-desk-stage">
+                <div class="lp-desk-backdrop" aria-hidden="true">
+                  <div class="lp-desk-editor-bar">
+                    <span class="lp-desk-editor-tab">App.tsx</span>
+                    <span>release-notes.md</span>
+                    <span>终端 · Claude Code</span>
+                  </div>
+                  <div class="lp-desk-code-lines">
+                    <div class="lp-desk-line" style="width:68%;"></div>
+                    <div class="lp-desk-line" style="width:84%;"></div>
+                    <div class="lp-desk-line" style="width:52%;"></div>
+                    <div class="lp-desk-line" style="width:76%;"></div>
+                    <div class="lp-desk-line" style="width:44%;"></div>
+                  </div>
+                  <div class="lp-desk-code-lines">
+                    <div class="lp-desk-line" style="width:60%;"></div>
+                    <div class="lp-desk-line" style="width:88%;"></div>
+                    <div class="lp-desk-line" style="width:72%;"></div>
+                  </div>
+                  <div class="lp-desk-caption">
+                    <strong>主工作区 100% 释放：</strong>微澜待办已安静收成屏幕右侧的半透明时间胶囊，不抢焦点、不挡代码或文档；点击右侧胶囊或下方按钮可随时展开。
+                  </div>
+                </div>
+
+                <button type="button" class="lp-edge-capsule" id="lp-edge-capsule" title="点击展开主面板">
+                  <span class="lp-edge-capsule-dot"></span>
+                  <span>正在专注 · 18m</span>
+                </button>
+
+                <div class="lp-ai-peek-card" id="lp-ai-peek-card" role="dialog" aria-label="AI 编程监工模拟提醒">
+                  <div class="lp-ai-peek-head">
+                    <span>⚡ Claude Code · 等待确认</span>
+                    <span>已运行 42s</span>
+                  </div>
+                  <div class="lp-ai-peek-body">
+                    准备执行数据库迁移脚本 <code>004_add_focus_logs.sql</code>，影响 1 张本地表，是否允许继续？
+                  </div>
+                  <div class="lp-ai-peek-actions">
+                    <button type="button" class="lp-ai-peek-btn lp-ai-peek-btn-primary" id="lp-ai-approve">批准并回跳终端</button>
+                    <button type="button" class="lp-ai-peek-btn lp-ai-peek-btn-ghost" id="lp-ai-dismiss">稍后</button>
+                  </div>
+                </div>
+
+                <div class="lp-poster-overlay" id="lp-poster-overlay" role="dialog" aria-label="水彩复盘卡预览">
+                  <div class="lp-poster-card">
+                    <div class="lp-poster-top">
+                      <span>微澜回声 · 3:4 晨露水彩卡</span>
+                      <button type="button" class="lp-expand-btn" id="lp-poster-close" style="padding:2px 8px;">关闭</button>
+                    </div>
+                    <h4 class="lp-poster-title">今日稳稳落地 3 件事</h4>
+                    <p class="lp-poster-sub">不数断签、不催进度，每一次沉浸都值得被看见。</p>
+                    <div class="lp-poster-stats">
+                      <div class="lp-poster-stat"><strong>1h 12m</strong><span>亮屏真实专注</span></div>
+                      <div class="lp-poster-stat"><strong>14:00–16:00</strong><span>今日黄金时段</span></div>
+                    </div>
+                    <ul class="lp-poster-list" id="lp-poster-list">
+                      <li>✓ 整理发布说明与演示片段</li>
+                      <li>✓ 完成子步骤拆解与拖拽排序</li>
+                      <li>✓ 确认下周重点排期</li>
+                    </ul>
+                    <div class="lp-poster-foot">
+                      <span>微澜待办 · 开源纯本地</span>
+                      <button type="button" class="lp-expand-btn" id="lp-poster-privacy" style="padding:3px 8px;">开启隐私护盾</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="lp-demo-frame" id="lp-demo-frame">
+                  <div id="root"></div>
+                </div>
+              </div>
+            </div>
+            <div class="lp-script-bar" aria-label="一键体验核心场景">
+              <button type="button" class="lp-script-btn" id="lp-script-dock">① 收成贴边胶囊</button>
+              <button type="button" class="lp-script-btn" id="lp-script-ai">② 模拟 AI 监工呼叫</button>
+              <button type="button" class="lp-script-btn" id="lp-script-poster">③ 预览水彩复盘卡</button>
             </div>
           </div>
         </div>
@@ -835,6 +1245,192 @@
               copyBtn.textContent = '已复制';
               setTimeout(function () { copyBtn.textContent = '复制'; }, 1800);
             });
+          });
+        }
+
+        // Pre-seed Chinese locale & 4 self-explanatory interactive tasks on first browser demo load
+        try {
+          if (!localStorage.getItem('floatplan_dev_settings')) {
+            localStorage.setItem('floatplan_dev_settings', JSON.stringify({ language: 'zh-CN' }));
+          }
+          if (!localStorage.getItem('floatplan_dev_tasks')) {
+            var nowIso = new Date().toISOString();
+            var d = new Date();
+            var todayStr = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            var seedTasks = [
+              {
+                id: 'demo-1',
+                title: '点我划掉，感受「露珠微光」完成反馈',
+                status: 'pending',
+                priority: 'P3',
+                estimatedMin: 5,
+                actualMin: 0,
+                startAt: null,
+                dueAt: null,
+                notes: '勾选后会伴随轻柔微澜动画落入已完成区，没有红点压迫与断签焦虑。',
+                scheduledDate: todayStr,
+                sortOrder: 0,
+                focusState: 'idle',
+                focusStartedAt: null,
+                focusAccumulatedSec: 0,
+                completedAt: null,
+                deletedAt: null,
+                createdAt: nowIso,
+                updatedAt: nowIso,
+                recurrence: null,
+                sourceApp: 'onboarding',
+                subtasks: []
+              },
+              {
+                id: 'demo-2',
+                title: '展开这条任务，试着拖拽调整 2 个子步骤顺序',
+                status: 'pending',
+                priority: 'P1',
+                estimatedMin: 15,
+                actualMin: 0,
+                startAt: null,
+                dueAt: null,
+                notes: '子步骤全部勾选后主任务会自动完成。',
+                scheduledDate: todayStr,
+                sortOrder: 1,
+                focusState: 'idle',
+                focusStartedAt: null,
+                focusAccumulatedSec: 0,
+                completedAt: null,
+                deletedAt: null,
+                createdAt: nowIso,
+                updatedAt: nowIso,
+                recurrence: null,
+                sourceApp: 'onboarding',
+                subtasks: [
+                  { id: 'demo-2-s1', taskId: 'demo-2', title: '长按左侧手柄拖拽，调换我们两个的顺序', completed: false, sortOrder: 0, createdAt: nowIso },
+                  { id: 'demo-2-s2', taskId: 'demo-2', title: '把两个子步骤都勾掉，看看主任务自动完成', completed: false, sortOrder: 1, createdAt: nowIso }
+                ]
+              },
+              {
+                id: 'demo-3',
+                title: '按 Alt + Space 或点下方输入「买咖啡 15:00 15m」试一试',
+                status: 'pending',
+                priority: 'P2',
+                estimatedMin: 15,
+                actualMin: 0,
+                startAt: null,
+                dueAt: null,
+                notes: '自然语言录入自动识别轻重优先级、时间段与重复周期。',
+                scheduledDate: todayStr,
+                sortOrder: 2,
+                focusState: 'idle',
+                focusStartedAt: null,
+                focusAccumulatedSec: 0,
+                completedAt: null,
+                deletedAt: null,
+                createdAt: nowIso,
+                updatedAt: nowIso,
+                recurrence: null,
+                sourceApp: 'onboarding',
+                subtasks: []
+              },
+              {
+                id: 'demo-4',
+                title: '点下方「① 收成贴边胶囊」，体验全屏不挡视线',
+                status: 'pending',
+                priority: 'P0',
+                estimatedMin: 20,
+                actualMin: 0,
+                startAt: null,
+                dueAt: null,
+                notes: '收起后安静贴在屏幕边缘，点击胶囊随时展开。',
+                scheduledDate: todayStr,
+                sortOrder: 3,
+                focusState: 'idle',
+                focusStartedAt: null,
+                focusAccumulatedSec: 0,
+                completedAt: null,
+                deletedAt: null,
+                createdAt: nowIso,
+                updatedAt: nowIso,
+                recurrence: null,
+                sourceApp: 'onboarding',
+                subtasks: []
+              }
+            ];
+            localStorage.setItem('floatplan_dev_tasks', JSON.stringify(seedTasks));
+            localStorage.setItem('floatplan_onboarding_seeded_v1', '1');
+          }
+        } catch (e) {}
+
+        // 3 one-click scenario script buttons inside mock desktop workspace
+        var deskStage = document.getElementById('lp-desk-stage');
+        var dockBtn = document.getElementById('lp-script-dock');
+        var edgeCapsule = document.getElementById('lp-edge-capsule');
+        var aiBtn = document.getElementById('lp-script-ai');
+        var aiCard = document.getElementById('lp-ai-peek-card');
+        var aiApprove = document.getElementById('lp-ai-approve');
+        var aiDismiss = document.getElementById('lp-ai-dismiss');
+        var posterBtn = document.getElementById('lp-script-poster');
+        var posterOverlay = document.getElementById('lp-poster-overlay');
+        var posterClose = document.getElementById('lp-poster-close');
+        var posterPrivacy = document.getElementById('lp-poster-privacy');
+        var posterList = document.getElementById('lp-poster-list');
+        var privacyOn = false;
+
+        function setDocked(on) {
+          if (!deskStage) return;
+          deskStage.classList.toggle('is-docked', on);
+          if (dockBtn) {
+            dockBtn.classList.toggle('is-active', on);
+            dockBtn.textContent = on ? '① 展开完整面板' : '① 收成贴边胶囊';
+          }
+        }
+        if (dockBtn) dockBtn.addEventListener('click', function () {
+          setDocked(!deskStage.classList.contains('is-docked'));
+        });
+        if (edgeCapsule) edgeCapsule.addEventListener('click', function () {
+          setDocked(false);
+        });
+
+        function setAiPeek(on) {
+          if (!aiCard) return;
+          aiCard.classList.toggle('is-open', on);
+          if (aiBtn) aiBtn.classList.toggle('is-active', on);
+        }
+        if (aiBtn) aiBtn.addEventListener('click', function () {
+          var next = !aiCard.classList.contains('is-open');
+          if (next) setDocked(true);
+          setAiPeek(next);
+        });
+        if (aiApprove) aiApprove.addEventListener('click', function () {
+          aiApprove.textContent = '✓ 已批准并切回终端';
+          setTimeout(function () {
+            setAiPeek(false);
+            aiApprove.textContent = '批准并回跳终端';
+          }, 900);
+        });
+        if (aiDismiss) aiDismiss.addEventListener('click', function () {
+          setAiPeek(false);
+        });
+
+        function setPoster(on) {
+          if (!posterOverlay) return;
+          posterOverlay.classList.toggle('is-open', on);
+          if (posterBtn) posterBtn.classList.toggle('is-active', on);
+        }
+        if (posterBtn) posterBtn.addEventListener('click', function () {
+          setPoster(!posterOverlay.classList.contains('is-open'));
+        });
+        if (posterClose) posterClose.addEventListener('click', function () {
+          setPoster(false);
+        });
+        if (posterOverlay) posterOverlay.addEventListener('click', function (e) {
+          if (e.target === posterOverlay) setPoster(false);
+        });
+        if (posterPrivacy && posterList) {
+          posterPrivacy.addEventListener('click', function () {
+            privacyOn = !privacyOn;
+            posterPrivacy.textContent = privacyOn ? '关闭隐私护盾' : '开启隐私护盾';
+            posterList.innerHTML = privacyOn
+              ? '<li>✓ 专注推进事项 #1（已隐藏标题）</li><li>✓ 专注推进事项 #2（已隐藏标题）</li><li>✓ 专注推进事项 #3（已隐藏标题）</li>'
+              : '<li>✓ 整理发布说明与演示片段</li><li>✓ 完成子步骤拆解与拖拽排序</li><li>✓ 确认下周重点排期</li>';
           });
         }
 
