@@ -14,7 +14,7 @@ pub use cli::run_cli;
 pub use mcp_server::run_mcp_stdio;
 
 use ai_service::{build_ai_integration_info, AiIntegrationInfo};
-use ai_squad::{detect_local_ai_tools as probe_local_ai_tools, AiSquadEventInput, AiSquadSession, AiSquadSnapshot, DetectedAiTool};
+use ai_squad::{configure_local_ai_tool_mcp as apply_local_ai_tool_mcp, detect_local_ai_tools as probe_local_ai_tools, AiSquadEventInput, AiSquadSession, AiSquadSnapshot, ConfigureMcpResult, DetectedAiTool};
 use api_server::{ApiServerState, OnTasksMutated};
 use db::{AppSnapshot, CreateTaskInput, Database, Settings, Subtask, Task, UpdateTaskInput};
 use std::fs;
@@ -820,6 +820,16 @@ fn detect_local_ai_tools() -> Vec<DetectedAiTool> {
 }
 
 #[tauri::command]
+fn configure_local_ai_tool_mcp(
+    tool: String,
+    config_path: String,
+    connect: bool,
+    api_port: Option<u16>,
+) -> Result<ConfigureMcpResult, String> {
+    apply_local_ai_tool_mcp(&tool, &config_path, connect, api_port.unwrap_or(21740))
+}
+
+#[tauri::command]
 fn list_ai_squad_sessions(
     quiet_filter: Option<bool>,
     api_server: State<'_, ApiServerState>,
@@ -1608,6 +1618,7 @@ pub fn run() {
             get_ai_integration_info,
             regenerate_ai_api_token,
             detect_local_ai_tools,
+            configure_local_ai_tool_mcp,
             list_ai_squad_sessions,
             upsert_ai_squad_event,
             dismiss_ai_squad_session,

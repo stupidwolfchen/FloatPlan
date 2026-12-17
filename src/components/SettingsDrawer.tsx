@@ -177,19 +177,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
     () => loadAppearancePrefs().enableClickThroughLock,
   );
-  const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
-    () => loadAppearancePrefs().showFocusStateBadges,
-  );
-  const [aiAmbientFeedback, setAiAmbientFeedback] = useState<boolean>(
-    () => loadAppearancePrefs().aiAmbientFeedback,
-  );
 
   useEffect(() => {
     return subscribeAppearance((prefs) => {
       setCapsuleAutoCarousel(prefs.capsuleAutoCarousel !== false);
       setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
-      setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
-      setAiAmbientFeedback(prefs.aiAmbientFeedback !== false);
     });
   }, []);
 
@@ -1276,48 +1268,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 locale={locale}
                 aiApiEnabled={settings.aiApiEnabled}
                 apiPort={settings.aiApiPort}
-                extraDisplayControls={
-                  <div className="space-y-2 pb-2 border-b border-[var(--fp-border)]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className="text-[11.5px] text-[var(--fp-text)]"
-                        title={
-                          isZh
-                            ? 'AI 新增或修改任务时以微光条和卡片涟漪轻提示，不抢焦点'
-                            : 'Subtle top ribbon & card ripple when AI updates tasks'
-                        }
-                      >
-                        {isZh ? '操作轻感知提示' : 'Ambient AI Awareness'}
-                      </span>
-                      <GlassToggle
-                        checked={aiAmbientFeedback}
-                        onChange={(v) => {
-                          setAiAmbientFeedback(v);
-                          saveAppearancePrefs({ aiAmbientFeedback: v });
-                        }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className="text-[11.5px] text-[var(--fp-text)]"
-                        title={
-                          isZh
-                            ? '为手动任务显示并行/等待状态切换（AI 任务默认自动显示）'
-                            : 'Show parallel/waiting state controls on manual tasks'
-                        }
-                      >
-                        {isZh ? '显示等待状态标签' : 'Show Waiting States'}
-                      </span>
-                      <GlassToggle
-                        checked={showFocusStateBadges}
-                        onChange={(v) => {
-                          setShowFocusStateBadges(v);
-                          saveAppearancePrefs({ showFocusStateBadges: v });
-                        }}
-                      />
-                    </div>
-                  </div>
-                }
               />
             </section>
 
@@ -1335,10 +1285,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
                   )}
                   <Terminal className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
-                  <span>{isZh ? '开发者接入与凭证' : 'Developer Access & Token'}</span>
+                  <span>{isZh ? '高级接口（HTTP / CLI / Token）' : 'Advanced API (HTTP / CLI / Token)'}</span>
                 </span>
-                <span className="text-[10px] font-mono text-[var(--fp-text-3)]">
-                  Token · MCP · CLI
+                <span className="text-[11px] font-mono text-[var(--fp-text-3)]">
+                  HTTP · CLI
                 </span>
               </button>
 
@@ -1468,7 +1418,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     })}
                   </div>
 
-                  {onSimulateAiActivity && (
+                  {(import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV && onSimulateAiActivity && (
                     <button
                       type="button"
                       onClick={() => {

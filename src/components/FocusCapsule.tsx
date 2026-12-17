@@ -1451,7 +1451,13 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
           <button
             type="button"
-            onClick={() => setIdleDrawerMode((m) => (m === 'capture' ? 'none' : 'capture'))}
+            onClick={() => {
+              if (isTauriEnv()) {
+                void api.openQuickCapture({ defaultFocusImmediately: true });
+                return;
+              }
+              setIdleDrawerMode((m) => (m === 'capture' ? 'none' : 'capture'));
+            }}
             className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium shrink-0 whitespace-nowrap leading-none hover:bg-[var(--fp-card-subtle)] transition-colors"
             style={{
               color: idleDrawerMode === 'capture' ? 'var(--fp-accent)' : 'var(--fp-text)',
@@ -1731,7 +1737,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             <div className="flex items-center gap-1.5 pt-0.5">
               <button
                 type="button"
-                onClick={() => setIdleDrawerMode('capture')}
+                onClick={() => {
+                  if (isTauriEnv()) {
+                    setIdleDrawerMode('none');
+                    void api.openQuickCapture({ defaultFocusImmediately: true });
+                    return;
+                  }
+                  setIdleDrawerMode('capture');
+                }}
                 className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl py-1 text-[11px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
                 style={{ color: 'var(--fp-accent)' }}
               >

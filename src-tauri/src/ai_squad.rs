@@ -483,6 +483,177 @@ where
         .collect()
 }
 
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigureMcpResult {
+    pub ok: bool,
+    pub connected: bool,
+    pub config_path: String,
+    pub message: String,
+}
+
+fn expand_tilde_path(raw: &str) -> Result<PathBuf, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("配置文件路径不能为空".to_string());
+    }
+    if let Some(rest) = trimmed.strip_prefix("~/").or_else(|| trimmed.strip_prefix("~\\")) {
+        let home = user_home_dir().ok_or_else(|| "无法解析用户主目录".to_string())?;
+        return Ok(home.join(rest));
+    }
+    if trimmed == "~" {
+        return user_home_dir().ok_or_else(|| "无法解析用户主目录".to_string());
+    }
+    Ok(PathBuf::from(trimmed))
+}
+
+fn strip_toml_mcp_section(content: &str, section_name: &str) -> String {
+    let header = format!("[mcp_servers.{}]", section_name);
+    let mut out_lines: Vec<&str> = Vec::new();
+    let mut skipping = false;
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed == header {
+            skipping = true;
+            continue;
+        }
+        if skipping && trimmed.starts_with('[') && trimmed.ends_with(']') {
+            skipping = false;
+        }
+        if !skipping {
+            out_lines.push(line);
+        }
+    }
+    let joined = out_lines.join("\n");
+    joined.trim_end().to_string()
+}
+
+pub fn configure_mcp_at_path(
+    cfg_path: &Path,
+    tool: &str,
+    connect: bool,
+    api_port: u16,
+) -> Result<ConfigureMcpResult, String> {
+    let safe_tool = if tool.trim().is_empty() { "mcp" } else { tool.trim() };
+    let port = if api_port == 0 { 21740 } else { api_port };
+    let is_toml = cfg_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("toml"))
+        .unwrap_or(false);
+
+    if connect {
+        if let Some(parent) = cfg_path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("创建配置目录失败: {}", e))?;
+        }
+    } else if !cfg_path.exists() {
+        return Ok(ConfigureMcpResult {
+            ok: true,
+            connected: false,
+            config_path: cfg_path.to_string_lossy().to_string(),
+            message: "已断开连接".to_string(),
+        });
+    }
+
+    if is_toml {
+        let raw = if cfg_path.exists() {
+            fs::read_to_string(cfg_path).map_err(|e| format!("读取 TOML 配置失败: {}", e))?
+        } else {
+            String::new()
+        };
+        let mut cleaned = strip_toml_mcp_section(&raw, "weilan-floating-todo");
+        cleaned = strip_toml_mcp_section(&cleaned, "floatplan");
+        let final_content = if connect {
+            let block = format!(
+                "[mcp_servers.weilan-floating-todo]\ncommand = \"npx\"\nargs = [\"-y\", \"weilan-floating-todo-mcp\"]\nenv = {{ FLOATPLAN_API_URL = \"http://127.0.0.1:{}\", FLOATPLAN_TOOL = \"{}\" }}\n",
+                port, safe_tool
+            );
+            if cleaned.is_empty() {
+                block
+            } else {
+                format!("{}\n\n{}", cleaned, block)
+            }
+        } else if cleaned.is_empty() {
+            String::new()
+        } else {
+            format!("{}\n", cleaned)
+        };
+        fs::write(cfg_path, final_content)
+            .map_err(|e| format!("写入 TOML 配置失败: {}", e))?;
+    } else {
+        let mut root: serde_json::Value = if cfg_path.exists() {
+            let raw = fs::read_to_string(cfg_path)
+                .map_err(|e| format!("读取 JSON 配置失败: {}", e))?;
+            if raw.trim().is_empty() {
+                serde_json::json!({})
+            } else {
+                serde_json::from_str(&raw)
+                    .map_err(|e| format!("解析 JSON 配置失败（请检查语法）: {}", e))?
+            }
+        } else {
+            serde_json::json!({})
+        };
+
+        let root_obj = root
+            .as_object_mut()
+            .ok_or_else(|| "目标 JSON 配置文件根节点必须是对象".to_string())?;
+
+        if connect {
+            let servers = root_obj
+                .entry("mcpServers")
+                .or_insert_with(|| serde_json::json!({}))
+                .as_object_mut()
+                .ok_or_else(|| "mcpServers 字段格式异常（需为 JSON 对象）".to_string())?;
+            servers.remove("floatplan");
+            servers.insert(
+                "weilan-floating-todo".to_string(),
+                serde_json::json!({
+                    "command": "npx",
+                    "args": ["-y", "weilan-floating-todo-mcp"],
+                    "env": {
+                        "FLOATPLAN_API_URL": format!("http://127.0.0.1:{}", port),
+                        "FLOATPLAN_TOOL": safe_tool
+                    }
+                }),
+            );
+        } else if let Some(servers) = root_obj
+            .get_mut("mcpServers")
+            .and_then(|v| v.as_object_mut())
+        {
+            servers.remove("weilan-floating-todo");
+            servers.remove("floatplan");
+        }
+
+        let pretty = serde_json::to_string_pretty(&root)
+            .map_err(|e| format!("序列化 JSON 失败: {}", e))?;
+        fs::write(cfg_path, format!("{}\n", pretty))
+            .map_err(|e| format!("写入 JSON 配置失败: {}", e))?;
+    }
+
+    Ok(ConfigureMcpResult {
+        ok: true,
+        connected: connect,
+        config_path: cfg_path.to_string_lossy().to_string(),
+        message: if connect {
+            "已写入 MCP 配置，重启对应工具即可生效".to_string()
+        } else {
+            "已移除微澜 MCP 配置".to_string()
+        },
+    })
+}
+
+pub fn configure_local_ai_tool_mcp(
+    tool: &str,
+    config_path: &str,
+    connect: bool,
+    api_port: u16,
+) -> Result<ConfigureMcpResult, String> {
+    let expanded = expand_tilde_path(config_path)?;
+    configure_mcp_at_path(&expanded, tool, connect, api_port)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -571,6 +742,64 @@ mod tests {
         let codex = tools.iter().find(|t| t.id == "codex").unwrap();
         assert!(codex.installed);
         assert!(!codex.connected);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn configure_mcp_json_preserves_existing_keys_and_toggles_cleanly() {
+        let dir = env::temp_dir().join(format!("fp-mcp-json-{}", now_epoch_secs()));
+        let cfg = dir.join(".cursor/mcp.json");
+        fs::create_dir_all(cfg.parent().unwrap()).unwrap();
+        fs::write(
+            &cfg,
+            r#"{"mcpServers":{"other":{"command":"echo"}},"customFlag":true}"#,
+        )
+        .unwrap();
+
+        let res = configure_mcp_at_path(&cfg, "cursor", true, 21740).unwrap();
+        assert!(res.connected);
+        let parsed: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&cfg).unwrap()).unwrap();
+        assert_eq!(parsed["customFlag"], true);
+        assert!(parsed["mcpServers"]["other"].is_object());
+        assert_eq!(
+            parsed["mcpServers"]["weilan-floating-todo"]["env"]["FLOATPLAN_TOOL"],
+            "cursor"
+        );
+        assert!(config_mentions_floatplan(&cfg));
+
+        let dis = configure_mcp_at_path(&cfg, "cursor", false, 21740).unwrap();
+        assert!(!dis.connected);
+        let after: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&cfg).unwrap()).unwrap();
+        assert_eq!(after["customFlag"], true);
+        assert!(after["mcpServers"]["other"].is_object());
+        assert!(after["mcpServers"]["weilan-floating-todo"].is_null());
+        assert!(!config_mentions_floatplan(&cfg));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn configure_mcp_toml_connect_and_disconnect() {
+        let dir = env::temp_dir().join(format!("fp-mcp-toml-{}", now_epoch_secs()));
+        let cfg = dir.join(".codex/config.toml");
+        fs::create_dir_all(cfg.parent().unwrap()).unwrap();
+        fs::write(&cfg, "model = \"o3\"\n").unwrap();
+
+        let res = configure_mcp_at_path(&cfg, "codex", true, 21740).unwrap();
+        assert!(res.connected);
+        let text = fs::read_to_string(&cfg).unwrap();
+        assert!(text.contains("model = \"o3\""));
+        assert!(text.contains("[mcp_servers.weilan-floating-todo]"));
+        assert!(config_mentions_floatplan(&cfg));
+
+        let dis = configure_mcp_at_path(&cfg, "codex", false, 21740).unwrap();
+        assert!(!dis.connected);
+        let after = fs::read_to_string(&cfg).unwrap();
+        assert!(after.contains("model = \"o3\""));
+        assert!(!after.contains("weilan-floating-todo"));
 
         let _ = fs::remove_dir_all(&dir);
     }

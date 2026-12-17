@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
-import { api, isTauriEnv } from '../lib/api';
+import { api, consumeQuickCaptureLaunchContext, isTauriEnv } from '../lib/api';
 import { subscribeAppearance } from '../lib/appearance';
 import { getMessages, resolveLocale, type ResolvedLocale } from '../lib/i18n';
 import {
@@ -18,8 +18,27 @@ export const QuickCaptureWindow: React.FC = () => {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [shortcutLabel, setShortcutLabel] = useState<string>(DEFAULT_SHORTCUTS.quickCapture);
   const [clipboardSnippet, setClipboardSnippet] = useState<ClipboardSnippet | null>(null);
+  const [defaultScheduledDate, setDefaultScheduledDate] = useState<string | undefined>(undefined);
+  const [defaultFocusImmediately, setDefaultFocusImmediately] = useState(false);
+  const [launchNonce, setLaunchNonce] = useState(0);
+  const [prefillRequest, setPrefillRequest] = useState<{ text: string; nonce: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastSubmitRef = useRef<{ title: string; at: number } | null>(null);
+
+  const syncLaunchContext = () => {
+    const ctx = consumeQuickCaptureLaunchContext();
+    if (ctx) {
+      setDefaultScheduledDate(ctx.defaultScheduledDate);
+      setDefaultFocusImmediately(Boolean(ctx.defaultFocusImmediately));
+      setLaunchNonce(ctx.nonce);
+      setPrefillRequest(ctx.prefillText ? { text: ctx.prefillText, nonce: ctx.nonce } : null);
+    } else {
+      setDefaultScheduledDate(undefined);
+      setDefaultFocusImmediately(false);
+      setLaunchNonce((n) => n + 1);
+      setPrefillRequest(null);
+    }
+  };
 
   useEffect(() => {
     return subscribeAppearance(() => {});
@@ -35,6 +54,7 @@ export const QuickCaptureWindow: React.FC = () => {
   };
 
   useEffect(() => {
+    syncLaunchContext();
     inputRef.current?.focus();
     inspectClipboard();
     const loadSettings = () => {
@@ -61,6 +81,7 @@ export const QuickCaptureWindow: React.FC = () => {
           setStatusMsg(null);
           setClipboardSnippet(null);
           void api.setQuickCaptureExpanded(false);
+          syncLaunchContext();
           loadSettings();
           inspectClipboard();
           setTimeout(() => inputRef.current?.focus(), 20);
@@ -145,12 +166,35 @@ export const QuickCaptureWindow: React.FC = () => {
 
   return (
     <div className="h-full w-full p-1.5 bg-transparent">
-      <div className="h-full w-full rounded-[22px] glass-surface px-4 py-3 flex flex-col justify-between gap-1.5 fp-surface-enter">
+      <div
+        className="h-full w-full rounded-[20px] glass-surface px-4 py-3 flex flex-col justify-between gap-1 fp-surface-enter"
+        style={{ borderColor: 'var(--fp-border-strong)' }}
+      >
+        {defaultScheduledDate && defaultScheduledDate !== logicalToday && (
+          <div
+            className="inline-flex self-start items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+            style={{
+              backgroundColor: 'var(--fp-card-subtle)',
+              border: '1px solid var(--fp-border)',
+              color: 'var(--fp-text-2)',
+            }}
+          >
+            <span>
+              {locale === 'zh-CN'
+                ? `默认录入至 ${defaultScheduledDate.slice(5)}（也可输入其他日期覆盖）`
+                : `Defaults to ${defaultScheduledDate.slice(5)} (type any date to override)`}
+            </span>
+          </div>
+        )}
         <TaskCaptureBar
           variant="window"
           locale={locale}
           rolloverHour={rolloverHour}
           logicalToday={logicalToday}
+          defaultScheduledDate={defaultScheduledDate}
+          defaultFocusImmediately={defaultFocusImmediately}
+          launchNonce={launchNonce}
+          prefillRequest={prefillRequest}
           autoFocus
           inputRef={inputRef}
           shortcutLabel={shortcutLabel}
@@ -158,7 +202,7 @@ export const QuickCaptureWindow: React.FC = () => {
           supportBatchShortcut
           draftKey="quick-capture-window"
           leadingSlot={
-            <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-accent)' }} />
+            <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
           }
           onRangeOpenChange={(open) => {
             void api.setQuickCaptureExpanded(open);

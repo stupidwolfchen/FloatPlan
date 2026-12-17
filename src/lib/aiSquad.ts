@@ -240,6 +240,7 @@ export function saveCustomAiTools(tools: CustomAiTool[]): CustomAiTool[] {
 }
 
 export function upsertCustomAiTool(input: {
+  previousTool?: string;
   tool?: string;
   name: string;
   color?: string;
@@ -249,21 +250,23 @@ export function upsertCustomAiTool(input: {
 }): CustomAiTool | null {
   const slug = normalizeAiToolSlug(input.tool || input.name);
   if (!slug) return null;
+  const prevSlug = input.previousTool ? normalizeAiToolSlug(input.previousTool) : '';
   const current = loadCustomAiTools();
-  const existing = current.find((t) => t.tool === slug);
+  const existing = current.find((t) => t.tool === (prevSlug || slug)) ?? current.find((t) => t.tool === slug);
+  const cleanedPath =
+    input.configPath !== undefined ? input.configPath.trim() || undefined : existing?.configPath;
   const entry: CustomAiTool = {
     id: existing?.id ?? `custom-${slug}`,
     tool: slug,
     name: input.name.trim() || existing?.name || formatAiToolDisplayName(slug),
     color: input.color || existing?.color || hashAiToolColor(slug),
     protocol: input.protocol ?? existing?.protocol ?? 'mcp',
-    configPath: input.configPath ?? existing?.configPath,
+    configPath: cleanedPath,
     discovered: input.discovered ?? existing?.discovered ?? false,
     createdAt: existing?.createdAt ?? Date.now(),
   };
-  const next = existing
-    ? current.map((t) => (t.tool === slug ? entry : t))
-    : [entry, ...current];
+  const filtered = current.filter((t) => t.tool !== slug && (!prevSlug || t.tool !== prevSlug));
+  const next = existing ? [entry, ...filtered] : [entry, ...current];
   saveCustomAiTools(next);
   return entry;
 }
@@ -466,8 +469,6 @@ export function arbitrateAiSquad(
       p2[0].elapsedSecs >= longThreshold
     ) {
       moodOverride = 'celebrating';
-    } else if (p3.length > 0) {
-      moodOverride = 'focusing';
     }
   }
 
@@ -489,8 +490,78 @@ function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+const WEB_CONNECTED_AI_TOOLS_KEY = 'fp_web_connected_ai_tools_v1';
+let cachedWebConnectedTools: Set<string> | null = null;
+
+function readWebConnectedTools(): Set<string> {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    if (!cachedWebConnectedTools) cachedWebConnectedTools = new Set(['claude']);
+    return new Set(cachedWebConnectedTools);
+  }
+  try {
+    const raw = window.localStorage.getItem(WEB_CONNECTED_AI_TOOLS_KEY);
+    if (!raw) return new Set(['claude']);
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set(['claude']);
+    return new Set(parsed.filter((x): x is string => typeof x === 'string'));
+  } catch {
+    return new Set(['claude']);
+  }
+}
+
+function writeWebConnectedTools(set: Set<string>): void {
+  cachedWebConnectedTools = new Set(set);
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
+  try {
+    window.localStorage.setItem(WEB_CONNECTED_AI_TOOLS_KEY, JSON.stringify(Array.from(set)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export interface ConfigureMcpResult {
+  ok: boolean;
+  connected: boolean;
+  configPath: string;
+  message: string;
+}
+
+export async function configureLocalAiToolMcp(params: {
+  tool: string;
+  configPath: string;
+  connect: boolean;
+  apiPort?: number;
+}): Promise<ConfigureMcpResult> {
+  const slug = normalizeAiToolSlug(params.tool) || 'mcp';
+  const port = params.apiPort ?? 21740;
+  if (!isTauriRuntime()) {
+    const set = readWebConnectedTools();
+    if (params.connect) {
+      set.add(slug);
+    } else {
+      set.delete(slug);
+    }
+    writeWebConnectedTools(set);
+    return {
+      ok: true,
+      connected: params.connect,
+      configPath: params.configPath,
+      message: params.connect
+        ? '已模拟写入 MCP 配置（桌面端将直接写入本地配置文件）'
+        : '已断开模拟 MCP 连接',
+    };
+  }
+  return invoke<ConfigureMcpResult>('configure_local_ai_tool_mcp', {
+    tool: slug,
+    configPath: params.configPath,
+    connect: params.connect,
+    apiPort: port,
+  });
+}
+
 export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
   if (!isTauriRuntime()) {
+    const webConnected = readWebConnectedTools();
     return [
       {
         id: 'claude-code',
@@ -499,7 +570,7 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
         configPath: '~/.claude/settings.json',
         integrationMode: 'Hooks + MCP',
         installed: true,
-        connected: true,
+        connected: webConnected.has('claude'),
       },
       {
         id: 'cursor',
@@ -508,7 +579,7 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
         configPath: '~/.cursor/mcp.json',
         integrationMode: 'MCP Server',
         installed: true,
-        connected: false,
+        connected: webConnected.has('cursor'),
       },
       {
         id: 'antigravity',
@@ -517,7 +588,7 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
         configPath: '~/.gemini/antigravity/mcp_config.json',
         integrationMode: 'MCP Server',
         installed: true,
-        connected: false,
+        connected: webConnected.has('antigravity'),
       },
       {
         id: 'workbuddy',
@@ -526,7 +597,7 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
         configPath: '~/.workbuddy/mcp.json',
         integrationMode: 'MCP + CLI',
         installed: true,
-        connected: false,
+        connected: webConnected.has('workbuddy'),
       },
       {
         id: 'qcode',
@@ -535,7 +606,7 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
         configPath: '~/.qcode/mcp.json',
         integrationMode: 'MCP + CLI',
         installed: true,
-        connected: false,
+        connected: webConnected.has('qcode'),
       },
     ];
   }
@@ -566,4 +637,111 @@ export async function upsertAiSquadEvent(event: AiSquadEventInput): Promise<AiSq
 export async function dismissAiSquadSession(sessionId: string): Promise<boolean> {
   if (!isTauriRuntime()) return false;
   return invoke<boolean>('dismiss_ai_squad_session', { sessionId });
+}
+
+export interface AiToolProbePrefs {
+  /** Built-in tool slugs hidden by the user from the detection list. */
+  hiddenTools: string[];
+  /** User-customized config/probe paths keyed by tool slug. */
+  pathOverrides: Record<string, string>;
+  /** Whether the detection panel starts collapsed to save vertical space. */
+  collapsed: boolean;
+}
+
+const AI_TOOL_PROBE_PREFS_KEY = 'fp_ai_tool_probe_prefs_v1';
+const AI_TOOL_PROBE_PREFS_EVENT = 'fp:ai-tool-probe-prefs-changed';
+
+const DEFAULT_AI_TOOL_PROBE_PREFS: AiToolProbePrefs = {
+  hiddenTools: [],
+  pathOverrides: {},
+  collapsed: false,
+};
+
+let probePrefsCache: AiToolProbePrefs | null = null;
+
+function sanitizeProbePrefs(raw: unknown): AiToolProbePrefs {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_AI_TOOL_PROBE_PREFS };
+  const obj = raw as Record<string, unknown>;
+  const hiddenTools = Array.isArray(obj.hiddenTools)
+    ? Array.from(
+        new Set(
+          obj.hiddenTools
+            .filter((x): x is string => typeof x === 'string')
+            .map((x) => normalizeAiToolSlug(x))
+            .filter(Boolean),
+        ),
+      )
+    : [];
+  const pathOverrides: Record<string, string> = {};
+  if (obj.pathOverrides && typeof obj.pathOverrides === 'object' && !Array.isArray(obj.pathOverrides)) {
+    for (const [k, v] of Object.entries(obj.pathOverrides as Record<string, unknown>)) {
+      const slug = normalizeAiToolSlug(k);
+      if (slug && typeof v === 'string' && v.trim()) {
+        pathOverrides[slug] = v.trim();
+      }
+    }
+  }
+  return {
+    hiddenTools,
+    pathOverrides,
+    collapsed: Boolean(obj.collapsed),
+  };
+}
+
+export function loadAiToolProbePrefs(): AiToolProbePrefs {
+  if (probePrefsCache !== null) return probePrefsCache;
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    probePrefsCache = { ...DEFAULT_AI_TOOL_PROBE_PREFS };
+    return probePrefsCache;
+  }
+  try {
+    const raw = window.localStorage.getItem(AI_TOOL_PROBE_PREFS_KEY);
+    probePrefsCache = raw ? sanitizeProbePrefs(JSON.parse(raw)) : { ...DEFAULT_AI_TOOL_PROBE_PREFS };
+  } catch {
+    probePrefsCache = { ...DEFAULT_AI_TOOL_PROBE_PREFS };
+  }
+  return probePrefsCache;
+}
+
+export function saveAiToolProbePrefs(patch: Partial<AiToolProbePrefs>): AiToolProbePrefs {
+  const current = loadAiToolProbePrefs();
+  const next = sanitizeProbePrefs({
+    ...current,
+    ...patch,
+  });
+  probePrefsCache = next;
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    try {
+      window.localStorage.setItem(AI_TOOL_PROBE_PREFS_KEY, JSON.stringify(next));
+      window.dispatchEvent(new CustomEvent(AI_TOOL_PROBE_PREFS_EVENT, { detail: next }));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return next;
+}
+
+export function subscribeAiToolProbePrefs(listener: (prefs: AiToolProbePrefs) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = () => {
+    probePrefsCache = null;
+    listener(loadAiToolProbePrefs());
+  };
+  window.addEventListener(AI_TOOL_PROBE_PREFS_EVENT, handler);
+  window.addEventListener('storage', handler);
+  return () => {
+    window.removeEventListener(AI_TOOL_PROBE_PREFS_EVENT, handler);
+    window.removeEventListener('storage', handler);
+  };
+}
+
+export function resetAiToolProbePrefsForTests(): void {
+  probePrefsCache = null;
+  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
+    try {
+      window.localStorage.removeItem(AI_TOOL_PROBE_PREFS_KEY);
+    } catch {
+      // ignore
+    }
+  }
 }

@@ -242,6 +242,37 @@ const TASK_MUTATION_METHODS = new Set<string>([
   'importFromFile',
 ]);
 
+export const QUICK_CAPTURE_CONTEXT_KEY = 'floatplan:quick-capture-context';
+
+export interface QuickCaptureLaunchContext {
+  defaultScheduledDate?: string;
+  defaultFocusImmediately?: boolean;
+  prefillText?: string;
+  nonce: number;
+}
+
+export function consumeQuickCaptureLaunchContext(): QuickCaptureLaunchContext | null {
+  try {
+    const raw = window.localStorage.getItem(QUICK_CAPTURE_CONTEXT_KEY);
+    if (!raw) return null;
+    window.localStorage.removeItem(QUICK_CAPTURE_CONTEXT_KEY);
+    const parsed = JSON.parse(raw) as Partial<QuickCaptureLaunchContext>;
+    if (!parsed || typeof parsed.nonce !== 'number') return null;
+    return {
+      defaultScheduledDate:
+        typeof parsed.defaultScheduledDate === 'string' ? parsed.defaultScheduledDate : undefined,
+      defaultFocusImmediately:
+        typeof parsed.defaultFocusImmediately === 'boolean'
+          ? parsed.defaultFocusImmediately
+          : undefined,
+      prefillText: typeof parsed.prefillText === 'string' ? parsed.prefillText : undefined,
+      nonce: parsed.nonce,
+    };
+  } catch {
+    return null;
+  }
+}
+
 const rawApi = {
   async getSnapshot(logicalToday: string): Promise<AppSnapshot> {
     if (isTauriEnv()) {
@@ -823,6 +854,32 @@ const rawApi = {
   },
 
   async toggleQuickCapture(): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('toggle_quick_capture');
+    }
+  },
+
+  async openQuickCapture(
+    context?: Omit<QuickCaptureLaunchContext, 'nonce'>,
+  ): Promise<void> {
+    try {
+      if (
+        context &&
+        (context.defaultScheduledDate ||
+          context.defaultFocusImmediately !== undefined ||
+          context.prefillText)
+      ) {
+        const payload: QuickCaptureLaunchContext = {
+          ...context,
+          nonce: Date.now(),
+        };
+        window.localStorage.setItem(QUICK_CAPTURE_CONTEXT_KEY, JSON.stringify(payload));
+      } else {
+        window.localStorage.removeItem(QUICK_CAPTURE_CONTEXT_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
     if (isTauriEnv()) {
       return invokeTauri<void>('toggle_quick_capture');
     }

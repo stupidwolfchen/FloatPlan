@@ -3,15 +3,20 @@ import {
   AiSquadSession,
   AiSquadToggles,
   arbitrateAiSquad,
+  configureLocalAiToolMcp,
+  detectLocalAiTools,
   buildUniversalToolSnippets,
   getAiToolColor,
   getAiToolLabel,
   groupSessionsByRepo,
   hashAiToolColor,
+  loadAiToolProbePrefs,
   loadCustomAiTools,
   normalizeAiToolSlug,
   removeCustomAiTool,
+  resetAiToolProbePrefsForTests,
   resetCustomAiToolsCacheForTests,
+  saveAiToolProbePrefs,
   saveCustomAiTools,
   syncDiscoveredAiTools,
   upsertCustomAiTool,
@@ -47,6 +52,7 @@ function makeSession(overrides: Partial<AiSquadSession>): AiSquadSession {
 describe('AI Squad feature-dimension switches & arbitration', () => {
   beforeEach(() => {
     resetCustomAiToolsCacheForTests();
+    resetAiToolProbePrefsForTests();
     saveCustomAiTools([]);
   });
 
@@ -148,5 +154,68 @@ describe('AI Squad feature-dimension switches & arbitration', () => {
 
     removeCustomAiTool('my-internal-agent');
     expect(loadCustomAiTools().some((t) => t.tool === 'my-internal-agent')).toBe(false);
+  });
+
+  it('supports editing custom tool configPath/slug and persisting probe preferences (hiddenTools, pathOverrides, collapsed)', () => {
+    const created = upsertCustomAiTool({
+      name: 'Cline',
+      tool: 'cline',
+      protocol: 'mcp',
+      configPath: '~/.cline/mcp.json',
+    });
+    expect(created?.configPath).toBe('~/.cline/mcp.json');
+
+    const edited = upsertCustomAiTool({
+      previousTool: 'cline',
+      tool: 'cline-pro',
+      name: 'Cline Pro',
+      protocol: 'http',
+      configPath: '~/.config/cline/webhook.json',
+    });
+    expect(edited?.tool).toBe('cline-pro');
+    expect(edited?.configPath).toBe('~/.config/cline/webhook.json');
+    expect(loadCustomAiTools().map((t) => t.tool)).toEqual(['cline-pro']);
+
+    const savedPrefs = saveAiToolProbePrefs({
+      hiddenTools: ['Codex', 'codex', 'trae'],
+      pathOverrides: { claude: '  ~/.config/claude/mcp.json  ' },
+      collapsed: true,
+    });
+    expect(savedPrefs.hiddenTools).toEqual(['codex', 'trae']);
+    expect(savedPrefs.pathOverrides).toEqual({ claude: '~/.config/claude/mcp.json' });
+    expect(savedPrefs.collapsed).toBe(true);
+    expect(loadAiToolProbePrefs()).toEqual(savedPrefs);
+  });
+
+  it('keeps running sessions quiet (moodOverride: null) and only alerts on needs_approval / failed', () => {
+    const running = makeSession({ sessionId: 'r1', status: 'running' });
+    const approval = makeSession({ sessionId: 'a1', status: 'needs_approval' });
+    const failed = makeSession({ sessionId: 'f1', status: 'failed' });
+
+    expect(arbitrateAiSquad([running], BASE_TOGGLES).moodOverride).toBeNull();
+    expect(arbitrateAiSquad([approval], BASE_TOGGLES).moodOverride).toBe('reminder');
+    expect(arbitrateAiSquad([failed], BASE_TOGGLES).moodOverride).toBe('reminder');
+  });
+
+  it('supports one-click MCP connect & disconnect in web fallback mode', async () => {
+    const connected = await configureLocalAiToolMcp({
+      tool: 'cursor',
+      configPath: '~/.cursor/mcp.json',
+      connect: true,
+    });
+    expect(connected.ok).toBe(true);
+    expect(connected.connected).toBe(true);
+    const afterConnect = await detectLocalAiTools();
+    expect(afterConnect.find((t) => t.tool === 'cursor')?.connected).toBe(true);
+
+    const disconnected = await configureLocalAiToolMcp({
+      tool: 'cursor',
+      configPath: '~/.cursor/mcp.json',
+      connect: false,
+    });
+    expect(disconnected.ok).toBe(true);
+    expect(disconnected.connected).toBe(false);
+    const afterDisconnect = await detectLocalAiTools();
+    expect(afterDisconnect.find((t) => t.tool === 'cursor')?.connected).toBe(false);
   });
 });
