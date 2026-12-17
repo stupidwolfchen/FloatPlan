@@ -2,10 +2,10 @@
   <img src="src-tauri/icons/128x128.png" width="76" alt="Floating Todo (微澜待办)" />
   <h1>Floating Todo · 微澜待办</h1>
   <p><strong>Keep today gently afloat. Turn focus into quiet ripples.</strong></p>
-  <p>An open-source, local-first floating focus &amp; daily task companion for macOS &amp; Windows.<br />A <strong>zero-account SQLite safe harbor ahead of Microsoft To Do's 2027 retirement</strong> — and a <strong>cross-platform floating HUD for parallel Claude Code, Cursor, Codex, Antigravity, WorkBuddy &amp; QCode agents</strong>.</p>
+  <p>An open-source, local-first floating focus &amp; daily task companion for macOS &amp; Windows.<br />Both an <strong>anti-anxiety edge-peeking Focus Capsule for multi-window &amp; ADHD workflows</strong> — and a <strong>native cross-platform floating HUD for parallel Claude Code, Cursor, Codex, Antigravity, WorkBuddy &amp; QCode agents</strong>.</p>
 
   <p>
-    <a href="README.md">简体中文</a> | <strong>English</strong> | <a href="https://stupidwolfchen.github.io/FloatPlan">Live Web Demo</a> | <a href="CHANGELOG.md">Changelog</a>
+    <a href="README.md">简体中文</a> | <strong>English</strong> | <a href="https://stupidwolfchen.github.io/FloatPlan">Live Web Demo</a> | <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">Architecture Diagram</a> | <a href="CHANGELOG.md">Changelog</a>
   </p>
 
   <p>
@@ -27,20 +27,20 @@
 
   <br />
   <img src="docs/assets/en/floatplan-workflow-demo.gif" alt="Floating Todo end-to-end feature workflow demo" width="520" />
-  <p><sub>Quick Capture → Subtask Ripples → Edge-Peeking Focus Capsule → Calendar &amp; Watercolor Poster → Dark Theme &amp; AI Squad</sub></p>
+  <p><sub>Quick Capture → Subtask Ripples → Edge-Peeking Focus Capsule → Calendar &amp; Watercolor Poster → Dark Theme &amp; AI Squad HUD</sub></p>
 </div>
 
 ## Why Floating Todo?
 
-- **Local-First SQLite Safe Harbor (Microsoft To Do 2027 Alternative)**: With Microsoft To Do apps retiring across all platforms on June 30, 2027, Floating Todo gives you a fast, MIT-licensed desktop home built with Rust & Tauri v2. Everything lives in local SQLite with 7-day automatic backups — **zero account, zero cloud lock-in, zero subscription**.
-- **Anti-Anxiety Desktop Focus (Multi-Window & ADHD Friendly)**: Collapse your list into a translucent edge-docked Focus Capsule that stays above fullscreen Spaces without stealing focus. Includes periodic caring Edge Peek, calm 3-tier tags (*Must-do / Regular / Later*), offline ambient soundscapes, 3 time-aware desktop companion pets, screen-on real focus tracking, quiet hours, and watermark-free `3:4` / `16:9` watercolor recap posters.
-- **Native Floating HUD for AI Coding Agents (Claude Code / Cursor / Codex / Antigravity / WorkBuddy / QCode / Trae / Windsurf)**: Ships with an embedded `floatplan mcp` server (13 tools), CLI, local REST API, and an **AI Squad Supervisor** that auto-discovers local coding tools and surfaces running / needs-attention states at your screen edge — governed by 7 independent feature toggles so short chats never spam you.
+- **Local-First SQLite · Zero Account, Zero Subscription**: Built with Rust & Tauri v2 for instant startup and a tiny memory footprint. Every task and focus session lives 100% in your local SQLite database with 7-day automatic snapshots — **no sign-up, no cloud lock-in, no subscription, fully offline-ready**.
+- **Anti-Anxiety Desktop Focus (Multi-Window & ADHD Friendly)**: Solves the classic desktop to-do dilemma — cluttering your screen vs. disappearing into the tray until forgotten. Collapse your list into a translucent edge-docked Focus Capsule that stays above fullscreen Spaces without stealing focus. Includes periodic caring Edge Peek, calm 4-tier priorities (`P0 Urgent / P1 High / P2 Regular / P3 Later`), 4-task parallel focus, screen-on real focus tracking, lunch-break quiet hours (`12:00–13:30`), 1-click Screen-Share DND, offline ambient soundscapes, 3 time-aware desktop companion pets, and watermark-free `3:4` / `16:9` watercolor recap posters.
+- **Native Floating HUD for AI Coding Agents (Claude Code / Cursor / Codex / Antigravity / WorkBuddy / QCode / Trae / Windsurf)**: Stop losing track of parallel AI coding sessions buried under identical OS notifications. Ships with an **AI Squad Supervisor**, embedded `floatplan mcp` server (13 tools), CLI, and local REST API to surface *running / waiting-for-approval / done* pulse states at your screen edge with 1-click jump back to the source window — governed by 7 independent feature toggles so short chats never spam you.
 
 ---
 
 ## Download & Install
 
-> Grab the latest installer from **[GitHub Releases](https://github.com/stupidwolfchen/FloatPlan/releases/latest)** — free, zero-account, and ready out of the box.
+> Grab the latest installer from **[GitHub Releases](https://github.com/stupidwolfchen/FloatPlan/releases/latest)** — free, zero-account, and ready out of the box, or try the **[Live Web Demo](https://stupidwolfchen.github.io/FloatPlan)** with zero install.
 
 | Platform | Installer | First-Launch Tip (Unsigned Open-Source Build) |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ xattr -cr "/Applications/Floating Todo.app"
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/en/demo_02_quick_capture_nlp.gif" alt="Alt+Space plain-language Quick Capture" width="240" /><br />
-      <sub><strong>Alt + Space Quick Capture</strong><br />Plain-language parsing synced live with calm tags</sub>
+      <sub><strong>Alt + Space Quick Capture</strong><br />Plain-language parsing synced live with 4-tier priorities</sub>
     </td>
   </tr>
 </table>
@@ -112,8 +112,8 @@ xattr -cr "/Applications/Floating Todo.app"
 
 Running parallel sessions in Claude Code, Cursor, Codex, Antigravity, WorkBuddy, QCode, Trae, Windsurf, or local scripts? Enable **Settings → AI** to turn Floating Todo into a lightweight **multi-agent desktop supervisor**:
 
-- **AI Squad Supervisor (v0.1.7)**: Auto-discovers locally installed AI coding tools and reflects *running / waiting-for-approval / done* states cleanly inside the Focus Capsule, with **7 granular feature-dimension switches** (master switch, auto-discovery, short-turn anti-spam filtering, etc.).
-- **Built-in MCP Server (`floatplan mcp`, 13 tools)**: Create/update tasks and subtasks, broadcast live status (`notify_task`), and pull daily focus recaps (`get_daily_summary`). One-click absolute-path JSON copy is built into Settings:
+- **AI Squad Supervisor (v0.1.7)**: Auto-discovers locally installed AI coding tools and reflects *running / waiting-for-approval / done* states cleanly inside the Focus Capsule, with **7 granular feature-dimension switches** (master switch, auto-discovery, short-turn anti-spam filtering, long-task celebration, etc.).
+- **Built-in MCP Server (`floatplan mcp`, 13 tools)**: Create/update tasks and subtasks, broadcast live progress or approval requests (`notify_task` with capsule pulse & 1-click jump back to the source window), and pull daily focus recaps & capacity checks (`get_daily_summary`). One-click absolute-path JSON copy is built into Settings:
 
 ```json
 {
@@ -126,13 +126,13 @@ Running parallel sessions in Claude Code, Cursor, Codex, Antigravity, WorkBuddy,
 }
 ```
 
-- **CLI & Local REST API**:
+- **CLI & Local Loopback REST API**:
   ```bash
   floatplan cli summary --json
   floatplan cli add "Refactor auth" --subtask "Update parser" --subtask "Run tests" --json
   floatplan cli done <task_id> --json
   ```
-  - Local HTTP API: `http://127.0.0.1:21740/api/v1` (ports `21740–21760`, Bearer token in `<app_data_dir>/api.json`)
+  - Local HTTP API: `http://127.0.0.1:21740/api/v1` (loopback-only, ports `21740–21760`, Bearer token in `<app_data_dir>/api.json`)
   - Agent Skill: Drop [`skills/floatplan/SKILL.md`](skills/floatplan/SKILL.md) into your AI coding assistant.
 
 ---
@@ -173,7 +173,7 @@ cargo test --manifest-path src-tauri/Cargo.toml   # Rust backend tests
 cargo tauri build --target universal-apple-darwin # build Universal (Apple Silicon + Intel)
 ```
 
-- **Local SQLite path**: `~/Library/Application Support/com.floatingtodo.desktop/floatplan.db`
+- **Local SQLite path**: `~/Library/Application Support/com.floatingtodo.desktop/floating-todo.db`
 
 ### Windows
 
@@ -189,7 +189,7 @@ cargo test --manifest-path src-tauri/Cargo.toml   # Rust backend tests
 cargo tauri build                                 # build .exe (NSIS) & .msi installers
 ```
 
-- **Local SQLite path**: `%APPDATA%\com.floatingtodo.desktop\floatplan.db`
+- **Local SQLite path**: `%APPDATA%\com.floatingtodo.desktop\floating-todo.db`
 
 </details>
 

@@ -2,10 +2,10 @@
   <img src="src-tauri/icons/128x128.png" width="76" alt="微澜待办 Floating Todo" />
   <h1>微澜待办 · Floating Todo</h1>
   <p><strong>把今日浮在手边，让专注泛起微澜。</strong></p>
-  <p>开源免费的纯本地桌面悬浮待办与专注伴侣（macOS &amp; Windows）。<br />既是 <strong>Microsoft To Do 2027 退场后的零账号本地避风港</strong>，也是 <strong>Claude Code / Cursor / Antigravity / WorkBuddy / QCode 等多 Agent 并行时的悬浮监工 HUD</strong>。</p>
+  <p>开源免费的纯本地桌面悬浮待办与专注伴侣（macOS &amp; Windows）。<br />既是 <strong>多窗口与 ADHD 友好的反焦虑贴边时间胶囊</strong>，也是 <strong>Claude Code / Cursor / Codex / Antigravity / WorkBuddy / QCode 等多 AI Agent 并行时的原生悬浮监工 HUD</strong>。</p>
 
   <p>
-    <strong>简体中文</strong> | <a href="README.en.md">English</a> | <a href="https://stupidwolfchen.github.io/FloatPlan">在线试玩</a> | <a href="CHANGELOG.md">更新日志</a>
+    <strong>简体中文</strong> | <a href="README.en.md">English</a> | <a href="https://stupidwolfchen.github.io/FloatPlan">在线试玩</a> | <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">交互架构图</a> | <a href="CHANGELOG.md">更新日志</a>
   </p>
 
   <p>
@@ -27,20 +27,20 @@
 
   <br />
   <img src="docs/assets/floatplan-workflow-demo.gif" alt="微澜待办 Floating Todo 全流程实机演示" width="520" />
-  <p><sub>一句速记 → 子步骤拆解 → 贴边悬浮时间胶囊 → 日历与双版式水彩复盘海报 → 护眼暗色与 AI 小队</sub></p>
+  <p><sub>一句速记 → 子步骤拆解 → 贴边悬浮时间胶囊 → 日历与双版式水彩复盘海报 → 护眼暗色与 AI 小队监工</sub></p>
 </div>
 
 ## 为什么选择微澜待办？
 
-- **纯本地 SQLite 避风港（Microsoft To Do 2027 退场替代）**：微软已宣布全平台 Microsoft To Do 应用将于 2027 年 6 月 30 日退役。微澜待办基于 Rust + Tauri v2 构建，数据完全存于本机 SQLite 并自动保留 7 天快照——**零账号、零云端、零订阅、永不停服**。
-- **反焦虑桌面心流伴侣（多窗口 & ADHD 友好）**：贴边时间胶囊全屏置顶不抢焦点，搭配定时关怀轻探（Edge Peek）、柔和 4 档优先级（P0 紧急必做 / P1 重要优先 / P2 常规推进 / P3 稍后备选）、离线白噪音、3 款全天时段桌面萌宠（澜仔 / 团子 / 阿獭）、亮屏非锁屏真实专注统计与午休免打扰，下班还能导出无水印 `3:4` / `16:9` 水彩复盘海报。
-- **AI 编程工具原生悬浮 HUD（Claude Code / Cursor / Codex / Antigravity / WorkBuddy / QCode / Trae / Windsurf）**：内置 `floatplan mcp`（13 个工具）、CLI、本地 REST API 与 **AI 小队监工**，自动探测本机 AI 会话并在胶囊边缘实时展示运行中 / 待确认状态，并提供 7 项功能维度独立开关，静默协同零打扰。
+- **纯本地 SQLite · 零账号零订阅**：基于 Rust + Tauri v2 构建，启动快、内存占用低，所有数据 100% 存储在你的本机 SQLite 并自动保留 7 天快照——**零账号、零云端绑定、零订阅、完全离线可用**，把数据主权真正还给用户。
+- **反焦虑桌面心流伴侣（多窗口 & ADHD 友好）**：解决传统待办「摊在桌面占视线，缩进托盘又彻底忘掉」的两难。贴边悬浮时间胶囊在全屏桌面（Spaces）上安静置顶不抢焦点，搭配定时关怀轻探（Edge Peek）、柔和 4 档优先级（`P0 紧急必做 / P1 重要优先 / P2 常规推进 / P3 稍后备选`）、4 项并行专注、亮屏非锁屏真实计时、午休免打扰（`12:00–13:30`）、一键投屏免打扰、离线白噪音、3 款全天时段桌面萌宠（澜仔 / 团子 / 阿獭），下班还能一键导出无水印 `3:4` / `16:9` 水彩复盘海报。
+- **多 AI Agent 原生悬浮监工 HUD（Claude Code / Cursor / Codex / Antigravity / WorkBuddy / QCode / Trae / Windsurf）**：并行跑多个 AI 编程会话时，告别一模一样的系统通知刷屏和四处翻终端找谁卡在等你确认的烦恼。内置 **AI 小队监工**、`floatplan mcp`（13 个工具）、CLI 与本地 REST API，在屏幕边缘实时呈现「运行中 / 等你确认 / 已完成」状态并支持一键跳回原窗口，搭配 7 项功能维度独立开关，短问答静默不打扰。
 
 ---
 
 ## 快速下载与安装
 
-> 前往 **[GitHub Releases 最新版](https://github.com/stupidwolfchen/FloatPlan/releases/latest)** 下载对应平台安装包，免注册开箱即用。
+> 前往 **[GitHub Releases 最新版](https://github.com/stupidwolfchen/FloatPlan/releases/latest)** 下载对应平台安装包，免注册开箱即用；也可以先在 **[在线试玩页](https://stupidwolfchen.github.io/FloatPlan)** 免安装体验。
 
 | 平台 | 安装包 | 首次打开说明（开源未签名提示） |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ xattr -cr "/Applications/Floating Todo.app"
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/demo_02_quick_capture_nlp.gif" alt="Alt+Space 一句话极速录入" width="240" /><br />
-      <sub><strong>Alt + Space 一句话速记</strong><br />自然语言实时同步时间、周期与柔和 3 档标签</sub>
+      <sub><strong>Alt + Space 一句话速记</strong><br />自然语言实时解析时间、周期与 4 档柔和优先级</sub>
     </td>
   </tr>
 </table>
@@ -112,8 +112,8 @@ xattr -cr "/Applications/Floating Todo.app"
 
 写代码时同时开着 Claude Code、Cursor、Codex、Antigravity、WorkBuddy、QCode、Trae、Windsurf 或本地脚本？在 **「设置 → AI」** 开启 AI 协同与 AI 小队后，微澜待办会自动变身你的 **桌面多 Agent 悬浮监工 HUD**：
 
-- **AI 小队监工（v0.1.7）**：自动探测本机已配置的 AI 编码工具会话，在胶囊边缘以紧凑状态点呈现「运行中 / 等你确认 / 已完成」，并按功能维度提供 **7 项独立开关**（总开关、自动探测、短对话静默防打扰等），彻底避免刷屏焦虑。
-- **内置 MCP Server（`floatplan mcp`，13 个工具）**：支持任务增删改查、子步骤管理、任务状态播报（`notify_task`）与每日复盘拉取（`get_daily_summary`）；设置页支持一键复制带绝对路径的 MCP JSON 配置：
+- **AI 小队监工（v0.1.7）**：自动探测本机已配置的 AI 编码工具会话，在胶囊边缘以紧凑状态点实时呈现「运行中 / 等你确认 / 已完成」，并按功能维度提供 **7 项独立开关**（总开关、自动探测、短对话静默防打扰、长任务庆祝等），安静协同零刷屏。
+- **内置 MCP Server（`floatplan mcp`，13 个工具）**：支持任务与子步骤增删改查、任务进度与待审批播报（`notify_task`，触发胶囊脉动并支持一键跳回源窗口）、以及每日复盘与精力上限拉取（`get_daily_summary`）；设置页支持一键复制带绝对路径的 MCP JSON 配置：
 
 ```json
 {
@@ -126,13 +126,13 @@ xattr -cr "/Applications/Floating Todo.app"
 }
 ```
 
-- **CLI 与本地 REST API**：
+- **CLI 与本地 Loopback REST API**：
   ```bash
   floatplan cli summary --json
   floatplan cli add "重构鉴权模块" --subtask "更新解析器" --subtask "补齐单测" --json
   floatplan cli done <task_id> --json
   ```
-  - 本地 HTTP API：`http://127.0.0.1:21740/api/v1`（自动端口 `21740–21760`，Bearer Token 存于 `<app_data_dir>/api.json`）
+  - 本地 HTTP API：`http://127.0.0.1:21740/api/v1`（仅监听本机回环地址，自动端口 `21740–21760`，Bearer Token 存于 `<app_data_dir>/api.json`）
   - 内置 Agent Skill：可将 [`skills/floatplan/SKILL.md`](skills/floatplan/SKILL.md) 直接放入你的 AI 编码助手。
 
 ---
@@ -173,7 +173,7 @@ cargo test --manifest-path src-tauri/Cargo.toml   # Rust 后端测试
 cargo tauri build --target universal-apple-darwin # 构建 Apple Silicon + Intel 通用包
 ```
 
-- **本地 SQLite 路径**：`~/Library/Application Support/com.floatingtodo.desktop/floatplan.db`
+- **本地 SQLite 路径**：`~/Library/Application Support/com.floatingtodo.desktop/floating-todo.db`
 
 ### Windows 源码运行与构建
 
@@ -189,7 +189,7 @@ cargo test --manifest-path src-tauri/Cargo.toml   # Rust 后端测试
 cargo tauri build                                 # 构建 .exe (NSIS) 与 .msi 安装包
 ```
 
-- **本地 SQLite 路径**：`%APPDATA%\com.floatingtodo.desktop\floatplan.db`
+- **本地 SQLite 路径**：`%APPDATA%\com.floatingtodo.desktop\floating-todo.db`
 
 </details>
 
