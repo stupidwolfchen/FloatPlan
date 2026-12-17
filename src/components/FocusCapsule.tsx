@@ -42,6 +42,12 @@ import {
 import { CompanionPetButton, CompanionPetVisual, resolveAutoPetMood } from './CompanionPet';
 import {
   arbitrateAiSquad,
+  buildAiSessionTitle,
+  buildAiStatusMeta,
+  extractAiSessionPreviewLines,
+  formatAiElapsed,
+  getAiToolColor,
+  getAiToolLabel,
   listAiSquadSessions,
   type AiSquadSession,
   type AiSquadToggles,
@@ -403,6 +409,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     };
   });
   const [aiSquadSessions, setAiSquadSessions] = useState<AiSquadSession[]>([]);
+  const [aiHudCardOpen, setAiHudCardOpen] = useState(false);
+  const [aiPillHovered, setAiPillHovered] = useState(false);
+  const [aiHudDismissedKey, setAiHudDismissedKey] = useState<string | null>(null);
 
   useEffect(() => {
     return subscribeAppearance((prefs) => {
@@ -444,6 +453,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   }, [aiSquadPrefs.aiSquadEnabled, aiSquadPrefs.aiSquadQuietFilter]);
 
   const aiSquadArb = arbitrateAiSquad(aiSquadSessions, aiSquadPrefs);
+  const primaryAiSession = aiSquadArb.primary;
+  const primaryAiKey = primaryAiSession
+    ? `${primaryAiSession.sessionId}:${primaryAiSession.status}:${primaryAiSession.updatedAt}`
+    : null;
 
   // Gentle non-intrusive shimmer ONLY when a genuinely new AI event arrives while in capsule mode
   useEffect(() => {
@@ -575,6 +588,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     subtasksOpen,
     quickSwitchOpen,
     idleDrawerMode,
+    aiHudCardOpen,
     celebrating,
     activePeriodicReminder,
     activeTaskAlert,
@@ -588,6 +602,22 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   ].slice(0, 6);
 
   const showSwitcherList = visibleFocused.length > 1 && !subtasksOpen && !quickSwitchOpen && hovered && !celebrating;
+  const showAiPeekCard = Boolean(
+    aiSquadPrefs.aiSquadEnabled &&
+      aiSquadPrefs.aiSquadCapsuleHud &&
+      primaryAiSession &&
+      !celebrating &&
+      !activeTaskAlert &&
+      !activePeriodicReminder &&
+      !quickSwitchOpen &&
+      !showSwitcherList &&
+      !subtasksOpen &&
+      idleDrawerMode === 'none' &&
+      (aiHudCardOpen ||
+        aiPillHovered ||
+        ((aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0) &&
+          aiHudDismissedKey !== primaryAiKey)),
+  );
 
   useEffect(() => {
     if (!primaryTask && subtasksOpen) {
@@ -813,6 +843,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       !subtasksOpen &&
       !quickSwitchOpen &&
       idleDrawerMode === 'none' &&
+      !aiHudCardOpen &&
       !celebrating &&
       !activePeriodicReminder &&
       !activeTaskAlert
@@ -845,7 +876,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   useEffect(() => {
     if (collapsed || dockingOut || expandingToPanelRef.current || draggingRef.current) return;
     if (passivePeeking) {
-      void api.setCapsuleLayout(0, 40, sizeSpec.width).then(setToolbarPlacement);
+      void api
+        .setCapsuleLayout(0, showAiPeekCard ? 108 : 40, sizeSpec.width)
+        .then(setToolbarPlacement);
       return;
     }
     if (activePeriodicReminder || activeTaskAlert) {
@@ -885,7 +918,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       bottomExtra = Math.min(280, rows * 30 + 80 + (allDone ? 34 : 0));
     }
 
-    if (bottomExtra === 0 && showFirstHint && !celebrating && !activeTaskAlert) {
+    if (bottomExtra === 0 && showAiPeekCard) {
+      bottomExtra = 108;
+    } else if (bottomExtra === 0 && showFirstHint && !celebrating && !activeTaskAlert) {
       bottomExtra = 34;
     }
 
@@ -906,6 +941,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     quickSwitchOpen,
     quickSwitchCandidates.length,
     idleDrawerMode,
+    showAiPeekCard,
     todayPendingTasks.length,
     sizeSpec.width,
     sizeSpec.height,
@@ -1375,6 +1411,229 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     );
   }
 
+  const renderAiHudBadge = () => {
+    if (
+      !aiSquadPrefs.aiSquadEnabled ||
+      !aiSquadPrefs.aiSquadCapsuleHud ||
+      aiSquadArb.activeCount <= 0
+    ) {
+      return null;
+    }
+    const isPending = aiSquadArb.pendingApprovalCount > 0;
+    const isFailed = !isPending && aiSquadArb.failedCount > 0;
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setAiHudCardOpen((v) => !v);
+          if (primaryAiKey && aiHudDismissedKey === primaryAiKey) {
+            setAiHudDismissedKey(null);
+          }
+        }}
+        onMouseEnter={() => setAiPillHovered(true)}
+        onMouseLeave={() => setAiPillHovered(false)}
+        className={`shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold border transition-colors cursor-pointer ${
+          isPending
+            ? 'border-[var(--fp-amber-border,rgba(217,119,6,0.38))] bg-[var(--fp-amber-soft,rgba(217,119,6,0.13))] text-[var(--fp-amber,#b45309)]'
+            : isFailed
+              ? 'border-[var(--fp-rose-border,rgba(225,29,72,0.35))] bg-[var(--fp-rose-soft,rgba(225,29,72,0.12))] text-[var(--fp-rose,#be123c)]'
+              : 'border-[var(--fp-border-strong)] bg-[var(--fp-card)] text-[var(--fp-text-2)] hover:border-[var(--fp-accent-border)]'
+        }`}
+        title={
+          primaryAiSession
+            ? `${getAiToolLabel(primaryAiSession.tool)} · ${buildAiSessionTitle(primaryAiSession)}`
+            : undefined
+        }
+      >
+        {settings.capsuleSize !== 'compact' && !isPending && !isFailed && (
+          <span className="inline-flex items-center gap-0.5">
+            {aiSquadArb.visibleDots.map((color: string, idx: number) => (
+              <span
+                key={idx}
+                className="inline-block w-1.5 h-1.5 rounded-full"
+                style={{ backgroundColor: color }}
+              />
+            ))}
+          </span>
+        )}
+        <span>
+          {isPending
+            ? `${aiSquadArb.pendingApprovalCount} ${isZh ? '待审' : 'Wait'}`
+            : isFailed
+              ? `${aiSquadArb.failedCount} ${isZh ? '异常' : 'Err'}`
+              : `${aiSquadArb.activeCount} AI`}
+        </span>
+      </button>
+    );
+  };
+
+  const aiSupervisorPeekCard =
+    showAiPeekCard && primaryAiSession
+      ? (() => {
+          const toolColor = getAiToolColor(primaryAiSession.tool);
+          const toolLabel = getAiToolLabel(primaryAiSession.tool);
+          const sessionTitle = buildAiSessionTitle(primaryAiSession);
+          const statusMeta = buildAiStatusMeta(primaryAiSession.status, locale);
+          const elapsedText = formatAiElapsed(primaryAiSession.elapsedSecs, locale);
+          const previewLines = extractAiSessionPreviewLines(primaryAiSession, 2, 88);
+          const sourceLabel =
+            primaryAiSession.source?.sourceApp?.trim() || primaryAiSession.repo || '';
+          const statusStyle =
+            statusMeta.tone === 'amber'
+              ? {
+                  backgroundColor: 'var(--fp-amber-soft, rgba(217,119,6,0.13))',
+                  color: 'var(--fp-amber, #b45309)',
+                }
+              : statusMeta.tone === 'rose'
+                ? {
+                    backgroundColor: 'var(--fp-rose-soft, rgba(225,29,72,0.12))',
+                    color: 'var(--fp-rose, #be123c)',
+                  }
+                : statusMeta.tone === 'emerald'
+                  ? {
+                      backgroundColor: 'var(--fp-emerald-soft)',
+                      color: 'var(--fp-emerald)',
+                    }
+                  : statusMeta.tone === 'accent'
+                    ? {
+                        backgroundColor: 'var(--fp-accent-soft)',
+                        color: 'var(--fp-accent)',
+                      }
+                    : {
+                        backgroundColor: 'var(--fp-card-subtle)',
+                        color: 'var(--fp-text-3)',
+                      };
+
+          const cardBorderColor =
+            statusMeta.tone === 'amber'
+              ? 'var(--fp-amber-border, rgba(217,119,6,0.36))'
+              : statusMeta.tone === 'rose'
+                ? 'var(--fp-rose-border, rgba(225,29,72,0.32))'
+                : 'var(--fp-border-strong)';
+
+          const handleJumpOrExpand = (e: React.MouseEvent) => {
+            e.stopPropagation();
+            if (primaryAiSession.boundTaskId) {
+              onJumpToSource(primaryAiSession.boundTaskId);
+            } else {
+              handleExpandToPanel();
+            }
+          };
+
+          return (
+            <div
+              onMouseEnter={() => setAiPillHovered(true)}
+              onMouseLeave={() => setAiPillHovered(false)}
+              className="mt-1 relative overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered px-2.5 py-2 flex flex-col gap-1 fp-spring-enter"
+              style={{ borderColor: cardBorderColor }}
+            >
+              {/* Header: tool + session title + status + elapsed + close */}
+              <div className="flex items-center justify-between gap-1.5 min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: toolColor }}
+                  />
+                  <span
+                    className="text-[10px] font-semibold shrink-0"
+                    style={{ color: 'var(--fp-text)' }}
+                  >
+                    {toolLabel}
+                  </span>
+                  <span
+                    className="text-[10px] truncate"
+                    style={{ color: 'var(--fp-text-2)' }}
+                    title={sessionTitle}
+                  >
+                    {sessionTitle}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <span
+                    className="rounded-full px-1.5 py-0.5 text-[9px] font-semibold leading-none"
+                    style={statusStyle}
+                  >
+                    {statusMeta.label}
+                  </span>
+                  <span
+                    className="text-[9.5px] font-mono tabular-nums"
+                    style={{ color: 'var(--fp-text-3)' }}
+                    title={isZh ? '本轮耗时' : 'Elapsed'}
+                  >
+                    {elapsedText}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setAiHudCardOpen(false);
+                      setAiPillHovered(false);
+                      if (primaryAiKey) setAiHudDismissedKey(primaryAiKey);
+                    }}
+                    className="p-0.5 rounded-full hover:bg-[var(--fp-card-subtle)] transition-colors"
+                    style={{ color: 'var(--fp-text-3)' }}
+                    aria-label={isZh ? '收起 AI 轻探卡' : 'Dismiss AI peek card'}
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* 2-line reply / approval summary */}
+              {previewLines.length > 0 && (
+                <div
+                  className="text-[10.5px] leading-[1.38] line-clamp-2 break-words"
+                  style={{ color: 'var(--fp-text)' }}
+                  title={previewLines.join('\n')}
+                >
+                  {previewLines.map((line, idx) => (
+                    <div key={idx} className="truncate">
+                      {line}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Footer: source context + one-click jump/open */}
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span
+                  className="text-[9.5px] truncate"
+                  style={{ color: 'var(--fp-text-3)' }}
+                >
+                  {sourceLabel}
+                  {aiSquadArb.activeCount > 1
+                    ? isZh
+                      ? ` · 共 ${aiSquadArb.activeCount} 个会话`
+                      : ` · ${aiSquadArb.activeCount} active`
+                    : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleJumpOrExpand}
+                  className="shrink-0 inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[9.5px] font-medium transition-colors"
+                  style={{
+                    backgroundColor: 'var(--fp-accent-soft)',
+                    color: 'var(--fp-accent)',
+                  }}
+                >
+                  <span>
+                    {primaryAiSession.boundTaskId
+                      ? isZh
+                        ? '回跳窗口'
+                        : 'Jump'
+                      : isZh
+                        ? '查看详情'
+                        : 'Details'}
+                  </span>
+                  <ArrowUpRight className="w-2.5 h-2.5" />
+                </button>
+              </div>
+            </div>
+          );
+        })()
+      : null;
+
   // ==================== IDLE / NO FOCUSED TASKS (3-STATE GUIDANCE) ====================
   if (!primaryTask) {
     const sortedPending = sortTasks(todayPendingTasks, settings.sortMode);
@@ -1627,6 +1886,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           )}
         </div>
 
+        {renderAiHudBadge()}
+
         {/* Subtle pending count indicator only; Start & New actions live in the floating hover toolbar */}
         {hasPending && sortedPending.length > 1 && (
           <span
@@ -1658,7 +1919,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         {idlePill}
         {toolbarPlacement === 'bottom' && idleDrawerMode !== 'capture' && idleHoverToolbar}
 
-        {showFirstHint && idleDrawerMode === 'none' && !celebrating && !activeTaskAlert && (
+        {aiSupervisorPeekCard}
+
+        {showFirstHint && !showAiPeekCard && idleDrawerMode === 'none' && !celebrating && !activeTaskAlert && (
           <div
             className="mt-1 rounded-full glass-capsule px-2.5 py-1 flex items-center justify-between gap-1.5 text-[10px] fp-spring-enter"
             style={{ color: 'var(--fp-text-2)' }}
@@ -2166,39 +2429,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         ) : (
           <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" accentColor={capsuleAccentColor} />
         )}
-        {aiSquadPrefs.aiSquadEnabled &&
-          aiSquadPrefs.aiSquadCapsuleHud &&
-          aiSquadArb.activeCount > 0 && (
-            <span
-              className={`shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold border ${
-                aiSquadArb.pendingApprovalCount > 0
-                  ? 'border-[var(--fp-amber-border,rgba(217,119,6,0.38))] bg-[var(--fp-amber-soft,rgba(217,119,6,0.13))] text-[var(--fp-amber,#b45309)]'
-                  : 'border-[var(--fp-border-strong)] bg-[var(--fp-card)] text-[var(--fp-text-2)]'
-              }`}
-              title={
-                aiSquadArb.primary
-                  ? `${aiSquadArb.primary.repo} · ${aiSquadArb.primary.stage}`
-                  : undefined
-              }
-            >
-              {settings.capsuleSize !== 'compact' && aiSquadArb.pendingApprovalCount === 0 && (
-                <span className="inline-flex items-center gap-0.5">
-                  {aiSquadArb.visibleDots.map((color: string, idx: number) => (
-                    <span
-                      key={idx}
-                      className="inline-block w-1.5 h-1.5 rounded-full"
-                      style={{ backgroundColor: color }}
-                    />
-                  ))}
-                </span>
-              )}
-              <span>
-                {aiSquadArb.pendingApprovalCount > 0
-                  ? `${aiSquadArb.pendingApprovalCount} ${locale === 'zh-CN' ? '待审' : 'Wait'}`
-                  : `${aiSquadArb.activeCount} AI`}
-              </span>
-            </span>
-          )}
+        {renderAiHudBadge()}
         <span
           className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/captitle:text-[var(--fp-accent)]`}
           style={{ color: 'var(--fp-text)' }}
@@ -2291,7 +2522,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       {pillBar}
       {toolbarPlacement === 'bottom' && !subtasksOpen && floatingToolbar}
 
-      {passivePeeking && !celebrating && !activeTaskAlert && !activePeriodicReminder && (
+      {aiSupervisorPeekCard}
+
+      {passivePeeking && !showAiPeekCard && !celebrating && !activeTaskAlert && !activePeriodicReminder && (
         <div
           className="mt-1 relative overflow-hidden rounded-2xl glass-capsule px-2.5 py-1.5 flex items-center gap-1.5 text-[10.5px] fp-spring-enter"
           style={{
@@ -2318,7 +2551,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         </div>
       )}
 
-      {showFirstHint && !quickSwitchOpen && !showSwitcherList && !subtasksOpen && !celebrating && !activeTaskAlert && (
+      {showFirstHint && !showAiPeekCard && !quickSwitchOpen && !showSwitcherList && !subtasksOpen && !celebrating && !activeTaskAlert && (
         <div
           className="mt-1 rounded-full glass-capsule px-2.5 py-1 flex items-center justify-between gap-1.5 text-[10px] fp-spring-enter"
           style={{ color: 'var(--fp-text-2)' }}

@@ -38,6 +38,7 @@ import { isRemindersMuted } from '../lib/reminders';
 import { parseBatchImportText } from '../lib/batchImport';
 import { ThemeTypographySection } from './settings/ThemeTypographySection';
 import { AiSquadSettingsCard } from './AiSquadSettingsCard';
+import { AI_TOOL_COLORS, buildIdeMcpConfig, type McpIdeTarget } from '../lib/aiSquad';
 import { CompactTimeSelect } from './TimeRangePicker';
 import {
   loadAppearancePrefs,
@@ -165,7 +166,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [showToken, setShowToken] = useState(false);
   const [confirmRegen, setConfirmRegen] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<'token' | 'mcp' | 'cli' | 'curl' | null>(null);
+  const [copiedKey, setCopiedKey] = useState<'token' | 'mcp' | 'mcp-cli' | 'cli' | 'curl' | null>(null);
+  const [selectedMcpIde, setSelectedMcpIde] = useState<McpIdeTarget>('claude');
   const [aiFeedback, setAiFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [aiDevOpen, setAiDevOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
@@ -435,7 +437,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   }, [activeTab, settings.aiApiEnabled, settings.aiApiPort, settings.aiApiToken, s.aiLoadError]);
 
   const handleCopyAiSnippet = async (
-    key: 'token' | 'mcp' | 'cli' | 'curl',
+    key: 'token' | 'mcp' | 'mcp-cli' | 'cli' | 'curl',
     text: string,
     label: string,
   ) => {
@@ -1325,6 +1327,147 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 binaryPath={aiInfo?.binaryPath}
               />
             </section>
+
+            {/* Per-IDE 1-Click MCP Config Tabs (Claude Code / Cursor / Codex) */}
+            {(() => {
+              const ideTabs: Array<{ id: McpIdeTarget; label: string; color: string }> = [
+                { id: 'claude', label: 'Claude Code', color: AI_TOOL_COLORS.claude },
+                { id: 'cursor', label: 'Cursor', color: AI_TOOL_COLORS.cursor },
+                { id: 'codex', label: 'Codex', color: AI_TOOL_COLORS.codex },
+              ];
+              const activeIdeMcp = buildIdeMcpConfig(selectedMcpIde, {
+                mcpConfigJson: aiInfo?.mcpConfigJson,
+                binaryPath: aiInfo?.binaryPath,
+              });
+              const isMcpCopied = copiedKey === 'mcp';
+              const isCliCmdCopied = copiedKey === 'mcp-cli';
+              return (
+                <section className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-[var(--fp-text)]">
+                      {isZh ? 'MCP 配置一键复制' : '1-Click MCP Config'}
+                    </span>
+                    <span className="rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-1.5 py-0.5 text-[9.5px] font-mono uppercase text-[var(--fp-text-3)]">
+                      {activeIdeMcp.format}
+                    </span>
+                  </div>
+
+                  {/* Segmented IDE switcher */}
+                  <div
+                    role="tablist"
+                    aria-label={isZh ? '选择 AI 编程工具' : 'Select AI coding tool'}
+                    className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] p-0.5"
+                  >
+                    {ideTabs.map((tab) => {
+                      const active = selectedMcpIde === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setSelectedMcpIde(tab.id)}
+                          className={`inline-flex items-center justify-center gap-1.5 rounded-md px-1.5 py-1 text-[10.5px] transition-colors ${
+                            active
+                              ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] border border-[var(--fp-accent-border)] font-medium'
+                              : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] border border-transparent'
+                          }`}
+                        >
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: tab.color }}
+                          />
+                          <span className="truncate">{tab.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Target config file path hint */}
+                  <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--fp-text-3)]">
+                    <span className="shrink-0">
+                      {isZh ? '配置文件路径' : 'Config file'}
+                    </span>
+                    <code className="font-mono text-[10px] text-[var(--fp-text-2)] truncate">
+                      {activeIdeMcp.configPathHint}
+                    </code>
+                  </div>
+
+                  {/* Compact config snippet preview */}
+                  <pre className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-2 font-mono text-[10px] leading-[1.45] text-[var(--fp-text)] max-h-[112px] overflow-auto fp-scroll select-all whitespace-pre">
+                    {activeIdeMcp.snippet}
+                  </pre>
+
+                  {/* 1-Click Copy buttons */}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyAiSnippet(
+                          'mcp',
+                          activeIdeMcp.snippet,
+                          `${activeIdeMcp.label} MCP`,
+                        )
+                      }
+                      className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border py-1.5 px-2 text-[11px] font-medium transition-colors ${
+                        isMcpCopied
+                          ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
+                          : 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] hover:opacity-90'
+                      }`}
+                    >
+                      {isMcpCopied ? (
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span className="truncate">
+                        {isMcpCopied
+                          ? s.aiCopiedLabel
+                          : isZh
+                            ? `一键复制 ${activeIdeMcp.label} 配置`
+                            : `Copy ${activeIdeMcp.label} Config`}
+                      </span>
+                    </button>
+
+                    {activeIdeMcp.cliCommand && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyAiSnippet(
+                            'mcp-cli',
+                            activeIdeMcp.cliCommand!,
+                            `${activeIdeMcp.label} CLI`,
+                          )
+                        }
+                        title={activeIdeMcp.cliCommand}
+                        className={`shrink-0 inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 px-2 text-[10.5px] transition-colors ${
+                          isCliCmdCopied
+                            ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
+                            : 'border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)] hover:border-[var(--fp-accent-border)]'
+                        }`}
+                      >
+                        {isCliCmdCopied ? (
+                          <Check className="w-3 h-3 shrink-0" />
+                        ) : (
+                          <Terminal className="w-3 h-3 shrink-0" />
+                        )}
+                        <span>{isCliCmdCopied ? s.aiCopiedLabel : 'CLI'}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {aiFeedback && !aiDevOpen && (
+                    <div
+                      className={`text-[10.5px] break-all ${
+                        aiFeedback.ok ? 'text-[var(--fp-accent)]' : 'text-[var(--fp-rose)]'
+                      }`}
+                    >
+                      {aiFeedback.msg}
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
 
             {/* Collapsible Developer Access & Token */}
             <section className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden">
