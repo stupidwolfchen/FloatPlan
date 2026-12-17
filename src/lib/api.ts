@@ -1016,6 +1016,11 @@ const rawApi = {
               exportedAt: new Date().toISOString(),
               settings: loadDevSettings(),
               tasks: loadDevTasks().filter((t) => !t.deletedAt),
+              dailyFocusLogs: Object.entries(loadDevDailyFocus()).map(([logicalDate, focusedSec]) => ({
+                logicalDate,
+                focusedSec,
+                updatedAt: new Date().toISOString(),
+              })),
             },
             null,
             2,

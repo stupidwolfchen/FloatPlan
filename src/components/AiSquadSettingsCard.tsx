@@ -44,6 +44,8 @@ interface AiSquadSettingsCardProps {
   locale: 'zh-CN' | 'en';
   aiApiEnabled: boolean;
   apiPort?: number;
+  apiToken?: string;
+  binaryPath?: string;
 }
 
 function TogglePill({
@@ -94,6 +96,8 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
   locale,
   aiApiEnabled,
   apiPort = 21740,
+  apiToken,
+  binaryPath,
 }) => {
   const isZh = locale === 'zh-CN';
   const [prefs, setPrefs] = useState<AppearancePrefs>(() => loadAppearancePrefs());
@@ -241,8 +245,12 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
   );
   const resolvedColor = customColor || hashAiToolColor(derivedSlug);
   const liveSnippets = useMemo(
-    () => buildUniversalToolSnippets(derivedSlug, customName.trim() || 'My Agent', apiPort),
-    [derivedSlug, customName, apiPort],
+    () =>
+      buildUniversalToolSnippets(derivedSlug, customName.trim() || 'My Agent', apiPort, {
+        apiToken,
+        binaryPath,
+      }),
+    [derivedSlug, customName, apiPort, apiToken, binaryPath],
   );
   const activeSnippet =
     customProtocol === 'mcp'
@@ -552,7 +560,7 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
             <div className="max-h-[168px] overflow-y-auto fp-scroll pr-0.5 space-y-1.5">
               {/* Custom Tools */}
               {customTools.map((ct) => {
-                const snips = buildUniversalToolSnippets(ct.tool, ct.name, apiPort);
+                const snips = buildUniversalToolSnippets(ct.tool, ct.name, apiPort, { apiToken, binaryPath });
                 const snipText =
                   ct.protocol === 'mcp'
                     ? snips.mcpJson

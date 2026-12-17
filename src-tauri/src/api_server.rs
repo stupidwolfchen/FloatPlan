@@ -34,6 +34,7 @@ pub struct ApiServerState {
     on_tasks_mutated: OnTasksMutated,
     on_focus_attention: Arc<Mutex<Option<OnFocusAttention>>>,
     on_ai_activity: Arc<Mutex<Option<OnFocusAttention>>>,
+    on_ai_squad_updated: Arc<Mutex<Option<OnFocusAttention>>>,
     inner: Mutex<Option<RunningServer>>,
 }
 
@@ -50,6 +51,7 @@ impl ApiServerState {
             on_tasks_mutated,
             on_focus_attention: Arc::new(Mutex::new(None)),
             on_ai_activity: Arc::new(Mutex::new(None)),
+            on_ai_squad_updated: Arc::new(Mutex::new(None)),
             inner: Mutex::new(None),
         }
     }
@@ -66,6 +68,12 @@ impl ApiServerState {
 
     pub fn set_activity_handler(&self, handler: OnFocusAttention) {
         if let Ok(mut guard) = self.on_ai_activity.lock() {
+            *guard = Some(handler);
+        }
+    }
+
+    pub fn set_ai_squad_handler(&self, handler: OnFocusAttention) {
+        if let Ok(mut guard) = self.on_ai_squad_updated.lock() {
             *guard = Some(handler);
         }
     }
@@ -97,6 +105,7 @@ impl ApiServerState {
         let on_mutated = Arc::clone(&self.on_tasks_mutated);
         let on_attention = Arc::clone(&self.on_focus_attention);
         let on_activity = Arc::clone(&self.on_ai_activity);
+        let on_squad_updated = Arc::clone(&self.on_ai_squad_updated);
         let expected_token = token.clone();
 
         let handle = thread::spawn(move || {
@@ -108,6 +117,7 @@ impl ApiServerState {
                         let on_mutated = Arc::clone(&on_mutated);
                         let on_attention = Arc::clone(&on_attention);
                         let on_activity = Arc::clone(&on_activity);
+                        let on_squad_updated = Arc::clone(&on_squad_updated);
                         let expected_token = expected_token.clone();
                         thread::spawn(move || {
                             handle_connection(
@@ -117,6 +127,7 @@ impl ApiServerState {
                                 &on_mutated,
                                 &on_attention,
                                 &on_activity,
+                                &on_squad_updated,
                                 &expected_token,
                                 bound_port,
                             );
@@ -327,6 +338,7 @@ fn handle_connection(
     on_mutated: &OnTasksMutated,
     on_attention: &Arc<Mutex<Option<OnFocusAttention>>>,
     on_activity: &Arc<Mutex<Option<OnFocusAttention>>>,
+    on_squad_updated: &Arc<Mutex<Option<OnFocusAttention>>>,
     expected_token: &str,
     bound_port: u16,
 ) {
@@ -359,6 +371,17 @@ fn handle_connection(
 
     let (status, payload, mutated) =
         dispatch_route(&req.method, raw_path, raw_query, &req.body, db, ai_squad, bound_port);
+
+    if status < 300
+        && req.method == "POST"
+        && (raw_path == "/api/v1/agents/event" || raw_path == "/api/v1/agents/event/")
+    {
+        if let Ok(guard) = on_squad_updated.lock() {
+            if let Some(cb) = guard.as_ref() {
+                cb(payload["data"].clone());
+            }
+        }
+    }
 
     if mutated {
         on_mutated();
@@ -503,6 +526,8 @@ struct ApiCreateTaskRequest {
     due_at: Option<String>,
     notes: Option<String>,
     scheduled_date: Option<String>,
+    recurrence: Option<String>,
+    source_app: Option<String>,
     #[serde(default)]
     subtasks: Vec<String>,
 }
@@ -528,6 +553,8 @@ struct ApiUpdateTaskBody {
     #[serde(default, deserialize_with = "deserialize_double_option")]
     notes: Option<Option<String>>,
     scheduled_date: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    recurrence: Option<Option<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -658,7 +685,7 @@ fn dispatch_route(
             Err(_) => return err_response(500, "INTERNAL_ERROR", "ai_squad lock poisoned"),
         };
         let session = store.upsert_event(input);
-        return ok_response(200, json!(session), true);
+        return ok_response(200, json!(session), false);
     }
 
     if method == "GET" && path == "/api/v1/summary" {
@@ -728,8 +755,8 @@ fn dispatch_route(
             due_at: req.due_at,
             notes: req.notes,
             scheduled_date,
-            recurrence: None,
-            source_app: None,
+            recurrence: req.recurrence,
+            source_app: req.source_app,
         };
         return match db.create_task_with_subtasks(input, &req.subtasks) {
             Ok(task) => ok_response(201, json!(task), true),
@@ -785,9 +812,9 @@ fn dispatch_route(
                 due_at: item.due_at,
                 notes: item.notes,
                 scheduled_date,
-            recurrence: None,
-            source_app: None,
-        };
+                recurrence: item.recurrence,
+                source_app: item.source_app,
+            };
             match db.create_task_with_subtasks(input, &item.subtasks) {
                 Ok(t) => created.push(t),
                 Err(e) => return map_db_error(&e),
@@ -822,7 +849,7 @@ fn dispatch_route(
                     due_at: patch.due_at,
                     notes: patch.notes,
                     scheduled_date: patch.scheduled_date,
-                recurrence: None,
+                    recurrence: patch.recurrence,
                 };
                 return match db.update_task(input) {
                     Ok(task) => ok_response(200, json!(task), true),

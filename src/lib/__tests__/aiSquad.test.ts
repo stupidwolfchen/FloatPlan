@@ -146,10 +146,16 @@ describe('AI Squad feature-dimension switches & arbitration', () => {
     expect(getAiToolLabel('my-internal-agent')).toBe('My Internal Agent');
     expect(getAiToolColor('my-internal-agent')).toBe('#e11d48');
 
-    const snippets = buildUniversalToolSnippets('my-internal-agent', 'My Internal Agent', 21740);
+    const snippets = buildUniversalToolSnippets('my-internal-agent', 'My Internal Agent', 21740, {
+      apiToken: 'secret-token-123',
+      binaryPath: '/Applications/Floating Todo.app/Contents/MacOS/Floating Todo',
+    });
     expect(snippets.mcpJson).toContain('"weilan-floating-todo"');
+    expect(snippets.mcpJson).toContain('"/Applications/Floating Todo.app/Contents/MacOS/Floating Todo"');
     expect(snippets.mcpJson).toContain('"FLOATPLAN_TOOL": "my-internal-agent"');
     expect(snippets.httpCurl).toContain('http://127.0.0.1:21740/api/v1/agents/event');
+    expect(snippets.httpCurl).toContain('Authorization: Bearer secret-token-123');
+    expect(snippets.shellHook).toContain('Authorization: Bearer secret-token-123');
     expect(snippets.shellHook).toContain('"tool":"my-internal-agent"');
 
     removeCustomAiTool('my-internal-agent');

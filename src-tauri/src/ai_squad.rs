@@ -375,7 +375,7 @@ where
             "claude",
             "Claude Code",
             Some("claude"),
-            home.join(".claude/settings.json"),
+            home.join(".claude.json"),
             "Hooks + MCP",
         ),
         (
@@ -469,7 +469,9 @@ where
                     .map(|p| p.exists() && bin.is_none())
                     .unwrap_or(false);
             let installed = bin.map(&has_bin).unwrap_or(false) || cfg_exists;
-            let connected = cfg_path.is_file() && config_mentions_floatplan(&cfg_path);
+            let legacy_claude_hooks = id == "claude-code" && home.join(".claude/settings.json").is_file()
+                && config_mentions_floatplan(&home.join(".claude/settings.json"));
+            let connected = (cfg_path.is_file() && config_mentions_floatplan(&cfg_path)) || legacy_claude_hooks;
             DetectedAiTool {
                 id: id.to_string(),
                 tool: tool.to_string(),
@@ -565,10 +567,16 @@ pub fn configure_mcp_at_path(
         };
         let mut cleaned = strip_toml_mcp_section(&raw, "weilan-floating-todo");
         cleaned = strip_toml_mcp_section(&cleaned, "floatplan");
+        let binary_path = std::env::current_exe()
+            .ok()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|| "floatplan".to_string());
+        let quoted_cmd = serde_json::to_string(&binary_path).unwrap_or_else(|_| "\"floatplan\"".to_string());
+        let quoted_tool = serde_json::to_string(safe_tool).unwrap_or_else(|_| "\"mcp\"".to_string());
         let final_content = if connect {
             let block = format!(
-                "[mcp_servers.weilan-floating-todo]\ncommand = \"npx\"\nargs = [\"-y\", \"weilan-floating-todo-mcp\"]\nenv = {{ FLOATPLAN_API_URL = \"http://127.0.0.1:{}\", FLOATPLAN_TOOL = \"{}\" }}\n",
-                port, safe_tool
+                "[mcp_servers.weilan-floating-todo]\ncommand = {}\nargs = [\"mcp\"]\nenv = {{ FLOATPLAN_API_URL = \"http://127.0.0.1:{}\", FLOATPLAN_TOOL = {} }}\n",
+                quoted_cmd, port, quoted_tool
             );
             if cleaned.is_empty() {
                 block
@@ -607,11 +615,15 @@ pub fn configure_mcp_at_path(
                 .as_object_mut()
                 .ok_or_else(|| "mcpServers 字段格式异常（需为 JSON 对象）".to_string())?;
             servers.remove("floatplan");
+            let binary_path = std::env::current_exe()
+                .ok()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_else(|| "floatplan".to_string());
             servers.insert(
                 "weilan-floating-todo".to_string(),
                 serde_json::json!({
-                    "command": "npx",
-                    "args": ["-y", "weilan-floating-todo-mcp"],
+                    "command": binary_path,
+                    "args": ["mcp"],
                     "env": {
                         "FLOATPLAN_API_URL": format!("http://127.0.0.1:{}", port),
                         "FLOATPLAN_TOOL": safe_tool
@@ -748,7 +760,7 @@ mod tests {
 
     #[test]
     fn configure_mcp_json_preserves_existing_keys_and_toggles_cleanly() {
-        let dir = env::temp_dir().join(format!("fp-mcp-json-{}", now_epoch_secs()));
+        let dir = env::temp_dir().join(format!("fp-mcp-json-{}", now_secs()));
         let cfg = dir.join(".cursor/mcp.json");
         fs::create_dir_all(cfg.parent().unwrap()).unwrap();
         fs::write(
@@ -763,6 +775,14 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(&cfg).unwrap()).unwrap();
         assert_eq!(parsed["customFlag"], true);
         assert!(parsed["mcpServers"]["other"].is_object());
+        assert_eq!(
+            parsed["mcpServers"]["weilan-floating-todo"]["args"],
+            serde_json::json!(["mcp"])
+        );
+        assert_ne!(
+            parsed["mcpServers"]["weilan-floating-todo"]["command"],
+            "npx"
+        );
         assert_eq!(
             parsed["mcpServers"]["weilan-floating-todo"]["env"]["FLOATPLAN_TOOL"],
             "cursor"
@@ -783,7 +803,7 @@ mod tests {
 
     #[test]
     fn configure_mcp_toml_connect_and_disconnect() {
-        let dir = env::temp_dir().join(format!("fp-mcp-toml-{}", now_epoch_secs()));
+        let dir = env::temp_dir().join(format!("fp-mcp-toml-{}", now_secs()));
         let cfg = dir.join(".codex/config.toml");
         fs::create_dir_all(cfg.parent().unwrap()).unwrap();
         fs::write(&cfg, "model = \"o3\"\n").unwrap();
@@ -793,6 +813,8 @@ mod tests {
         let text = fs::read_to_string(&cfg).unwrap();
         assert!(text.contains("model = \"o3\""));
         assert!(text.contains("[mcp_servers.weilan-floating-todo]"));
+        assert!(text.contains("args = [\"mcp\"]"));
+        assert!(!text.contains("weilan-floating-todo-mcp"));
         assert!(config_mentions_floatplan(&cfg));
 
         let dis = configure_mcp_at_path(&cfg, "codex", false, 21740).unwrap();

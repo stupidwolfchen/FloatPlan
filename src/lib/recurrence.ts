@@ -92,8 +92,11 @@ export function computeNextOccurrenceDate(
     return formatYmd(d);
   }
 
-  // weekly
-  d.setDate(d.getDate() + 7);
+  // weekly: preserve original scheduled weekday, strictly after baseYmd
+  const scheduledWeekday = parseYmd(scheduledDate).getDay();
+  const rawDelta = (scheduledWeekday - d.getDay() + 7) % 7;
+  const delta = rawDelta === 0 ? 7 : rawDelta;
+  d.setDate(d.getDate() + delta);
   return formatYmd(d);
 }
 
