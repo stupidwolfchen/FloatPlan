@@ -469,8 +469,6 @@ export function arbitrateAiSquad(
       p2[0].elapsedSecs >= longThreshold
     ) {
       moodOverride = 'celebrating';
-    } else if (p3.length > 0) {
-      moodOverride = 'focusing';
     }
   }
 
@@ -492,8 +490,78 @@ function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+const WEB_CONNECTED_AI_TOOLS_KEY = 'fp_web_connected_ai_tools_v1';
+let cachedWebConnectedTools: Set<string> | null = null;
+
+function readWebConnectedTools(): Set<string> {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    if (!cachedWebConnectedTools) cachedWebConnectedTools = new Set(['claude']);
+    return new Set(cachedWebConnectedTools);
+  }
+  try {
+    const raw = window.localStorage.getItem(WEB_CONNECTED_AI_TOOLS_KEY);
+    if (!raw) return new Set(['claude']);
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set(['claude']);
+    return new Set(parsed.filter((x): x is string => typeof x === 'string'));
+  } catch {
+    return new Set(['claude']);
+  }
+}
+
+function writeWebConnectedTools(set: Set<string>): void {
+  cachedWebConnectedTools = new Set(set);
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
+  try {
+    window.localStorage.setItem(WEB_CONNECTED_AI_TOOLS_KEY, JSON.stringify(Array.from(set)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export interface ConfigureMcpResult {
+  ok: boolean;
+  connected: boolean;
+  configPath: string;
+  message: string;
+}
+
+export async function configureLocalAiToolMcp(params: {
+  tool: string;
+  configPath: string;
+  connect: boolean;
+  apiPort?: number;
+}): Promise<ConfigureMcpResult> {
+  const slug = normalizeAiToolSlug(params.tool) || 'mcp';
+  const port = params.apiPort ?? 21740;
+  if (!isTauriRuntime()) {
+    const set = readWebConnectedTools();
+    if (params.connect) {
+      set.add(slug);
+    } else {
+      set.delete(slug);
+    }
+    writeWebConnectedTools(set);
+    return {
+      ok: true,
+      connected: params.connect,
+      configPath: params.configPath,
+      message: params.connect
+        ? '已模拟写入 MCP 配置（桌面端将直接写入本地配置文件）'
+        : '已断开模拟 MCP 连接',
+    };
+  }
+  return invoke<ConfigureMcpResult>('configure_local_ai_tool_mcp', {
+    tool: slug,
+    configPath: params.configPath,
+    connect: params.connect,
+    apiPort: port,
+  });
+}
+
 export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
   if (!isTauriRuntime()) {
+    const webConnected = readWebConnectedTools();
     return [
       {
         id: 'claude-code',
@@ -502,7 +570,7 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
         configPath: '~/.claude/settings.json',
         integrationMode: 'Hooks + MCP',
         installed: true,
-        connected: true,
+        connected: webConnected.has('claude'),
       },
       {
         id: 'cursor',
@@ -511,7 +579,7 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
         configPath: '~/.cursor/mcp.json',
         integrationMode: 'MCP Server',
         installed: true,
-        connected: false,
+        connected: webConnected.has('cursor'),
       },
       {
         id: 'antigravity',
@@ -520,7 +588,7 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
         configPath: '~/.gemini/antigravity/mcp_config.json',
         integrationMode: 'MCP Server',
         installed: true,
-        connected: false,
+        connected: webConnected.has('antigravity'),
       },
       {
         id: 'workbuddy',
@@ -529,7 +597,7 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
         configPath: '~/.workbuddy/mcp.json',
         integrationMode: 'MCP + CLI',
         installed: true,
-        connected: false,
+        connected: webConnected.has('workbuddy'),
       },
       {
         id: 'qcode',
@@ -538,7 +606,7 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
         configPath: '~/.qcode/mcp.json',
         integrationMode: 'MCP + CLI',
         installed: true,
-        connected: false,
+        connected: webConnected.has('qcode'),
       },
     ];
   }

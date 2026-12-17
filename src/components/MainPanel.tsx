@@ -189,6 +189,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   onClearOnboardingTasks,
   onReplayOnboardingTasks,
 }) => {
+  void activeAiRibbon; void onDismissAiRibbon; void onPauseAiRibbon; void onUndoAiActivity;
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
   const [showSettings, setShowSettings] = useState(false);
@@ -215,7 +216,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [petVariant, setPetVariant] = useState<PetVariantId>(
     () => loadAppearancePrefs().petVariant,
   );
-  const [showAiLog, setShowAiLog] = useState(false);
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   const [activeView, setActiveView] = useState<'today' | 'calendar' | 'trajectory'>('today');
   const [historyTasks, setHistoryTasks] = useState<Task[]>([]);
@@ -266,7 +266,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [draggedId, setDraggedId] = useState<string | null>(null);
 
   const [inlinePrefill, setInlinePrefill] = useState<{ text: string; nonce: number } | null>(null);
-  const aiLogRef = useRef<HTMLDivElement>(null);
   const muteMenuRef = useRef<HTMLDivElement>(null);
   const viewTabRefs = useRef<Record<'today' | 'calendar' | 'trajectory', HTMLButtonElement | null>>({
     today: null,
@@ -309,19 +308,15 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   // Close top-bar popovers (AI activity log & mute menu) on outside click or Escape
   useEffect(() => {
-    if (!showAiLog && !showMuteMenu) return;
+    if (!showMuteMenu) return;
     const handlePointerDown = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (showAiLog && aiLogRef.current && !aiLogRef.current.contains(target)) {
-        setShowAiLog(false);
-      }
       if (showMuteMenu && muteMenuRef.current && !muteMenuRef.current.contains(target)) {
         setShowMuteMenu(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setShowAiLog(false);
         setShowMuteMenu(false);
       }
     };
@@ -331,7 +326,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       window.removeEventListener('mousedown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [showAiLog, showMuteMenu]);
+  }, [showMuteMenu]);
 
   // Measure active segmented view button for smooth sliding pill indicator
   useLayoutEffect(() => {
@@ -797,94 +792,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 bubbleAlign="left"
               />
             )}
-            {(settings.aiApiEnabled || aiActivities.length > 0) && (
-              <div ref={aiLogRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMuteMenu(false);
-                    setShowAiLog((v) => !v);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-medium transition-colors"
-                  style={{
-                    backgroundColor: activeAiRibbon ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
-                    border: `1px solid ${activeAiRibbon ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
-                    color: activeAiRibbon ? 'var(--fp-accent)' : 'var(--fp-text-3)',
-                  }}
-                  title={isZh ? 'AI 动态' : 'AI Activity'}
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${activeAiRibbon ? 'motion-safe:animate-pulse' : ''}`}
-                    style={{ backgroundColor: activeAiRibbon ? 'var(--fp-accent)' : 'var(--fp-emerald)' }}
-                  />
-                  <span>AI</span>
-                </button>
-                {showAiLog && (
-                  <div className="absolute left-0 top-7 z-30 w-64 rounded-xl glass-surface p-2 shadow-xl space-y-1.5 text-[11px] fp-surface-enter">
-                    <div className="flex items-center justify-between px-1">
-                      <span className="font-medium" style={{ color: 'var(--fp-text)' }}>
-                        {isZh ? '最近 AI 协作动态' : 'Recent AI Activity'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowAiLog(false)}
-                        className="p-0.5 rounded hover:bg-[var(--fp-card-subtle)]"
-                        style={{ color: 'var(--fp-text-3)' }}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                    {aiActivities.length === 0 ? (
-                      <div className="px-1 py-2 text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
-                        {isZh ? 'AI 接口已就绪，暂无后台操作记录' : 'AI API ready · no recent changes'}
-                      </div>
-                    ) : (
-                      <div className="space-y-1 max-h-44 overflow-y-auto fp-scroll">
-                        {aiActivities.slice(0, 5).map((ev) => (
-                          <div
-                            key={ev.id}
-                            className="rounded-lg px-2 py-1.5 flex items-center justify-between gap-2"
-                            style={{
-                              backgroundColor: 'var(--fp-card-subtle)',
-                              border: '1px solid var(--fp-border)',
-                            }}
-                          >
-                            <div className="min-w-0">
-                              <div className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
-                                {ev.detail || ev.title}
-                              </div>
-                              <div className="text-[11px] font-mono" style={{ color: 'var(--fp-text-3)' }}>
-                                {new Date(ev.timestamp).toLocaleTimeString([], {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                                {ev.sourceApp ? ` · ${ev.sourceApp}` : ''}
-                              </div>
-                            </div>
-                            {onUndoAiActivity && (ev.kind === 'created' || ev.kind === 'completed') && ev.taskId && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onUndoAiActivity(ev);
-                                  setShowAiLog(false);
-                                }}
-                                className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] hover:opacity-85"
-                                style={{
-                                  backgroundColor: 'var(--fp-card)',
-                                  color: 'var(--fp-accent)',
-                                }}
-                              >
-                                {isZh ? '撤销' : 'Undo'}
-                              </button>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
@@ -905,8 +813,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             <button
               type="button"
               onClick={() => {
-                setShowAiLog(false);
-                setShowAmbientPopover((v) => !v);
+                        setShowAmbientPopover((v) => !v);
               }}
               className="relative fp-btn-icon"
               style={{
@@ -1427,50 +1334,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </div>
             )}
 
-            {activeAiRibbon && (
-              <div
-                onMouseEnter={() => onPauseAiRibbon?.(true)}
-                onMouseLeave={() => onPauseAiRibbon?.(false)}
-                className="rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0 fp-surface-enter"
-                style={{
-                  backgroundColor: 'var(--fp-accent-soft)',
-                  border: '1px solid var(--fp-accent-border)',
-                }}
-              >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-accent)' }} />
-                  <span className="text-[11px] truncate font-medium" style={{ color: 'var(--fp-text)' }}>
-                    {activeAiRibbon.detail || activeAiRibbon.title}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  {onUndoAiActivity &&
-                    (activeAiRibbon.kind === 'created' || activeAiRibbon.kind === 'completed') &&
-                    activeAiRibbon.taskId && (
-                      <button
-                        type="button"
-                        onClick={() => onUndoAiActivity(activeAiRibbon)}
-                        className="rounded-md px-1.5 py-0.5 text-[11px] font-medium"
-                        style={{
-                          backgroundColor: 'var(--fp-card)',
-                          color: 'var(--fp-accent)',
-                        }}
-                      >
-                        {isZh ? '撤销' : 'Undo'}
-                      </button>
-                    )}
-                  <button
-                    type="button"
-                    onClick={onDismissAiRibbon}
-                    className="p-0.5 rounded-md hover:bg-[var(--fp-card-subtle)]"
-                    style={{ color: 'var(--fp-text-3)' }}
-                    aria-label="Dismiss AI notice"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              </div>
-            )}
+
 
             {activeTaskAlert && (
               <div

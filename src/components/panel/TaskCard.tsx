@@ -409,26 +409,22 @@ Click to start focus · Right-click for more`
               </span>
             )}
 
-            {(aiHighlighted || (Boolean(task.sourceApp) && task.sourceApp !== 'onboarding')) && (
+            {Boolean(task.sourceApp) && task.sourceApp !== 'onboarding' && (
               <span
-                className="shrink-0 mt-[2px] inline-flex items-center gap-0.5 rounded-full px-1.5 py-[1px] text-[11px] font-medium"
-                style={{
-                  backgroundColor: 'var(--fp-accent-soft)',
-                  border: '1px solid var(--fp-accent-border)',
-                  color: 'var(--fp-accent)',
-                }}
+                className="shrink-0 mt-[3px] inline-flex items-center justify-center opacity-55 hover:opacity-100 transition-opacity"
+                style={{ color: 'var(--fp-accent)' }}
                 title={
-                  task.sourceApp
-                    ? isZh
-                      ? `由 ${task.sourceApp} 同步`
-                      : `Synced from ${task.sourceApp}`
-                    : isZh
-                      ? '刚刚由 AI 助手更新'
-                      : 'Recently updated by AI'
+                  isZh
+                    ? `由 ${task.sourceApp} 同步`
+                    : `Synced from ${task.sourceApp}`
+                }
+                aria-label={
+                  isZh
+                    ? `由 ${task.sourceApp} 同步`
+                    : `Synced from ${task.sourceApp}`
                 }
               >
-                <Sparkles className="w-2.5 h-2.5" />
-                <span>AI</span>
+                <Sparkles className="w-3 h-3" />
               </span>
             )}
           </div>

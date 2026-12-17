@@ -3,6 +3,8 @@ import {
   AiSquadSession,
   AiSquadToggles,
   arbitrateAiSquad,
+  configureLocalAiToolMcp,
+  detectLocalAiTools,
   buildUniversalToolSnippets,
   getAiToolColor,
   getAiToolLabel,
@@ -183,5 +185,37 @@ describe('AI Squad feature-dimension switches & arbitration', () => {
     expect(savedPrefs.pathOverrides).toEqual({ claude: '~/.config/claude/mcp.json' });
     expect(savedPrefs.collapsed).toBe(true);
     expect(loadAiToolProbePrefs()).toEqual(savedPrefs);
+  });
+
+  it('keeps running sessions quiet (moodOverride: null) and only alerts on needs_approval / failed', () => {
+    const running = makeSession({ sessionId: 'r1', status: 'running' });
+    const approval = makeSession({ sessionId: 'a1', status: 'needs_approval' });
+    const failed = makeSession({ sessionId: 'f1', status: 'failed' });
+
+    expect(arbitrateAiSquad([running], BASE_TOGGLES).moodOverride).toBeNull();
+    expect(arbitrateAiSquad([approval], BASE_TOGGLES).moodOverride).toBe('reminder');
+    expect(arbitrateAiSquad([failed], BASE_TOGGLES).moodOverride).toBe('reminder');
+  });
+
+  it('supports one-click MCP connect & disconnect in web fallback mode', async () => {
+    const connected = await configureLocalAiToolMcp({
+      tool: 'cursor',
+      configPath: '~/.cursor/mcp.json',
+      connect: true,
+    });
+    expect(connected.ok).toBe(true);
+    expect(connected.connected).toBe(true);
+    const afterConnect = await detectLocalAiTools();
+    expect(afterConnect.find((t) => t.tool === 'cursor')?.connected).toBe(true);
+
+    const disconnected = await configureLocalAiToolMcp({
+      tool: 'cursor',
+      configPath: '~/.cursor/mcp.json',
+      connect: false,
+    });
+    expect(disconnected.ok).toBe(true);
+    expect(disconnected.connected).toBe(false);
+    const afterDisconnect = await detectLocalAiTools();
+    expect(afterDisconnect.find((t) => t.tool === 'cursor')?.connected).toBe(false);
   });
 });

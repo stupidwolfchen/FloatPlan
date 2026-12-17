@@ -178,6 +178,10 @@ const MainAppView: React.FC = () => {
   const previewTaskAlertTimerRef = useRef<number | null>(null);
   const estimateTimersRef = useRef<Map<string, number>>(new Map());
   const aiRibbonTimerRef = useRef<number | null>(null);
+  const showUndoRef = useRef<
+    (kind: 'complete' | 'delete', title: string, label: string, action: () => Promise<void>) => void
+  >(() => {});
+  const handleUndoAiActivityRef = useRef<(ev: AiActivityEvent) => Promise<void>>(async () => {});
   const latestSettingsRef = useRef<Settings | null>(null);
   latestSettingsRef.current = snapshot?.settings ?? null;
   const aiAmbientRef = useRef<boolean>(aiAmbientFeedback);
@@ -272,9 +276,17 @@ const MainAppView: React.FC = () => {
       };
       setAiActivities((prev) => [ev, ...prev].slice(0, 12));
       if (!aiAmbientRef.current) return;
-      setAiRibbonPaused(false);
-      setActiveAiRibbon(ev);
-      startAiRibbonTimer();
+      if (ev.taskId && (ev.kind === 'created' || ev.kind === 'completed')) {
+        const toastText = ev.detail || ev.title;
+        showUndoRef.current(
+          ev.kind === 'completed' ? 'complete' : 'delete',
+          toastText,
+          toastText,
+          async () => {
+            await handleUndoAiActivityRef.current(ev);
+          },
+        );
+      }
       if (ev.taskId) {
         const tid = ev.taskId;
         setAiHighlightedTaskIds((prev) => {
@@ -561,6 +573,7 @@ const MainAppView: React.FC = () => {
     },
     [startUndoTimer],
   );
+  showUndoRef.current = showUndo;
 
   useEffect(() => {
     if (!undoToast) return;
@@ -1170,6 +1183,7 @@ const MainAppView: React.FC = () => {
       await refresh();
     }
   };
+  handleUndoAiActivityRef.current = handleUndoAiActivity;
 
   const handleSimulateAiActivity = async () => {
     if (!snapshot) return;
