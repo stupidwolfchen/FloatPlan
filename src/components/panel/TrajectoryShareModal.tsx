@@ -10,6 +10,7 @@ import {
   Share2,
   Smartphone,
   Sparkles,
+  Tag,
   X,
 } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -43,6 +44,13 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
   const [layout, setLayout] = useState<ShareCardLayout>('mobile');
   const [theme, setTheme] = useState<ShareCardThemeId>('morning-dew');
   const [hideTaskTitles, setHideTaskTitles] = useState(false);
+  const [showBrandColophon, setShowBrandColophon] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('fp_share_brand_colophon') !== '0';
+    } catch {
+      return true;
+    }
+  });
   const [captionStyle, setCaptionStyle] = useState<ShareCaptionStyle>('moments');
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const [savingImage, setSavingImage] = useState(false);
@@ -63,7 +71,12 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
     let cancelled = false;
     const renderPreview = () => {
       if (cancelled) return;
-      const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles, layout });
+      const canvas = renderTrajectoryShareCard(data, {
+        theme,
+        hideTaskTitles,
+        layout,
+        showBrandColophon,
+      });
       setPreviewUrl(canvas.toDataURL('image/png'));
     };
     renderPreview();
@@ -73,7 +86,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
     return () => {
       cancelled = true;
     };
-  }, [data, theme, hideTaskTitles, layout]);
+  }, [data, theme, hideTaskTitles, layout, showBrandColophon]);
 
   useEffect(() => {
     return () => {
@@ -99,7 +112,12 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
       if (typeof document !== 'undefined' && document.fonts?.ready) {
         await document.fonts.ready;
       }
-      const canvas = renderTrajectoryShareCard(data, { theme, hideTaskTitles, layout });
+      const canvas = renderTrajectoryShareCard(data, {
+        theme,
+        hideTaskTitles,
+        layout,
+        showBrandColophon,
+      });
       const blob = await canvasToPngBlob(canvas);
       const layoutTag = isZh
         ? layout === 'desktop'
@@ -256,24 +274,57 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
               })}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setHideTaskTitles((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-[background-color,border-color,color,opacity]"
-              style={{
-                backgroundColor: hideTaskTitles ? 'var(--fp-emerald-soft)' : 'var(--fp-card-subtle)',
-                border: `1px solid ${hideTaskTitles ? 'var(--fp-emerald-border)' : 'var(--fp-border)'}`,
-                color: hideTaskTitles ? 'var(--fp-emerald)' : 'var(--fp-text-3)',
-              }}
-              title={
-                isZh
-                  ? '隐藏具体任务标题，仅展示专注时长与节律，保护工作隐私'
-                  : 'Hide specific task titles to protect work privacy'
-              }
-            >
-              <EyeOff className="w-3 h-3" />
-              <span>{isZh ? '隐藏任务名' : 'Private'}</span>
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() =>
+                  setShowBrandColophon((v) => {
+                    const next = !v;
+                    try {
+                      localStorage.setItem('fp_share_brand_colophon', next ? '1' : '0');
+                    } catch {
+                      // ignore storage errors
+                    }
+                    return next;
+                  })
+                }
+                aria-pressed={showBrandColophon}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-[background-color,border-color,color,opacity]"
+                style={{
+                  backgroundColor: showBrandColophon ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+                  border: `1px solid ${showBrandColophon ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
+                  color: showBrandColophon ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                }}
+                title={
+                  isZh
+                    ? '底部极简「微澜待办 · Floating Todo」落款（默认温和开启，可一键关闭）'
+                    : 'Minimal bottom "Floating Todo" colophon (on by default, 1-click toggle)'
+                }
+              >
+                <Tag className="w-3 h-3" />
+                <span>{isZh ? '品牌落款' : 'Colophon'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setHideTaskTitles((v) => !v)}
+                aria-pressed={hideTaskTitles}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-[background-color,border-color,color,opacity]"
+                style={{
+                  backgroundColor: hideTaskTitles ? 'var(--fp-emerald-soft)' : 'var(--fp-card-subtle)',
+                  border: `1px solid ${hideTaskTitles ? 'var(--fp-emerald-border)' : 'var(--fp-border)'}`,
+                  color: hideTaskTitles ? 'var(--fp-emerald)' : 'var(--fp-text-3)',
+                }}
+                title={
+                  isZh
+                    ? '隐藏具体任务标题，仅展示专注时长与节律，保护工作隐私'
+                    : 'Hide specific task titles to protect work privacy'
+                }
+              >
+                <EyeOff className="w-3 h-3" />
+                <span>{isZh ? '隐藏任务名' : 'Private'}</span>
+              </button>
+            </div>
           </div>
 
           {/* Live Share Card Preview */}

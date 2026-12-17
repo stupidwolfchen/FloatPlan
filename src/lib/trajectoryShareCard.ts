@@ -81,6 +81,29 @@ export interface ShareCardOptions {
   theme: ShareCardThemeId;
   hideTaskTitles: boolean;
   layout?: ShareCardLayout;
+  /** Gentle bottom brand colophon ("微澜待办 · Floating Todo"); defaults to true and can be toggled off with 1 click. */
+  showBrandColophon?: boolean;
+}
+
+export function resolveShowBrandColophon(
+  options?: Pick<ShareCardOptions, 'showBrandColophon'>,
+): boolean {
+  return options?.showBrandColophon !== false;
+}
+
+export function buildColophonCopy(locale: 'zh-CN' | 'en'): {
+  brand: string;
+  tagline: string;
+  searchHint: string;
+} {
+  const isZh = locale === 'zh-CN';
+  return {
+    brand: '微澜待办 · Floating Todo',
+    tagline: isZh
+      ? '把今日浮在手边，让专注泛起微澜'
+      : 'Keep today gently afloat — calm desktop focus companion',
+    searchHint: isZh ? '开源免费 · 搜「微澜待办」' : 'Open Source · FloatPlan',
+  };
 }
 
 export interface ShareMoodStamp {
@@ -1132,7 +1155,7 @@ function drawColophonFooter(
   data: TrajectoryShareData,
   theme: ShareThemeSpec,
 ) {
-  const isZh = data.locale === 'zh-CN';
+  const copy = buildColophonCopy(data.locale);
   drawHairline(ctx, padX, footerTopY, width - padX, footerTopY, theme.hairline, 1);
 
   const midY = footerTopY + 46;
@@ -1142,19 +1165,24 @@ function drawColophonFooter(
   ctx.textBaseline = 'top';
   ctx.fillStyle = theme.textPrimary;
   ctx.font = `600 18px ${FONT_SANS}`;
-  ctx.fillText('微澜待办 · Floating Todo', padX + 54, footerTopY + 23);
+  ctx.fillText(copy.brand, padX + 54, footerTopY + 23);
 
   ctx.fillStyle = theme.textMuted;
   ctx.font = `400 14.5px ${FONT_SANS}`;
-  ctx.fillText(
-    isZh
-      ? '把今日浮在手边，让专注泛起微澜'
-      : 'Keep today gently afloat — calm desktop focus companion',
-    padX + 54,
-    footerTopY + 49,
-  );
+  ctx.fillText(copy.tagline, padX + 54, footerTopY + 49);
+
+  // Subtle right-aligned discovery cue for social sharing (Xiaohongshu / Moments)
+  ctx.save();
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = theme.textMuted;
+  ctx.globalAlpha = 0.78;
+  ctx.font = `500 13.5px ${FONT_SANS}`;
+  ctx.fillText(copy.searchHint, width - padX, midY);
+  ctx.restore();
 
   ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
 }
 
 function renderMobilePoster(
@@ -1189,12 +1217,15 @@ function renderMobilePoster(
   y += rhythmH + 34;
 
   // 5. Open-Canvas Highlight Moments / Privacy Sanctuary
-  const footerTopY = height - 108;
+  const showColophon = resolveShowBrandColophon(options);
+  const footerTopY = showColophon ? height - 108 : height - 48;
   const availH = Math.max(104, footerTopY - y - 16);
   drawHighlightsSection(ctx, padX, y, contentW, availH, data, options, theme);
 
-  // 6. Quiet Gallery Colophon Footer
-  drawColophonFooter(ctx, width, footerTopY, padX, data, theme);
+  // 6. Quiet Gallery Colophon Footer (on by default, 1-click toggleable)
+  if (showColophon) {
+    drawColophonFooter(ctx, width, footerTopY, padX, data, theme);
+  }
 }
 
 function renderDesktopPoster(
@@ -1211,8 +1242,9 @@ function renderDesktopPoster(
 
   // 1. Top Full-Width Editorial Header
   const headerBottom = drawTopEditorialHeader(ctx, width, padX, 42, data, theme);
+  const showColophon = resolveShowBrandColophon(options);
   const bodyTop = headerBottom + 44;
-  const footerTopY = height - 106;
+  const footerTopY = showColophon ? height - 106 : height - 48;
   const bodyH = footerTopY - bodyTop - 28;
 
   // Two-column editorial spread
@@ -1240,8 +1272,10 @@ function renderDesktopPoster(
   const highlightsAvailH = Math.max(170, bodyH - rhythmH - 34);
   drawHighlightsSection(ctx, rightX, highlightsTop, rightW, highlightsAvailH, data, options, theme);
 
-  // Bottom Full-Width Gallery Colophon Footer
-  drawColophonFooter(ctx, width, footerTopY, padX, data, theme);
+  // Bottom Full-Width Gallery Colophon Footer (on by default, 1-click toggleable)
+  if (showColophon) {
+    drawColophonFooter(ctx, width, footerTopY, padX, data, theme);
+  }
 }
 
 export function renderTrajectoryShareCard(
