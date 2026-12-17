@@ -1,28 +1,21 @@
 <div align="center">
   <img src="src-tauri/icons/128x128.png" width="76" alt="Floating Todo (微澜待办)" />
   <h1>Floating Todo · 微澜待办</h1>
-  <p><strong>Keep today gently afloat. Turn focus into quiet ripples.</strong></p>
-  <p>An open-source, local-first floating focus &amp; daily task companion for macOS &amp; Windows.<br />Both an <strong>anti-anxiety edge-peeking Focus Capsule for multi-window &amp; ADHD workflows</strong> — and a <strong>native cross-platform floating HUD for parallel Claude Code, Cursor, Codex, Antigravity, WorkBuddy &amp; QCode agents</strong>.</p>
-
-  <p>
-    <a href="README.md">简体中文</a> | <strong>English</strong> | <a href="https://stupidwolfchen.github.io/FloatPlan">Live Web Demo</a> | <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">Architecture Diagram</a> | <a href="CHANGELOG.md">Changelog</a>
-  </p>
-
-  <p>
-    <a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">
-      <img src="https://img.shields.io/badge/Download%20Free%20v0.1.7-macOS%20%2F%20Windows-10B981?style=for-the-badge&logo=github&logoColor=white" alt="Download Free v0.1.7" />
-    </a>
-    &nbsp;
-    <a href="https://stupidwolfchen.github.io/FloatPlan">
-      <img src="https://img.shields.io/badge/Try%20Live%20Demo-No%20Install%20Required-0EA5E9?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Try Live Demo" />
-    </a>
-  </p>
+  <p><strong>A local-first edge-docked to-do capsule for calm focus — and a native floating HUD for parallel AI coding agents.</strong></p>
 
   <p>
     <a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest"><img src="https://img.shields.io/github/v/release/stupidwolfchen/FloatPlan?style=flat-square&color=10B981" alt="Latest Release" /></a>
-    <a href="https://github.com/stupidwolfchen/FloatPlan/releases"><img src="https://img.shields.io/github/downloads/stupidwolfchen/FloatPlan/total?style=flat-square&color=0EA5E9" alt="Downloads" /></a>
     <img src="https://img.shields.io/badge/Platform-macOS%20Universal%20%7C%20Windows%20x64-64748B?style=flat-square" alt="macOS Universal & Windows x64" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-38BDF8?style=flat-square" alt="License: MIT" /></a>
+    <a href="https://github.com/stupidwolfchen/FloatPlan/stargazers"><img src="https://img.shields.io/github/stars/stupidwolfchen/FloatPlan?style=flat-square&color=F59E0B" alt="GitHub Stars" /></a>
+  </p>
+
+  <p>
+    <strong><a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">Download v0.1.7 Free</a></strong> ·
+    <strong><a href="https://stupidwolfchen.github.io/FloatPlan">Try Live Web Demo</a></strong> ·
+    <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">Architecture Diagram</a> ·
+    <a href="CHANGELOG.md">Changelog</a> ·
+    <a href="README.md">简体中文</a>
   </p>
 
   <br />
@@ -32,9 +25,11 @@
 
 ## Why Floating Todo?
 
-- **Local-First SQLite · Zero Account, Zero Subscription**: Built with Rust & Tauri v2 for instant startup and a tiny memory footprint. Every task and focus session lives 100% in your local SQLite database with 7-day automatic snapshots — **no sign-up, no cloud lock-in, no subscription, fully offline-ready**.
-- **Anti-Anxiety Desktop Focus (Multi-Window & ADHD Friendly)**: Solves the classic desktop to-do dilemma — cluttering your screen vs. disappearing into the tray until forgotten. Collapse your list into a translucent edge-docked Focus Capsule that stays above fullscreen Spaces without stealing focus. Includes periodic caring Edge Peek, calm 4-tier priorities (`P0 Urgent / P1 High / P2 Regular / P3 Later`), 4-task parallel focus, screen-on real focus tracking, lunch-break quiet hours (`12:00–13:30`), 1-click Screen-Share DND, offline ambient soundscapes, 3 time-aware desktop companion pets, and watermark-free `3:4` / `16:9` watercolor recap posters.
-- **Native Floating HUD for AI Coding Agents (Claude Code / Cursor / Codex / Antigravity / WorkBuddy / QCode / Trae / Windsurf)**: Stop losing track of parallel AI coding sessions buried under identical OS notifications. Ships with an **AI Squad Supervisor**, embedded `floatplan mcp` server (13 tools), CLI, and local REST API to surface *running / waiting-for-approval / done* pulse states at your screen edge with 1-click jump back to the source window — governed by 7 independent feature toggles so short chats never spam you.
+Desktop to-do apps usually fail in one of two ways: **cluttering your workspace or disappearing into the tray until forgotten**. Built with **Rust + Tauri v2 + local SQLite**, Floating Todo solves both while doubling as a multi-agent coding HUD:
+
+- **Anti-Anxiety Edge-Docked Focus (Multi-Window & ADHD Friendly)**: Collapse your list into a translucent Focus Capsule that stays above fullscreen Spaces without stealing focus. Includes periodic caring Edge Peek, `Alt + Space` plain-language Quick Capture, calm 4-tier priorities, screen-on real focus tracking, lunch-break quiet hours (`12:00–13:30`), offline ambient soundscapes, 3 time-aware desktop companion pets, and watermark-free `3:4` / `16:9` watercolor recap posters.
+- **Local-First Refuge After Microsoft To Do's 2027 Retirement**: With Microsoft To Do retiring on **June 30, 2027** (and no Planner replacement for personal accounts), Floating Todo keeps 100% of your data in local SQLite with 7-day automatic snapshots — **zero account, zero subscription, zero cloud lock-in, 100% offline-ready**.
+- **Native Floating HUD for Parallel AI Coding Agents**: Auto-discovers local Claude Code, Cursor, Codex, Antigravity, WorkBuddy, QCode, Trae, and Windsurf sessions to surface *running / waiting-for-approval / done* pulse states at your screen edge with 1-click jump back to the source window — backed by a **13-tool MCP Server (`floatplan mcp`), CLI, local REST API**, and 7 anti-spam toggles.
 
 ---
 

@@ -1,28 +1,21 @@
 <div align="center">
   <img src="src-tauri/icons/128x128.png" width="76" alt="微澜待办 Floating Todo" />
   <h1>微澜待办 · Floating Todo</h1>
-  <p><strong>把今日浮在手边，让专注泛起微澜。</strong></p>
-  <p>开源免费的纯本地桌面悬浮待办与专注伴侣（macOS &amp; Windows）。<br />既是 <strong>多窗口与 ADHD 友好的反焦虑贴边时间胶囊</strong>，也是 <strong>Claude Code / Cursor / Codex / Antigravity / WorkBuddy / QCode 等多 AI Agent 并行时的原生悬浮监工 HUD</strong>。</p>
+  <p><strong>贴在屏幕边缘的纯本地轻量待办，也是你的多 AI 编程 Agent 悬浮监工 HUD。</strong></p>
 
   <p>
-    <strong>简体中文</strong> | <a href="README.en.md">English</a> | <a href="https://stupidwolfchen.github.io/FloatPlan">在线试玩</a> | <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">交互架构图</a> | <a href="CHANGELOG.md">更新日志</a>
-  </p>
-
-  <p>
-    <a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">
-      <img src="https://img.shields.io/badge/%E7%AB%8B%E5%8D%B3%E5%85%8D%E8%B4%B9%E4%B8%8B%E8%BD%BD%20v0.1.7-macOS%20%2F%20Windows-10B981?style=for-the-badge&logo=github&logoColor=white" alt="立即免费下载 v0.1.7" />
-    </a>
-    &nbsp;
-    <a href="https://stupidwolfchen.github.io/FloatPlan">
-      <img src="https://img.shields.io/badge/%E5%85%8D%E5%AE%89%E8%A3%85%E5%9C%A8%E7%BA%BF%E8%AF%95%E7%8E%A9-Web%20Demo-0EA5E9?style=for-the-badge&logo=googlechrome&logoColor=white" alt="免安装在线试玩" />
-    </a>
-  </p>
-
-  <p>
-    <a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest"><img src="https://img.shields.io/github/v/release/stupidwolfchen/FloatPlan?style=flat-square&color=10B981" alt="Latest Release" /></a>
-    <a href="https://github.com/stupidwolfchen/FloatPlan/releases"><img src="https://img.shields.io/github/downloads/stupidwolfchen/FloatPlan/total?style=flat-square&color=0EA5E9" alt="Downloads" /></a>
+    <a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest"><img src="https://img.shields.io/github/v/release/stupidwolfchen/FloatPlan?style=flat-square&color=10B981&label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC" alt="Latest Release" /></a>
     <img src="https://img.shields.io/badge/Platform-macOS%20Universal%20%7C%20Windows%20x64-64748B?style=flat-square" alt="macOS Universal & Windows x64" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-38BDF8?style=flat-square" alt="License: MIT" /></a>
+    <a href="https://github.com/stupidwolfchen/FloatPlan/stargazers"><img src="https://img.shields.io/github/stars/stupidwolfchen/FloatPlan?style=flat-square&color=F59E0B" alt="GitHub Stars" /></a>
+  </p>
+
+  <p>
+    <strong><a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">立即下载 v0.1.7 安装包</a></strong> ·
+    <strong><a href="https://stupidwolfchen.github.io/FloatPlan">免安装在线体验</a></strong> ·
+    <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">交互架构图</a> ·
+    <a href="CHANGELOG.md">更新日志</a> ·
+    <a href="README.en.md">English</a>
   </p>
 
   <br />
@@ -32,9 +25,11 @@
 
 ## 为什么选择微澜待办？
 
-- **纯本地 SQLite · 零账号零订阅**：基于 Rust + Tauri v2 构建，启动快、内存占用低，所有数据 100% 存储在你的本机 SQLite 并自动保留 7 天快照——**零账号、零云端绑定、零订阅、完全离线可用**，把数据主权真正还给用户。
-- **反焦虑桌面心流伴侣（多窗口 & ADHD 友好）**：解决传统待办「摊在桌面占视线，缩进托盘又彻底忘掉」的两难。贴边悬浮时间胶囊在全屏桌面（Spaces）上安静置顶不抢焦点，搭配定时关怀轻探（Edge Peek）、柔和 4 档优先级（`P0 紧急必做 / P1 重要优先 / P2 常规推进 / P3 稍后备选`）、4 项并行专注、亮屏非锁屏真实计时、午休免打扰（`12:00–13:30`）、一键投屏免打扰、离线白噪音、3 款全天时段桌面萌宠（澜仔 / 团子 / 阿獭），下班还能一键导出无水印 `3:4` / `16:9` 水彩复盘海报。
-- **多 AI Agent 原生悬浮监工 HUD（Claude Code / Cursor / Codex / Antigravity / WorkBuddy / QCode / Trae / Windsurf）**：并行跑多个 AI 编程会话时，告别一模一样的系统通知刷屏和四处翻终端找谁卡在等你确认的烦恼。内置 **AI 小队监工**、`floatplan mcp`（13 个工具）、CLI 与本地 REST API，在屏幕边缘实时呈现「运行中 / 等你确认 / 已完成」状态并支持一键跳回原窗口，搭配 7 项功能维度独立开关，短问答静默不打扰。
+传统桌面待办总陷在两难里：**摊在桌面太遮挡视线，缩进托盘就彻底遗忘**。微澜待办基于 **Rust + Tauri v2 + 本地 SQLite** 构建，用一套极轻的桌面底座同时承接三类高频需求：
+
+- **反焦虑贴边悬浮（多窗口 & ADHD 友好）**：一键收成屏幕贴边半透明时间胶囊，在全屏桌面（Spaces）上安静置顶不抢焦点，搭配定时关怀轻探（Edge Peek）、`Alt + Space` 一句话速记、柔和 4 档优先级、亮屏非锁屏真实专注统计、午休免打扰（`12:00–13:30`）、离线白噪音、3 款全天时段桌面萌宠（澜仔 / 团子 / 阿獭），下班一键导出无水印 `3:4` / `16:9` 水彩复盘海报。
+- **Microsoft To Do 2027 退场后的纯本地避风港**：微软已宣布全平台 Microsoft To Do 将于 **2027 年 6 月 30 日退役** 且个人账号不提供 Planner 替代。微澜待办所有数据 100% 存储在你的本机 SQLite 并自动保留 7 天快照——**零账号、零订阅、零云端锁死、完全离线可用**。
+- **多 AI 编程 Agent 原生悬浮监工 HUD**：同时跑多个 Claude Code、Cursor、Codex、Antigravity、WorkBuddy、QCode、Trae 或 Windsurf 会话时，开启「设置 → AI」即可在胶囊边缘实时呈现「运行中 / 等你确认 / 已完成」并一键跳回源窗口，内置 **13 工具 MCP Server（`floatplan mcp`）+ CLI + 本地 REST API** 与 7 项防刷屏独立开关。
 
 ---
 
