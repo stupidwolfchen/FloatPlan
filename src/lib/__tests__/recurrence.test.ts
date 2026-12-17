@@ -174,14 +174,15 @@ describe('NLP recurrence parsing', () => {
 });
 
 describe('playable onboarding seeds', () => {
-  it('provides 3 starter tasks in zh-CN and en with subtasks on the first item', () => {
+  it('provides 4 self-explanatory starter tasks in zh-CN and en with subtasks', () => {
     const zh = getOnboardingSeeds('zh-CN');
-    expect(zh).toHaveLength(3);
-    expect(zh[0].subtasks.length).toBeGreaterThanOrEqual(2);
-    expect(zh[2].recurrence).toBe('daily');
+    expect(zh).toHaveLength(4);
+    expect(zh[1].subtasks.length).toBeGreaterThanOrEqual(2);
+    expect(zh[3].subtasks.length).toBeGreaterThanOrEqual(2);
 
     const en = getOnboardingSeeds('en');
-    expect(en).toHaveLength(3);
-    expect(en[0].subtasks.length).toBeGreaterThanOrEqual(2);
+    expect(en).toHaveLength(4);
+    expect(en[1].subtasks.length).toBeGreaterThanOrEqual(2);
+    expect(en[3].subtasks.length).toBeGreaterThanOrEqual(2);
   });
 });
