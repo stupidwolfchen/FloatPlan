@@ -753,3 +753,187 @@ export function resetAiToolProbePrefsForTests(): void {
     }
   }
 }
+export type McpIdeTarget = 'claude' | 'cursor' | 'codex';
+
+export interface IdeMcpConfigSpec {
+  id: McpIdeTarget;
+  label: string;
+  configPathHint: string;
+  format: 'json' | 'toml';
+  snippet: string;
+  cliCommand?: string;
+}
+
+export interface AiStatusBadgeMeta {
+  label: string;
+  tone: 'amber' | 'rose' | 'emerald' | 'accent' | 'muted';
+}
+
+export function formatAiElapsed(elapsedSecs: number, locale: 'zh-CN' | 'en' = 'zh-CN'): string {
+  const safe = Number.isFinite(elapsedSecs) && elapsedSecs > 0 ? Math.floor(elapsedSecs) : 0;
+  if (safe < 60) {
+    return locale === 'zh-CN' ? `${safe}秒` : `${safe}s`;
+  }
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hours > 0) {
+    return `${hours}h ${String(mins).padStart(2, '0')}m`;
+  }
+  return secs > 0 ? `${mins}m ${String(secs).padStart(2, '0')}s` : `${mins}m`;
+}
+
+export function buildAiStatusMeta(
+  status: AiAgentStatus,
+  locale: 'zh-CN' | 'en' = 'zh-CN',
+): AiStatusBadgeMeta {
+  const isZh = locale === 'zh-CN';
+  switch (status) {
+    case 'needs_approval':
+      return { label: isZh ? '待确认' : 'Approval', tone: 'amber' };
+    case 'failed':
+      return { label: isZh ? '异常' : 'Failed', tone: 'rose' };
+    case 'completed':
+      return { label: isZh ? '已完成' : 'Done', tone: 'emerald' };
+    case 'running':
+      return { label: isZh ? '运行中' : 'Running', tone: 'accent' };
+    default:
+      return { label: isZh ? '待命' : 'Idle', tone: 'muted' };
+  }
+}
+
+export function buildAiSessionTitle(
+  session: Pick<AiSquadSession, 'repo' | 'stage' | 'source'>,
+): string {
+  const repo = (session.repo || '').trim();
+  const stage = (session.stage || '').trim();
+  const winTitle = (session.source?.sourceWindowTitle || '').trim();
+  if (repo && stage) {
+    return `${repo} · ${stage}`;
+  }
+  if (winTitle) return winTitle;
+  return repo || stage || 'AI Session';
+}
+
+export function extractAiSessionPreviewLines(
+  session: Pick<AiSquadSession, 'prompt' | 'errorMsg' | 'stage' | 'status'>,
+  maxLines = 2,
+  maxCharsPerLine = 96,
+): string[] {
+  const raw =
+    session.status === 'failed' && session.errorMsg?.trim()
+      ? session.errorMsg
+      : session.prompt?.trim()
+        ? session.prompt
+        : session.errorMsg?.trim()
+          ? session.errorMsg
+          : session.stage || '';
+
+  const lines = raw
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/^```[\w-]*\s*$/, '').trim())
+    .filter(Boolean);
+
+  return lines.slice(0, Math.max(1, maxLines)).map((line) =>
+    line.length > maxCharsPerLine ? `${line.slice(0, maxCharsPerLine - 1).trimEnd()}…` : line,
+  );
+}
+
+function escapeTomlString(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+function parseMcpCommandFromJson(
+  mcpConfigJson?: string,
+  fallbackBinaryPath?: string,
+): { command: string; args: string[] } {
+  const fallback = {
+    command: fallbackBinaryPath?.trim() || 'floatplan',
+    args: ['mcp'],
+  };
+  if (!mcpConfigJson?.trim()) return fallback;
+  try {
+    const parsed = JSON.parse(mcpConfigJson) as {
+      mcpServers?: Record<string, { command?: unknown; args?: unknown }>;
+    };
+    const servers = parsed?.mcpServers;
+    if (!servers || typeof servers !== 'object') return fallback;
+    const entry = servers['weilan-floating-todo'] ?? Object.values(servers)[0];
+    if (!entry || typeof entry !== 'object') return fallback;
+    const command =
+      typeof entry.command === 'string' && entry.command.trim()
+        ? entry.command.trim()
+        : fallback.command;
+    const args =
+      Array.isArray(entry.args) && entry.args.every((item) => typeof item === 'string')
+        ? (entry.args as string[])
+        : fallback.args;
+    return { command, args: args.length > 0 ? args : fallback.args };
+  } catch {
+    return fallback;
+  }
+}
+
+export function buildIdeMcpConfig(
+  ide: McpIdeTarget,
+  options?: {
+    mcpConfigJson?: string;
+    binaryPath?: string;
+  },
+): IdeMcpConfigSpec {
+  const { command, args } = parseMcpCommandFromJson(
+    options?.mcpConfigJson,
+    options?.binaryPath,
+  );
+
+  if (ide === 'codex') {
+    const argsToml = args.map((a) => `"${escapeTomlString(a)}"`).join(', ');
+    const snippet = [
+      '[mcp_servers.weilan-floating-todo]',
+      `command = "${escapeTomlString(command)}"`,
+      `args = [${argsToml}]`,
+      '',
+      '[mcp_servers.weilan-floating-todo.env]',
+      'FLOATPLAN_TOOL = "codex"',
+    ].join('\n');
+    return {
+      id: 'codex',
+      label: 'Codex',
+      configPathHint: '~/.codex/config.toml',
+      format: 'toml',
+      snippet,
+    };
+  }
+
+  const isClaude = ide === 'claude';
+  const snippet = JSON.stringify(
+    {
+      mcpServers: {
+        'weilan-floating-todo': {
+          command,
+          args,
+          env: {
+            FLOATPLAN_TOOL: ide,
+          },
+        },
+      },
+    },
+    null,
+    2,
+  );
+
+  const quotedCmd = command.includes(' ') ? `"${command}"` : command;
+  const cliCommand = isClaude
+    ? `claude mcp add weilan-floating-todo -- ${quotedCmd} ${args.join(' ')}`
+    : undefined;
+
+  return {
+    id: ide,
+    label: isClaude ? 'Claude Code' : 'Cursor',
+    configPathHint: isClaude ? '~/.claude.json / .mcp.json' : '~/.cursor/mcp.json',
+    format: 'json',
+    snippet,
+    cliCommand,
+  };
+}

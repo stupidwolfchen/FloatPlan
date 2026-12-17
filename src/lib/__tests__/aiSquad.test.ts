@@ -20,6 +20,11 @@ import {
   saveCustomAiTools,
   syncDiscoveredAiTools,
   upsertCustomAiTool,
+  buildAiSessionTitle,
+  buildAiStatusMeta,
+  buildIdeMcpConfig,
+  extractAiSessionPreviewLines,
+  formatAiElapsed,
 } from '../aiSquad';
 import { DEFAULT_APPEARANCE_PREFS } from '../appearance';
 
@@ -223,5 +228,121 @@ describe('AI Squad feature-dimension switches & arbitration', () => {
     expect(disconnected.connected).toBe(false);
     const afterDisconnect = await detectLocalAiTools();
     expect(afterDisconnect.find((t) => t.tool === 'cursor')?.connected).toBe(false);
+  });
+});
+
+describe('AI Supervisor HUD peek helpers & IDE MCP config builder', () => {
+  it('formats elapsed seconds cleanly across locales and edge cases', () => {
+    expect(formatAiElapsed(0, 'zh-CN')).toBe('0秒');
+    expect(formatAiElapsed(-5, 'en')).toBe('0s');
+    expect(formatAiElapsed(Number.NaN, 'en')).toBe('0s');
+    expect(formatAiElapsed(42, 'zh-CN')).toBe('42秒');
+    expect(formatAiElapsed(42, 'en')).toBe('42s');
+    expect(formatAiElapsed(120, 'zh-CN')).toBe('2m');
+    expect(formatAiElapsed(192, 'en')).toBe('3m 12s');
+    expect(formatAiElapsed(3905, 'zh-CN')).toBe('1h 05m');
+  });
+
+  it('builds localized status metadata and session titles', () => {
+    expect(buildAiStatusMeta('needs_approval', 'zh-CN')).toEqual({
+      label: '待确认',
+      tone: 'amber',
+    });
+    expect(buildAiStatusMeta('failed', 'en')).toEqual({
+      label: 'Failed',
+      tone: 'rose',
+    });
+    expect(
+      buildAiSessionTitle({
+        repo: 'FloatPlan',
+        stage: '等待确认执行 rm -rf dist',
+      }),
+    ).toBe('FloatPlan · 等待确认执行 rm -rf dist');
+    expect(
+      buildAiSessionTitle({
+        repo: '',
+        stage: '',
+        source: { sourceWindowTitle: 'Cursor — FloatPlan' },
+      }),
+    ).toBe('Cursor — FloatPlan');
+  });
+
+  it('extracts up to 2 clean preview lines and prioritizes errorMsg on failure', () => {
+    const lines = extractAiSessionPreviewLines({
+      status: 'needs_approval',
+      stage: '等待确认',
+      prompt: '\n```bash\n第一行：已修改 3 个文件\n\n第二行：请确认是否运行 npm test\n第三行不应出现\n',
+      errorMsg: null,
+    });
+    expect(lines).toEqual([
+      '第一行：已修改 3 个文件',
+      '第二行：请确认是否运行 npm test',
+    ]);
+
+    const failedLines = extractAiSessionPreviewLines({
+      status: 'failed',
+      stage: '测试阶段',
+      prompt: '原提示词',
+      errorMsg: 'TypeError: cannot read properties of undefined\n  at FocusCapsule.tsx:2180',
+    });
+    expect(failedLines).toEqual([
+      'TypeError: cannot read properties of undefined',
+      'at FocusCapsule.tsx:2180',
+    ]);
+
+    const truncated = extractAiSessionPreviewLines(
+      {
+        status: 'running',
+        stage: 'A'.repeat(120),
+        prompt: null,
+        errorMsg: null,
+      },
+      2,
+      20,
+    );
+    expect(truncated).toHaveLength(1);
+    expect(truncated[0].length).toBeLessThanOrEqual(20);
+    expect(truncated[0].endsWith('…')).toBe(true);
+  });
+
+  it('builds tailored MCP configs for Claude Code, Cursor, and Codex preserving binary path', () => {
+    const baseJson = JSON.stringify({
+      mcpServers: {
+        'weilan-floating-todo': {
+          command: '/Applications/Floating Todo.app/Contents/MacOS/Floating Todo',
+          args: ['mcp'],
+        },
+      },
+    });
+
+    const claude = buildIdeMcpConfig('claude', { mcpConfigJson: baseJson });
+    expect(claude.format).toBe('json');
+    expect(claude.configPathHint).toContain('.claude.json');
+    const claudeParsed = JSON.parse(claude.snippet);
+    expect(claudeParsed.mcpServers['weilan-floating-todo'].command).toBe(
+      '/Applications/Floating Todo.app/Contents/MacOS/Floating Todo',
+    );
+    expect(claudeParsed.mcpServers['weilan-floating-todo'].env.FLOATPLAN_TOOL).toBe('claude');
+    expect(claude.cliCommand).toContain('claude mcp add weilan-floating-todo -- ');
+
+    const cursor = buildIdeMcpConfig('cursor', { mcpConfigJson: baseJson });
+    expect(cursor.format).toBe('json');
+    expect(cursor.configPathHint).toBe('~/.cursor/mcp.json');
+    expect(JSON.parse(cursor.snippet).mcpServers['weilan-floating-todo'].env.FLOATPLAN_TOOL).toBe(
+      'cursor',
+    );
+    expect(cursor.cliCommand).toBeUndefined();
+
+    const codexWin = buildIdeMcpConfig('codex', {
+      binaryPath: 'C:\\Program Files\\Floating Todo\\Floating Todo.exe',
+    });
+    expect(codexWin.format).toBe('toml');
+    expect(codexWin.configPathHint).toBe('~/.codex/config.toml');
+    expect(codexWin.snippet).toContain('[mcp_servers.weilan-floating-todo]');
+    expect(codexWin.snippet).toContain(
+      'command = "C:\\\\Program Files\\\\Floating Todo\\\\Floating Todo.exe"',
+    );
+    expect(codexWin.snippet).toContain('args = ["mcp"]');
+    expect(codexWin.snippet).toContain('FLOATPLAN_TOOL = "codex"');
   });
 });
