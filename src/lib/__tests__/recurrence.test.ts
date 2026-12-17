@@ -56,8 +56,13 @@ describe('recurrence helpers', () => {
     expect(computeNextOccurrenceDate('2026-12-14', 'weekdays', '2026-12-14')).toBe('2026-12-15');
   });
 
-  it('advances weekly by 7 days', () => {
+  it('advances weekly by 7 days and preserves original weekday when completed overdue', () => {
+    // On-time: Friday 2026-12-11 -> Friday 2026-12-18
     expect(computeNextOccurrenceDate('2026-12-11', 'weekly', '2026-12-11')).toBe('2026-12-18');
+    // Overdue 2 days: Monday 2026-12-14 completed on Wednesday 2026-12-16 -> next Monday 2026-12-21
+    expect(computeNextOccurrenceDate('2026-12-14', 'weekly', '2026-12-16')).toBe('2026-12-21');
+    // Overdue 7 days: Monday 2026-12-14 completed on Monday 2026-12-21 -> next Monday 2026-12-28
+    expect(computeNextOccurrenceDate('2026-12-14', 'weekly', '2026-12-21')).toBe('2026-12-28');
   });
 
   it('matches future calendar dates for daily, weekdays, and weekly rules', () => {

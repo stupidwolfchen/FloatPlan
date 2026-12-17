@@ -9,7 +9,6 @@ import {
   ChevronRight,
   Coffee,
   Compass,
-  Download,
   ListTodo,
   Lock,
   Minimize2,
@@ -84,7 +83,6 @@ const CalendarView = React.lazy(() =>
 );
 import { CapacityBar } from './panel/CapacityBar';
 import { FocusedStrip } from './panel/FocusedStrip';
-import { downloadTasksIcs } from '../lib/icsExport';
 import { RolloverBanner } from './panel/RolloverBanner';
 import { resolveTaskScheduleUpdate } from '../lib/taskSchedule';
 import { PRIORITY_BADGE, TaskCard, type TaskEditDraft } from './panel/TaskCard';
@@ -1109,30 +1107,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             {/* Expandable 2-Tile Bento Rhythm Drawer (Daily Focused Duration + Completed Constellation + Capacity Guard) */}
             <div className="fp-accordion shrink-0" data-open={rhythmOpen ? 'true' : 'false'}>
               <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5">
-                  <div className="flex-1 min-w-0">
-                    <CapacityBar capacity={dailyCapacity} locale={locale} />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      downloadTasksIcs(todayTasks, `floatplan-${logicalToday}.ics`, {
-                        calendarName: isZh ? `微澜待办 ${logicalToday}` : `FloatPlan ${logicalToday}`,
-                      });
-                    }}
-                    disabled={todayTasks.length === 0}
-                    className="shrink-0 inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-medium border transition-colors hover:bg-[var(--fp-card-subtle)] disabled:opacity-40"
-                    style={{
-                      backgroundColor: 'var(--fp-card-subtle)',
-                      borderColor: 'var(--fp-border)',
-                      color: 'var(--fp-text-2)',
-                    }}
-                    title={isZh ? '导出今日任务为标准 .ics 日历文件' : 'Export today tasks to .ics calendar'}
-                  >
-                    <Download className="w-3 h-3" />
-                    <span>.ics</span>
-                  </button>
-                </div>
+                <CapacityBar capacity={dailyCapacity} locale={locale} />
                 <div className="grid grid-cols-2 gap-2 pb-0.5">
                   {/* Left Tile: Daily Focused Duration Ring + Rhythm Bars */}
                   <div

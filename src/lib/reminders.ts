@@ -25,7 +25,12 @@ export function collectDueReminders(
 ): ReminderAlert[] {
   const nowMs = now.getTime();
   const minuteBucket = Math.floor(nowMs / 60_000);
-  const candidates: Array<{ task: Task; leadMin: number; kind: 'due' | 'start' }> = [];
+  const candidates: Array<{
+    task: Task;
+    leadMin: number;
+    kind: 'due' | 'start';
+    dedupeKey: string;
+  }> = [];
 
   for (const task of tasks) {
     if (task.status !== 'pending') continue;
@@ -36,10 +41,12 @@ export function collectDueReminders(
         const diffMin = (dueMs - nowMs) / 60_000;
         const threshold = task.priority === 'P0' ? 10 : task.priority === 'P1' ? 15 : 0;
         if (!(threshold === 0 && diffMin > 0) && diffMin <= threshold && diffMin >= -180) {
-          const phase = diffMin <= 0 ? 'overdue' : 'upcoming';
+          const isOverdue = diffMin <= 0;
+          const phase = isOverdue ? 'overdue' : 'upcoming';
           const dedupeKey = `${task.id}:${phase}:${Math.floor(dueMs / 60_000)}`;
           if (!notifiedKeys.has(dedupeKey)) {
-            candidates.push({ task, leadMin: Math.round(diffMin), kind: 'due' });
+            const leadMin = isOverdue ? Math.floor(diffMin) : Math.ceil(diffMin);
+            candidates.push({ task, leadMin, kind: 'due', dedupeKey });
           }
         }
       }
@@ -52,7 +59,8 @@ export function collectDueReminders(
         if (diffMin <= 5 && diffMin >= -10) {
           const dedupeKey = `${task.id}:start:${Math.floor(startMs / 60_000)}`;
           if (!notifiedKeys.has(dedupeKey)) {
-            candidates.push({ task, leadMin: Math.round(diffMin), kind: 'start' });
+            const leadMin = diffMin <= 0 ? Math.floor(diffMin) : Math.ceil(diffMin);
+            candidates.push({ task, leadMin, kind: 'start', dedupeKey });
           }
         }
       }
@@ -61,15 +69,8 @@ export function collectDueReminders(
 
   if (candidates.length === 0) return [];
 
-  for (const { task, leadMin, kind } of candidates) {
-    if (kind === 'due' && task.dueAt) {
-      const dueMs = Date.parse(task.dueAt);
-      const phase = leadMin <= 0 ? 'overdue' : 'upcoming';
-      notifiedKeys.add(`${task.id}:${phase}:${Math.floor(dueMs / 60_000)}`);
-    } else if (kind === 'start' && task.startAt) {
-      const startMs = Date.parse(task.startAt);
-      notifiedKeys.add(`${task.id}:start:${Math.floor(startMs / 60_000)}`);
-    }
+  for (const { dedupeKey } of candidates) {
+    notifiedKeys.add(dedupeKey);
   }
 
   const hasP0 = candidates.some(

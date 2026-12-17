@@ -342,20 +342,28 @@ export function getAiToolLabel(tool: string): string {
   return BUILTIN_AI_TOOL_LABELS[key] ?? formatAiToolDisplayName(tool);
 }
 
+export interface UniversalToolSnippetOptions {
+  apiToken?: string;
+  binaryPath?: string;
+}
+
 export function buildUniversalToolSnippets(
   toolInput: string,
   displayName?: string,
   apiPort = 21740,
+  options?: UniversalToolSnippetOptions,
 ): UniversalToolSnippets {
   const slug = normalizeAiToolSlug(toolInput) || 'my-agent';
   const label = (displayName && displayName.trim()) || formatAiToolDisplayName(slug);
   const endpoint = `http://127.0.0.1:${apiPort}/api/v1/agents/event`;
+  const command = options?.binaryPath?.trim() || 'floatplan';
+  const token = options?.apiToken?.trim() || '<YOUR_API_TOKEN>';
 
   const mcpJson = JSON.stringify(
     {
       mcpServers: {
         'weilan-floating-todo': {
-          command: 'floatplan',
+          command,
           args: ['mcp'],
           env: {
             FLOATPLAN_TOOL: slug,
@@ -375,9 +383,9 @@ export function buildUniversalToolSnippets(
     status: 'running',
   });
 
-  const httpCurl = `curl -sS -X POST ${endpoint} \\\n  -H "Content-Type: application/json" \\\n  -d '${payload}'`;
+  const httpCurl = `curl -sS -X POST ${endpoint} \\\n  -H "Authorization: Bearer ${token}" \\\n  -H "Content-Type: application/json" \\\n  -d '${payload}'`;
 
-  const shellHook = `# 在任意 AI CLI / 自动化脚本执行前后触发微澜胶囊状态\ncurl -sS -X POST ${endpoint} -H "Content-Type: application/json" -d '{"sessionId":"'${slug}'-'$$'","tool":"${slug}","repo":"'"$(basename "$PWD")"'","stage":"等待确认","status":"needs_approval"}' >/dev/null 2>&1 || true`;
+  const shellHook = `# 在任意 AI CLI / 自动化脚本执行前后触发微澜胶囊状态\ncurl -sS -X POST ${endpoint} -H "Authorization: Bearer ${token}" -H "Content-Type: application/json" -d '{"sessionId":"'${slug}'-'$$'","tool":"${slug}","repo":"'"$(basename "$PWD")"'","stage":"等待确认","status":"needs_approval"}' >/dev/null 2>&1 || true`;
 
   return { mcpJson, httpCurl, shellHook };
 }
@@ -567,7 +575,7 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
         id: 'claude-code',
         tool: 'claude',
         name: 'Claude Code',
-        configPath: '~/.claude/settings.json',
+        configPath: '~/.claude.json',
         integrationMode: 'Hooks + MCP',
         installed: true,
         connected: webConnected.has('claude'),

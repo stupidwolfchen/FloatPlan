@@ -1267,7 +1267,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               <AiSquadSettingsCard
                 locale={locale}
                 aiApiEnabled={settings.aiApiEnabled}
-                apiPort={settings.aiApiPort}
+                apiPort={aiInfo?.port ?? settings.aiApiPort}
+                apiToken={aiInfo?.token || settings.aiApiToken}
+                binaryPath={aiInfo?.binaryPath}
               />
             </section>
 

@@ -46,7 +46,15 @@ fn next_recurrence_date(scheduled_date: &str, rule: &str, today_date: &str) -> O
             }
         }
         "weekly" => {
-            date += Duration::days(7);
+            if let Ok(scheduled) = NaiveDate::parse_from_str(scheduled_date, "%Y-%m-%d") {
+                let target_wd = scheduled.weekday().num_days_from_monday() as i64;
+                let base_wd = date.weekday().num_days_from_monday() as i64;
+                let raw_delta = (target_wd - base_wd + 7) % 7;
+                let delta = if raw_delta == 0 { 7 } else { raw_delta };
+                date += Duration::days(delta);
+            } else {
+                date += Duration::days(7);
+            }
         }
         _ => return None,
     }
@@ -460,11 +468,21 @@ pub struct UpdateTaskInput {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DailyFocusLog {
+    pub logical_date: String,
+    pub focused_sec: i64,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ExportPayload {
     pub version: u32,
     pub exported_at: String,
     pub settings: Settings,
     pub tasks: Vec<Task>,
+    #[serde(default)]
+    pub daily_focus_logs: Vec<DailyFocusLog>,
 }
 
 pub struct Database {
@@ -2035,11 +2053,30 @@ impl Database {
             tasks.push(task);
         }
 
+        let mut focus_stmt = self
+            .conn
+            .prepare("SELECT logical_date, focused_sec, updated_at FROM daily_focus_logs ORDER BY logical_date ASC")
+            .map_err(|e| format!("prepare daily focus export: {e}"))?;
+        let focus_rows = focus_stmt
+            .query_map([], |row| {
+                Ok(DailyFocusLog {
+                    logical_date: row.get(0)?,
+                    focused_sec: row.get(1)?,
+                    updated_at: row.get(2)?,
+                })
+            })
+            .map_err(|e| format!("query daily focus export: {e}"))?;
+        let mut daily_focus_logs = Vec::new();
+        for r in focus_rows {
+            daily_focus_logs.push(r.map_err(|e| format!("read daily focus export row: {e}"))?);
+        }
+
         let payload = ExportPayload {
             version: 1,
             exported_at: Utc::now().to_rfc3339(),
             settings: self.get_settings()?,
             tasks,
+            daily_focus_logs,
         };
         serde_json::to_string_pretty(&payload).map_err(|e| format!("serialize export: {e}"))
     }
@@ -2200,6 +2237,28 @@ impl Database {
                 .map_err(|e| format!("import subtask: {e}"))?;
             }
             imported += 1;
+        }
+
+        for log in &payload.daily_focus_logs {
+            if log.logical_date.trim().is_empty() || log.focused_sec < 0 {
+                continue;
+            }
+            let updated_at = if log.updated_at.trim().is_empty() {
+                Utc::now().to_rfc3339()
+            } else {
+                log.updated_at.clone()
+            };
+            tx.execute(
+                "
+                INSERT INTO daily_focus_logs (logical_date, focused_sec, updated_at)
+                VALUES (?1, ?2, ?3)
+                ON CONFLICT(logical_date) DO UPDATE SET
+                    focused_sec = excluded.focused_sec,
+                    updated_at = excluded.updated_at
+                ",
+                params![log.logical_date.trim(), log.focused_sec, updated_at],
+            )
+            .map_err(|e| format!("import daily focus log: {e}"))?;
         }
 
         tx.commit().map_err(|e| format!("commit import: {e}"))?;
@@ -2837,5 +2896,35 @@ mod tests {
         assert_eq!(defaults[0].quiet_ranges.len(), 1);
         assert_eq!(defaults[0].quiet_ranges[0].start_time, "12:00");
         assert_eq!(defaults[0].quiet_ranges[0].end_time, "13:30");
+    }
+
+    #[test]
+    fn overdue_weekly_recurrence_preserves_original_weekday() {
+        // 2026-12-14 is Monday; completed on Wednesday 2026-12-16 -> next Monday 2026-12-21
+        assert_eq!(
+            next_recurrence_date("2026-12-14", "weekly", "2026-12-16").as_deref(),
+            Some("2026-12-21")
+        );
+        // Completed exactly 7 days late on Monday 2026-12-21 -> next Monday 2026-12-28
+        assert_eq!(
+            next_recurrence_date("2026-12-14", "weekly", "2026-12-21").as_deref(),
+            Some("2026-12-28")
+        );
+    }
+
+    #[test]
+    fn export_and_import_json_preserves_daily_focus_logs() {
+        let db = Database::open_in_memory(None).expect("open db");
+        db.conn
+            .execute(
+                "INSERT INTO daily_focus_logs (logical_date, focused_sec, updated_at) VALUES (?1, ?2, ?3)",
+                params!["2026-12-15", 3600_i64, "2026-12-15T18:00:00Z"],
+            )
+            .expect("seed focus log");
+
+        let exported = db.export_json().expect("export json");
+        let mut db2 = Database::open_in_memory(None).expect("open db2");
+        db2.import_json(&exported).expect("import json");
+        assert_eq!(db2.get_daily_focused_sec("2026-12-15"), 3600);
     }
 }

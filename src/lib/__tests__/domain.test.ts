@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AppSnapshot, PeriodicReminder, Settings, Task } from '../../types';
 import { resolveLocale } from '../i18n';
-import { detectClipboardSnippet, getLogicalDateString, parseQuickCaptureInput, removeTimeTokensFromInput, replacePriorityTokenInInput } from '../nlp';
+import { detectClipboardSnippet, getLogicalDateString, parseQuickCaptureInput,
+  replaceRecurrenceTokenInInput, removeTimeTokensFromInput, replacePriorityTokenInInput } from '../nlp';
 import {
   evaluatePeriodicReminders,
   isWithinActiveWindow,
@@ -613,5 +614,71 @@ describe('Periodic reminders and menu bar title', () => {
     // At 04:20 local time, active segment since 04:00 rollover boundary is 20m = 1200s
     const now = new Date('2026-12-14T04:20:00');
     expect(computeTodayFocusedSec(snapshot, now)).toBe(300 + 1200);
+  });
+});
+
+describe('regression fixes: reminders & NLP edge cases', () => {
+  it('does not fire duplicate overdue alerts within 30s before dueAt', () => {
+    const due = new Date('2026-12-17T14:00:00.000Z');
+    const task: Task = {
+      id: 'rem-30s',
+      title: '交周报',
+      priority: 'P0',
+      estimatedMin: 30,
+      startAt: null,
+      dueAt: due.toISOString(),
+      notes: null,
+      scheduledDate: '2026-12-17',
+      recurrence: null,
+      status: 'pending',
+      isFocused: false,
+      focusStartedAt: null,
+      actualSec: 0,
+      manualOrder: 0,
+      createdAt: '2026-12-17T08:00:00.000Z',
+      updatedAt: '2026-12-17T08:00:00.000Z',
+      completedAt: null,
+      deletedAt: null,
+      subtasks: [],
+    };
+    const notified = new Set<string>();
+    const t1 = collectDueReminders([task], notified, new Date(due.getTime() - 25_000), 'zh-CN');
+    const t2 = collectDueReminders([task], notified, new Date(due.getTime() - 15_000), 'zh-CN');
+    const t3 = collectDueReminders([task], notified, new Date(due.getTime() - 5_000), 'zh-CN');
+    expect(t1).toHaveLength(1);
+    expect(t1[0].body).toContain('将在 1 分钟后到期');
+    expect(t2).toHaveLength(0);
+    expect(t3).toHaveLength(0);
+
+    // Once actually overdue, overdue alert fires once
+    const tOver = collectDueReminders([task], notified, new Date(due.getTime() + 10_000), 'zh-CN');
+    expect(tOver).toHaveLength(1);
+    expect(tOver[0].body).toContain('已到达或超过截止时间');
+  });
+
+  it('parses Chinese meridiem + colon time (下午3:30 / 明天晚上8:30) as PM and strips meridiem', () => {
+    const now = new Date('2026-12-17T10:00:00');
+    const p1 = parseQuickCaptureInput('下午3:30 需求评审', now, 4, 'zh-CN');
+    expect(p1.title).toBe('需求评审');
+    expect(p1.timeLabel).toBe('15:30');
+
+    const p2 = parseQuickCaptureInput('明天晚上8:30 上线', now, 4, 'zh-CN');
+    expect(p2.title).toBe('上线');
+    expect(p2.timeLabel).toBe('明天 20:30');
+  });
+
+  it('cleanly replaces or removes weekly-with-weekday recurrence tokens (每周三 / every monday)', () => {
+    expect(replaceRecurrenceTokenInInput('每周三 架构评审', 'daily', 'zh-CN')).toEqual({
+      text: '每日 架构评审',
+      replaced: true,
+    });
+    expect(replaceRecurrenceTokenInInput('每周三 架构评审', null, 'zh-CN')).toEqual({
+      text: '架构评审',
+      replaced: true,
+    });
+    expect(replaceRecurrenceTokenInInput('every monday standup', 'daily', 'en')).toEqual({
+      text: 'Daily standup',
+      replaced: true,
+    });
   });
 });

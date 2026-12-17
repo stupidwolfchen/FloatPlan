@@ -1479,6 +1479,10 @@ pub fn run() {
             api_server.set_activity_handler(Arc::new(move |payload| {
                 let _ = app_handle_for_activity.emit("ai-activity", payload);
             }));
+            let app_handle_for_squad = app.handle().clone();
+            api_server.set_ai_squad_handler(Arc::new(move |payload| {
+                let _ = app_handle_for_squad.emit("ai-squad-updated", payload);
+            }));
             if let Err(e) = api_server.sync(&initial_settings) {
                 eprintln!("AI API server startup warning: {e}");
             }

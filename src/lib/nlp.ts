@@ -143,7 +143,7 @@ export function removeTimeTokensFromInput(raw: string): string {
     ' ',
   );
   cleaned = cleaned.replace(
-    /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(?<![\d:])(([01]?\d|2[0-3])[:：]([0-5]\d))(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])(?![:\d])/g,
+    /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(?<![\d:])((早上|上午|中午|下午|晚上)?([01]?\d|2[0-3])[:：]([0-5]\d)(?:之前|前)?)(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])(?![:\d])/g,
     ' ',
   );
   return cleaned.replace(/\s{2,}/g, ' ').trim();
@@ -279,10 +279,16 @@ export function replaceRecurrenceTokenInInput(
 ): { text: string; replaced: boolean } {
   let replaced = false;
   const replacement = nextRule ? formatRecurrenceLabel(nextRule, locale) : ' ';
-  const updated = raw.replace(RECURRENCE_TOKEN_PATTERN, () => {
+  let updated = raw.replace(WEEKLY_WITH_WEEKDAY_PATTERN, () => {
     replaced = true;
     return replacement;
   });
+  if (!replaced) {
+    updated = updated.replace(RECURRENCE_TOKEN_PATTERN, () => {
+      replaced = true;
+      return replacement;
+    });
+  }
   if (!replaced) {
     return { text: raw, replaced: false };
   }
@@ -557,14 +563,23 @@ export function parseQuickCaptureInput(
     );
 
     text = text.replace(
-      /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(?<![\d:])(([01]?\d|2[0-3])[:：]([0-5]\d))(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])(?![:\d])/g,
-      (full, tokenRaw: string, hh: string, mm: string) => {
+      /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(?<![\d:])((早上|上午|中午|下午|晚上)?([01]?\d|2[0-3])[:：]([0-5]\d)(?:之前|前)?)(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])(?![:\d])/g,
+      (full, tokenRaw: string, meridiem: string | undefined, hhStr: string, mmStr: string) => {
         const tokenId = `timeRange:${tokenRaw}`;
         if (ignoredTokens?.has(tokenId)) {
           return full;
         }
-        targetHours = parseInt(hh, 10);
-        targetMinutes = parseInt(mm, 10);
+        let hh = parseInt(hhStr, 10);
+        if (
+          ((meridiem === '下午' || meridiem === '晚上') ||
+            (!meridiem && defaultPeriodHours !== null && defaultPeriodHours >= 12)) &&
+          hh < 12
+        ) {
+          hh += 12;
+        }
+        const mm = parseInt(mmStr, 10);
+        targetHours = hh;
+        targetMinutes = mm;
         timeToken = {
           id: tokenId,
           kind: 'timeRange',
