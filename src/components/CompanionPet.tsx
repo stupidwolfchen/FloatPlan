@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   PET_ACCESSORIES,
   PET_VARIANTS,
+  earnPetRippleEnergy,
   saveAppearancePrefs,
   subscribePetEvent,
   type PetAccessoryId,
@@ -31,8 +32,8 @@ export function resolvePetMilestone(focusedSec: number): PetMilestone {
 }
 
 /**
- * Derive automatic mood from current focus & time context.
- * Priority: celebrating > feeding > reminder > ai_waiting > overdue > focusing > paused > sleepy > idle
+ * Derive automatic mood from current focus & time context (#69).
+ * Priority: celebrating > feeding > reminder > ai_waiting > focusing > paused > overdue > sleepy > idle
  */
 export function resolveAutoPetMood(params: {
   isFocusing: boolean;
@@ -48,12 +49,55 @@ export function resolveAutoPetMood(params: {
   if (params.isFeeding) return 'feeding';
   if (params.hasReminder) return 'reminder';
   if (params.hasAiWaiting) return 'ai_waiting';
-  if (params.hasOverdue) return 'overdue';
   if (params.isFocusing) return 'focusing';
   if (params.isPaused) return 'paused';
+  if (params.hasOverdue) return 'overdue';
   const hour = (params.now ?? new Date()).getHours();
   if (hour >= 22 || hour < 6) return 'sleepy';
   return 'idle';
+}
+
+/** Real-time-aligned shift/switch greeting (#70). */
+export function getPetShiftGreeting(
+  variant: PetVariantId,
+  locale: ResolvedLocale,
+  now: Date = new Date(),
+  petName?: string,
+): string {
+  const isZh = locale === 'zh-CN';
+  const phase = resolvePetTimePhase(now);
+  const name = getPetDisplayName(variant, locale, petName);
+
+  const phaseZh: Record<PetTimePhase, string> = {
+    morning: '早安晨光正好',
+    day: '上午思路清透',
+    noon: '午间慢半拍',
+    afternoon: '午后茶歇时分',
+    evening: '傍晚余晖温柔',
+    night: '夜深灯火轻柔',
+  };
+  const phaseEn: Record<PetTimePhase, string> = {
+    morning: 'Good morning',
+    day: 'Bright morning',
+    noon: 'Midday breather',
+    afternoon: 'Afternoon flow',
+    evening: 'Calm evening',
+    night: 'Late night',
+  };
+
+  if (variant === 'otter') {
+    return isZh
+      ? `${phaseZh[phase]}，我（${name}）拎着小灯来接班啦`
+      : `${phaseEn[phase]} — ${name} checking in with the warm lantern`;
+  }
+  if (variant === 'cat') {
+    return isZh
+      ? `${phaseZh[phase]}，我（${name}）伸个懒腰来陪你啦喵`
+      : `${phaseEn[phase]} — ${name} stretched in to cheer you on~`;
+  }
+  return isZh
+    ? `${phaseZh[phase]}，我（${name}）来为你守着安静水面啦`
+    : `${phaseEn[phase]} — ${name} keeping the water calm beside you`;
 }
 
 export function getPetDisplayName(
@@ -1434,12 +1478,20 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
   const streakCountRef = useRef(0);
   const streakResetRef = useRef<number | null>(null);
   const prevVariantRef = useRef<PetVariantId>(variant);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
+  const lastManualFeedRef = useRef(0);
+  const [bubbleHint, setBubbleHint] = useState<string | null>(null);
 
-  const showTransientBubble = (text: string, durationMs: number = 3200) => {
+  const showTransientBubble = (text: string, durationMs: number = 3200, hint?: string | null) => {
     if (!showBubble || quiet) return;
     setBubbleText(text);
+    setBubbleHint(hint ?? null);
     if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
-    bubbleTimerRef.current = window.setTimeout(() => setBubbleText(null), durationMs);
+    bubbleTimerRef.current = window.setTimeout(() => {
+      setBubbleText(null);
+      setBubbleHint(null);
+    }, durationMs);
   };
 
   const triggerTransientMood = (nextMood: PetMood, durationMs: number = 1400) => {
@@ -1455,26 +1507,15 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
       if (eggTimerRef.current) window.clearTimeout(eggTimerRef.current);
       if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
       if (streakResetRef.current) window.clearTimeout(streakResetRef.current);
+      if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
     };
   }, []);
 
-  // Shift-change toast when auto-rotation changes pet variant (#61)
+  // Shift-change toast aligned to real current time (#61, #70)
   useEffect(() => {
     if (prevVariantRef.current !== variant) {
       prevVariantRef.current = variant;
-      const name = getPetDisplayName(variant, locale, petName);
-      const shiftMsg = isZh
-        ? variant === 'otter'
-          ? `夜深了，${name}拎着小提灯来接班啦`
-          : variant === 'cat'
-            ? `午后时光，${name}伸个懒腰来陪你啦`
-            : `晨光清透，${name}来为你守着水面啦`
-        : variant === 'otter'
-          ? `Night shift — ${name} arrived with a warm lantern`
-          : variant === 'cat'
-            ? `Afternoon shift — ${name} stretched in to cheer you on`
-            : `Morning shift — ${name} is keeping the water calm`;
-      showTransientBubble(shiftMsg, 3600);
+      showTransientBubble(getPetShiftGreeting(variant, locale, new Date(), petName), 3400);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variant]);
@@ -1497,6 +1538,9 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
       } else if (ev.kind === 'all_done') {
         triggerTransientMood('celebrating', 2400);
         showTransientBubble(getPetLine(variant, 'celebrating', locale, Date.now()), 4000);
+      } else if (ev.kind === 'paused') {
+        triggerTransientMood('paused', 2200);
+        showTransientBubble(getPetLine(variant, 'paused', locale, Date.now()), 2800);
       } else if (ev.kind === 'subtask_done') {
         triggerTransientMood('feeding', 1100);
         showTransientBubble(getPetLine(variant, 'feeding', locale, Date.now()), 2600);
@@ -1537,8 +1581,49 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
     return `${displayName} · ${line}`;
   }, [variant, effectiveMood, locale, tapCount, focusedSec, petName, displayName]);
 
+  const handlePointerDown = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    longPressTriggeredRef.current = false;
+    if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTriggeredRef.current = true;
+      triggerTransientMood('feeding', 1300);
+      const nowMs = Date.now();
+      const canEarn = nowMs - lastManualFeedRef.current >= 15000;
+      if (canEarn) {
+        lastManualFeedRef.current = nowMs;
+        const { total } = earnPetRippleEnergy(1);
+        showTransientBubble(
+          isZh
+            ? `咕噜喝下一滴涟漪水！能量 +1（共 ${total} 滴）`
+            : `Gulp~ sipped a droplet! Ripple +1 (${total} total)`,
+          3000,
+        );
+      } else {
+        showTransientBubble(
+          isZh
+            ? '咕噜～喝饱啦，完成任务或子步骤也能投喂我哦'
+            : 'All hydrated~ finish a task or subtask to feed me more!',
+          2800,
+        );
+      }
+    }, 480);
+  };
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
   const handlePat = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      return;
+    }
     const nextTap = tapCount + 1;
     setTapCount(nextTap);
 
@@ -1559,8 +1644,8 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
       eggTimerRef.current = window.setTimeout(() => setEasterEgg('none'), 1200);
       showTransientBubble(
         isZh
-          ? `哈欠～再摸${displayName}就要撸秃啦`
-          : `*Yawn* Too many pats… ${displayName} needs a tiny nap`,
+          ? '哈欠～再摸我就要撸秃啦，先歇五秒'
+          : '*Yawn* Too many pats… I need a tiny nap!',
         3200,
       );
       return;
@@ -1573,22 +1658,38 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
       eggTimerRef.current = window.setTimeout(() => setEasterEgg('none'), 700);
       showTransientBubble(
         isZh
-          ? `转个圈圈！${displayName}为你充能完成`
-          : `Happy spin! ${displayName} is cheering you on`,
+          ? '转个圈圈！我已经为你充好电啦'
+          : 'Happy spin! All charged up to cheer you on',
         2800,
       );
       return;
     }
 
+    let hint: string | null = null;
+    try {
+      if (localStorage.getItem('fp_pet_gesture_hint_seen') !== '1') {
+        localStorage.setItem('fp_pet_gesture_hint_seen', '1');
+        hint = isZh
+          ? '双击贴贴 · 长按投喂 +1 涟漪 · 右键设置'
+          : 'Double-tap pat · Hold to feed · Right-click menu';
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
     triggerTransientMood('petted', 1200);
-    showTransientBubble(getPetLine(variant, 'petted', locale, nextTap, { focusedSec, petName }), 2800);
+    showTransientBubble(
+      getPetLine(variant, 'petted', locale, nextTap, { focusedSec, petName }),
+      hint ? 4200 : 2800,
+      hint,
+    );
   };
 
   const handleDoubleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     triggerTransientMood('celebrating', 1400);
     showTransientBubble(
-      isZh ? `双倍贴贴！${displayName}蹦起来给你比心` : `Double pat! ${displayName} hopped with joy`,
+      isZh ? '双倍贴贴！我蹦起来给你比心啦～' : 'Double pat! I hopped up to send you a heart~',
       2800,
     );
   };
@@ -1622,7 +1723,10 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
         onClick={handlePat}
         onDoubleClick={handleDoubleClick}
         onContextMenu={handleContextMenu}
-        onPointerDown={(e) => e.stopPropagation()}
+        onPointerDown={handlePointerDown}
+        onPointerUp={cancelLongPress}
+        onPointerLeave={cancelLongPress}
+        onPointerCancel={cancelLongPress}
         title={tooltip}
         aria-label={isZh ? `互动陪伴宠物：${displayName}（右键更多选项）` : `Companion pet: ${displayName} (right-click for options)`}
         className="inline-flex items-center justify-center rounded-lg p-0.5 transition-transform active:scale-90 hover:scale-110 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--fp-accent)] cursor-pointer"
@@ -1637,28 +1741,45 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
         />
       </button>
 
-      {/* Non-occluding speech bubble positioned cleanly below pet (#62) */}
-      {showBubble && bubbleText && !quiet && (
-        <span
-          role="status"
-          className={`pointer-events-none absolute top-full mt-2 z-50 w-max max-w-[216px] rounded-xl px-2.5 py-1.5 text-[10.5px] leading-snug shadow-lg fp-surface-enter ${
-            bubbleAlign === 'left' ? 'left-0' : 'right-0'
-          }`}
-          style={{
-            backgroundColor: 'rgba(var(--fp-surface-rgb), 0.97)',
-            border: '1px solid var(--fp-accent-border)',
-            color: 'var(--fp-text)',
-          }}
-        >
-          <span
-            className="font-semibold mr-1"
-            style={{ color: 'var(--fp-accent)' }}
-          >
-            {displayName}
-          </span>
-          {bubbleText}
-        </span>
-      )}
+      {/* Non-occluding floating toast pill docked cleanly at bottom of panel (never covers tabs or Settings header, #70) */}
+      {showBubble &&
+        bubbleText &&
+        !quiet &&
+        (() => {
+          const panelHost =
+            typeof document !== 'undefined' ? document.getElementById('fp-main-panel-card') : null;
+          const bubbleNode = (
+            <div
+              role="status"
+              className={
+                panelHost
+                  ? 'pointer-events-none absolute bottom-[52px] left-1/2 -translate-x-1/2 z-20 w-max max-w-[312px] rounded-2xl px-3 py-1.5 text-[11px] leading-snug shadow-lg fp-surface-enter'
+                  : `pointer-events-none absolute top-full mt-1.5 z-20 w-max max-w-[224px] rounded-xl px-2.5 py-1.5 text-[10.5px] leading-snug shadow-lg fp-surface-enter ${
+                      bubbleAlign === 'left' ? 'left-0' : 'right-0'
+                    }`
+              }
+              style={{
+                backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
+                border: '1px solid var(--fp-accent-border)',
+                color: 'var(--fp-text)',
+                backdropFilter: 'blur(10px)',
+              }}
+            >
+              <div>
+                <span className="font-semibold mr-1" style={{ color: 'var(--fp-accent)' }}>
+                  {displayName}
+                </span>
+                {bubbleText}
+              </div>
+              {bubbleHint && (
+                <div className="text-[9.5px] mt-0.5 opacity-70" style={{ color: 'var(--fp-text-3)' }}>
+                  {bubbleHint}
+                </div>
+              )}
+            </div>
+          );
+          return panelHost ? createPortal(bubbleNode, panelHost) : bubbleNode;
+        })()}
 
       {/* Right-click quick context menu (#61) */}
       {menuPos &&

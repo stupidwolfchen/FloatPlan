@@ -123,6 +123,7 @@ export interface AppearancePrefs {
   petName: string;
   petAccessory: PetAccessoryId;
   petRippleEnergy: number;
+  reduceMotion: boolean;
   aiSquadEnabled: boolean;
   aiSquadCapsuleHud: boolean;
   aiSquadGroupByRepo: boolean;
@@ -327,6 +328,7 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   petName: '',
   petAccessory: 'none',
   petRippleEnergy: 0,
+  reduceMotion: false,
   aiSquadEnabled: true,
   aiSquadCapsuleHud: true,
   aiSquadGroupByRepo: true,
@@ -426,6 +428,7 @@ export function applyAppearanceToDom(prefs: AppearancePrefs): {
   root.setAttribute('data-theme', resolved.themeId);
   root.setAttribute('data-theme-mode', resolved.isDark ? 'dark' : 'light');
   root.setAttribute('data-font', prefs.fontPreset);
+  root.setAttribute('data-reduce-motion', prefs.reduceMotion ? 'true' : 'false');
   root.style.colorScheme = resolved.isDark ? 'dark' : 'light';
 
   const stacks = resolveFontStacks(prefs);
@@ -621,7 +624,7 @@ export function isPrioritySelected(
 const PET_EVENT_NAME = 'floatplan-pet-event';
 
 export interface PetReactionEvent {
-  kind: 'task_done' | 'subtask_done' | 'all_done' | 'accessory_unlocked' | 'shift_change';
+  kind: 'task_done' | 'subtask_done' | 'all_done' | 'accessory_unlocked' | 'shift_change' | 'paused';
   taskTitle?: string;
   rippleGain?: number;
   accessoryId?: PetAccessoryId;

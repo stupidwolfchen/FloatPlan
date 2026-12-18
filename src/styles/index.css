@@ -1827,3 +1827,25 @@ input:focus-visible {
     animation: none !important;
   }
 }
+
+[data-reduce-motion="true"] .fp-pet-float,
+[data-reduce-motion="true"] .fp-pet-focus,
+[data-reduce-motion="true"] .fp-pet-hop,
+[data-reduce-motion="true"] .fp-pet-wiggle,
+[data-reduce-motion="true"] .fp-pet-sleep,
+[data-reduce-motion="true"] .fp-pet-petted,
+[data-reduce-motion="true"] .fp-pet-blink,
+[data-reduce-motion="true"] .fp-pet-tail,
+[data-reduce-motion="true"] .fp-pet-heart,
+[data-reduce-motion="true"] .fp-pet-morning-stretch,
+[data-reduce-motion="true"] .fp-pet-spin,
+[data-reduce-motion="true"] .fp-pet-yawn,
+[data-reduce-motion="true"] .fp-pet-feed,
+[data-reduce-motion="true"] .fp-pet-drop,
+[data-reduce-motion="true"] .fp-pet-sign-bob,
+[data-reduce-motion="true"] .fp-pet-stretch,
+[data-reduce-motion="true"] .fp-surface-enter,
+[data-reduce-motion="true"] .fp-spring-enter {
+  animation: none !important;
+  transition-duration: 0.01ms !important;
+}

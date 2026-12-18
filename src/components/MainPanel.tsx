@@ -32,6 +32,7 @@ import { useAnimatedPresence } from '../lib/useAnimatedPresence';
 import {
   getPriorityOptions,
   isPrioritySelected,
+  dispatchPetEvent,
   getUnlockedPetAccessories,
   loadAppearancePrefs,
   resolveActivePetVariant,
@@ -252,6 +253,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [petName, setPetName] = useState<string>(
     () => loadAppearancePrefs().petName ?? '',
   );
+  const [reduceMotion, setReduceMotion] = useState<boolean>(
+    () => Boolean(loadAppearancePrefs().reduceMotion),
+  );
+  const [demoAiWaiting, setDemoAiWaiting] = useState(false);
   const [petAccessory, setPetAccessory] = useState<PetAccessoryId>(() => {
     const p0 = loadAppearancePrefs();
     const unlocked = getUnlockedPetAccessories(p0.petRippleEnergy || 0);
@@ -329,9 +334,19 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setPetVariant(resolveActivePetVariant(prefs));
       setPetSize(prefs.petSize ?? 'md');
       setPetName(prefs.petName ?? '');
+      setReduceMotion(Boolean(prefs.reduceMotion));
       const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
       setPetAccessory(unlocked.includes(prefs.petAccessory) ? prefs.petAccessory : 'none');
     });
+  }, []);
+
+  useEffect(() => {
+    const onDemoAi = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ waiting?: boolean }>).detail;
+      setDemoAiWaiting(Boolean(detail?.waiting));
+    };
+    window.addEventListener('floatplan-demo-ai-waiting', onDemoAi);
+    return () => window.removeEventListener('floatplan-demo-ai-waiting', onDemoAi);
   }, []);
 
   const handleQuickToggleTheme = () => {
@@ -415,6 +430,15 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     () => pendingTasks.filter((tk) => tk.isFocused),
     [pendingTasks],
   );
+
+  const prevRunningRef = useRef(false);
+  const isAnyFocusRunning = focusedTasks.some((t) => t.focusStartedAt !== null);
+  useEffect(() => {
+    if (prevRunningRef.current && !isAnyFocusRunning && focusedTasks.length > 0) {
+      dispatchPetEvent({ kind: 'paused' });
+    }
+    prevRunningRef.current = isAnyFocusRunning;
+  }, [isAnyFocusRunning, focusedTasks.length]);
 
   const queuedTasks = useMemo(
     () => pendingTasks.filter((tk) => !tk.isFocused),
@@ -999,7 +1023,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       (t.estimatedMin && t.actualSec > t.estimatedMin * 60) ||
                       (t.dueAt ? Date.parse(t.dueAt) < Date.now() : false),
                   ),
-                  hasAiWaiting: focusedTasks.some((t) => t.focusState === 'needs_attention'),
+                  hasAiWaiting:
+                    demoAiWaiting ||
+                    Boolean(activeAiRibbon) ||
+                    focusedTasks.some((t) => t.focusState === 'needs_attention'),
                   hasReminder: Boolean(activePeriodicReminder || activeTaskAlert),
                   allDoneToday: pendingTasks.length === 0 && completedTasks.length > 0,
                 })}
@@ -1010,7 +1037,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 focusedSec={todayFocusedSec}
                 showBubble
                 bubbleAlign="left"
-                quiet={presentationDnd}
+                quiet={presentationDnd || showSettings || reduceMotion}
                 onOpenSettings={() => {
                   setSettingsInitialSection('pet');
                   setShowSettings(true);
@@ -2275,16 +2302,28 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               >
                                 {ct.title}
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => void handleCompleteLinked(ct)}
-                                className="shrink-0 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] invisible opacity-0 group-hover/done:visible group-hover/done:opacity-100 focus-visible:visible focus-visible:opacity-100 hover:bg-[var(--fp-card)] transition-[opacity,background-color]"
-                                style={{ color: 'var(--fp-text-2)' }}
-                                title={t.restorePendingTitle}
-                              >
-                                <RotateCcw className="w-2.5 h-2.5" />
-                                <span>{isZh ? '恢复' : 'Restore'}</span>
-                              </button>
+                              <div className="shrink-0 inline-flex items-center gap-0.5 invisible opacity-0 group-hover/done:visible group-hover/done:opacity-100 focus-within:visible focus-within:opacity-100 transition-opacity">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCompleteLinked(ct)}
+                                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] hover:bg-[var(--fp-card)] transition-colors"
+                                  style={{ color: 'var(--fp-text-2)' }}
+                                  title={t.restorePendingTitle}
+                                >
+                                  <RotateCcw className="w-2.5 h-2.5" />
+                                  <span>{isZh ? '恢复' : 'Restore'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void onSoftDeleteWithUndo(ct)}
+                                  className="inline-flex items-center justify-center rounded-md p-1 hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)] transition-colors"
+                                  style={{ color: 'var(--fp-text-3)' }}
+                                  title={isZh ? '删除该已完成任务' : 'Delete completed task'}
+                                  aria-label={isZh ? `删除 ${ct.title}` : `Delete ${ct.title}`}
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
                             </div>
                           ))}
                         </div>

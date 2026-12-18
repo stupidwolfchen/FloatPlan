@@ -12,6 +12,7 @@ import {
   getPetFarewellLine,
   getPetLine,
   getPetPosterQuote,
+  getPetShiftGreeting,
   resolveAutoPetMood,
   resolvePetMilestone,
   resolvePetTimePhase,
@@ -48,7 +49,7 @@ describe('CompanionPet appearance & mood logic', () => {
     expect(resolvePetSizePx('sm', 'capsule')).toBeLessThan(resolvePetSizePx('lg', 'capsule'));
   });
 
-  it('prioritizes celebrating > feeding > reminder > ai_waiting > overdue > focusing > paused > sleepy > idle', () => {
+  it('prioritizes celebrating > feeding > reminder > ai_waiting > focusing > paused > overdue > sleepy > idle (#69)', () => {
     const noon = new Date(2026, 3, 18, 13, 0, 0);
     const midnight = new Date(2026, 3, 18, 23, 30, 0);
 
@@ -86,9 +87,28 @@ describe('CompanionPet appearance & mood logic', () => {
       }),
     ).toBe('ai_waiting');
 
+    // Overdue must NOT override active focusing or paused states (#69)
     expect(
       resolveAutoPetMood({
         isFocusing: true,
+        hasOverdue: true,
+        now: noon,
+      }),
+    ).toBe('focusing');
+
+    expect(
+      resolveAutoPetMood({
+        isFocusing: false,
+        isPaused: true,
+        hasOverdue: true,
+        now: noon,
+      }),
+    ).toBe('paused');
+
+    expect(
+      resolveAutoPetMood({
+        isFocusing: false,
+        isPaused: false,
         hasOverdue: true,
         now: noon,
       }),
@@ -183,5 +203,18 @@ describe('CompanionPet appearance & mood logic', () => {
     );
     expect(poster.speaker).toBe('毛球');
     expect(poster.quote).toContain('7');
+  });
+
+  it('aligns shift/switch greeting strictly to real time of day (#70)', () => {
+    const evening9pm = new Date(2026, 3, 18, 21, 0);
+    const catEvening = getPetShiftGreeting('cat', 'zh-CN', evening9pm);
+    const dewEvening = getPetShiftGreeting('dewdrop', 'zh-CN', evening9pm);
+    expect(catEvening).toContain('傍晚');
+    expect(catEvening).not.toContain('午后');
+    expect(dewEvening).toContain('傍晚');
+    expect(dewEvening).not.toContain('清晨');
+
+    const night11pm = new Date(2026, 3, 18, 23, 0);
+    expect(getPetShiftGreeting('otter', 'zh-CN', night11pm)).toContain('夜深');
   });
 });

@@ -273,17 +273,17 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
           >
             {showPetInExit ? (
               <span
-                className="inline-flex items-center justify-center rounded-xl p-1 shrink-0"
+                className="inline-flex items-center justify-center rounded-2xl p-1.5 shrink-0 shadow-sm"
                 style={{
                   backgroundColor: 'var(--fp-accent-soft)',
-                  border: '1px solid var(--fp-accent-border)',
+                  border: '1.5px solid var(--fp-accent-border)',
                 }}
               >
                 <CompanionPetVisual
                   variant={activePetVariant}
                   mood={pendingCount === 0 && completedCount > 0 ? 'celebrating' : copy.icon === 'night' ? 'sleepy' : 'idle'}
                   accessory={activePetAccessory}
-                  size={28}
+                  size={40}
                 />
               </span>
             ) : (

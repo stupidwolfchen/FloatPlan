@@ -7,6 +7,12 @@ import { getLogicalDateString } from '../../lib/nlp';
 import { getTaskElapsedSec } from '../../lib/sorting';
 import { formatFocusedDuration, QuietPondIllustration, RippleEchoIllustration, SproutBadge } from '../VisualFeedback';
 import { TrajectoryShareModal } from './TrajectoryShareModal';
+import {
+  getUnlockedPetAccessories,
+  loadAppearancePrefs,
+  resolveActivePetVariant,
+} from '../../lib/appearance';
+import { CompanionPetVisual } from '../CompanionPet';
 import { useAnimatedPresence } from '../../lib/useAnimatedPresence';
 import type { TrajectoryShareData } from '../../lib/trajectoryShareCard';
 
@@ -481,21 +487,47 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
           </div>
         </div>
 
-        {/* Warm "Ripple Echo" Insight */}
-        <div
-          className="rounded-xl px-2.5 py-2 flex items-start gap-2 text-[11px] leading-relaxed"
-          style={{
-            backgroundColor: 'var(--fp-card)',
-            border: '1px solid var(--fp-border)',
-            color: 'var(--fp-text-2)',
-          }}
-        >
-          <Sparkles
-            className="w-3.5 h-3.5 mt-0.5 shrink-0"
-            style={{ color: 'var(--fp-accent)' }}
-          />
-          <span>{echoInsight}</span>
-        </div>
+        {/* Warm "Ripple Echo" Insight with active companion pet (#70) */}
+        {(() => {
+          const prefs = loadAppearancePrefs();
+          const showPet = prefs.petMode !== 'off';
+          const petVar = resolveActivePetVariant(prefs);
+          const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
+          const petAcc = unlocked.includes(prefs.petAccessory) ? prefs.petAccessory : 'none';
+          return (
+            <div
+              className="rounded-xl px-2.5 py-2 flex items-center gap-2.5 text-[11px] leading-relaxed"
+              style={{
+                backgroundColor: 'var(--fp-card)',
+                border: '1px solid var(--fp-border)',
+                color: 'var(--fp-text-2)',
+              }}
+            >
+              {showPet ? (
+                <span
+                  className="inline-flex items-center justify-center rounded-xl p-1 shrink-0"
+                  style={{
+                    backgroundColor: 'var(--fp-accent-soft)',
+                    border: '1px solid var(--fp-accent-border)',
+                  }}
+                >
+                  <CompanionPetVisual
+                    variant={petVar}
+                    mood={totalCompleted > 0 ? 'celebrating' : 'idle'}
+                    accessory={petAcc}
+                    size={28}
+                  />
+                </span>
+              ) : (
+                <Sparkles
+                  className="w-3.5 h-3.5 mt-0.5 shrink-0"
+                  style={{ color: 'var(--fp-accent)' }}
+                />
+              )}
+              <span>{echoInsight}</span>
+            </div>
+          );
+        })()}
       </section>
 
       {/* 2. Interactive Ripple Rhythm Strip (7-Day Luminous Drops or 30-Day Ripple Matrix) */}
