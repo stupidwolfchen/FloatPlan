@@ -263,8 +263,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [quickSwitchOpen, setQuickSwitchOpen] = useState(false);
   const [subtaskDraft, setSubtaskDraft] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [carouselDir, setCarouselDir] = useState<'up' | 'down'>('up');
   const [hovered, setHovered] = useState(false);
+  const [keyboardFocused, setKeyboardFocused] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
   const [toolbarPlacement, setToolbarPlacement] = useState<'top' | 'bottom'>('top');
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
@@ -307,6 +311,15 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     } catch {
       // ignore storage errors
     }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    setPrefersReducedMotion(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
   const enterTimerRef = useRef<number | null>(null);
@@ -552,16 +565,17 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const cycleCarousel = (step: 1 | -1) => {
     if (visibleFocused.length <= 1) return;
     const nextIdx = (activeIndex + step + visibleFocused.length) % visibleFocused.length;
-    setCarouselDir(step > 0 ? 'up' : 'down');
     selectTaskForPreview(visibleFocused[nextIdx]);
   };
 
-  // Multi-task 6-second auto-carousel (pauses on hover, subtasksOpen, collapsed, celebrating)
+  // Multi-task 6-second auto-carousel (pauses on hover, keyboard focus, reduced-motion, subtasksOpen, collapsed, celebrating)
   useEffect(() => {
     if (
       !autoCarousel ||
+      prefersReducedMotion ||
       visibleFocused.length <= 1 ||
       hovered ||
+      keyboardFocused ||
       collapsed ||
       subtasksOpen ||
       quickSwitchOpen ||
@@ -572,7 +586,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       return;
     }
     const id = window.setInterval(() => {
-      setCarouselDir('up');
       setSelectedId((curId) => {
         const idx = visibleFocused.findIndex((t) => t.id === curId);
         const nextIdx = idx === -1 ? 1 % visibleFocused.length : (idx + 1) % visibleFocused.length;
@@ -582,8 +595,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     return () => window.clearInterval(id);
   }, [
     autoCarousel,
+    prefersReducedMotion,
     visibleFocused,
     hovered,
+    keyboardFocused,
     collapsed,
     subtasksOpen,
     quickSwitchOpen,
@@ -1152,7 +1167,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     onToggleComplete(task.id);
     celebrateTimerRef.current = window.setTimeout(() => {
       setCelebrating(null);
-    }, 7000);
+    }, 8000);
   };
 
   useEffect(() => {
@@ -1347,9 +1362,22 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   if (celebrating) {
     return (
       <div
+        tabIndex={0}
+        role="status"
+        aria-live="polite"
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        className="h-full w-full p-[1px] bg-transparent flex flex-col justify-center select-none"
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            setCelebrating(null);
+          } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && onUndoComplete) {
+            e.preventDefault();
+            const id = celebrating.taskId;
+            setCelebrating(null);
+            onUndoComplete(id);
+          }
+        }}
+        className="h-full w-full p-[1px] bg-transparent flex flex-col justify-center select-none fp-capsule-focusable"
       >
         <div
           className={`relative overflow-hidden shrink-0 ${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${sizeSpec.pxClass} flex items-center justify-between gap-2 fp-celebrate-pill`}
@@ -1387,14 +1415,17 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 setCelebrating(null);
                 onUndoComplete(id);
               }}
-              className="shrink-0 inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors"
+              className="shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium border transition-colors hover:text-[var(--fp-accent)]"
               style={{
                 backgroundColor: 'var(--fp-card-subtle)',
-                color: 'var(--fp-text-2)',
+                borderColor: 'var(--fp-border-strong)',
+                color: 'var(--fp-text)',
               }}
-              title={isZh ? '撤销完成' : 'Undo'}
+              title={isZh ? '撤销完成 (Ctrl+Z)' : 'Undo completion (Ctrl+Z)'}
+              aria-label={isZh ? '撤销完成' : 'Undo completion'}
             >
               <RotateCcw className="w-2.5 h-2.5" />
+              <span>{isZh ? '撤销' : 'Undo'}</span>
             </button>
           )}
           <div
@@ -1402,7 +1433,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             style={
               {
                 backgroundColor: 'var(--fp-emerald)',
-                '--toast-duration': '7000ms',
+                '--toast-duration': '8000ms',
               } as React.CSSProperties
             }
           />
@@ -1654,7 +1685,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       }
     };
 
-    const idleHoverToolbar = hovered ? (
+    const idleHoverToolbar = hovered || keyboardFocused ? (
       <div
         className={`h-[38px] w-full shrink-0 flex justify-center ${
           toolbarPlacement === 'top' ? 'items-end pb-[6px]' : 'items-start pt-[6px]'
@@ -1669,7 +1700,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-mono tabular-nums font-medium shrink-0 whitespace-nowrap leading-none"
             style={{
               backgroundColor: allDoneToday ? 'var(--fp-emerald-soft)' : 'var(--fp-accent-soft)',
-              color: allDoneToday ? 'var(--fp-emerald)' : 'var(--fp-accent)',
+              color: allDoneToday ? 'var(--fp-emerald-text, var(--fp-emerald))' : 'var(--fp-accent)',
             }}
             title={
               isZh
@@ -1727,6 +1758,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             <span>{isZh ? '新建' : 'New'}</span>
           </button>
 
+          <span
+            className="h-3.5 w-[1px] shrink-0 mx-[1px]"
+            style={{ backgroundColor: 'var(--fp-border-strong)' }}
+            aria-hidden="true"
+          />
+
           {dockEdge !== 'none' && (
             <button
               type="button"
@@ -1734,6 +1771,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               className={`${toolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
               style={{ color: pinned ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
               title={pinned ? c.unpinCapsuleTitle : c.pinCapsuleTitle}
+              aria-label={pinned ? c.unpinCapsuleTitle : c.pinCapsuleTitle}
             >
               {pinned ? <PinOff className="w-3 h-3" /> : <Pin className="w-3 h-3" />}
             </button>
@@ -1745,6 +1783,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             className={`${toolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
             style={{ color: 'var(--fp-text-2)' }}
             title={c.collapseEdgeTitle}
+            aria-label={c.collapseEdgeTitle}
           >
             <PanelLeftClose className="w-3 h-3" />
           </button>
@@ -1755,6 +1794,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             className={`${toolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
             style={{ color: 'var(--fp-text)' }}
             title={c.expandPanelTitle}
+            aria-label={c.expandPanelTitle}
           >
             <Maximize2 className="w-3 h-3" />
           </button>
@@ -1845,7 +1885,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 />
               ) : (
                 <span
-                  className="w-2 h-2 rounded-full shrink-0 fp-idle-breathe"
+                  className={`w-2 h-2 rounded-full shrink-0 ${prefersReducedMotion ? '' : 'fp-idle-breathe'}`}
                   style={{
                     backgroundColor: topPending
                       ? getCapsulePriorityPalette(topPending.priority).color
@@ -1865,8 +1905,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             <>
               <SproutBadge size={17} />
               <span
-                className={`${sizeSpec.titleClass} font-medium truncate`}
-                style={{ color: 'var(--fp-emerald)' }}
+                className={`${sizeSpec.titleClass} font-semibold truncate`}
+                style={{ color: 'var(--fp-emerald-text, var(--fp-emerald))' }}
               >
                 {isZh
                   ? `今日已点亮 ${todayCompletedCount} 颗嫩芽 · 歇一会儿`
@@ -1911,9 +1951,37 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     return (
       <div
         ref={capsuleRootRef}
+        tabIndex={0}
+        role="region"
+        aria-label={isZh ? '专注时间胶囊' : 'Focus Capsule'}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        className="h-full w-full p-[1px] bg-transparent flex flex-col select-none"
+        onFocus={() => setKeyboardFocused(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setKeyboardFocused(false);
+          }
+        }}
+        onKeyDown={(e) => {
+          const tag = (e.target as HTMLElement)?.tagName;
+          if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+          if (e.key === 'Escape') {
+            setIdleDrawerMode('none');
+            setAiHudCardOpen(false);
+            setKeyboardFocused(false);
+            return;
+          }
+          if (e.key === ' ' && hasPending && topPending && e.target === e.currentTarget) {
+            e.preventDefault();
+            dismissFirstHint();
+            setIdleDrawerMode('none');
+            onToggleFocus(topPending.id);
+          } else if (e.key === 'Enter' && e.target === e.currentTarget) {
+            e.preventDefault();
+            handleExpandToPanel();
+          }
+        }}
+        className="h-full w-full p-[1px] bg-transparent flex flex-col select-none fp-capsule-focusable"
       >
         {toolbarPlacement === 'top' && idleDrawerMode !== 'capture' && idleHoverToolbar}
         {idlePill}
@@ -2129,7 +2197,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     ? 'inline-flex items-center justify-center p-0.5 rounded-full shrink-0'
     : 'inline-flex items-center justify-center p-1 rounded-full shrink-0';
 
-  const floatingToolbar = hovered ? (
+  const floatingToolbar = hovered || keyboardFocused ? (
     <div
       className={`h-[38px] w-full shrink-0 flex justify-center ${
         toolbarPlacement === 'top' ? 'items-end pb-[6px]' : 'items-start pt-[6px]'
@@ -2201,21 +2269,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
         <button
           type="button"
-          onClick={() => handleCapsuleComplete(primaryTask)}
-          className={`${activeToolbarIconBtnClass} fp-hit-target transition-colors active:scale-90`}
-          style={{
-            backgroundColor: 'var(--fp-emerald-soft)',
-            border: '1px solid var(--fp-emerald-border)',
-            color: 'var(--fp-emerald)',
-          }}
-          title={c.completeTitle}
-          aria-label={c.completeTitle}
-        >
-          <Check className="w-3 h-3" strokeWidth={2.5} />
-        </button>
-
-        <button
-          type="button"
           onClick={() => onToggleFocus(primaryTask.id)}
           className={`${activeToolbarIconBtnClass} fp-hit-target transition-colors hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]`}
           style={
@@ -2230,6 +2283,21 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           aria-label={isRunning ? c.pauseFocusTitle : c.resumeFocusTitle}
         >
           {isRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleCapsuleComplete(primaryTask)}
+          className={`${activeToolbarIconBtnClass} fp-hit-target transition-colors active:scale-90`}
+          style={{
+            backgroundColor: 'var(--fp-emerald-soft)',
+            border: '1px solid var(--fp-emerald-border)',
+            color: 'var(--fp-emerald-text, var(--fp-emerald))',
+          }}
+          title={c.completeTitle}
+          aria-label={c.completeTitle}
+        >
+          <Check className="w-3 h-3" strokeWidth={2.5} />
         </button>
 
         {toolbarLayout.showSubtasksButton && (
@@ -2318,6 +2386,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           </button>
         )}
 
+        <span
+          className="h-3.5 w-[1px] shrink-0 mx-[1px]"
+          style={{ backgroundColor: 'var(--fp-border-strong)' }}
+          aria-hidden="true"
+        />
+
         {dockEdge !== 'none' && (
           <button
             type="button"
@@ -2325,6 +2399,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             className={`${activeToolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
             style={{ color: pinned ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
             title={pinned ? c.unpinCapsuleTitle : c.pinCapsuleTitle}
+            aria-label={pinned ? c.unpinCapsuleTitle : c.pinCapsuleTitle}
           >
             {pinned ? <PinOff className="w-3 h-3" /> : <Pin className="w-3 h-3" />}
           </button>
@@ -2336,6 +2411,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           className={`${activeToolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
           style={{ color: 'var(--fp-text-2)' }}
           title={c.collapseEdgeTitle}
+          aria-label={c.collapseEdgeTitle}
         >
           <PanelLeftClose className="w-3 h-3" />
         </button>
@@ -2346,6 +2422,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           className={`${activeToolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
           style={{ color: 'var(--fp-text)' }}
           title={c.expandPanelTitle}
+          aria-label={c.expandPanelTitle}
         >
           <Maximize2 className="w-3 h-3" />
         </button>
@@ -2393,13 +2470,26 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           closeSubtasks(false);
         }
       }}
+      data-focus-paused={!isRunning ? 'true' : 'false'}
       className={`relative shrink-0 overflow-hidden ${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${
-        hovered ? 'glass-capsule-hovered' : ''
+        hovered || keyboardFocused ? 'glass-capsule-hovered' : ''
       } ${sizeSpec.pxClass} flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing ${
-        dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : ''
-      } ${passivePeeking ? 'fp-peek-care-glow' : ''} ${fState === 'needs_attention' ? 'fp-attention-pulse' : ''} ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''}`}
+        prefersReducedMotion
+          ? ''
+          : `${dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : ''} ${
+              passivePeeking ? 'fp-peek-care-glow' : ''
+            } ${fState === 'needs_attention' ? 'fp-attention-pulse' : ''} ${
+              aiPulseActive ? 'fp-capsule-ai-pulse' : ''
+            }`
+      }`}
       style={{
-        borderColor: passivePeeking ? 'var(--fp-amber-border)' : capsuleBorderColor,
+        maxWidth: `${sizeSpec.width}px`,
+        borderColor: passivePeeking
+          ? 'var(--fp-amber-border)'
+          : !isRunning
+            ? 'var(--fp-border-strong)'
+            : capsuleBorderColor,
+        borderStyle: !isRunning && !passivePeeking ? 'dashed' : 'solid',
         backgroundImage: passivePeeking
           ? 'linear-gradient(96deg, var(--fp-amber-soft) 0%, transparent 55%)'
           : 'none',
@@ -2410,7 +2500,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         onClick={handlePillTitleClick}
         onDoubleClick={handlePillTitleDoubleClick}
         className={`flex items-center gap-2 min-w-0 flex-1 cursor-pointer group/captitle ${
-          carouselDir === 'up' ? 'fp-carousel-up' : 'fp-carousel-down'
+          prefersReducedMotion ? '' : 'fp-carousel-fade'
         }`}
         title={primaryTask.attentionMessage ?? primaryTask.title}
       >
@@ -2432,12 +2522,27 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         {renderAiHudBadge()}
         <span
           className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/captitle:text-[var(--fp-accent)]`}
-          style={{ color: 'var(--fp-text)' }}
+          style={{ color: isRunning ? 'var(--fp-text)' : 'var(--fp-text-2)' }}
         >
           {fState === 'needs_attention' && primaryTask.attentionMessage
             ? primaryTask.attentionMessage
             : primaryTask.title}
         </span>
+        {!isRunning && (
+          <span
+            className="shrink-0 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium leading-none"
+            style={{
+              backgroundColor: 'var(--fp-card-subtle)',
+              border: '1px solid var(--fp-border-strong)',
+              color: 'var(--fp-text-2)',
+            }}
+            title={isZh ? '计时已暂停 · 按空格或点击工具栏继续' : 'Paused · Press Space or click Play to resume'}
+            aria-label={isZh ? '已暂停' : 'Paused'}
+          >
+            <Pause className="w-2.5 h-2.5 shrink-0" />
+            {!isCompact && <span>{isZh ? '已暂停' : 'Paused'}</span>}
+          </span>
+        )}
       </div>
 
       {/* Right Side: Clickable Carousel Dots (multi-focus) or Subtask Progress Pill */}
@@ -2458,7 +2563,20 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         )}
 
         {visibleFocused.length > 1 ? (
-          <div className="flex items-center gap-1" title={isZh ? '切换任务' : 'Switch task'}>
+          <div
+            className="flex items-center gap-1"
+            role="group"
+            aria-label={
+              isZh
+                ? `专注任务轮播 (${activeIndex + 1}/${visibleFocused.length})`
+                : `Focused tasks (${activeIndex + 1}/${visibleFocused.length})`
+            }
+            title={
+              isZh
+                ? `切换任务 (${activeIndex + 1}/${visibleFocused.length})`
+                : `Switch task (${activeIndex + 1}/${visibleFocused.length})`
+            }
+          >
             {visibleFocused.map((t) => {
               const active = t.id === primaryTask.id;
               const dotColor =
@@ -2481,6 +2599,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                     opacity: active ? 1 : 0.45,
                   }}
                   aria-label={t.title}
+                  aria-current={active ? 'true' : undefined}
                 />
               );
             })}
@@ -2514,9 +2633,56 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   return (
     <div
       ref={capsuleRootRef}
+      tabIndex={0}
+      role="region"
+      aria-label={
+        isZh
+          ? `专注时间胶囊：${primaryTask.title}${isRunning ? '' : '（已暂停）'}`
+          : `Focus Capsule: ${primaryTask.title}${isRunning ? '' : ' (Paused)'}`
+      }
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className="h-full w-full p-[1px] bg-transparent flex flex-col select-none"
+      onFocus={() => setKeyboardFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setKeyboardFocused(false);
+        }
+      }}
+      onKeyDown={(e) => {
+        const tag = (e.target as HTMLElement)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        if (e.key === 'Escape') {
+          if (subtasksOpen) closeSubtasks(false);
+          setQuickSwitchOpen(false);
+          setAiHudCardOpen(false);
+          setKeyboardFocused(false);
+          return;
+        }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+          if (visibleFocused.length > 1) {
+            e.preventDefault();
+            cycleCarousel(-1);
+          }
+          return;
+        }
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+          if (visibleFocused.length > 1) {
+            e.preventDefault();
+            cycleCarousel(1);
+          }
+          return;
+        }
+        if (e.key === ' ' && e.target === e.currentTarget) {
+          e.preventDefault();
+          onToggleFocus(primaryTask.id);
+          return;
+        }
+        if (e.key === 'Enter' && e.target === e.currentTarget) {
+          e.preventDefault();
+          handleExpandToPanel();
+        }
+      }}
+      className="h-full w-full p-[1px] bg-transparent flex flex-col select-none fp-capsule-focusable"
     >
       {toolbarPlacement === 'top' && !subtasksOpen && floatingToolbar}
       {pillBar}

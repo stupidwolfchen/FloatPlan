@@ -32,6 +32,7 @@
   --fp-ink-btn: #f4f4f6;
   --fp-ink-btn-text: #111114;
   --fp-emerald: #34d399;
+  --fp-emerald-text: #6ee7b7;
   --fp-emerald-soft: rgba(52, 211, 153, 0.16);
   --fp-emerald-border: rgba(52, 211, 153, 0.36);
   --fp-on-emerald: #061812;
@@ -124,6 +125,7 @@
   --fp-border: rgba(15, 23, 42, 0.06);
   --fp-border-strong: rgba(15, 23, 42, 0.11);
   --fp-emerald: #10b981;
+  --fp-emerald-text: #047857;
   --fp-emerald-soft: rgba(16, 185, 129, 0.10);
   --fp-emerald-border: rgba(16, 185, 129, 0.24);
   --fp-on-accent: #ffffff;
@@ -1699,5 +1701,48 @@ input:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .fp-slot-pip-running {
     animation: none;
+  }
+}
+
+/* #42: Zero-layout-shift capsule carousel cross-fade */
+@media (prefers-reduced-motion: no-preference) {
+  .fp-carousel-fade {
+    animation: fp-carousel-fade 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes fp-carousel-fade {
+    0% {
+      opacity: 0.25;
+      transform: translateY(2px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+/* #45: Capsule keyboard focus ring */
+.fp-capsule-focusable:focus-visible {
+  outline: 2px solid var(--fp-focus-ring, #f59e0b);
+  outline-offset: 1px;
+  border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-carousel-up,
+  .fp-carousel-down,
+  .fp-carousel-fade,
+  .fp-eq-bar,
+  .fp-idle-breathe,
+  .fp-attention-pulse,
+  .fp-peek-care-glow,
+  .fp-celebrate-pill,
+  .fp-undock-spring,
+  .fp-dock-out,
+  .fp-surface-enter,
+  .fp-spring-enter {
+    animation: none !important;
+    transition-duration: 0.001ms !important;
   }
 }

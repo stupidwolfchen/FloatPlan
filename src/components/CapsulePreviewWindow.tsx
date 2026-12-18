@@ -209,7 +209,7 @@ export const CapsulePreviewWindow: React.FC = () => {
             color: 'var(--fp-accent)',
           }}
         >
-          {isZh ? '预览' : 'Preview'}
+          {isZh ? '示例预览' : 'Sample'}
         </span>
       </div>
 

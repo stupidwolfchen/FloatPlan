@@ -132,7 +132,8 @@ function estimateLayoutWidth(
     items.push(iconBtnW);
   }
 
-  // Always-present Collapse to Edge and Expand to Panel buttons
+  // Anti-misclick visual divider (1px + margins) + Collapse to Edge and Expand to Panel buttons
+  items.push(3);
   items.push(iconBtnW);
   items.push(iconBtnW);
 
