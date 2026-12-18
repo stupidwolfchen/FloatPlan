@@ -53,6 +53,7 @@ import {
   type AiSquadToggles,
 } from '../lib/aiSquad';
 import { computeCapsuleToolbarLayout, getFocusStateBadgeLabel } from '../lib/capsuleToolbarLayout';
+import { formatCapsuleRightDuration, resolveEdgeHandleColor } from '../lib/capsuleHelpers';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { useImeGuard } from '../lib/ime';
 import { isTaskOverdue, sortTasks } from '../lib/sorting';
@@ -261,6 +262,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }
   };
   const [quickSwitchOpen, setQuickSwitchOpen] = useState(false);
+  const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const [nowMinuteTick, setNowMinuteTick] = useState<number>(() => Date.now());
   const [subtaskDraft, setSubtaskDraft] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hovered, setHovered] = useState(false);
@@ -322,6 +325,35 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
+  // Calm 30s minute-level refresh for right-side duration badge (#44)
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMinuteTick(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Allow SettingsDrawer to replay the 3-part first-time gesture hint (#43)
+  useEffect(() => {
+    const onReplay = () => {
+      try {
+        window.localStorage.removeItem(CAPSULE_FIRST_HINT_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      setShowFirstHint(true);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === CAPSULE_FIRST_HINT_KEY && e.newValue !== '1') {
+        setShowFirstHint(true);
+      }
+    };
+    window.addEventListener('floatplan:replay-capsule-hint', onReplay);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('floatplan:replay-capsule-hint', onReplay);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
   const enterTimerRef = useRef<number | null>(null);
   const leaveTimerRef = useRef<number | null>(null);
   const autoHideTimerRef = useRef<number | null>(null);
@@ -331,6 +363,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const dockOutTimerRef = useRef<number | null>(null);
   const spaceSyncTimerRef = useRef<number | null>(null);
   const edgePeekHideTimerRef = useRef<number | null>(null);
+  const peekSnoozedUntilRef = useRef<number>(0);
   const titleClickTimerRef = useRef<number | null>(null);
   const capsuleRootRef = useRef<HTMLDivElement | null>(null);
   const idleCaptureDrawerRef = useRef<HTMLDivElement | null>(null);
@@ -579,6 +612,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       collapsed ||
       subtasksOpen ||
       quickSwitchOpen ||
+      contextMenuOpen ||
       Boolean(celebrating) ||
       Boolean(activePeriodicReminder) ||
       Boolean(activeTaskAlert)
@@ -602,6 +636,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     collapsed,
     subtasksOpen,
     quickSwitchOpen,
+    contextMenuOpen,
     idleDrawerMode,
     aiHudCardOpen,
     celebrating,
@@ -746,7 +781,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }
 
     const timerId = window.setInterval(() => {
-      if (!collapsedRef.current || pointerInsideRef.current || undockingInFlightRef.current) {
+      if (
+        !collapsedRef.current ||
+        pointerInsideRef.current ||
+        undockingInFlightRef.current ||
+        Date.now() < peekSnoozedUntilRef.current
+      ) {
         return;
       }
       void triggerUndockExpand(false, true);
@@ -857,6 +897,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       !hovered &&
       !subtasksOpen &&
       !quickSwitchOpen &&
+      !contextMenuOpen &&
       idleDrawerMode === 'none' &&
       !aiHudCardOpen &&
       !celebrating &&
@@ -882,6 +923,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     hovered,
     subtasksOpen,
     quickSwitchOpen,
+    contextMenuOpen,
     idleDrawerMode,
     celebrating,
     activePeriodicReminder,
@@ -892,7 +934,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     if (collapsed || dockingOut || expandingToPanelRef.current || draggingRef.current) return;
     if (passivePeeking) {
       void api
-        .setCapsuleLayout(0, showAiPeekCard ? 108 : 40, sizeSpec.width)
+        .setCapsuleLayout(0, showAiPeekCard ? 108 : 66, sizeSpec.width)
         .then(setToolbarPlacement);
       return;
     }
@@ -912,7 +954,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         : 0;
     let bottomExtra = 0;
 
-    if (!primaryTask) {
+    if (contextMenuOpen) {
+      bottomExtra = primaryTask ? 186 : 148;
+    } else if (!primaryTask) {
       if (idleDrawerMode === 'pick') {
         const rows = Math.min(Math.max(todayPendingTasks.length, 1), 5);
         bottomExtra = rows * 32 + 76;
@@ -954,6 +998,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     showSwitcherList,
     subtasksOpen,
     quickSwitchOpen,
+    contextMenuOpen,
     quickSwitchCandidates.length,
     idleDrawerMode,
     showAiPeekCard,
@@ -998,7 +1043,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }
     if (hovered && !collapsed) return;
     clearEnterTimer();
-    const delayMs = collapsed ? 65 : 100;
+    const delayMs = collapsed ? 180 : 100;
     enterTimerRef.current = window.setTimeout(() => {
       enterTimerRef.current = null;
       if (!pointerInsideRef.current) return;
@@ -1120,18 +1165,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const handlePillTitleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (pointerDragRef.current?.dragged || expandingToPanelRef.current) return;
-    if (e.detail >= 2) {
-      clearTitleClickTimer();
-      return;
-    }
     clearTitleClickTimer();
-    titleClickTimerRef.current = window.setTimeout(() => {
-      titleClickTimerRef.current = null;
-      if (expandingToPanelRef.current) return;
-      dismissFirstHint();
-      closeSubtasks(true);
-      setQuickSwitchOpen((o) => !o);
-    }, 210);
+    dismissFirstHint();
+    closeSubtasks(true);
+    setContextMenuOpen(false);
+    setQuickSwitchOpen((o) => !o);
   };
 
   const handlePillTitleDoubleClick = (e: React.MouseEvent) => {
@@ -1208,24 +1246,18 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           data-dock-edge={dockEdge}
           className={`fp-edge-handle-in glass-capsule flex items-center justify-center gap-1 transition-[width,height,background-color,border-color,opacity,transform] duration-200 ease-out ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''} ${
             isTop
-              ? 'h-[12px] group-hover:h-[14px] w-[88px] rounded-b-xl px-2 flex-row'
-              : `w-[12px] group-hover:w-[14px] h-[78px] ${isRight ? 'rounded-l-xl' : 'rounded-r-xl'} py-2 flex-col`
+              ? 'h-[14px] min-h-[14px] group-hover:h-[16px] w-[92px] rounded-b-xl px-2 flex-row'
+              : `w-[14px] min-w-[14px] group-hover:w-[16px] h-[82px] ${isRight ? 'rounded-l-xl' : 'rounded-r-xl'} py-2 flex-col`
           }`}
         >
           <div className={`flex ${isTop ? 'flex-row' : 'flex-col'} items-center gap-[3px]`}>
             {(visibleFocused.length > 0 ? visibleFocused : [null]).slice(0, 3).map((t, i) => {
-              const color = !t
-                ? 'var(--fp-text-3)'
-                : t.focusState === 'needs_attention'
-                  ? 'var(--fp-emerald)'
-                  : t.priority === 'P0' || isTaskOverdue(t)
-                    ? 'var(--fp-rose)'
-                    : 'var(--fp-accent)';
+              const color = resolveEdgeHandleColor(t, t ? isTaskOverdue(t) : false);
               return (
                 <span
                   key={t?.id ?? `idle-${i}`}
-                  className={`rounded-full fp-edge-glow ${
-                    isTop ? 'h-[3px] w-[14px]' : 'w-[3px] h-[14px]'
+                  className={`rounded-full ${prefersReducedMotion ? '' : 'fp-edge-glow'} ${
+                    isTop ? 'h-[4px] w-[16px]' : 'w-[4px] h-[16px]'
                   }`}
                   style={{ backgroundColor: color }}
                 />
@@ -1805,21 +1837,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     const handleIdleBodyClick = (e: React.MouseEvent) => {
       e.stopPropagation();
       if (pointerDragRef.current?.dragged || expandingToPanelRef.current) return;
-      if (e.detail >= 2) {
-        clearTitleClickTimer();
-        return;
-      }
       clearTitleClickTimer();
-      titleClickTimerRef.current = window.setTimeout(() => {
-        titleClickTimerRef.current = null;
-        if (expandingToPanelRef.current) return;
-        dismissFirstHint();
-        if (hasPending) {
-          setIdleDrawerMode((m) => (m === 'pick' ? 'none' : 'pick'));
-        } else {
-          setIdleDrawerMode('none');
-        }
-      }, 210);
+      dismissFirstHint();
+      setContextMenuOpen(false);
+      if (hasPending) {
+        setIdleDrawerMode((m) => (m === 'pick' ? 'none' : 'pick'));
+      } else {
+        setIdleDrawerMode((m) => (m === 'capture' ? 'none' : 'capture'));
+      }
     };
 
     const idlePill = (
@@ -1829,8 +1854,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         onPointerMove={handlePillPointerMove}
         onPointerUp={handlePillPointerUp}
         onPointerCancel={handlePillPointerUp}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setIdleDrawerMode('none');
+          setContextMenuOpen((o) => !o);
+        }}
         className={`relative overflow-hidden shrink-0 ${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${
-          hovered ? 'glass-capsule-hovered' : ''
+          hovered || keyboardFocused ? 'glass-capsule-hovered' : ''
         } ${sizeSpec.pxClass} flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing ${
           dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : 'fp-surface-enter'
         } ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''}`}
@@ -1989,13 +2020,77 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
         {aiSupervisorPeekCard}
 
-        {showFirstHint && !showAiPeekCard && idleDrawerMode === 'none' && !celebrating && !activeTaskAlert && (
+        {contextMenuOpen && (
+          <div
+            role="menu"
+            aria-label={isZh ? '胶囊快捷菜单' : 'Capsule menu'}
+            className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-1.5 flex flex-col gap-0.5 text-[11px] fp-spring-enter"
+          >
+            {hasPending && topPending && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setContextMenuOpen(false);
+                  onToggleFocus(topPending.id);
+                }}
+                className="w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+                style={{ color: 'var(--fp-accent)' }}
+              >
+                <Play className="w-3 h-3 shrink-0" />
+                <span className="truncate">{isZh ? '开始专注当前待办' : 'Start Focus'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setContextMenuOpen(false);
+                triggerDockCollapse();
+              }}
+              className="w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+              style={{ color: 'var(--fp-text)' }}
+            >
+              <PanelLeftClose className="w-3 h-3 shrink-0" />
+              <span>{isZh ? '贴边隐藏' : 'Dock to Edge'}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                peekSnoozedUntilRef.current = Date.now() + 3600_000;
+                setContextMenuOpen(false);
+                triggerDockCollapse();
+              }}
+              className="w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+              style={{ color: 'var(--fp-text-2)' }}
+            >
+              <Coffee className="w-3 h-3 shrink-0" />
+              <span>{isZh ? '静默轻探 1 小时' : 'Snooze Peek 1h'}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setContextMenuOpen(false);
+                handleExpandToPanel();
+              }}
+              className="w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+              style={{ color: 'var(--fp-text)' }}
+            >
+              <Maximize2 className="w-3 h-3 shrink-0" />
+              <span>{isZh ? '展开主面板 / 设置' : 'Expand Panel & Settings'}</span>
+            </button>
+          </div>
+        )}
+
+        {showFirstHint && !contextMenuOpen && !showAiPeekCard && idleDrawerMode === 'none' && !celebrating && !activeTaskAlert && (
           <div
             className="mt-1 rounded-full glass-capsule px-2.5 py-1 flex items-center justify-between gap-1.5 text-[10px] fp-spring-enter"
             style={{ color: 'var(--fp-text-2)' }}
           >
             <span className="truncate">
-              {isZh ? '双击展开主面板 · 拖至边缘贴边' : 'Double-click to expand · Drag to edge'}
+              {isZh ? '单击快切 · 右键菜单 · 悬停更多' : 'Click: switch · Right-click: menu · Hover: more'}
             </span>
             <button
               type="button"
@@ -2454,12 +2549,15 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       onPointerCancel={handlePillPointerUp}
       onContextMenu={(e) => {
         e.preventDefault();
+        e.stopPropagation();
+        closeSubtasks(true);
         setQuickSwitchOpen(false);
-        toggleSubtasks();
+        setContextMenuOpen((o) => !o);
       }}
       onWheel={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
         if (visibleFocused.length > 1) {
-          e.preventDefault();
           cycleCarousel(e.deltaY > 0 ? 1 : -1);
         }
       }}
@@ -2520,6 +2618,19 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" accentColor={capsuleAccentColor} />
         )}
         {renderAiHudBadge()}
+        {primaryTask.priority === 'P0' && (
+          <span
+            className="shrink-0 rounded px-1 py-[1px] text-[9px] font-mono font-semibold leading-none"
+            style={{
+              backgroundColor: 'var(--fp-rose-soft)',
+              border: '1px solid var(--fp-rose-border)',
+              color: 'var(--fp-rose)',
+            }}
+            title={isZh ? 'P0 最高优先级' : 'P0 Top Priority'}
+          >
+            P0
+          </span>
+        )}
         <span
           className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/captitle:text-[var(--fp-accent)]`}
           style={{ color: isRunning ? 'var(--fp-text)' : 'var(--fp-text-2)' }}
@@ -2527,6 +2638,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           {fState === 'needs_attention' && primaryTask.attentionMessage
             ? primaryTask.attentionMessage
             : primaryTask.title}
+          {totalSubs > 0 && (
+            <span
+              className="ml-1 font-mono text-[10px] opacity-70"
+              style={{ color: 'var(--fp-text-2)' }}
+            >
+              {`(${doneSubs}/${totalSubs})`}
+            </span>
+          )}
         </span>
         {!isRunning && (
           <span
@@ -2604,20 +2723,26 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               );
             })}
           </div>
-        ) : totalSubs > 0 ? (
-          <button
-            type="button"
-            onClick={toggleSubtasks}
-            className={`rounded-full px-1.5 py-0.5 ${sizeSpec.metaClass} font-mono tabular-nums transition-colors`}
-            style={{
-              backgroundColor: 'var(--fp-card-subtle)',
-              color: 'var(--fp-text-2)',
-            }}
-            title={c.openSubtasksTitle}
-          >
-            {`${doneSubs}/${totalSubs}`}
-          </button>
         ) : null}
+        <span
+          data-testid="capsule-right-duration"
+          className={`shrink-0 rounded-full px-1.5 py-0.5 ${sizeSpec.metaClass} font-mono tabular-nums leading-none`}
+          style={{
+            backgroundColor: isRunning ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+            color: isRunning ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+          }}
+          title={
+            primaryTask.estimatedMin
+              ? isZh
+                ? `预计 ${primaryTask.estimatedMin} 分钟`
+                : `Estimated ${primaryTask.estimatedMin}m`
+              : isZh
+                ? '当前任务专注时长'
+                : 'Task focused duration'
+          }
+        >
+          {formatCapsuleRightDuration(primaryTask, locale, nowMinuteTick)}
+        </span>
       </div>
 
       {/* Bottom 2.5px Calm 1-Minute Progress Rail (companion pet replaces ambient shimmer when enabled) */}
@@ -2654,6 +2779,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         if (e.key === 'Escape') {
           if (subtasksOpen) closeSubtasks(false);
           setQuickSwitchOpen(false);
+          setContextMenuOpen(false);
           setAiHudCardOpen(false);
           setKeyboardFocused(false);
           return;
@@ -2692,24 +2818,79 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
       {passivePeeking && !showAiPeekCard && !celebrating && !activeTaskAlert && !activePeriodicReminder && (
         <div
-          className="mt-1 relative overflow-hidden rounded-2xl glass-capsule px-2.5 py-1.5 flex items-center gap-1.5 text-[10.5px] fp-spring-enter"
+          onMouseEnter={() => {
+            if (edgePeekHideTimerRef.current) {
+              window.clearTimeout(edgePeekHideTimerRef.current);
+              edgePeekHideTimerRef.current = null;
+            }
+          }}
+          onMouseLeave={() => {
+            if (passivePeekingRef.current && !collapsedRef.current && !hasActiveAlertRef.current) {
+              triggerDockCollapse();
+            }
+          }}
+          className="mt-1 relative overflow-hidden rounded-2xl glass-capsule px-2.5 py-1.5 flex flex-col gap-1.5 text-[10.5px] fp-spring-enter"
           style={{
             borderColor: 'rgba(245, 158, 11, 0.36)',
             backgroundImage: 'linear-gradient(96deg, rgba(245, 158, 11, 0.10) 0%, transparent 72%)',
           }}
         >
-          <span
-            className="shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold"
-            style={{
-              backgroundColor: 'rgba(245, 158, 11, 0.16)',
-              color: 'var(--fp-amber, #b45309)',
-            }}
-          >
-            {isZh ? '探个头' : 'Peek'}
-          </span>
-          <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
-            {peekCareMessage || pickAutoPeekCareMessage(todayFocusedSec, locale)}
-          </span>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              className="shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold"
+              style={{
+                backgroundColor: 'rgba(245, 158, 11, 0.16)',
+                color: 'var(--fp-amber, #b45309)',
+              }}
+            >
+              {isZh ? '探个头' : 'Peek'}
+            </span>
+            <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+              {peekCareMessage || pickAutoPeekCareMessage(todayFocusedSec, locale)}
+            </span>
+          </div>
+          <div className="flex items-center justify-end gap-1.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (edgePeekHideTimerRef.current) {
+                  window.clearTimeout(edgePeekHideTimerRef.current);
+                  edgePeekHideTimerRef.current = null;
+                }
+                peekSnoozedUntilRef.current = Date.now() + 10 * 60_000;
+                setPassivePeeking(false);
+                triggerDockCollapse();
+              }}
+              className="rounded-full px-2 py-0.5 text-[10px] font-medium border transition-colors hover:text-[var(--fp-accent)]"
+              style={{
+                backgroundColor: 'var(--fp-card-subtle)',
+                borderColor: 'var(--fp-border-strong)',
+                color: 'var(--fp-text-2)',
+              }}
+            >
+              {isZh ? '稍后 10 分钟' : 'Snooze 10m'}
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (edgePeekHideTimerRef.current) {
+                  window.clearTimeout(edgePeekHideTimerRef.current);
+                  edgePeekHideTimerRef.current = null;
+                }
+                setPassivePeeking(false);
+                triggerDockCollapse();
+              }}
+              className="rounded-full px-2 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: 'rgba(245, 158, 11, 0.18)',
+                color: 'var(--fp-amber, #b45309)',
+              }}
+            >
+              {isZh ? '知道了' : 'Got it'}
+            </button>
+          </div>
           <span
             className="pointer-events-none absolute bottom-0 left-3 right-3 h-[2px] rounded-full fp-peek-countdown-55"
             style={{ backgroundColor: 'var(--fp-amber, #f59e0b)' }}
@@ -2717,13 +2898,101 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         </div>
       )}
 
-      {showFirstHint && !showAiPeekCard && !quickSwitchOpen && !showSwitcherList && !subtasksOpen && !celebrating && !activeTaskAlert && (
+      {contextMenuOpen && (
+        <div
+          role="menu"
+          aria-label={isZh ? '胶囊快捷菜单' : 'Capsule menu'}
+          className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-1.5 flex flex-col gap-0.5 text-[11px] fp-spring-enter"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setContextMenuOpen(false);
+              handleCapsuleComplete(primaryTask);
+            }}
+            className="w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-emerald-text, var(--fp-emerald))' }}
+          >
+            <Check className="w-3 h-3 shrink-0" />
+            <span>{isZh ? '完成当前任务' : 'Complete Task'}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setContextMenuOpen(false);
+              onToggleFocus(primaryTask.id);
+            }}
+            className="w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text)' }}
+          >
+            {isRunning ? <Pause className="w-3 h-3 shrink-0" /> : <Play className="w-3 h-3 shrink-0" />}
+            <span>{isRunning ? (isZh ? '暂停专注' : 'Pause Focus') : isZh ? '继续专注' : 'Resume Focus'}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setContextMenuOpen(false);
+              openSubtasks();
+            }}
+            className="w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text)' }}
+          >
+            <ListChecks className="w-3 h-3 shrink-0" />
+            <span>{isZh ? '管理子步骤' : 'Subtasks'}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setContextMenuOpen(false);
+              triggerDockCollapse();
+            }}
+            className="w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text-2)' }}
+          >
+            <PanelLeftClose className="w-3 h-3 shrink-0" />
+            <span>{isZh ? '贴边隐藏' : 'Dock to Edge'}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              peekSnoozedUntilRef.current = Date.now() + 3600_000;
+              setContextMenuOpen(false);
+              triggerDockCollapse();
+            }}
+            className="w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text-2)' }}
+          >
+            <Coffee className="w-3 h-3 shrink-0" />
+            <span>{isZh ? '静默轻探 1 小时' : 'Snooze Peek 1h'}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setContextMenuOpen(false);
+              handleExpandToPanel();
+            }}
+            className="w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-accent)' }}
+          >
+            <Maximize2 className="w-3 h-3 shrink-0" />
+            <span>{isZh ? '展开主面板 / 设置' : 'Expand Panel & Settings'}</span>
+          </button>
+        </div>
+      )}
+
+      {showFirstHint && !contextMenuOpen && !showAiPeekCard && !quickSwitchOpen && !showSwitcherList && !subtasksOpen && !celebrating && !activeTaskAlert && (
         <div
           className="mt-1 rounded-full glass-capsule px-2.5 py-1 flex items-center justify-between gap-1.5 text-[10px] fp-spring-enter"
           style={{ color: 'var(--fp-text-2)' }}
         >
           <span className="truncate">
-            {isZh ? '双击展开主面板 · 拖至边缘贴边' : 'Double-click to expand · Drag to edge'}
+            {isZh ? '单击快切 · 右键菜单 · 悬停更多' : 'Click: switch · Right-click: menu · Hover: more'}
           </span>
           <button
             type="button"
@@ -2794,18 +3063,36 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           )}
 
           <div
-            className="flex items-center justify-between text-[11px] px-1 shrink-0"
+            className="flex items-center justify-between gap-2 text-[11px] px-1 shrink-0"
             style={{ color: 'var(--fp-text-3)' }}
           >
             <span>{isZh ? '快切专注任务' : 'Quick Switch Task'}</span>
-            <button
-              type="button"
-              onClick={() => setQuickSwitchOpen(false)}
-              className="p-0.5 rounded hover:bg-[var(--fp-card-subtle)]"
-              style={{ color: 'var(--fp-text-3)' }}
-            >
-              <X className="w-3 h-3" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setQuickSwitchOpen(false);
+                  handleExpandToPanel();
+                }}
+                className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-medium hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  color: 'var(--fp-accent)',
+                }}
+              >
+                <Maximize2 className="w-2.5 h-2.5" />
+                <span>{isZh ? '展开主面板' : 'Expand'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickSwitchOpen(false)}
+                className="p-0.5 rounded hover:bg-[var(--fp-card-subtle)]"
+                style={{ color: 'var(--fp-text-3)' }}
+                aria-label={isZh ? '关闭快切浮层' : 'Close quick switch'}
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
           </div>
 
           {quickSwitchCandidates.length > 0 ? (
