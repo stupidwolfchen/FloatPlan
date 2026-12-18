@@ -82,14 +82,16 @@ const CAPSULE_SIZE_OPTIONS: Array<{
   { value: 'large', label: 'large', hint: '340×40' },
 ];
 
-const GlassToggle: React.FC<{ checked: boolean; onChange: (next: boolean) => void }> = ({
+const GlassToggle: React.FC<{ checked: boolean; onChange: (next: boolean) => void; ariaLabel?: string }> = ({
   checked,
   onChange,
+  ariaLabel,
 }) => (
   <button
     type="button"
     role="switch"
     aria-checked={checked}
+    aria-label={ariaLabel}
     onClick={() => onChange(!checked)}
     className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors"
     style={{
@@ -653,7 +655,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           aria-label={s.title}
           className="grid grid-cols-4 gap-1 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-1"
         >
-          {tabs.map((tab) => {
+          {tabs.map((tab, tabIdx) => {
             const active = activeTab === tab.id;
             return (
               <button
@@ -661,6 +663,25 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 type="button"
                 role="tab"
                 aria-selected={active}
+                tabIndex={active ? 0 : -1}
+                onKeyDown={(e) => {
+                  const nextIdx =
+                    e.key === 'ArrowRight'
+                      ? (tabIdx + 1) % tabs.length
+                      : e.key === 'ArrowLeft'
+                        ? (tabIdx - 1 + tabs.length) % tabs.length
+                        : e.key === 'Home'
+                          ? 0
+                          : e.key === 'End'
+                            ? tabs.length - 1
+                            : -1;
+                  if (nextIdx !== -1) {
+                    e.preventDefault();
+                    setActiveTab(tabs[nextIdx].id);
+                    const tabBtns = e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                    tabBtns?.[nextIdx]?.focus();
+                  }
+                }}
                 onClick={() => setActiveTab(tab.id)}
                 className={`inline-flex items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-[10.5px] font-medium transition-colors whitespace-nowrap ${
                   active

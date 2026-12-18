@@ -10,6 +10,8 @@ interface CapacityBarProps {
 
 export const CapacityBar: React.FC<CapacityBarProps> = ({ capacity, locale }) => {
   const t = getMessages(locale).panel;
+  const isZh = locale === 'zh-CN';
+  const estimatedCompletedMin = Math.max(0, capacity.spentMin - capacity.actualFocusedMin);
 
   const capFillPct = Math.min(100, Math.round(capacity.ratio * 100));
   const capSpentPct = Math.min(100, Math.round(capacity.spentRatio * 100));
@@ -76,13 +78,26 @@ export const CapacityBar: React.FC<CapacityBarProps> = ({ capacity, locale }) =>
       </div>
 
       <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--fp-text-3)]">
-        <div className="flex items-center gap-2 font-mono tabular-nums shrink-0">
-          <span className="inline-flex items-center gap-1 text-[var(--fp-accent)]">
+        <div className="flex items-center gap-2 font-mono tabular-nums flex-wrap min-w-0">
+          <span
+            className="inline-flex items-center gap-1 text-[var(--fp-accent)]"
+            title={
+              estimatedCompletedMin > 0
+                ? isZh
+                  ? `真实专注 ${formatMinutesCompact(capacity.actualFocusedMin)} + 直接勾选完成按预估结算 ${formatMinutesCompact(estimatedCompletedMin)}`
+                  : `Actual focus ${formatMinutesCompact(capacity.actualFocusedMin)} + estimated completion ${formatMinutesCompact(estimatedCompletedMin)}`
+                : undefined
+            }
+          >
             <span
               className="w-1.5 h-1.5 rounded-full"
               style={{ backgroundColor: 'var(--fp-accent)' }}
             />
-            {t.spentLegend(formatMinutesCompact(capacity.spentMin))}
+            {estimatedCompletedMin > 0
+              ? isZh
+                ? `已专注 ${formatMinutesCompact(capacity.actualFocusedMin)} · 预估结算 ${formatMinutesCompact(estimatedCompletedMin)}`
+                : `Focused ${formatMinutesCompact(capacity.actualFocusedMin)} · Est. ${formatMinutesCompact(estimatedCompletedMin)}`
+              : t.spentLegend(formatMinutesCompact(capacity.spentMin))}
           </span>
           <span className="inline-flex items-center gap-1 text-[var(--fp-text-2)]">
             <span

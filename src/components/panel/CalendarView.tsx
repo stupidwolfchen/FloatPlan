@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Pause, Play, Repeat, RotateCcw } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Pause, Pencil, Play, Repeat, RotateCcw } from 'lucide-react';
 import type { Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
 import {
   formatRecurrenceWithWeekday,
   getProjectedRecurringTasksForDate,
 } from '../../lib/recurrence';
+import { formatDueTime, formatMinutesCompact } from '../../lib/sorting';
 import { FocusStatusGlyph, formatFocusedDuration } from '../VisualFeedback';
+import { PRIORITY_BADGE } from './TaskCard';
 
 interface CalendarViewProps {
   tasks: Task[];
@@ -16,6 +18,7 @@ interface CalendarViewProps {
   onToggleComplete: (task: Task) => void;
   onRestoreTask?: (task: Task) => void;
   onToggleFocus: (taskId: string) => void;
+  onEditTask?: (task: Task) => void;
 }
 
 function parseYmd(ymd: string): { year: number; month: number; day: number } {
@@ -51,6 +54,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   onToggleComplete,
   onRestoreTask,
   onToggleFocus,
+  onEditTask,
 }) => {
   const isZh = locale === 'zh-CN';
   const todayParts = useMemo(() => parseYmd(logicalToday), [logicalToday]);
@@ -102,7 +106,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       if (startDate) {
         ensure(startDate).start.push(task);
       }
-      if (dueDate) {
+      // Deduplicate same-day start === due so a task never appears twice on the same date (#26)
+      if (dueDate && dueDate !== startDate) {
         ensure(dueDate).due.push(task);
       }
     }
@@ -202,6 +207,36 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     const fState = task.focusState ?? 'focusing';
     const durationText =
       task.actualSec > 0 ? formatFocusedDuration(task.actualSec, locale) : null;
+    const startTimeStr = formatDueTime(task.startAt);
+    const dueTimeStr = formatDueTime(task.dueAt);
+    const dueDateStr = extractLocalDate(task.dueAt);
+    const isSameDayStartAndDue =
+      accentType === 'start' && dueDateStr === selectedDate;
+    const scheduleMeta = isSameDayStartAndDue
+      ? startTimeStr
+        ? isZh
+          ? `${startTimeStr} 开始 · 当天截止${dueTimeStr && dueTimeStr !== startTimeStr ? ` (${dueTimeStr})` : ''}`
+          : `${startTimeStr} start · Due today${dueTimeStr && dueTimeStr !== startTimeStr ? ` (${dueTimeStr})` : ''}`
+        : isZh
+          ? `当天截止${dueTimeStr ? ` ${dueTimeStr}` : ''}`
+          : `Due today${dueTimeStr ? ` ${dueTimeStr}` : ''}`
+      : accentType === 'due'
+        ? dueTimeStr
+          ? isZh
+            ? `${dueTimeStr} 截止`
+            : `Due ${dueTimeStr}`
+          : isZh
+            ? '当天截止'
+            : 'Due today'
+        : startTimeStr
+          ? isZh
+            ? `${startTimeStr} 开始`
+            : `Starts ${startTimeStr}`
+          : null;
+    const estText =
+      task.estimatedMin && task.estimatedMin > 0
+        ? formatMinutesCompact(task.estimatedMin)
+        : null;
     const handleRestore = () => {
       if (isAbandoned && onRestoreTask) {
         onRestoreTask(task);
@@ -212,12 +247,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     return (
       <div
         key={`${accentType}-${task.id}`}
-        className="fp-bento-card rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs"
+        className="fp-bento-card rounded-xl px-2.5 py-2 flex items-start justify-between gap-2 text-xs"
       >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+        <div className="flex items-start gap-2 min-w-0 flex-1">
           {isAbandoned ? (
             <span
-              className="w-4 h-4 rounded-full border flex items-center justify-center shrink-0 text-[11px]"
+              className="mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 text-[11px]"
               style={{
                 borderColor: 'var(--fp-border-strong)',
                 color: 'var(--fp-text-3)',
@@ -230,56 +265,98 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <button
               type="button"
               onClick={() => onToggleComplete(task)}
-              className="w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors"
+              className="fp-hit-target mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors hover:border-[var(--fp-emerald)]"
               style={{
                 borderColor: isCompleted ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
                 backgroundColor: isCompleted ? 'var(--fp-emerald-soft)' : 'transparent',
               }}
               title={isZh ? '切换完成状态' : 'Toggle complete'}
+              aria-label={isZh ? `切换完成：${task.title}` : `Toggle complete: ${task.title}`}
             >
               {isCompleted && (
                 <Check className="w-2.5 h-2.5" style={{ color: 'var(--fp-emerald)' }} />
               )}
             </button>
           )}
-          <span
-            className={`truncate ${isCompleted || isAbandoned ? 'line-through opacity-55' : ''}`}
-            style={{ color: 'var(--fp-text)' }}
-            title={task.title}
-          >
-            {task.title}
-          </span>
-          {accentType === 'history' && (
-            <span
-              className="shrink-0 rounded px-1 py-0.5 text-[11px]"
-              style={{
-                backgroundColor: isAbandoned
-                  ? 'var(--fp-card-subtle)'
-                  : 'var(--fp-rose-soft)',
-                color: isAbandoned ? 'var(--fp-text-3)' : 'var(--fp-rose)',
-              }}
-            >
-              {isAbandoned
-                ? isZh
-                  ? '已放弃'
-                  : 'Abandoned'
-                : isZh
-                  ? '未完成'
-                  : 'Unfinished'}
-            </span>
-          )}
-          {task.recurrence && (
-            <span
-              className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium shrink-0"
-              style={{
-                backgroundColor: 'var(--fp-amber-soft)',
-                color: 'var(--fp-amber)',
-              }}
-            >
-              <Repeat className="w-2.5 h-2.5" />
-              {formatRecurrenceWithWeekday(task.recurrence, task.scheduledDate, locale)}
-            </span>
-          )}
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className={`shrink-0 rounded border px-1 py-0.5 text-[10px] font-mono font-semibold leading-none ${PRIORITY_BADGE[task.priority]}`}
+              >
+                {task.priority}
+              </span>
+              {onEditTask && !isCompleted && !isAbandoned ? (
+                <button
+                  type="button"
+                  onClick={() => onEditTask(task)}
+                  className="truncate text-left hover:underline hover:text-[var(--fp-accent)] transition-colors"
+                  style={{ color: 'var(--fp-text)' }}
+                  title={isZh ? `${task.title}（点击编辑）` : `${task.title} (click to edit)`}
+                >
+                  {task.title}
+                </button>
+              ) : (
+                <span
+                  className={`truncate ${isCompleted || isAbandoned ? 'line-through opacity-55' : ''}`}
+                  style={{ color: 'var(--fp-text)' }}
+                  title={task.title}
+                >
+                  {task.title}
+                </span>
+              )}
+            </div>
+            {(scheduleMeta || estText || task.recurrence || accentType === 'history') && (
+              <div className="flex items-center gap-1.5 flex-wrap text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+                {scheduleMeta && (
+                  <span
+                    className="font-mono tabular-nums"
+                    style={{ color: isSameDayStartAndDue || accentType === 'due' ? 'var(--fp-rose)' : 'var(--fp-text-2)' }}
+                  >
+                    {scheduleMeta}
+                  </span>
+                )}
+                {estText && (
+                  <span
+                    className="rounded px-1 py-0.5 font-mono tabular-nums"
+                    style={{ backgroundColor: 'var(--fp-card-subtle)', color: 'var(--fp-text-2)' }}
+                  >
+                    {estText}
+                  </span>
+                )}
+                {accentType === 'history' && (
+                  <span
+                    className="shrink-0 rounded px-1 py-0.5"
+                    style={{
+                      backgroundColor: isAbandoned
+                        ? 'var(--fp-card-subtle)'
+                        : 'var(--fp-rose-soft)',
+                      color: isAbandoned ? 'var(--fp-text-3)' : 'var(--fp-rose)',
+                    }}
+                  >
+                    {isAbandoned
+                      ? isZh
+                        ? '已放弃'
+                        : 'Abandoned'
+                      : isZh
+                        ? '未完成'
+                        : 'Unfinished'}
+                  </span>
+                )}
+                {task.recurrence && (
+                  <span
+                    className="inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 font-medium shrink-0"
+                    style={{
+                      backgroundColor: 'var(--fp-amber-soft)',
+                      color: 'var(--fp-amber)',
+                    }}
+                  >
+                    <Repeat className="w-2.5 h-2.5" />
+                    {formatRecurrenceWithWeekday(task.recurrence, task.scheduledDate, locale)}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
@@ -309,32 +386,58 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               <span>{isZh ? '恢复' : 'Restore'}</span>
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={() => onToggleFocus(task.id)}
-              className="inline-flex items-center justify-center w-6 h-6 rounded-lg transition-colors"
-              style={{
-                backgroundColor: task.isFocused ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
-                color: task.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-2)',
-              }}
-              title={
-                isRunning
-                  ? isZh
-                    ? '暂停专注'
-                    : 'Pause focus'
-                  : isZh
-                    ? '开始专注'
-                    : 'Start focus'
-              }
-            >
-              {task.isFocused ? (
-                <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
-              ) : isRunning ? (
-                <Pause className="w-3 h-3" />
-              ) : (
-                <Play className="w-3 h-3" />
+            <>
+              {onEditTask && (
+                <button
+                  type="button"
+                  onClick={() => onEditTask(task)}
+                  className="fp-hit-target inline-flex items-center justify-center w-6 h-6 rounded-lg transition-colors hover:bg-[var(--fp-accent-soft)]"
+                  style={{
+                    backgroundColor: 'var(--fp-card-subtle)',
+                    color: 'var(--fp-text-2)',
+                  }}
+                  title={isZh ? '编辑任务' : 'Edit task'}
+                  aria-label={isZh ? `编辑任务：${task.title}` : `Edit task: ${task.title}`}
+                >
+                  <Pencil className="w-3 h-3" />
+                </button>
               )}
-            </button>
+              <button
+                type="button"
+                onClick={() => onToggleFocus(task.id)}
+                className="fp-hit-target inline-flex items-center justify-center w-6 h-6 rounded-lg transition-colors"
+                style={{
+                  backgroundColor: task.isFocused ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+                  color: task.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                }}
+                title={
+                  isRunning
+                    ? isZh
+                      ? '暂停专注'
+                      : 'Pause focus'
+                    : isZh
+                      ? '开始专注'
+                      : 'Start focus'
+                }
+                aria-label={
+                  isRunning
+                    ? isZh
+                      ? `暂停专注：${task.title}`
+                      : `Pause focus: ${task.title}`
+                    : isZh
+                      ? `开始专注：${task.title}`
+                      : `Start focus: ${task.title}`
+                }
+              >
+                {task.isFocused ? (
+                  <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
+                ) : isRunning ? (
+                  <Pause className="w-3 h-3" />
+                ) : (
+                  <Play className="w-3 h-3" />
+                )}
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -447,7 +550,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             }
             const bucket = dateIndex.get(cell.dateStr);
             const hasStart = Boolean(bucket && bucket.start.length > 0);
-            const hasDue = Boolean(bucket && bucket.due.length > 0);
+            const hasDue = Boolean(
+              bucket &&
+                (bucket.due.length > 0 ||
+                  bucket.start.some((t) => extractLocalDate(t.dueAt) === cell.dateStr)),
+            );
             const hasCompleted = Boolean(bucket && bucket.completed.length > 0);
             const hasRecurring =
               (projectedByDate.get(cell.dateStr)?.length ?? 0) > 0 ||

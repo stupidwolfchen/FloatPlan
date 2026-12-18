@@ -10,6 +10,7 @@ import {
   ExternalLink,
   GripVertical,
   ListPlus,
+  MoreHorizontal,
   Repeat,
   Paperclip,
   Pause,
@@ -59,6 +60,8 @@ const PRIORITY_BAR_COLOR: Record<Priority, string> = {
 
 
 export interface TaskEditDraft {
+  title: string;
+  notes: string;
   priority: Priority;
   estMin: number | null;
   hoursText: string;
@@ -67,6 +70,7 @@ export interface TaskEditDraft {
   dueDate: string;
   dueTime: string;
   recurrence: RecurrenceRule | null;
+  autoFilledStartTime?: boolean;
 }
 
 interface TaskCardProps {
@@ -155,9 +159,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const [dragOverSubId, setDragOverSubId] = useState<string | null>(null);
   const subCelebrateTimerRef = useRef<number | null>(null);
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const [menuFlipUp, setMenuFlipUp] = useState(false);
   const [shouldFocusSubInput, setShouldFocusSubInput] = useState(false);
   const [isRenamingTitle, setIsRenamingTitle] = useState(false);
   const [renameDraft, setRenameDraft] = useState(task.title);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const subtaskInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const { imeInputProps, isImeEvent } = useImeGuard();
@@ -203,15 +211,49 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     !isSubtasksExpanded &&
     !isRenamingTitle;
 
+  const openMenuAtCard = () => {
+    const rect = cardRef.current?.getBoundingClientRect();
+    const flip = rect ? window.innerHeight - rect.bottom < 250 : false;
+    setMenuFlipUp(flip);
+    setContextMenuOpen(true);
+  };
+
   useEffect(() => {
     if (!contextMenuOpen) return;
+    const raf = window.requestAnimationFrame(() => {
+      const firstItem = menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]');
+      firstItem?.focus();
+    });
     const close = () => setContextMenuOpen(false);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setContextMenuOpen(false);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setContextMenuOpen(false);
+        moreBtnRef.current?.focus();
+        return;
+      }
+      if (!menuRef.current) return;
+      const items = Array.from(menuRef.current.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])'));
+      if (items.length === 0) return;
+      const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        items[(idx + 1) % items.length]?.focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        items[(idx - 1 + items.length) % items.length]?.focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        items[0]?.focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        items[items.length - 1]?.focus();
+      }
     };
     window.addEventListener('click', close);
     window.addEventListener('keydown', onKey);
     return () => {
+      window.cancelAnimationFrame(raf);
       window.removeEventListener('click', close);
       window.removeEventListener('keydown', onKey);
     };
@@ -301,6 +343,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     <div className="fp-card-collapse-wrap" data-collapsing="false">
     <div>
     <div
+      ref={cardRef}
       draggable={sortMode === 'manual'}
       onDragStart={onDragStart}
       onDragOver={(e) => {
@@ -309,12 +352,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       onDrop={onDrop}
       onDoubleClick={(e) => {
         const target = e.target as HTMLElement;
-        if (target.closest('button') || target.closest('input')) return;
+        if (target.closest('button') || target.closest('input') || target.closest('textarea')) return;
         onOpenEditor(task);
       }}
       onContextMenu={(e) => {
         e.preventDefault();
-        setContextMenuOpen((v) => !v);
+        if (contextMenuOpen) setContextMenuOpen(false);
+        else openMenuAtCard();
       }}
       id={`task-card-${task.id}`}
       className={`group relative w-full max-w-full min-w-0 overflow-visible rounded-[14px] fp-bento-card pl-3.5 pr-2.5 ${
@@ -360,16 +404,39 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         />
       )}
 
-      <div className={`relative flex ${isCompactSingleRow ? 'items-center' : 'items-start'} gap-2.5 min-w-0`}>
+      <div className={`relative flex ${isCompactSingleRow ? 'items-center' : 'items-start'} gap-2 min-w-0`}>
         {sortMode === 'manual' && (
           <GripVertical
             className="w-3.5 h-3.5 mt-0.5 cursor-grab shrink-0"
             style={{ color: 'var(--fp-text-3)' }}
+            aria-hidden="true"
           />
         )}
 
+        {/* Persistent Left Circular Completion Checkbox (#21) */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleComplete(task);
+          }}
+          className={`group/chk fp-hit-target ${isCompactSingleRow ? '' : 'mt-[2px]'} w-[18px] h-[18px] rounded-full border-[1.5px] flex items-center justify-center shrink-0 transition-colors hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)]`}
+          style={{
+            borderColor: 'var(--fp-border-strong)',
+            backgroundColor: 'var(--fp-card)',
+          }}
+          title={t.completeTaskTitle}
+          aria-label={isZh ? `完成任务：${task.title}` : `Complete task: ${task.title}`}
+        >
+          <Check
+            className="w-2.5 h-2.5 opacity-0 group-hover/chk:opacity-90 group-focus-visible/chk:opacity-90 transition-opacity"
+            style={{ color: 'var(--fp-emerald)' }}
+            strokeWidth={2.6}
+          />
+        </button>
+
         <div className="flex-1 min-w-0">
-          <div className="flex items-start gap-1.5 pr-1">
+          <div className="flex items-start gap-1.5 pr-0.5">
             {isRenamingTitle ? (
               <input
                 ref={renameInputRef}
@@ -389,6 +456,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                   }
                 }}
                 {...imeInputProps}
+                aria-label={isZh ? '重命名任务标题' : 'Rename task title'}
                 className="flex-1 min-w-0 rounded-lg px-1.5 py-0.5 text-[13px] font-medium focus:outline-none"
                 style={{
                   backgroundColor: 'var(--fp-input-bg)',
@@ -397,24 +465,39 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 }}
               />
             ) : (
-              <span
+              <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onToggleFocus(task.id);
+                  onToggleSubtaskDrawer(task.id);
                 }}
-                className={`text-[13px] font-medium ${
+                aria-expanded={isSubtasksExpanded}
+                className={`text-left text-[13px] font-medium ${
                   isSubtasksExpanded ? 'line-clamp-none' : 'line-clamp-2'
-                } break-words leading-snug cursor-pointer transition-colors hover:text-[var(--fp-accent)]`}
+                } break-words leading-snug cursor-pointer transition-colors hover:text-[var(--fp-accent)] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fp-accent)]`}
                 style={{ color: 'var(--fp-text)' }}
                 title={
                   isZh
                     ? `${task.title}
-点击开始专注 · 右键更多操作`
+点击展开详情与子步骤 · 双击编辑 · 右键更多操作`
                     : `${task.title}
-Click to start focus · Right-click for more`
+Click to expand details · Double-click to edit · Right-click for more`
                 }
               >
                 {task.title}
+              </button>
+            )}
+
+            {task.sourceApp === 'onboarding' && (
+              <span
+                className="shrink-0 mt-[2px] rounded px-1 py-0.5 text-[9.5px] font-medium"
+                style={{
+                  backgroundColor: 'var(--fp-emerald-soft)',
+                  color: 'var(--fp-emerald)',
+                }}
+                title={isZh ? '新手示范任务，不计入今日工时容量' : 'Starter demo task (excluded from daily capacity)'}
+              >
+                {isZh ? '示范' : 'Demo'}
               </span>
             )}
 
@@ -565,21 +648,8 @@ Click to start focus · Right-click for more`
           )}
         </div>
 
-        {/* High-Frequency Right Action Cluster: quiet ghost icons at rest, crisp surface on hover */}
+        {/* Reserved Non-Overlapping Right Action Cluster (#21) */}
         <div className="shrink-0 flex items-center gap-0.5">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleComplete(task);
-            }}
-            className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-hover-emerald opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-            style={{ color: 'var(--fp-emerald)' }}
-            title={t.completeTaskTitle}
-            aria-label={t.completeTaskTitle}
-          >
-            <Check className="w-3.5 h-3.5" strokeWidth={2.4} />
-          </button>
           {!task.isFocused && (
             <button
               type="button"
@@ -590,6 +660,7 @@ Click to start focus · Right-click for more`
                   ? '加入上方专注列表（待命，不打断当前计时）'
                   : 'Add to Focus list (standby, keeps current timer)'
               }
+              aria-label={isZh ? `加入专注待命：${task.title}` : `Queue for focus: ${task.title}`}
             >
               <ArrowUpToLine className="w-3.5 h-3.5" />
             </button>
@@ -600,9 +671,18 @@ Click to start focus · Right-click for more`
             className={`fp-hit-target ${
               task.isFocused
                 ? 'fp-btn-icon-soft fp-btn-icon-accent opacity-100'
-                : 'fp-btn-icon-ghost fp-btn-icon-hover-accent opacity-55 group-hover:opacity-100 group-focus-within:opacity-100'
+                : 'fp-btn-icon-ghost fp-btn-icon-hover-accent opacity-65 group-hover:opacity-100 group-focus-within:opacity-100'
             }`}
             title={isRunning ? t.pauseFocusTitle : t.startFocusTitle}
+            aria-label={
+              isRunning
+                ? isZh
+                  ? `暂停专注：${task.title}`
+                  : `Pause focus: ${task.title}`
+                : isZh
+                  ? `开始专注：${task.title}`
+                  : `Start focus: ${task.title}`
+            }
           >
             {task.isFocused ? (
               <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
@@ -610,106 +690,47 @@ Click to start focus · Right-click for more`
               <Play className="w-3.5 h-3.5" />
             )}
           </button>
+          <button
+            ref={moreBtnRef}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (contextMenuOpen) setContextMenuOpen(false);
+              else openMenuAtCard();
+            }}
+            className={`fp-hit-target fp-btn-icon-ghost ${
+              contextMenuOpen || isEditing
+                ? 'opacity-100 bg-[var(--fp-card-subtle)]'
+                : 'opacity-55 group-hover:opacity-100 group-focus-within:opacity-100'
+            }`}
+            style={{ color: contextMenuOpen || isEditing ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
+            title={isZh ? '更多操作（编辑 / 重命名 / 删除）' : 'More actions (edit / rename / delete)'}
+            aria-label={isZh ? `更多操作：${task.title}` : `More actions: ${task.title}`}
+            aria-haspopup="menu"
+            aria-expanded={contextMenuOpen}
+          >
+            <MoreHorizontal className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
 
-      {/* Slim Hover Action Dock with dynamic focus offset & soft left gradient feather */}
-      {!contextMenuOpen && (
-      <div
-        className={`opacity-0 translate-y-0.5 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-[opacity,transform] duration-150 flex items-center gap-0.5 absolute ${
-          task.isFocused ? 'right-[70px]' : 'right-[100px]'
-        } ${isCompactSingleRow ? 'top-1.5' : 'top-2'} z-10 rounded-xl px-1 py-0.5 shadow-md backdrop-blur-md`}
-        style={{
-          backgroundColor: 'var(--fp-card-hover)',
-          border: '1px solid var(--fp-border-strong)',
-        }}
-      >
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -left-7 inset-y-0 w-7"
-          style={{
-            background: 'linear-gradient(90deg, transparent 0%, var(--fp-card-hover) 92%)',
-          }}
-        />
-        {sortMode === 'manual' && (onMoveUp || onMoveDown) && (
-          <>
-            <button
-              type="button"
-              disabled={!canMoveUp}
-              onClick={(e) => {
-                e.stopPropagation();
-                onMoveUp?.();
-              }}
-              className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors disabled:opacity-30"
-              style={{ color: 'var(--fp-text-2)' }}
-              title={isZh ? '上移一位' : 'Move up'}
-              aria-label={isZh ? '上移任务' : 'Move task up'}
-            >
-              <ArrowUp className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={!canMoveDown}
-              onClick={(e) => {
-                e.stopPropagation();
-                onMoveDown?.();
-              }}
-              className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors disabled:opacity-30"
-              style={{ color: 'var(--fp-text-2)' }}
-              title={isZh ? '下移一位' : 'Move down'}
-              aria-label={isZh ? '下移任务' : 'Move task down'}
-            >
-              <ArrowDown className="w-3.5 h-3.5" />
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          onClick={() => onMoveTomorrow(task.id)}
-          className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
-          style={{ color: 'var(--fp-text-2)' }}
-          title={t.moveTomorrowTitle}
-        >
-          <CalendarArrowUp className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => onOpenEditor(task)}
-          className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
-          style={{ color: isEditing ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
-          title={t.editPropsTitle}
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onSoftDelete(task);
-          }}
-          className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)] transition-colors"
-          style={{ color: 'var(--fp-text-3)' }}
-          title={t.deleteTaskTitle}
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
-      </div>
-      )}
-
-      {/* Right-Click Bento Context Menu (Progressive Disclosure for "拆解步骤") */}
-
+      {/* Viewport-Aware Accessible More / Context Menu (#21, #23, #25) */}
       {contextMenuOpen && (
         <div
+          ref={menuRef}
+          role="menu"
+          aria-label={isZh ? '任务操作菜单' : 'Task actions'}
           onClick={(e) => e.stopPropagation()}
-          className="absolute right-2 top-9 z-30 w-36 rounded-xl glass-surface p-1 shadow-xl flex flex-col gap-0.5 text-[11px] fp-spring-enter"
+          className={`absolute right-2 ${menuFlipUp ? 'bottom-9' : 'top-9'} z-40 w-40 rounded-xl glass-surface p-1 shadow-xl flex flex-col gap-0.5 text-[11px] fp-spring-enter`}
         >
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               setContextMenuOpen(false);
               onToggleFocus(task.id);
             }}
-            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)]"
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)] focus:bg-[var(--fp-card-subtle)] focus:outline-none"
             style={{ color: 'var(--fp-text)' }}
           >
             {isRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
@@ -717,8 +738,22 @@ Click to start focus · Right-click for more`
           </button>
           <button
             type="button"
+            role="menuitem"
+            onClick={() => {
+              setContextMenuOpen(false);
+              onOpenEditor(task);
+            }}
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)] focus:bg-[var(--fp-card-subtle)] focus:outline-none"
+            style={{ color: 'var(--fp-text-2)' }}
+          >
+            <SlidersHorizontal className="w-3 h-3" />
+            <span>{isZh ? '编辑详情与排期' : 'Edit details'}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
             onClick={openSubtaskInput}
-            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-accent-soft)]"
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-accent-soft)] focus:bg-[var(--fp-accent-soft)] focus:outline-none"
             style={{ color: 'var(--fp-accent)' }}
           >
             <ListPlus className="w-3 h-3" />
@@ -726,36 +761,71 @@ Click to start focus · Right-click for more`
           </button>
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               setContextMenuOpen(false);
               setRenameDraft(task.title);
               setIsRenamingTitle(true);
             }}
-            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)]"
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)] focus:bg-[var(--fp-card-subtle)] focus:outline-none"
             style={{ color: 'var(--fp-text-2)' }}
           >
             <Pencil className="w-3 h-3" />
             <span>{isZh ? '重命名' : 'Rename'}</span>
           </button>
+          {sortMode === 'manual' && (onMoveUp || onMoveDown) && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!canMoveUp}
+                onClick={() => {
+                  setContextMenuOpen(false);
+                  onMoveUp?.();
+                }}
+                className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)] focus:bg-[var(--fp-card-subtle)] focus:outline-none disabled:opacity-35"
+                style={{ color: 'var(--fp-text-2)' }}
+              >
+                <ArrowUp className="w-3 h-3" />
+                <span>{isZh ? '上移一位' : 'Move up'}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!canMoveDown}
+                onClick={() => {
+                  setContextMenuOpen(false);
+                  onMoveDown?.();
+                }}
+                className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)] focus:bg-[var(--fp-card-subtle)] focus:outline-none disabled:opacity-35"
+                style={{ color: 'var(--fp-text-2)' }}
+              >
+                <ArrowDown className="w-3 h-3" />
+                <span>{isZh ? '下移一位' : 'Move down'}</span>
+              </button>
+            </>
+          )}
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               setContextMenuOpen(false);
               onMoveTomorrow(task.id);
             }}
-            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)]"
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)] focus:bg-[var(--fp-card-subtle)] focus:outline-none"
             style={{ color: 'var(--fp-text-2)' }}
           >
             <CalendarArrowUp className="w-3 h-3" />
-            <span>{isZh ? '移至明天' : 'Tomorrow'}</span>
+            <span>{isZh ? '移至明天' : 'Move to tomorrow'}</span>
           </button>
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               setContextMenuOpen(false);
               onCopyTask(task);
             }}
-            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)]"
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)] focus:bg-[var(--fp-card-subtle)] focus:outline-none"
             style={{ color: 'var(--fp-text-2)' }}
           >
             <Copy className="w-3 h-3" />
@@ -763,11 +833,12 @@ Click to start focus · Right-click for more`
           </button>
           <button
             type="button"
+            role="menuitem"
             onClick={() => {
               setContextMenuOpen(false);
               onSoftDelete(task);
             }}
-            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-rose-soft)]"
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-rose-soft)] focus:bg-[var(--fp-rose-soft)] focus:outline-none"
             style={{ color: 'var(--fp-rose)' }}
           >
             <Trash2 className="w-3 h-3" />
@@ -776,15 +847,59 @@ Click to start focus · Right-click for more`
         </div>
       )}
 
-      {/* Inline Task Property Editor (Includes built-in "+ 拆解步骤" input for zero-noise subtask creation) */}
+      {/* Inline Task Property Editor (Title, Notes, Priority, Time, Recurrence, Substeps; Esc cancel / Cmd+Enter save) (#23) */}
       {isEditing && (
         <div
+          onKeyDown={(e) => {
+            if (isImeEvent(e)) return;
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              onCancelEdit();
+            } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              e.stopPropagation();
+              onSaveEdit(task);
+            }
+          }}
           className="relative mt-2 rounded-xl p-2 space-y-2 text-[11px] fp-surface-enter"
           style={{
             backgroundColor: 'var(--fp-input-bg)',
             border: '1px solid var(--fp-border-strong)',
           }}
         >
+          {/* Title & Notes Inputs (#23) */}
+          <div className="space-y-1.5">
+            <input
+              type="text"
+              value={editDraft.title}
+              onChange={(e) => onChangeEditDraft((prev) => ({ ...prev, title: e.target.value }))}
+              {...imeInputProps}
+              aria-label={isZh ? '任务标题' : 'Task title'}
+              placeholder={isZh ? '任务标题…' : 'Task title…'}
+              className="w-full rounded-lg px-2 py-1 text-[12px] font-medium focus:outline-none focus:ring-1 focus:ring-[var(--fp-accent)]"
+              style={{
+                backgroundColor: 'var(--fp-card)',
+                border: '1px solid var(--fp-border)',
+                color: 'var(--fp-text)',
+              }}
+            />
+            <textarea
+              rows={2}
+              value={editDraft.notes}
+              onChange={(e) => onChangeEditDraft((prev) => ({ ...prev, notes: e.target.value }))}
+              {...imeInputProps}
+              aria-label={isZh ? '任务备注或链接' : 'Task notes or URL'}
+              placeholder={isZh ? '备注或相关链接（可选）…' : 'Notes or link (optional)…'}
+              className="w-full resize-none rounded-lg px-2 py-1 text-[11px] leading-relaxed focus:outline-none focus:ring-1 focus:ring-[var(--fp-accent)]"
+              style={{
+                backgroundColor: 'var(--fp-card)',
+                border: '1px solid var(--fp-border)',
+                color: 'var(--fp-text-2)',
+              }}
+            />
+          </div>
+
           <div className="flex items-center justify-between gap-1.5 flex-wrap">
             <div className="flex items-center gap-1">
               <span style={{ color: 'var(--fp-text-3)' }} className="text-[11px]">
@@ -891,12 +1006,16 @@ Click to start focus · Right-click for more`
                       key={rule}
                       type="button"
                       onClick={() =>
-                        onChangeEditDraft((prev) => ({
-                          ...prev,
-                          recurrence: rule,
-                          startDate: prev.startDate || task.scheduledDate || logicalToday,
-                          startTime: prev.startTime || prev.dueTime || '09:30',
-                        }))
+                        onChangeEditDraft((prev) => {
+                          const hadTime = Boolean(prev.startTime || prev.dueTime);
+                          return {
+                            ...prev,
+                            recurrence: rule,
+                            startDate: prev.startDate || task.scheduledDate || logicalToday,
+                            startTime: prev.startTime || prev.dueTime || '09:30',
+                            autoFilledStartTime: !hadTime,
+                          };
+                        })
                       }
                       className="rounded-md px-1.5 py-0.5 text-[11px] border transition-colors"
                       style={
@@ -974,8 +1093,16 @@ Click to start focus · Right-click for more`
                 )}
 
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] shrink-0" style={{ color: 'var(--fp-text-2)' }}>
-                    {isZh ? '提醒时间' : 'Reminder time'}
+                  <span className="text-[11px] shrink-0 inline-flex items-center gap-1" style={{ color: 'var(--fp-text-2)' }}>
+                    <span>{isZh ? '提醒时间' : 'Reminder time'}</span>
+                    {editDraft.autoFilledStartTime && (
+                      <span
+                        className="rounded px-1 py-0.5 text-[9.5px] font-mono"
+                        style={{ backgroundColor: 'var(--fp-card)', color: 'var(--fp-amber)' }}
+                      >
+                        {isZh ? '已自动填默认' : 'auto'}
+                      </span>
+                    )}
                   </span>
                   <div className="flex items-center gap-1">
                     {(['09:00', '14:00', '18:00'] as const).map((preset) => (
@@ -987,6 +1114,7 @@ Click to start focus · Right-click for more`
                             ...prev,
                             startDate: prev.startDate || task.scheduledDate || logicalToday,
                             startTime: preset,
+                            autoFilledStartTime: false,
                           }))
                         }
                         className="rounded-md px-1.5 py-0.5 font-mono text-[11px] transition-colors"
@@ -1007,6 +1135,7 @@ Click to start focus · Right-click for more`
                           ...prev,
                           startDate: prev.startDate || task.scheduledDate || logicalToday,
                           startTime: e.target.value,
+                          autoFilledStartTime: false,
                         }))
                       }
                       className="rounded-md px-1.5 py-0.5 font-mono text-[11px] focus:outline-none"
@@ -1096,8 +1225,13 @@ Click to start focus · Right-click for more`
         </div>
       )}
 
-      {/* Smooth CSS Grid Accordion for 1-Level Subtasks */}
-      <div className="fp-accordion" data-open={isSubtasksExpanded ? 'true' : 'false'}>
+      {/* Smooth CSS Grid Accordion for 1-Level Subtasks (#24: inert when closed) */}
+      <div
+        className="fp-accordion"
+        data-open={isSubtasksExpanded ? 'true' : 'false'}
+        inert={!isSubtasksExpanded}
+        aria-hidden={!isSubtasksExpanded}
+      >
         <div>
           <div
             className="mt-2 ml-2 pl-2.5 space-y-1.5"

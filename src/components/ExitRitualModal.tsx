@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { CalendarArrowUp, Check, Coffee, Minimize2, MoonStar, Power, Sparkles, Sun, Sunset, X } from 'lucide-react';
 import type { ResolvedLocale } from '../lib/i18n';
+import { useDialogFocusTrap } from '../lib/useDialogFocusTrap';
 import { formatFocusedDuration, SproutBadge } from './VisualFeedback';
 
 interface ExitRitualModalProps {
@@ -92,6 +93,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
   onConfirmQuit,
 }) => {
   const isZh = locale === 'zh-CN';
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [quitting, setQuitting] = useState(false);
   const [deferPending, setDeferPending] = useState(false);
 
@@ -110,17 +112,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
   const HeaderIcon =
     copy.icon === 'night' ? MoonStar : copy.icon === 'evening' ? Sunset : Coffee;
 
-  useEffect(() => {
-    if (exiting) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onStay();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [exiting, onStay]);
+  useDialogFocusTrap(!exiting, dialogRef, onStay);
 
   const handleQuit = async () => {
     if (quitting) return;
@@ -142,10 +134,12 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
       data-no-drag="true"
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={isZh ? '收工确认' : 'Wrap up confirmation'}
-        className={`w-full max-w-[348px] rounded-2xl p-4 space-y-3.5 shadow-2xl ${
+        className={`w-full max-w-[348px] max-h-full overflow-y-auto fp-scroll rounded-2xl p-4 space-y-3.5 shadow-2xl focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-surface-enter'
         }`}
         style={{

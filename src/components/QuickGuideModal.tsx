@@ -1,17 +1,20 @@
-import React, { useEffect } from 'react';
+import React, { useRef } from 'react';
 import {
   BookOpen,
   Headphones,
   MonitorOff,
+  MoreHorizontal,
   Repeat,
   RotateCcw,
   Sparkles,
   Timer,
+  Undo2,
   X,
   Zap,
 } from 'lucide-react';
 import type { ResolvedLocale } from '../lib/i18n';
 import { formatShortcutDisplay } from '../lib/shortcuts';
+import { useDialogFocusTrap } from '../lib/useDialogFocusTrap';
 
 interface QuickGuideModalProps {
   open: boolean;
@@ -33,18 +36,9 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
   onReplayOnboarding,
 }) => {
   const isEn = locale === 'en';
+  const dialogRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  useDialogFocusTrap(open && !exiting, dialogRef, onClose);
 
   if (!open) return null;
 
@@ -58,17 +52,26 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
       title: isEn ? 'Quick Capture & Smart Parsing' : '全局极速录入 & 智能识别',
       badge: qcKey,
       body: isEn
-        ? 'Press anywhere to jot down a task. Type "Tomorrow 9:00 !must Weekly report weekdays" to auto-fill time, priority, and recurrence.'
-        : '随时随地按下快捷键记一笔。支持自然语言，如输入「明早9点 必做 写周报 工作日」，自动识别时间、优先级与重复周期。',
+        ? 'Press the shortcut or click "+" at bottom-right to jot down a task. Type "Tomorrow 9:00 !must Weekly report weekdays" to auto-fill time, priority, and recurrence.'
+        : '按快捷键或点右下角「+」记一笔。支持自然语言，如输入「明早9点 必做 写周报 工作日」，自动识别时间、优先级与重复周期。',
     },
     {
       icon: Timer,
       iconStyle: { color: 'var(--fp-emerald)', backgroundColor: 'var(--fp-emerald-soft)' },
-      title: isEn ? 'Floating Time Capsule' : '时间胶囊 & 贴边吸附',
+      title: isEn ? 'Floating Time Capsule' : '时间胶囊 & 专注队列',
       badge: modeKey,
       body: isEn
-        ? 'Focus up to 4 tasks in parallel. Double-click the capsule to expand/collapse, or drag it to a screen edge to auto-dock gently.'
-        : '最多并行专注 4 项任务，胶囊光晕随优先级变色。双击胶囊可展开主面板，拖到屏幕左右边缘会自动贴边收起不遮挡。',
+        ? 'Keep up to 4 tasks in the Focus zone (1 active timer + 3 standby). Double-click the capsule to expand/collapse, or drag it to a screen edge to auto-dock.'
+        : '专注区最多容纳 4 项任务（1 项进行中计时 + 3 项待命），胶囊光晕随优先级变色。双击胶囊可展开主面板，拖到屏幕边缘自动贴边收起。',
+    },
+    {
+      icon: Undo2,
+      iconStyle: { color: 'var(--fp-accent)', backgroundColor: 'var(--fp-accent-soft)' },
+      title: isEn ? 'Check Off, Undo & More Menu' : '勾选完成、撤销与更多菜单',
+      badge: isEn ? '⌘Z / …' : '⌘Z / 右键',
+      body: isEn
+        ? 'Click the left circle to complete a task, click the title to expand details, or use the "…" / right-click menu to edit, rename, defer, or delete. Press ⌘Z / Ctrl+Z anytime to undo.'
+        : '点左侧圆圈划掉任务，点标题展开子步骤与详情；点右侧「…」或右键可编辑、重命名、顺延或删除。误操作随时按 ⌘Z / Ctrl+Z 撤销。',
     },
     {
       icon: Repeat,
@@ -112,7 +115,9 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
       }}
     >
       <div
-        className={`w-full max-w-[384px] max-h-[88vh] flex flex-col rounded-[20px] shadow-2xl overflow-hidden ${
+        ref={dialogRef}
+        tabIndex={-1}
+        className={`w-full max-w-[384px] max-h-full flex flex-col rounded-[20px] shadow-2xl overflow-hidden focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-surface-enter'
         }`}
         style={{
@@ -125,7 +130,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
         aria-label={isEn ? '30-Second Quick Guide' : '30 秒上手速查卡'}
       >
         <div
-          className="flex items-center justify-between px-4 py-3"
+          className="flex items-center justify-between px-4 py-3 shrink-0"
           style={{ borderBottom: '1px solid var(--fp-border)' }}
         >
           <div className="flex items-center gap-2">
@@ -150,12 +155,13 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
             className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors hover:bg-[var(--fp-card-subtle)]"
             style={{ color: 'var(--fp-text-3)' }}
             title={isEn ? 'Close' : '关闭'}
+            aria-label={isEn ? 'Close quick guide' : '关闭速查卡'}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5">
+        <div className="flex-1 min-h-0 overflow-y-auto fp-scroll fp-scroll-shadow px-3.5 py-3 space-y-2.5">
           {cards.map((card) => {
             const Icon = card.icon;
             return (
@@ -201,6 +207,18 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
             className="flex items-center gap-2 rounded-xl px-3 py-2 text-[11px]"
             style={{ backgroundColor: 'var(--fp-card-subtle)', color: 'var(--fp-text-2)' }}
           >
+            <MoreHorizontal className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-text-2)' }} />
+            <span>
+              {isEn
+                ? 'Tip: Click any task in Calendar or Upcoming 7 Days to edit its schedule and priority directly.'
+                : '提示：日历与「未来 7 天规划」中的任务也支持直接点击编辑时间与优先级。'}
+            </span>
+          </div>
+
+          <div
+            className="flex items-center gap-2 rounded-xl px-3 py-2 text-[11px]"
+            style={{ backgroundColor: 'var(--fp-card-subtle)', color: 'var(--fp-text-2)' }}
+          >
             <MonitorOff className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-text-2)' }} />
             <span>
               {isEn
@@ -211,7 +229,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
         </div>
 
         <div
-          className="flex items-center justify-between gap-2 px-4 py-2.5"
+          className="flex items-center justify-between gap-2 px-4 py-2.5 shrink-0"
           style={{
             borderTop: '1px solid var(--fp-border)',
             backgroundColor: 'rgba(var(--fp-card-rgb), 0.92)',

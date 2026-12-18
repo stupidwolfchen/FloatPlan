@@ -113,19 +113,29 @@ export const QuickCaptureWindow: React.FC = () => {
       return;
     }
 
-    lastSubmitRef.current = { title, at: nowMs };
     setStatusMsg(null);
 
-    const created = await api.createTask({
-      title,
-      priority: payload.priority,
-      estimatedMin: payload.estimatedMin,
-      startAt: payload.startAt,
-      dueAt: payload.dueAt,
-      notes: payload.note ?? null,
-      scheduledDate: payload.scheduledDate,
-      recurrence: payload.recurrence ?? null,
-    });
+    let created;
+    try {
+      created = await api.createTask({
+        title,
+        priority: payload.priority,
+        estimatedMin: payload.estimatedMin,
+        startAt: payload.startAt,
+        dueAt: payload.dueAt,
+        notes: payload.note ?? null,
+        scheduledDate: payload.scheduledDate,
+        recurrence: payload.recurrence ?? null,
+      });
+      // Only record duplicate guard after creation succeeds so failed saves can be retried immediately (#29)
+      lastSubmitRef.current = { title, at: Date.now() };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      setStatusMsg(
+        locale === 'zh-CN' ? `保存失败：${reason}` : `Failed to save: ${reason}`,
+      );
+      throw err;
+    }
 
     if (payload.focusImmediately) {
       try {
