@@ -17,6 +17,12 @@ import {
   resolvePetMilestone,
   resolvePetTimePhase,
 } from '../../components/CompanionPet';
+import {
+  computePatrolStep,
+  IDLE_MICRO_ACTIONS,
+  pickNextPetAction,
+  resolvePauseDurationMs,
+} from '../petMotion';
 
 describe('CompanionPet appearance & mood logic', () => {
   it('exposes three distinct character variants and defaults to both surfaces', () => {
@@ -216,5 +222,54 @@ describe('CompanionPet appearance & mood logic', () => {
 
     const night11pm = new Date(2026, 3, 18, 23, 0);
     expect(getPetShiftGreeting('otter', 'zh-CN', night11pm)).toContain('夜深');
+  });
+
+  it('runs non-repeating micro-actions and slows down in deep focus (#72, #73)', () => {
+    expect(IDLE_MICRO_ACTIONS.length).toBeGreaterThanOrEqual(8);
+    const next = pickNextPetAction({
+      prevAction: 'sit',
+      mood: 'idle',
+      activity: 'lively',
+      rand: () => 0,
+    });
+    expect(next).not.toBe('sit');
+
+    expect(
+      pickNextPetAction({
+        prevAction: 'walk',
+        mood: 'ai_waiting',
+        activity: 'lively',
+      }),
+    ).toBe('ai_flag');
+
+    expect(
+      pickNextPetAction({
+        prevAction: 'sit',
+        mood: 'paused',
+        activity: 'lively',
+      }),
+    ).toBe('nap');
+
+    // AI waiting sprints to right edge (88%)
+    const aiStep = computePatrolStep({
+      currentPct: 20,
+      direction: -1,
+      mood: 'ai_waiting',
+      activity: 'lively',
+    });
+    expect(aiStep.targetPct).toBe(88);
+    expect(aiStep.nextDirection).toBe(1);
+
+    // Pause duration increases with deep focus (1.3s-3.0s idle vs longer in 45m focus)
+    const idlePause = resolvePauseDurationMs({ mood: 'idle', activity: 'lively', rand: () => 0.5 });
+    const deepPause = resolvePauseDurationMs({
+      mood: 'focusing',
+      activity: 'lively',
+      focusedSec: 50 * 60,
+      rand: () => 0.5,
+    });
+    expect(idlePause).toBeGreaterThanOrEqual(1300);
+    expect(idlePause).toBeLessThanOrEqual(3000);
+    expect(deepPause).toBeGreaterThan(idlePause);
   });
 });

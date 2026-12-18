@@ -1849,3 +1849,96 @@ input:focus-visible {
   animation: none !important;
   transition-duration: 0.01ms !important;
 }
+
+@keyframes fp-pet-walk-bob-anim {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  25% { transform: translateY(-2.4px) scaleY(1.04) scaleX(0.97); }
+  50% { transform: translateY(0.5px) scaleY(0.95) scaleX(1.04); }
+  75% { transform: translateY(-2.4px) scaleY(1.04) scaleX(0.97); }
+}
+
+@keyframes fp-pet-foot-left {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.8px); }
+}
+
+@keyframes fp-pet-foot-right {
+  0%, 100% { transform: translateY(-1.8px); }
+  50% { transform: translateY(0); }
+}
+
+@keyframes fp-pet-wave-hand {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-28deg); }
+  55% { transform: rotate(16deg); }
+  80% { transform: rotate(-20deg); }
+}
+
+@keyframes fp-pet-peek-anim {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  45% { transform: translateY(2.2px) rotate(8deg); }
+  75% { transform: translateY(2.2px) rotate(-6deg); }
+}
+
+@keyframes fp-pet-sit-anim {
+  0%, 100% { transform: translateY(1px) scale(1.05, 0.94); }
+  50% { transform: translateY(1.5px) scale(1.07, 0.92); }
+}
+
+@keyframes fp-pet-look-anim {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-1.3px); }
+  70% { transform: translateX(1.3px); }
+}
+
+.fp-pet-walk-bob {
+  animation: fp-pet-walk-bob-anim 0.46s ease-in-out infinite;
+}
+
+.fp-pet-foot-l {
+  animation: fp-pet-foot-left 0.36s ease-in-out infinite;
+}
+
+.fp-pet-foot-r {
+  animation: fp-pet-foot-right 0.36s ease-in-out infinite;
+}
+
+.fp-pet-wave {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: fp-pet-wave-hand 0.72s ease-in-out infinite;
+}
+
+.fp-pet-peek {
+  animation: fp-pet-peek-anim 1.6s ease-in-out infinite;
+}
+
+.fp-pet-sit {
+  animation: fp-pet-sit-anim 2.2s ease-in-out infinite;
+}
+
+.fp-pet-look {
+  animation: fp-pet-look-anim 1.7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-pet-walk-bob,
+  .fp-pet-foot-l,
+  .fp-pet-foot-r,
+  .fp-pet-wave,
+  .fp-pet-peek,
+  .fp-pet-sit,
+  .fp-pet-look {
+    animation: none !important;
+  }
+}
+
+[data-reduce-motion="true"] .fp-pet-walk-bob,
+[data-reduce-motion="true"] .fp-pet-foot-l,
+[data-reduce-motion="true"] .fp-pet-foot-r,
+[data-reduce-motion="true"] .fp-pet-wave,
+[data-reduce-motion="true"] .fp-pet-peek,
+[data-reduce-motion="true"] .fp-pet-sit,
+[data-reduce-motion="true"] .fp-pet-look {
+  animation: none !important;
+}

@@ -15,6 +15,7 @@ export type FontPresetId = 'apple' | 'modern' | 'humanist' | 'serif' | 'mono' | 
 export type PetDisplayMode = 'off' | 'panel' | 'both';
 export type PetVariantId = 'dewdrop' | 'cat' | 'otter';
 export type PetSize = 'sm' | 'md' | 'lg';
+export type PetActivityLevel = 'quiet' | 'lively' | 'roam';
 export type PetAccessoryId = 'none' | 'leaf_hat' | 'scarf' | 'night_lamp';
 export type PetMood =
   | 'idle'
@@ -119,6 +120,7 @@ export interface AppearancePrefs {
   petMode: PetDisplayMode;
   petVariant: PetVariantId;
   petSize: PetSize;
+  petActivity: PetActivityLevel;
   petAutoRotate: boolean;
   petName: string;
   petAccessory: PetAccessoryId;
@@ -324,6 +326,7 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   petMode: 'both',
   petVariant: 'dewdrop',
   petSize: 'md',
+  petActivity: 'lively',
   petAutoRotate: false,
   petName: '',
   petAccessory: 'none',
