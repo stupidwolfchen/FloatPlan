@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { loadAppearancePrefs, resolveActivePetVariant } from '../../lib/appearance';
 import { useDialogFocusTrap } from '../../lib/useDialogFocusTrap';
 import {
   buildSocialCaption,
@@ -62,6 +63,14 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
   const copyCaptionTimerRef = useRef<number | null>(null);
 
   const activeLayoutSpec = useMemo(() => getShareLayout(layout), [layout]);
+  const petPosterMeta = useMemo(() => {
+    const prefs = loadAppearancePrefs();
+    if (prefs.petMode === 'off') return { petVariant: undefined, petName: undefined };
+    return {
+      petVariant: resolveActivePetVariant(prefs),
+      petName: prefs.petName || undefined,
+    };
+  }, []);
 
   const captionText = useMemo(
     () => buildSocialCaption(data, captionStyle, hideTaskTitles),
@@ -78,6 +87,8 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
         hideTaskTitles,
         layout,
         showBrandColophon,
+        petVariant: petPosterMeta.petVariant,
+        petName: petPosterMeta.petName,
       });
       setPreviewUrl(canvas.toDataURL('image/png'));
     };
@@ -112,6 +123,8 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
         hideTaskTitles,
         layout,
         showBrandColophon,
+        petVariant: petPosterMeta.petVariant,
+        petName: petPosterMeta.petName,
       });
       const blob = await canvasToPngBlob(canvas);
       const layoutTag = isZh

@@ -32,12 +32,17 @@ import { useAnimatedPresence } from '../lib/useAnimatedPresence';
 import {
   getPriorityOptions,
   isPrioritySelected,
+  getUnlockedPetAccessories,
   loadAppearancePrefs,
+  resolveActivePetVariant,
   resolveActiveTheme,
+  resolvePetSizePx,
   saveAppearancePrefs,
   subscribeAppearance,
   type AppearanceMode,
+  type PetAccessoryId,
   type PetDisplayMode,
+  type PetSize,
   type PetVariantId,
 } from '../lib/appearance';
 import { CompanionPetButton, resolveAutoPetMood } from './CompanionPet';
@@ -216,7 +221,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
   const [showSettings, setShowSettings] = useState(false);
-  const [settingsInitialSection, setSettingsInitialSection] = useState<'batchImport' | undefined>(undefined);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<'batchImport' | 'pet' | undefined>(undefined);
   const settingsBtnRef = useRef<HTMLButtonElement>(null);
   const [showQuickGuide, setShowQuickGuide] = useState(false);
   const [showExitRitual, setShowExitRitual] = useState(false);
@@ -239,8 +244,19 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     () => loadAppearancePrefs().petMode,
   );
   const [petVariant, setPetVariant] = useState<PetVariantId>(
-    () => loadAppearancePrefs().petVariant,
+    () => resolveActivePetVariant(loadAppearancePrefs()),
   );
+  const [petSize, setPetSize] = useState<PetSize>(
+    () => loadAppearancePrefs().petSize ?? 'md',
+  );
+  const [petName, setPetName] = useState<string>(
+    () => loadAppearancePrefs().petName ?? '',
+  );
+  const [petAccessory, setPetAccessory] = useState<PetAccessoryId>(() => {
+    const p0 = loadAppearancePrefs();
+    const unlocked = getUnlockedPetAccessories(p0.petRippleEnergy || 0);
+    return unlocked.includes(p0.petAccessory) ? p0.petAccessory : 'none';
+  });
   const [showMuteMenu, setShowMuteMenu] = useState(false);
   const [activeView, setActiveView] = useState<'today' | 'calendar' | 'trajectory'>('today');
   const [historyTasks, setHistoryTasks] = useState<Task[]>([]);
@@ -310,7 +326,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
       setPetMode(prefs.petMode);
-      setPetVariant(prefs.petVariant);
+      setPetVariant(resolveActivePetVariant(prefs));
+      setPetSize(prefs.petSize ?? 'md');
+      setPetName(prefs.petName ?? '');
+      const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
+      setPetAccessory(unlocked.includes(prefs.petAccessory) ? prefs.petAccessory : 'none');
     });
   }, []);
 
@@ -972,14 +992,29 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 variant={petVariant}
                 mood={resolveAutoPetMood({
                   isFocusing: focusedTasks.some((t) => t.focusStartedAt !== null),
+                  isPaused:
+                    focusedTasks.length > 0 && focusedTasks.every((t) => t.focusStartedAt === null),
+                  hasOverdue: focusedTasks.some(
+                    (t) =>
+                      (t.estimatedMin && t.actualSec > t.estimatedMin * 60) ||
+                      (t.dueAt ? Date.parse(t.dueAt) < Date.now() : false),
+                  ),
+                  hasAiWaiting: focusedTasks.some((t) => t.focusState === 'needs_attention'),
                   hasReminder: Boolean(activePeriodicReminder || activeTaskAlert),
                   allDoneToday: pendingTasks.length === 0 && completedTasks.length > 0,
                 })}
                 locale={locale}
-                size={24}
+                size={resolvePetSizePx(petSize, 'panel')}
+                accessory={petAccessory}
+                petName={petName}
                 focusedSec={todayFocusedSec}
                 showBubble
                 bubbleAlign="left"
+                quiet={presentationDnd}
+                onOpenSettings={() => {
+                  setSettingsInitialSection('pet');
+                  setShowSettings(true);
+                }}
               />
             )}
 

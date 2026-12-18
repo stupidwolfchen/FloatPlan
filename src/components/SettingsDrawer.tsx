@@ -42,6 +42,7 @@ import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { formatMuteStatusLabel } from '../lib/reminders';
 import { parseBatchImportText } from '../lib/batchImport';
 import { ThemeTypographySection } from './settings/ThemeTypographySection';
+import { CompanionPetSettingsCard } from './CompanionPetSettingsCard';
 import { AiSquadSettingsCard } from './AiSquadSettingsCard';
 import { AI_TOOL_COLORS, buildIdeMcpConfig, type McpIdeTarget } from '../lib/aiSquad';
 import { CompactTimeSelect } from './TimeRangePicker';
@@ -74,7 +75,7 @@ interface SettingsDrawerProps {
   onSimulateAiActivity?: () => void;
   onOpenQuickGuide?: () => void;
   activePreviewTaskTitle?: string;
-  initialSection?: 'batchImport';
+  initialSection?: 'batchImport' | 'pet';
 }
 
 type SettingsTab = 'appearance' | 'capsule' | 'reminders' | 'ai' | 'general';
@@ -126,6 +127,16 @@ const SETTING_SEARCH_INDEX: SettingSearchEntry[] = [
     descZh: '选择推荐字体预设或本机系统字体',
     descEn: 'Pick recommended font presets or local system fonts',
     keywords: '字体 排版 衬线 等宽 font typography serif mono',
+  },
+  {
+    id: 'pet',
+    tab: 'appearance',
+    anchor: 'sec-pet',
+    titleZh: '桌面陪伴萌宠（选择 / 关闭 / 大小 / 配饰）',
+    titleEn: 'Desktop Companion Pet (Choice / Size / Accessories)',
+    descZh: '切换澜仔/团子/阿獭、按时段轮换、3档大小、昵称与涟漪配饰',
+    descEn: 'Switch Dew/Mochi/Pip, time auto-shift, 3 sizes, nickname, and ripple accessories',
+    keywords: '萌宠 宠物 陪伴 澜仔 团子 阿獭 大小 关闭 轮换 配饰 涟漪 pet companion dew mochi otter size accessory',
   },
   {
     id: 'opacity',
@@ -358,6 +369,18 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const s = getMessages(locale).settings;
   const isZh = locale === 'zh-CN';
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => (initialSection === 'batchImport' ? 'general' : 'appearance'));
+
+  useEffect(() => {
+    if (initialSection !== 'pet') return;
+    setActiveTab('appearance');
+    const t = window.setTimeout(() => {
+      const el = document.querySelector('[data-setting-id="sec-pet"]');
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [initialSection]);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightedAnchor, setHighlightedAnchor] = useState<string | null>(null);
   const contentScrollRef = useRef<HTMLDivElement>(null);
@@ -1092,6 +1115,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               <>
                 <div data-setting-id="sec-theme" className={sectionHighlightClass('sec-theme')}>
                   <ThemeTypographySection locale={locale} />
+                </div>
+
+                <div data-setting-id="sec-pet" className={sectionHighlightClass('sec-pet')}>
+                  <CompanionPetSettingsCard locale={locale} />
                 </div>
 
                 <section

@@ -1746,3 +1746,84 @@ input:focus-visible {
     transition-duration: 0.001ms !important;
   }
 }
+
+@keyframes fp-pet-spin-anim {
+  0% { transform: rotate(0deg) scale(1); }
+  45% { transform: rotate(190deg) scale(1.14); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+@keyframes fp-pet-yawn-anim {
+  0%, 100% { transform: scale(1, 1); }
+  35% { transform: scale(0.92, 1.12) translateY(-1px); }
+  70% { transform: scale(1.06, 0.94) translateY(1px); }
+}
+
+@keyframes fp-pet-feed-anim {
+  0%, 100% { transform: scale(1, 1); }
+  30% { transform: scale(1.12, 0.9) translateY(1px); }
+  65% { transform: scale(0.94, 1.1) translateY(-2px); }
+}
+
+@keyframes fp-pet-drop-fall {
+  0% { opacity: 0; transform: translateY(-7px) scale(0.7); }
+  30% { opacity: 1; transform: translateY(-2px) scale(1); }
+  100% { opacity: 0; transform: translateY(5px) scale(0.45); }
+}
+
+@keyframes fp-pet-sign-bob {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-2px) rotate(4deg); }
+}
+
+@keyframes fp-pet-stretch-anim {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.08, 0.94); }
+}
+
+.fp-pet-spin {
+  animation: fp-pet-spin-anim 0.62s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.fp-pet-yawn {
+  animation: fp-pet-yawn-anim 1.1s ease-in-out 1;
+}
+
+.fp-pet-feed {
+  animation: fp-pet-feed-anim 0.68s ease-out 1;
+}
+
+.fp-pet-drop {
+  animation: fp-pet-drop-fall 0.72s ease-in forwards;
+}
+
+.fp-pet-sign-bob {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: fp-pet-sign-bob 1.4s ease-in-out infinite;
+}
+
+.fp-pet-stretch {
+  animation: fp-pet-stretch-anim 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-pet-float,
+  .fp-pet-focus,
+  .fp-pet-hop,
+  .fp-pet-wiggle,
+  .fp-pet-sleep,
+  .fp-pet-petted,
+  .fp-pet-blink,
+  .fp-pet-tail,
+  .fp-pet-heart,
+  .fp-pet-morning-stretch,
+  .fp-pet-spin,
+  .fp-pet-yawn,
+  .fp-pet-feed,
+  .fp-pet-drop,
+  .fp-pet-sign-bob,
+  .fp-pet-stretch {
+    animation: none !important;
+  }
+}

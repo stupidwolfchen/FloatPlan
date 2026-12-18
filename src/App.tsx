@@ -13,7 +13,7 @@ import type {
 } from './types';
 import { api, isTauriEnv, subscribeTasksMutated } from './lib/api';
 import { prefersReducedMotion } from './lib/useAnimatedPresence';
-import { loadAppearancePrefs, subscribeAppearance } from './lib/appearance';
+import { dispatchPetEvent, earnPetRippleEnergy, loadAppearancePrefs, subscribeAppearance } from './lib/appearance';
 import { getMessages, resolveLocale } from './lib/i18n';
 import { getLogicalDateString } from './lib/nlp';
 import type { UnifiedCapturePayload } from './components/TaskCaptureBar';
@@ -956,6 +956,13 @@ const MainAppView: React.FC = () => {
         upcomingTasks: applySubtaskToggle(prev.upcomingTasks ?? []),
       };
     });
+    if (becomingCompleted) {
+      const { newlyUnlocked } = earnPetRippleEnergy(1);
+      dispatchPetEvent({ kind: 'subtask_done', rippleGain: 1 });
+      if (newlyUnlocked.length > 0) {
+        dispatchPetEvent({ kind: 'accessory_unlocked', accessoryId: newlyUnlocked[0] });
+      }
+    }
     if (becomingCompleted && !presentationDndRef.current && prevSnapshot?.settings.soundEnabled) {
       playCompletionSound();
     }
@@ -1443,6 +1450,22 @@ const MainAppView: React.FC = () => {
         updatedAt: nowIso,
       };
     });
+    if (completing) {
+      const { newlyUnlocked } = earnPetRippleEnergy(2);
+      const remainingPending = (prevSnapshot?.todayTasks ?? []).filter(
+        (t) => t.status === 'pending' && t.id !== task.id,
+      ).length;
+      if (remainingPending === 0) {
+        dispatchPetEvent({ kind: 'all_done', taskTitle: task.title, rippleGain: 2 });
+      } else {
+        dispatchPetEvent({ kind: 'task_done', taskTitle: task.title, rippleGain: 2 });
+      }
+      if (newlyUnlocked.length > 0) {
+        window.setTimeout(() => {
+          dispatchPetEvent({ kind: 'accessory_unlocked', accessoryId: newlyUnlocked[0] });
+        }, 2000);
+      }
+    }
     if (completing && prevSnapshot?.settings.soundEnabled && !presentationDnd) {
       playCompletionSound();
     }
@@ -1567,6 +1590,7 @@ const MainAppView: React.FC = () => {
       <div className={modeTransitionClass}>
       {snapshot.settings.windowMode === 'capsule' ? (
         <FocusCapsule
+          presentationDnd={presentationDnd}
           focusedTasks={focusedTasks}
           todayPendingTasks={snapshot.todayTasks.filter((t) => t.status === 'pending')}
           todayCompletedCount={snapshot.todayTasks.filter((t) => t.status === 'completed').length}

@@ -14,7 +14,63 @@ export type ThemeId = LightThemeId | DarkThemeId;
 export type FontPresetId = 'apple' | 'modern' | 'humanist' | 'serif' | 'mono' | 'custom';
 export type PetDisplayMode = 'off' | 'panel' | 'both';
 export type PetVariantId = 'dewdrop' | 'cat' | 'otter';
-export type PetMood = 'idle' | 'focusing' | 'celebrating' | 'reminder' | 'sleepy' | 'petted';
+export type PetSize = 'sm' | 'md' | 'lg';
+export type PetAccessoryId = 'none' | 'leaf_hat' | 'scarf' | 'night_lamp';
+export type PetMood =
+  | 'idle'
+  | 'focusing'
+  | 'paused'
+  | 'overdue'
+  | 'ai_waiting'
+  | 'celebrating'
+  | 'reminder'
+  | 'sleepy'
+  | 'petted'
+  | 'feeding';
+
+export interface PetAccessoryOption {
+  id: PetAccessoryId;
+  nameZh: string;
+  nameEn: string;
+  descZh: string;
+  descEn: string;
+  requiredRipples: number;
+}
+
+export const PET_ACCESSORIES: PetAccessoryOption[] = [
+  {
+    id: 'none',
+    nameZh: '素颜轻装',
+    nameEn: 'Natural',
+    descZh: '清爽默认形态',
+    descEn: 'Clean default look',
+    requiredRipples: 0,
+  },
+  {
+    id: 'leaf_hat',
+    nameZh: '嫩叶小帽',
+    nameEn: 'Sprout Hat',
+    descZh: '累计 5 涟漪解锁',
+    descEn: 'Unlocks at 5 ripples',
+    requiredRipples: 5,
+  },
+  {
+    id: 'scarf',
+    nameZh: '暖云围巾',
+    nameEn: 'Cozy Scarf',
+    descZh: '累计 15 涟漪解锁',
+    descEn: 'Unlocks at 15 ripples',
+    requiredRipples: 15,
+  },
+  {
+    id: 'night_lamp',
+    nameZh: '夜行小提灯',
+    nameEn: 'Night Lantern',
+    descZh: '累计 30 涟漪解锁',
+    descEn: 'Unlocks at 30 ripples',
+    requiredRipples: 30,
+  },
+];
 
 export interface PetVariantOption {
   id: PetVariantId;
@@ -62,6 +118,11 @@ export interface AppearancePrefs {
   priorityDisplayStyle: PriorityDisplayStyle;
   petMode: PetDisplayMode;
   petVariant: PetVariantId;
+  petSize: PetSize;
+  petAutoRotate: boolean;
+  petName: string;
+  petAccessory: PetAccessoryId;
+  petRippleEnergy: number;
   aiSquadEnabled: boolean;
   aiSquadCapsuleHud: boolean;
   aiSquadGroupByRepo: boolean;
@@ -261,6 +322,11 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   priorityDisplayStyle: 'code',
   petMode: 'both',
   petVariant: 'dewdrop',
+  petSize: 'md',
+  petAutoRotate: false,
+  petName: '',
+  petAccessory: 'none',
+  petRippleEnergy: 0,
   aiSquadEnabled: true,
   aiSquadCapsuleHud: true,
   aiSquadGroupByRepo: true,
@@ -548,4 +614,81 @@ export function isPrioritySelected(
   _style: PriorityDisplayStyle = 'code',
 ): boolean {
   return current === option;
+}
+
+// ==================== COMPANION PET HELPERS & EVENT BUS ====================
+
+const PET_EVENT_NAME = 'floatplan-pet-event';
+
+export interface PetReactionEvent {
+  kind: 'task_done' | 'subtask_done' | 'all_done' | 'accessory_unlocked' | 'shift_change';
+  taskTitle?: string;
+  rippleGain?: number;
+  accessoryId?: PetAccessoryId;
+  nextVariant?: PetVariantId;
+}
+
+/** Resolve active pet variant — supports time-of-day auto-rotation (#61, #65). */
+export function resolveActivePetVariant(
+  prefs: Pick<AppearancePrefs, 'petVariant' | 'petAutoRotate'>,
+  now: Date = new Date(),
+): PetVariantId {
+  if (!prefs.petAutoRotate) return prefs.petVariant;
+  const hour = now.getHours();
+  if (hour >= 22 || hour < 6) return 'otter';
+  if (hour >= 14 && hour < 22) return 'cat';
+  return 'dewdrop';
+}
+
+/** Map 3-tier petSize setting to pixel dimensions for panel or capsule (#61). */
+export function resolvePetSizePx(size: PetSize | undefined, surface: 'panel' | 'capsule'): number {
+  if (surface === 'capsule') {
+    if (size === 'sm') return 17;
+    if (size === 'lg') return 24;
+    return 20;
+  }
+  if (size === 'sm') return 20;
+  if (size === 'lg') return 32;
+  return 25;
+}
+
+/** Return unlocked accessories based on monotonic Ripple Energy (#64). */
+export function getUnlockedPetAccessories(rippleEnergy: number): PetAccessoryId[] {
+  const safe = Math.max(0, Math.floor(Number.isFinite(rippleEnergy) ? rippleEnergy : 0));
+  return PET_ACCESSORIES.filter((a) => safe >= a.requiredRipples).map((a) => a.id);
+}
+
+/** Monotonically add Ripple Energy (never decays, zero streak punishment, #64). */
+export function earnPetRippleEnergy(delta: number): {
+  total: number;
+  newlyUnlocked: PetAccessoryId[];
+} {
+  const safeDelta = Math.max(0, Math.floor(delta));
+  const current = loadAppearancePrefs();
+  const prevEnergy = Math.max(0, Math.floor(current.petRippleEnergy || 0));
+  const nextEnergy = prevEnergy + safeDelta;
+  const prevUnlocked = new Set(getUnlockedPetAccessories(prevEnergy));
+  const nextUnlocked = getUnlockedPetAccessories(nextEnergy);
+  const newlyUnlocked = nextUnlocked.filter((id) => !prevUnlocked.has(id));
+
+  if (safeDelta > 0) {
+    saveAppearancePrefs({ petRippleEnergy: nextEnergy });
+  }
+  return { total: nextEnergy, newlyUnlocked };
+}
+
+/** Broadcast a live pet reaction event across MainPanel & FocusCapsule. */
+export function dispatchPetEvent(event: PetReactionEvent): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent<PetReactionEvent>(PET_EVENT_NAME, { detail: event }));
+}
+
+export function subscribePetEvent(handler: (event: PetReactionEvent) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const listener = (ev: Event) => {
+    const custom = ev as CustomEvent<PetReactionEvent>;
+    if (custom.detail) handler(custom.detail);
+  };
+  window.addEventListener(PET_EVENT_NAME, listener);
+  return () => window.removeEventListener(PET_EVENT_NAME, listener);
 }

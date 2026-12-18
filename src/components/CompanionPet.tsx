@@ -1,657 +1,1409 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { PetMood, PetVariantId } from '../lib/appearance';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  PET_ACCESSORIES,
+  PET_VARIANTS,
+  saveAppearancePrefs,
+  subscribePetEvent,
+  type PetAccessoryId,
+  type PetMood,
+  type PetVariantId,
+} from '../lib/appearance';
 import type { ResolvedLocale } from '../lib/i18n';
 
 export type PetTimePhase = 'morning' | 'day' | 'noon' | 'afternoon' | 'evening' | 'night';
 export type PetMilestone = 'none' | 'flow45' | 'deep90';
 
 export function resolvePetTimePhase(now: Date = new Date()): PetTimePhase {
-  const hour = now.getHours();
-  if (hour >= 6 && hour < 9) return 'morning';
-  if (hour >= 9 && hour < 12) return 'day';
-  if (hour >= 12 && hour < 14) return 'noon';
-  if (hour >= 14 && hour < 18) return 'afternoon';
-  if (hour >= 18 && hour < 22) return 'evening';
+  const h = now.getHours();
+  if (h >= 6 && h < 9) return 'morning';
+  if (h >= 9 && h < 12) return 'day';
+  if (h >= 12 && h < 14) return 'noon';
+  if (h >= 14 && h < 18) return 'afternoon';
+  if (h >= 18 && h < 22) return 'evening';
   return 'night';
 }
 
-export function resolvePetMilestone(focusedSec: number = 0): PetMilestone {
+export function resolvePetMilestone(focusedSec: number): PetMilestone {
   if (focusedSec >= 90 * 60) return 'deep90';
   if (focusedSec >= 45 * 60) return 'flow45';
   return 'none';
 }
 
-export interface ResolvePetMoodInput {
+/**
+ * Derive automatic mood from current focus & time context.
+ * Priority: celebrating > feeding > reminder > ai_waiting > overdue > focusing > paused > sleepy > idle
+ */
+export function resolveAutoPetMood(params: {
   isFocusing: boolean;
-  isCelebrating?: boolean;
+  isPaused?: boolean;
+  hasOverdue?: boolean;
+  hasAiWaiting?: boolean;
+  isFeeding?: boolean;
   hasReminder?: boolean;
   allDoneToday?: boolean;
   now?: Date;
-}
-
-export function resolveAutoPetMood({
-  isFocusing,
-  isCelebrating = false,
-  hasReminder = false,
-  allDoneToday = false,
-  now = new Date(),
-}: ResolvePetMoodInput): PetMood {
-  if (isCelebrating) return 'celebrating';
-  if (hasReminder) return 'reminder';
-  if (isFocusing) return 'focusing';
-  const hour = now.getHours();
+}): PetMood {
+  if (params.allDoneToday) return 'celebrating';
+  if (params.isFeeding) return 'feeding';
+  if (params.hasReminder) return 'reminder';
+  if (params.hasAiWaiting) return 'ai_waiting';
+  if (params.hasOverdue) return 'overdue';
+  if (params.isFocusing) return 'focusing';
+  if (params.isPaused) return 'paused';
+  const hour = (params.now ?? new Date()).getHours();
   if (hour >= 22 || hour < 6) return 'sleepy';
-  if (allDoneToday) return 'celebrating';
   return 'idle';
 }
 
-const PET_LINES_ZH: Record<PetVariantId, Record<PetMood, string[]>> = {
-  dewdrop: {
-    idle: ['水面平静，随时出发', '慢慢来，我在这儿陪你'],
-    focusing: ['静心推进中，稳稳的', '涟漪轻轻，守住这一件事'],
-    celebrating: ['太棒啦，又点亮一颗嫩芽！', '完成得漂亮，轻轻鼓掌'],
-    reminder: ['起身喝口水，伸个懒腰吧', '眼睛歇一下，回来更清醒'],
-    sleepy: ['夜深了，早点收工休息哦', '打个哈欠…记得照顾好自己'],
-    petted: ['嘿嘿，被摸头能量 +1', '轻拍微澜，好运荡开来～', '继续加油，你做得很好'],
-  },
-  cat: {
-    idle: ['喵～今天想先做哪一件？', '伸个懒腰，随时开工'],
-    focusing: ['戴好耳机，陪你一起专注', '嘘，我在旁边安静守着你'],
-    celebrating: ['喵呜！完美收下一项！', '击掌！离收工又近一步'],
-    reminder: ['喵！该喝水放松一下啦', '别盯太久屏幕，眨眨眼～'],
-    sleepy: ['呼噜呼噜…该准备收工啦', '困困的，明天再继续吧'],
-    petted: ['呼噜呼噜～最喜欢被撸啦', '蹭蹭你，专注力满格！', '喵～给你递上今日好运'],
-  },
-  otter: {
-    idle: ['阿獭待命中，捧好小贝壳', '今天也按自己的节奏来'],
-    focusing: ['全神贯注模式 ON！', '稳住节奏，一块块拿下'],
-    celebrating: ['耶！任务通关 +1！', '漂亮操作，阿獭点赞！'],
-    reminder: ['咕嘟咕嘟，补水时间到！', '站起来晃两下再继续吧'],
-    sleepy: ['电量偏低…建议早点休息', '夜深啦，存档准备收工'],
-    petted: ['+1 心情值！继续冲鸭', '阿獭开心得原地蹦两下', '被投喂鼓励，元气满满！'],
-  },
-};
-
-const PET_LINES_EN: Record<PetVariantId, Record<PetMood, string[]>> = {
-  dewdrop: {
-    idle: ['Calm waters, ready when you are', 'Taking it gently, right beside you'],
-    focusing: ['Steady flow, one thing at a time', 'Quiet ripples, deep focus'],
-    celebrating: ['Another sprout lit! Nicely done', 'Clean finish, gentle applause'],
-    reminder: ['Time for a sip of water & stretch', 'Rest your eyes for a moment'],
-    sleepy: ['Getting late—remember to wrap up', 'Yawn... take care of yourself'],
-    petted: ['Headpat received, +1 calm energy', 'Gentle ripples, good momentum!'],
-  },
-  cat: {
-    idle: ['Meow~ What shall we tackle first?', 'Stretching paws, ready to roll'],
-    focusing: ['Headphones on, focusing with you', 'Quietly keeping watch beside you'],
-    celebrating: ['Purr-fect! Another task done!', 'High paw! One step closer'],
-    reminder: ['Meow! Hydrate & look away a bit', 'Quick stretch break?'],
-    sleepy: ['Purrr... almost time to wrap up', 'Sleepy paws, rest well tonight'],
-    petted: ['Purring happily~ focus boosted!', 'Nuzzle! You are doing great'],
-  },
-  otter: {
-    idle: ['Otter ready, holding lucky shell', 'Steady pace, zero rush'],
-    focusing: ['Focus mode ON!', 'Locked in, crushing it step by step'],
-    celebrating: ['Quest cleared +1!', 'Nice move! Otter approves'],
-    reminder: ['Hydration check! Grab some water', 'Quick stretch checkpoint!'],
-    sleepy: ['Low battery... time to save & rest', 'Late night—wrap up soon'],
-    petted: ['+1 Morale! Let us keep going', 'Happy otter hop!'],
-  },
-};
-
-const PET_PHASE_LINES_ZH: Partial<Record<PetTimePhase, string>> = {
-  morning: '早安日光！伸个懒腰轻盈开跑',
-  noon: '午间小憩喝口热茶，慢慢来',
-  afternoon: '午后咖啡节奏，稳步推进中',
-  evening: '落日温柔，注意护眼别太累',
-  night: '月牙挂起啦，早点收工休息哦',
-};
-
-const PET_PHASE_LINES_EN: Partial<Record<PetTimePhase, string>> = {
-  morning: 'Morning sunbeam! Stretch & start light',
-  noon: 'Midday tea break—pace gently',
-  afternoon: 'Afternoon coffee rhythm, steady flow',
-  evening: 'Warm sunset glow—go easy on your eyes',
-  night: 'Moonlit hours—remember to wrap up',
-};
-
-export interface PetLineContext {
-  timePhase?: PetTimePhase;
-  milestone?: PetMilestone;
+export function getPetDisplayName(
+  variant: PetVariantId,
+  locale: ResolvedLocale,
+  customName?: string,
+): string {
+  const trimmed = customName?.trim();
+  if (trimmed) return trimmed;
+  const meta = PET_VARIANTS.find((v) => v.id === variant);
+  if (!meta) return locale === 'zh-CN' ? '澜仔' : 'Dew';
+  return locale === 'zh-CN' ? meta.nameZh : meta.nameEn;
 }
+
+// ==================== PERSONA-DRIVEN LINE POOLS (#62, #65) ====================
+// 澜仔 (dewdrop): calm, poetic daytime guardian
+// 团子 (cat): warm, chatty, foodie cheerleader
+// 阿獭 (otter): cozy night-owl lantern keeper
+
+type PersonaLineMap = Record<PetMood, string[]>;
+
+const ZH_PERSONA_LINES: Record<PetVariantId, PersonaLineMap> = {
+  dewdrop: {
+    idle: [
+      '水面平平，挑一件小事泛起第一圈微澜吧',
+      '微澜待命，先做最轻的那一步就好',
+      '我在角落静静飘着，等你点亮今天',
+      '不急不赶，按自己的呼吸节奏来',
+      '水面清透，适合把思绪理成一条线',
+      '喝口温水，顺手看看下一件小事？',
+      '今天留点白也没关系，慢慢来',
+      '哪怕只推进五分钟，水面也会亮起来',
+    ],
+    focusing: [
+      '心流已起，我帮你守着这片安静水面',
+      '只看眼前这一件事，外面的喧嚣我挡着',
+      '稳稳推进中，每一分钟都在泛起微澜',
+      '呼吸放慢，手感正好，继续往前吧',
+      '这一段安静的时间，完全属于你',
+      '思路像溪水一样流得很顺呢',
+      '我在旁边轻声陪着，不打扰你',
+      '专注的涟漪一圈圈扩开啦',
+    ],
+    paused: [
+      '暂歇一下也好，伸个懒腰再回来',
+      '进度我都帮你按在水面上了，放心去倒杯水',
+      '停顿不是中断，是给思绪透口气',
+      '眨眨眼，看看窗外远处歇十秒吧',
+      '我替你看着计时器，歇好了再点继续',
+      '松松肩膀，等下回来会更顺手',
+      '短暂留白，往往能冒出好点子',
+      '不着急，我在原地等你回来',
+    ],
+    overdue: [
+      '有点超预估啦，没关系，拆成更小一步试试？',
+      '时间悄悄溜走了一点，先深呼吸再接着做',
+      '节奏偏慢也是常事，调整一下就好，不焦虑',
+      '这件事比想象中厚重一点，允许它多花点时间',
+      '要不要先收个尾，剩下的顺延到明天？',
+      '别责怪自己，能一直在推进就很棒了',
+      '水流慢一点也能到岸，我们稳稳来',
+      '超时只是提醒看看节奏，不是催促你哦',
+    ],
+    ai_waiting: [
+      'AI 伙伴那边举起小牌子啦，等你点个头',
+      '有位 AI 协作者完成了阶段活，等你确认哦',
+      '水面传来轻响，AI 小队在等你下一句指令',
+      'AI 助手举手示意中，方便时瞄一眼吧',
+      '协作节点到了，点开看看 AI 准备好的结果？',
+      '不用急，AI 伙伴乖乖举牌等你回来',
+      '那边亮起小绿灯了，去接力一下吧',
+      '我帮你记着呢，AI 正在安静等你批复',
+    ],
+    celebrating: [
+      '今日微澜圆满落幕，给自己泡杯喜欢的吧',
+      '全部清零！水面亮晶晶的，你真棒',
+      '每一颗嫩芽都点亮啦，安心享受余下的时光',
+      '今天节奏握得太稳了，收工快乐',
+      '清清爽爽的清单，是最好的晚风礼物',
+      '为你鼓掌，今天的自己值得好好夸一夸',
+      '水面一片澄澈，去放松一下眼睛吧',
+      '又一段安静而笃定的日子收官啦',
+    ],
+    reminder: [
+      '轻拍一下：起来走两步、喝口温水吧',
+      '眼睛辛苦啦，眺望远处二十秒歇一歇',
+      '水面提醒：松松颈椎，喝口水润润喉',
+      '站起来活动一下手腕，回来更有精神',
+      '给大脑换换气，喝口水再继续呀',
+      '温柔插播：眨眨眼，放松一下眉心',
+      '久坐提醒到站，伸个大大的懒腰吧',
+      '休息也是专注的一部分，歇两分钟吧',
+    ],
+    sleepy: [
+      '夜色渐沉，剩下的留给明早的自己吧',
+      '水面泛着月光，差不多可以安心收工啦',
+      '晚风温柔，早点休息明天思路更清澈',
+      '灯火轻柔，我陪你把最后一点收个尾',
+      '困了就别硬撑，清单我都帮你守着呢',
+      '今夜的涟漪够美啦，祝你好梦',
+      '夜深了，眼睛也需要关机充充电',
+      '慢慢收心，明早阳光里再见呀',
+    ],
+    petted: [
+      '嘿嘿，水面泛起一圈开心的小波纹～',
+      '被摸头啦！能量瞬间满格一点点',
+      '咕噜～今天也要温柔对待自己哦',
+      '贴贴！我在桌角一直陪着你呢',
+      '呀，痒痒的，像被春风吹过水面',
+      '收到你的好运拍拍，回你一朵小水花',
+      '摸摸头，烦恼统统漂走啦',
+      '开心！随时点我，我都在这儿',
+    ],
+    feeding: [
+      '咕噜咕噜～喝下一滴清甜的涟漪水！',
+      '子步骤 +1，嫩芽又长高了一毫米呢',
+      '哇，清凉的水滴能量补给到位！',
+      '一小步一小步，汇成大大的进步啦',
+      '吸溜～真甜！继续推进下一小步吧',
+      '水花叮咚响，感谢投喂今日进度！',
+      '每一颗小水滴都被好好存起来啦',
+      '能量 +1，离解锁新配饰又近一点啦',
+    ],
+  },
+  cat: {
+    idle: [
+      '喵呜～今天先叼哪件小事开张呀？',
+      '团子蹲好啦，要不要先来块小鱼干（我是说小任务）？',
+      '尾巴摇摇，随时准备给你加油打气！',
+      '软乎乎地趴在桌角，等你点名开干～',
+      '先挑个 5 分钟能搞定的，热热身喵！',
+      '喵？今天看起来元气满满的样子！',
+      '肚子不饿，但很想看你勾选完成键！',
+      '我在晒太阳等你，挑件顺眼的开始吧',
+    ],
+    focusing: [
+      '嘘——团子收起爪爪，乖乖蹲在旁边守着你',
+      '全神贯注的你超帅！干完这票奖励自己喝奶茶喵',
+      '我在心里给你挥小旗子，冲鸭！',
+      '稳住稳住，这波专注含金量拉满～',
+      '耳朵竖起来帮你挡噪音，放心沉浸吧',
+      '喵呜，这个节奏太丝滑了，保持住！',
+      '团子全程围观，你已经超过好多分钟啦',
+      '专注的样子闪闪发光，小鱼干都在朝你招手',
+    ],
+    paused: [
+      '伸个大大的猫猫懒腰～喵呼！',
+      '暂歇一下正好去倒杯热饮，团子帮你看摊儿',
+      '揉揉爪子歇口气，等下回来一口气拿下',
+      '暂停不是偷懒，是给猫猫（和你）充会儿电',
+      '呼噜呼噜～歇完这几分钟状态更好哦',
+      '我去舔舔毛，你去站起来晃两圈吧',
+      '进度我都用肉垫按住了，跑不掉的喵',
+      '喝口水吃颗糖，随时等你喊开始！',
+    ],
+    overdue: [
+      '诶呀超了一点点时间，没关系，猫猫从不催人喵',
+      '这件事比想象中难啃嘛，拆成两口慢慢嚼！',
+      '别皱眉头啦，摸摸我，调整下节奏接着来',
+      '超时而已，天不会塌，先做完手头这一小段',
+      '要不要把剩下的留给明天？团子支持你！',
+      '大工程本来就需要多点耐心，你已经很努力啦',
+      '喵呜～给自己松松绑，慢一点也能赢',
+      '不焦虑不焦虑，深呼吸三秒，我陪着你呢',
+    ],
+    ai_waiting: [
+      '喵！AI 小伙伴举牌找你啦，快去瞅一眼～',
+      '那边叮咚响啦，AI 干完活在等你验收呢',
+      '团子帮你举着小牌子：AI 伙伴喊你接力！',
+      'AI 协作者正在乖乖坐等你的下一句指令喵',
+      '有新进展送达！方便时点开看看吧',
+      '小耳朵听见啦，AI 在等你点个确认键',
+      'AI 小队发来信号，去看看它交的作业吧',
+      '别急，我帮你盯着呢，AI 一直在原地等你',
+    ],
+    celebrating: [
+      '喵哈哈哈！全部清空，今晚加餐庆祝！',
+      '太强啦！团子原地转三圈为你欢呼！',
+      '今日任务大满贯，奖励自己一顿好吃的吧',
+      '耶！清单干干净净，本喵宣布你今天满分！',
+      '撒花撒花！快去躺平刷会儿喜欢的吧',
+      '呼噜呼噜～和你一起收工太有成就感啦',
+      '所有小鱼干都叼回窝里啦，棒呆！',
+      '今日份闪闪发光已达成，安心玩耍去吧',
+    ],
+    reminder: [
+      '喵呜！站起来扭扭腰，喝口水再继续呀',
+      '团子提醒：再盯着屏幕眼睛要变成蚊香圈啦',
+      '喝水时间到！咕咚咕咚，本喵监督你',
+      '起来走两步吧，顺便活动一下发僵的肩膀',
+      '休息两分钟，效率翻倍喵～',
+      '眨眨眼看看窗外，给眼睛放个小假',
+      '猫猫伸懒腰时间，你也跟着伸一下嘛',
+      '喝口热茶润润嗓子，回来继续神勇！',
+    ],
+    sleepy: [
+      '哈欠——团子卷成毛球啦，你也早点歇着吧',
+      '天黑啦，剩下的交给明早精力满满的你喵',
+      '眼皮打架了吗？快收工去钻被窝吧',
+      '呼噜呼噜…明天的事明天再叼回来做',
+      '夜深了别熬啦，猫猫陪你关灯晚安',
+      '今天已经超棒了，快去好好睡一觉吧',
+      '月亮挂起来了，团子宣布进入省电模式',
+      '晚安喵～明天太阳出来再一起玩！',
+    ],
+    petted: [
+      '呼噜呼噜呼噜～下巴下面再挠两下喵！',
+      '喵呜～被顺毛的感觉太幸福啦',
+      '贴贴蹭蹭！给你沾满今天的好运猫毛',
+      '开心到踩奶！今天一定会顺顺利利的',
+      '诶嘿，耳朵被摸得暖烘烘的～',
+      '收到投喂的爱意！回你一个大大的呼噜',
+      '再来一下嘛，团子今天超黏人',
+      '被夸夸啦，尾巴翘成小天线咯！',
+    ],
+    feeding: [
+      '啊呜！接住一颗亮晶晶的子步骤水滴！',
+      '咔嚓咔嚓，推进一小步真香喵～',
+      '投喂成功！团子感觉又能再陪你战十回合',
+      '哇塞，进度条又往前拱了一截！',
+      '咕咚～清爽的能量水滴，比小鱼干还解渴',
+      '又啃下一小块，离整件完成超近啦！',
+      '喵呜谢谢投喂，涟漪能量 +1 到账！',
+      '步步为营，本喵给你打满分！',
+    ],
+  },
+  otter: {
+    idle: [
+      '阿獭拎着小提灯来值班啦，不紧不慢往前漂',
+      '漂在水面上最舒服，挑件小事一起顺流走吧',
+      '怀里揣好小石头，随时准备陪你开工',
+      '世界很吵，这里很静，按你的节奏来就好',
+      '先做最顺手的一件，剩下的慢慢漂过来',
+      '喝口热茶，我们把今天理得明明白白',
+      '阿獭浮在水面等你，想什么时候开始都行',
+      '稳扎稳打，每一件小事都会稳稳靠岸',
+    ],
+    focusing: [
+      '小灯调暖了，阿獭安静浮在旁边陪你潜行',
+      '顺流而下，这段专注手感真稳呀',
+      '别管外界纷扰，我替你照亮手边这一小块',
+      '一点点凿开硬骨头，你比想象中更有韧性',
+      '安静的河流走得最远，继续保持这个节奏',
+      '阿獭抱着小石子默默为你打拍子',
+      '沉下心来的每一分钟，都在悄悄发光',
+      '灯火不熄，我陪你把这件事稳稳做完',
+    ],
+    paused: [
+      '靠岸歇口气吧，阿獭拉着你的手浮一会儿',
+      '把船桨收起来歇两分钟，不着急赶路',
+      '暂歇一下，去倒杯温水暖暖手吧',
+      '进度都安安稳稳停在港湾里，歇好再出发',
+      '闭上眼深呼吸三次，肩膀立刻就松下来啦',
+      '水流不急，歇一歇再划更有劲儿',
+      '阿獭替你看着水面，放心去走动一下',
+      '缓一缓节奏，回来思路会更清亮',
+    ],
+    overdue: [
+      '比预想多漂了一会儿，没关系，安全靠岸最重要',
+      '时间多走了一点，说明这事本来就需要细磨',
+      '别急着自责，看看能不能拆个小段先收尾',
+      '顺水逆水都是风景，调整下配速接着走就好',
+      '阿獭提着灯陪你，不催不赶，稳稳来',
+      '要不要把尾声留给明天？体面收工也是智慧',
+      '超预估只是刻度提醒，你的努力我都看见了',
+      '深吸一口气，先完成眼前最小的一小步吧',
+    ],
+    ai_waiting: [
+      '小提灯闪了闪：AI 伙伴举牌在岸边等你啦',
+      'AI 协作者送来一封回信，方便时看看吧',
+      '水面漂来信号灯，AI 小队等你确认下一步',
+      '阿獭帮你举着提示牌，AI 正在安静候场呢',
+      '那边忙完一轮了，去给 AI 伙伴点个头吧',
+      '协作接力棒传到你手边啦，不急，随时看',
+      '有位 AI 助手举手请示，点开就能接着跑',
+      '灯火提示：AI 节点待确认，我帮你记着呢',
+    ],
+    celebrating: [
+      '今日全部靠岸！阿獭为你点亮整片星光水面',
+      '干得漂亮！收起船桨，今晚好好犒劳自己吧',
+      '清单清零的瞬间，连晚风都变温柔了呢',
+      '稳稳拿下今天，给你递上一杯热乎乎的晚安茶',
+      '所有小石子都收进兜里啦，满满当当的成就感',
+      '真了不起，安心关掉待办去享受生活吧',
+      '水面星光点点，这是属于你的完美收工',
+      '为你的笃定鼓掌，明天我们再一起漂呀',
+    ],
+    reminder: [
+      '阿獭轻敲小灯：起身活动一下，喝口温水吧',
+      '眼睛盯着屏幕好久啦，看看远处放松一下',
+      '靠岸补给两分钟，伸个懒腰再继续航行',
+      '松松肩颈，喝口热茶，状态立刻回血',
+      '水波提醒：站起来走十步，别久坐哦',
+      '给大脑吹吹风，歇一小会儿更清醒',
+      '眨眨眼，喝口水，阿獭陪你慢半拍',
+      '照顾好身体，才是最长久的专注秘诀',
+    ],
+    sleepy: [
+      '夜深啦，阿獭点亮夜行提灯，陪你安心收尾',
+      '星星都出来了，剩下的留给明天清晨吧',
+      '困意是身体在喊你回家，早点休息哦',
+      '拎着小灯送你去休息，清单我替你看着',
+      '今夜已经做得够好了，盖好被子睡个好觉',
+      '月光洒在水面上，祝你一夜好梦呀',
+      '别熬太晚啦，阿獭也要抱着石子打盹咯',
+      '晚安，明早我们再一起慢慢出发',
+    ],
+    petted: [
+      '嘿嘿，阿獭把最亮的小石子分你一半！',
+      '被拍拍头啦，肚皮暖洋洋的～',
+      '拉住你的手一起漂，就不会飘散啦',
+      '谢谢你的摸摸，小提灯都亮了一度呢',
+      '咕噜～水獭肚皮特供治愈，烦恼退散！',
+      '收到温柔补给，我也会好好陪着你的',
+      '摇摇小尾巴，今天辛苦啦！',
+      '贴贴！不管多晚，阿獭都在这里亮着灯',
+    ],
+    feeding: [
+      '接住一滴清泉！阿獭开心地拍拍肚皮～',
+      '子步骤落地，小提灯的暖光又亮了一格',
+      '叮咚～一颗清凉涟漪水滴收入囊中！',
+      '一小步一小步，我们离靠岸越来越近啦',
+      '真甜！谢谢投喂，涟漪能量稳稳 +1',
+      '水面泛起一圈金光，又完成一个小台阶',
+      '积微成著，阿獭为你记下这颗小水滴',
+      '能量满满，我们继续稳稳往前漂吧',
+    ],
+  },
+};
+
+const EN_PERSONA_LINES: Record<PetVariantId, PersonaLineMap> = {
+  dewdrop: {
+    idle: [
+      'Calm water ahead — pick one small thing to ripple',
+      'Standing by gently; start with the lightest step',
+      'Drifting softly here whenever you are ready',
+      'No rush at all — move at your own breathing pace',
+      'Clear water makes a great canvas for one small win',
+      'Take a sip of water and pick your next calm step',
+      'Slow starts count too; ease in whenever it feels right',
+      'Even five quiet minutes will brighten the surface',
+    ],
+    focusing: [
+      'Flow engaged — keeping the water still beside you',
+      'One thing at a time; I will guard the quiet',
+      'Steady ripples building with every focused minute',
+      'Breathe easy, you are right in your groove',
+      'This uninterrupted stretch belongs completely to you',
+      'Smooth current ahead — keep riding this wave',
+      'Floating quietly beside you, zero interruptions',
+      'Every focused minute leaves a lasting gentle ripple',
+    ],
+    paused: [
+      'Good pause — stretch your shoulders and take a breath',
+      'Progress safely held on the surface while you rest',
+      'A brief pause keeps the current clear and fresh',
+      'Look away from the screen for ten calm seconds',
+      'Watching your timer while you grab a sip of water',
+      'Unclench your jaw; you will come back sharper',
+      'Quiet white space often sparks the best ideas',
+      'No hurry — I am right here when you resume',
+    ],
+    overdue: [
+      'Running a bit over — totally okay, try splitting a tiny step',
+      'Time drifted a little; take a calm breath and continue',
+      'Some tasks weigh more than expected — no guilt here',
+      'Pace adjustments happen; steady beats hurried every time',
+      'Want to wrap this slice and carry the rest to tomorrow?',
+      'Be kind to yourself — showing up matters most',
+      'Even a slower stream reaches the shore smoothly',
+      'Just a gentle time nudge, never a scold',
+    ],
+    ai_waiting: [
+      'Your AI teammate raised a little sign — ready for your nod',
+      'An AI collaborator finished a step and awaits your review',
+      'Gentle ping: AI squad is waiting on your next cue',
+      'AI helper has its hand up whenever you have a moment',
+      'Relay point reached — peek at what AI prepared',
+      'No rush, your AI partner is patiently holding the sign',
+      'Green light from AI squad — ready for a quick check',
+      'Holding the note for you while AI waits calmly',
+    ],
+    celebrating: [
+      'Every ripple landed cleanly — enjoy your well-earned rest',
+      'All clear! The water is sparkling bright today',
+      'Every sprout lit up — time to unwind with peace',
+      'Such a steady day; give yourself a quiet cheer',
+      'A clear list is the gentlest gift to your evening',
+      'Bravo — you carried today with calm grace',
+      'Crystal-clear finish; go rest your eyes',
+      'Another grounded day wrapped up beautifully',
+    ],
+    reminder: [
+      'Gentle tap: stand up, stretch, and grab some water',
+      'Give your eyes a 20-second horizon break',
+      'Water check — roll your shoulders and breathe out',
+      'Loosen your wrists for a minute; you will feel fresher',
+      'Fresh air for your mind, then back to calm flow',
+      'Soft nudge: unclench your brow and blink slowly',
+      'Break stop arrived — treat yourself to a big stretch',
+      'Resting is part of deep focus too',
+    ],
+    sleepy: [
+      'Night is settling in — leave the rest for fresh morning light',
+      'Moonlight on the water; a lovely moment to wrap up',
+      'Rest well tonight so tomorrow feels crisp and light',
+      'Soft lamp glow — finishing the last gentle ripple with you',
+      'If your eyes feel heavy, I will keep your list safe',
+      'Enough ripples for tonight — sweet dreams ahead',
+      'Time to let both screen and mind power down',
+      'Winding down gently; see you in the morning',
+    ],
+    petted: [
+      'Hehe, happy little ripples spreading across the corner~',
+      'Head pat received! Feeling a little brighter already',
+      'Bloop~ remember to be gentle with yourself today',
+      'Right here cheering quietly in your corner',
+      'Tickles like a warm breeze across calm water',
+      'Sending a tiny splash of good luck back your way',
+      'Pat pat — letting every stray worry drift away',
+      'Always happy to see you tap by!',
+    ],
+    feeding: [
+      'Gulp~ sipping a crisp droplet of ripple energy!',
+      'Subtask +1! Our little sprout grew another millimeter',
+      'Refreshing droplet boost delivered!',
+      'Tiny steps quietly add up to big finishes',
+      'Mmm, sweet progress! Ready for the next little step',
+      'Splash~ thanks for feeding today’s momentum!',
+      'Every single droplet is treasured and saved',
+      'Ripple +1 — one step closer to a new accessory!',
+    ],
+  },
+  cat: {
+    idle: [
+      'Meow~ which little task are we pouncing on first?',
+      'Mochi is curled up and ready to cheer you on!',
+      'Tail wagging — pick a quick 5-minute win to warm up',
+      'Cozy in the corner, waiting for your first check-off~',
+      'Looking bright today! Let us snag one easy task',
+      'Meow? Ready to turn one tiny todo into a treat?',
+      'Sunbathing here until you hit start on something fun',
+      'No pressure — just bat one little pebble forward',
+    ],
+    focusing: [
+      'Shh— paws tucked in, cheering quietly beside you',
+      'You look unstoppable! Treat yourself after this sprint~',
+      'Waving a tiny invisible cheer flag for you!',
+      'Purr-fect rhythm — keep that smooth momentum rolling',
+      'Ears perked to block distractions while you dive in',
+      'Meow, this focus streak is pure gold!',
+      'Watching proudly as the minutes stack up',
+      'Glowing with focus — snacks await at the finish line',
+    ],
+    paused: [
+      'Biiig kitty stretch~ mrrrow!',
+      'Great time to grab a warm drink; Mochi will guard the desk',
+      'Rest those paws for a minute, then pounce back fresh',
+      'Pausing is just recharging your cozy battery',
+      'Purr~ a short breather makes the next sprint breeze by',
+      'Going to groom my whiskers while you stretch your legs',
+      'Holding your spot with both paws — nothing will slip',
+      'Sip something nice; tap resume whenever you are set!',
+    ],
+    overdue: [
+      'Ran a little past estimate — zero stress, cats never rush!',
+      'Tougher biscuit than expected; break it into two bites',
+      'No frowning allowed — pet me, reset, and take one step',
+      'Overtime happens; wrap this bite and breathe easy',
+      'Want to slide the rest to tomorrow? Mochi approves!',
+      'Big projects take cozy patience — you are doing great',
+      'Meow~ loosen the grip; slow progress still wins',
+      'Zero guilt zone here — deep breath, I am right beside you',
+    ],
+    ai_waiting: [
+      'Meow! Your AI buddy is holding up a sign for you~',
+      'Ding-dong! AI wrapped a piece and wants your eyes on it',
+      'Holding up a tiny paw-sign: AI needs your go-ahead!',
+      'AI teammate is sitting politely waiting for your cue',
+      'Fresh update from AI squad — peek when you have a sec',
+      'My ears caught a ping! AI is ready for your check',
+      'AI finished its turn — go see what it brought back!',
+      'Keeping an eye on the sign while you finish your thought',
+    ],
+    celebrating: [
+      'Meow-za!! All clear — celebratory snack time!',
+      'Doing three happy spins for you right now!',
+      'Full sweep today! You earned the coziest evening',
+      'Sparkling clean list — Mochi gives you 10/10!',
+      'Confetti and purrs! Go relax and enjoy your night',
+      'Every single treat brought home — awesome job!',
+      'Purring at max volume for today’s finish!',
+      'You nailed it! Time to curl up and unwind',
+    ],
+    reminder: [
+      'Meow! Stand up, stretch like a cat, and drink water',
+      'Break bell! Rest your eyes before they get dizzy',
+      'Hydration check — Mochi is watching you take a sip!',
+      'Shake out those wrists and walk around for a minute',
+      'Two-minute recharge = double the purr-formance~',
+      'Look out the window and let your eyes soften',
+      'Stretch o’clock! Arch your back and breathe deep',
+      'Grab a warm sip, then come back refreshed',
+    ],
+    sleepy: [
+      'Yawn— curling into a warm loaf; time to rest soon~',
+      'Stars are out — save the leftovers for fresh morning energy',
+      'Heavy eyelids? Wrap up and head somewhere cozy',
+      'Purr… tomorrow’s tasks will happily wait till sunrise',
+      'Late night alert! Mochi votes for good sleep',
+      'You did plenty today — off to dreamland soon',
+      'Moon is up, switching to low-power kitty mode',
+      'Goodnight meow~ see you in the morning sun!',
+    ],
+    petted: [
+      'Purrrrr~ right under the chin, please!',
+      'Meow~ nothing beats a mid-day head scratch',
+      'Nuzzle nuzzle! Sharing lucky cozy vibes with you',
+      'Happy biscuit-making activated! Today is going great',
+      'Hehe, warm ears and happy whiskers~',
+      'Love received! Returning one loud purr',
+      'One more pat? Mochi is feeling extra clingy today',
+      'Tail straight up like a happy antenna!',
+    ],
+    feeding: [
+      'Nom! Caught a sparkling subtask droplet!',
+      'Crunch crunch — tiny progress tastes amazing~',
+      'Treat received! Mochi is hyped to cheer ten more rounds',
+      'Whoa, that progress bar just hopped forward!',
+      'Slurp~ crisp ripple energy, even better than fish snacks',
+      'Another bite done — almost at the finish line!',
+      'Meow thanks for the treat! Ripple +1 banked',
+      'Step by step — Mochi gives you full marks!',
+    ],
+  },
+  otter: {
+    idle: [
+      'Pip is here with the lantern — drifting steady and calm',
+      'Floating easy; pick one small task to drift along with',
+      'Favorite pebble tucked in, ready whenever you start',
+      'The world is noisy, this corner is quiet — take your time',
+      'Start with the smoothest stone, let the rest follow',
+      'Warm tea ready? Let us tidy today step by step',
+      'Floating right here — jump in whenever it feels right',
+      'Steady strokes bring every small task safely to shore',
+    ],
+    focusing: [
+      'Lantern set to warm glow — drifting quietly beside you',
+      'Smooth current right now — lovely steady focus',
+      'Keeping this little patch of water bright for you',
+      'Chipping away calmly — you are steadier than you know',
+      'Still rivers travel the farthest; keep your pace',
+      'Tapping my pebble softly in rhythm with your work',
+      'Every quiet minute here adds real light to your day',
+      'Lantern stays lit until you bring this one home',
+    ],
+    paused: [
+      'Pull up to the bank for a breather; Pip will hold your paw',
+      'Rest the oars for a couple minutes — no rush downstream',
+      'Good moment for warm water and relaxed shoulders',
+      'Your progress is moored safely; come back when ready',
+      'Three slow breaths and your mind will feel crisp again',
+      'The river is patient — rest makes the next stretch lighter',
+      'Watching the water for you while you take a quick walk',
+      'Ease off for a moment; clarity loves a short pause',
+    ],
+    overdue: [
+      'Drifted a bit past estimate — safe arrival beats speed',
+      'Took a little longer because it deserved careful hands',
+      'Zero guilt; see if one small slice can wrap up first',
+      'Calm water or headwind, adjust the stroke and keep going',
+      'Holding the lantern beside you — zero rushing here',
+      'Carrying the tail end to tomorrow is smart pacing too',
+      'Just a soft clock check; your steady effort still counts',
+      'Deep breath — just focus on the very next tiny step',
+    ],
+    ai_waiting: [
+      'Lantern blinked softly: your AI partner is holding a sign',
+      'An AI teammate sent a dispatch when you have a moment',
+      'Signal on the water — AI squad awaits your next nod',
+      'Holding up the quiet sign: AI is ready for your review',
+      'One AI leg finished — pop over to pass the baton',
+      'Relay note waiting at the dock — check whenever ready',
+      'AI helper raised a hand; one click keeps it moving',
+      'Keeping the lantern on that AI check-in for you',
+    ],
+    celebrating: [
+      'Every boat docked safely! Starlight across the water tonight',
+      'Well done — stow the oars and enjoy a peaceful rest',
+      'An empty list makes the evening breeze feel extra soft',
+      'Steady work today; pouring you a warm mug of night tea',
+      'Every pebble safely pocketed — what a grounded finish',
+      'Truly proud of your calm rhythm; go enjoy your evening',
+      'Starlight ripples all around — you earned this quiet',
+      'Bravo! We will drift again together tomorrow',
+    ],
+    reminder: [
+      'Soft lantern tap: stretch your back and sip some water',
+      'Your eyes have rowed far — gaze into the distance a bit',
+      'Quick dockside break: big stretch, then back smoothly',
+      'Drop your shoulders and grab a warm sip',
+      'Ripple reminder: stand up and take ten easy steps',
+      'Let a little fresh breeze clear your head',
+      'Blink slowly and hydrate — Pip is taking a sip too',
+      'Caring for yourself is the secret to lasting focus',
+    ],
+    sleepy: [
+      'Night has arrived — Pip lit the lantern to help you wrap up',
+      'Stars are out; morning you will handle the rest with ease',
+      'Sleepiness is a kind signal — time to dock for the night',
+      'Lighting your path to rest; your list is safe with me',
+      'You did enough today — cozy up and sleep deeply',
+      'Moonlight on the stream — wishing you gentle dreams',
+      'Do not stay up too late; even otters need their nap',
+      'Goodnight — see you when the morning mist lifts',
+    ],
+    petted: [
+      'Hehe, Pip shares half of the shiniest pebble with you!',
+      'Head pat received — feeling warm from nose to tail~',
+      'Holding paws so we never drift apart on the current',
+      'Thanks for the pat — my lantern just glowed a bit warmer',
+      'Otter-belly comfort delivered; let the stress float away',
+      'Gentle energy received; right here keeping you company',
+      'Little tail splash! You have worked hard today',
+      'No matter how late, Pip keeps a warm light on for you',
+    ],
+    feeding: [
+      'Caught a fresh spring droplet! Happy otter belly taps~',
+      'Subtask landed — the night lantern glows one notch brighter',
+      'Plink~ one crisp ripple droplet tucked safely away',
+      'One small stroke at a time, shore is getting closer',
+      'Sweet progress! Ripple +1 happily collected',
+      'A tiny golden ring on the water for that finished step',
+      'Small drops make steady rivers — well done!',
+      'Refreshed and ready to drift to the next step with you',
+    ],
+  },
+};
+
+const TIME_PHASE_IDLE_LINES_ZH: Record<PetTimePhase, string[]> = {
+  morning: ['早安！伸个大懒腰，点亮今天第一颗嫩芽吧', '晨光正好，挑一件最轻的小事开场'],
+  day: ['上午思路最清澈，先攻克最关键的一件事吧', '水面平平，挑一件小事泛起微澜'],
+  noon: ['午间慢半拍，吃好饭再回来慢慢推进呀', '午后之前，先给大脑留一点柔软呼吸'],
+  afternoon: ['下午茶时间到，喝口水把节奏拉回手边', '稳住下午场，一小步一小步最踏实'],
+  evening: ['傍晚啦，把今天最想收尾的事画个温柔句号', '落日余晖里，整理一下今天的涟漪吧'],
+  night: ['夜深了，剩下的交给明早的自己吧', '灯火轻柔，做完手头这件就早点休息哦'],
+};
+
+const TIME_PHASE_IDLE_LINES_EN: Record<PetTimePhase, string[]> = {
+  morning: ['Good morning! Big stretch — light up your first sprout', 'Fresh morning air — start with one light win'],
+  day: ['Morning clarity is here — tackle one meaningful step', 'Calm water ahead — pick one small thing to ripple'],
+  noon: ['Midday pause — nourish yourself before the next wave', 'Noon breather — keep the pace light and easy'],
+  afternoon: ['Afternoon tea check — hydrate and glide forward', 'Steady afternoon strokes — small steps count'],
+  evening: ['Evening glow — give today a gentle, tidy wrap-up', 'Soft sunset light — celebrate what already landed'],
+  night: ['Late evening — let tomorrow carry the rest', 'Soft lamp light — wrap up gently and rest soon'],
+};
 
 export function getPetLine(
   variant: PetVariantId,
   mood: PetMood,
   locale: ResolvedLocale,
   seed: number = 0,
-  context?: PetLineContext,
+  context?: { now?: Date; focusedSec?: number; petName?: string },
 ): string {
-  const isEn = locale === 'en';
-  if (context?.milestone === 'deep90' && mood === 'focusing') {
-    return isEn
-      ? '90m+ deep flow! Hydrate & stretch soon'
-      : '已深度专注 90 分钟+！超稳，记得喝口水';
-  }
-  if (context?.milestone === 'flow45' && mood === 'focusing') {
-    return isEn
-      ? '45m+ steady focus! Keeping great pace'
-      : '专注已满 45 分钟，状态正好～';
-  }
-  if (context?.timePhase && (mood === 'idle' || mood === 'sleepy')) {
-    const phaseLine = isEn
-      ? PET_PHASE_LINES_EN[context.timePhase]
-      : PET_PHASE_LINES_ZH[context.timePhase];
-    if (phaseLine && Math.abs(seed) % 2 === 0) {
-      return phaseLine;
+  const isZh = locale === 'zh-CN';
+  const milestone = resolvePetMilestone(context?.focusedSec ?? 0);
+
+  if (mood === 'focusing' && milestone !== 'none' && seed % 2 === 0) {
+    if (milestone === 'deep90') {
+      return isZh
+        ? '今日已专注 90m+ 啦！真了不起，记得起身喝口水哦'
+        : '90m+ of calm focus today! Stand up and sip some water';
     }
+    return isZh
+      ? '已经稳稳专注 45 分钟啦，节奏超棒！'
+      : '45 minutes of steady flow already — wonderful pace!';
   }
-  const dict = isEn ? PET_LINES_EN : PET_LINES_ZH;
-  const list = dict[variant][mood];
-  return list[Math.abs(seed) % list.length];
+
+  const personaPool = (isZh ? ZH_PERSONA_LINES : EN_PERSONA_LINES)[variant]?.[mood];
+  const fallbackPool = (isZh ? ZH_PERSONA_LINES : EN_PERSONA_LINES).dewdrop.idle;
+  const pool = personaPool && personaPool.length > 0 ? personaPool : fallbackPool;
+
+  // Blend real time-of-day lines on idle mood when context.now is provided or on even seeds
+  if (mood === 'idle' && context?.now) {
+    const phase = resolvePetTimePhase(context.now);
+    const phasePool = (isZh ? TIME_PHASE_IDLE_LINES_ZH : TIME_PHASE_IDLE_LINES_EN)[phase];
+    const combined = [...phasePool, ...pool];
+    return combined[Math.abs(seed) % combined.length];
+  }
+
+  return pool[Math.abs(seed) % pool.length];
 }
 
-interface PetSvgProps {
+/** Personalized wrap-up line for ExitRitualModal (#65). */
+export function getPetFarewellLine(
+  variant: PetVariantId,
+  params: {
+    completedCount: number;
+    pendingCount: number;
+    todayFocusedSec: number;
+    hour: number;
+    petName?: string;
+  },
+  locale: ResolvedLocale,
+): string {
+  const isZh = locale === 'zh-CN';
+  const name = getPetDisplayName(variant, locale, params.petName);
+  const isNight = params.hour >= 21 || params.hour < 5;
+  const allDone = params.pendingCount === 0 && params.completedCount > 0;
+
+  if (variant === 'cat') {
+    if (allDone) {
+      return isZh
+        ? `${name}：今日全部清空喵！今晚奖励自己吃顿好的，明天继续一起冲！`
+        : `${name}: Full sweep today! Treat yourself tonight — see you tomorrow~`;
+    }
+    if (isNight) {
+      return isZh
+        ? `${name}：哈欠～剩下的小鱼干我都藏好啦，快去钻被窝吧喵！`
+        : `${name}: *Yawn* — I tucked the rest safely away. Go get cozy sleep!`;
+    }
+    return isZh
+      ? `${name}：已经推进 ${params.completedCount} 项啦，歇会儿充电，回来我还在桌角等你～`
+      : `${name}: ${params.completedCount} done already! Recharge well — I will hold the corner for you~`;
+  }
+
+  if (variant === 'otter') {
+    if (allDone) {
+      return isZh
+        ? `${name}：所有小船都稳稳靠岸啦，提灯为你亮到收工最后一刻。晚安！`
+        : `${name}: Every boat safely docked. Keeping the lantern warm till you rest.`;
+    }
+    if (isNight) {
+      return isZh
+        ? `${name}：夜深啦，拎着小灯送你去休息，未完的事明早我们再慢慢漂。`
+        : `${name}: Late night — walking you off with my lantern. Tomorrow will greet us gently.`;
+    }
+    return isZh
+      ? `${name}：哪怕只划了一小段，水面也记着你的笃定。放心暂别，我守着港湾。`
+      : `${name}: Even a gentle stretch leaves a clear wake. Step away calmly — harbor is safe.`;
+  }
+
+  // dewdrop
+  if (allDone) {
+    return isZh
+      ? `${name}：今日每一颗嫩芽都已点亮，水面一片澄澈，安心享受属于你的时光吧。`
+      : `${name}: Every sprout lit up today — crystal-clear water. Enjoy your peaceful rest.`;
+  }
+  if (isNight) {
+    return isZh
+      ? `${name}：月光落在水面上啦，今天已经够努力了，愿你一夜好梦。`
+      : `${name}: Moonlight on calm water — you did plenty today. Wishing you restful sleep.`;
+  }
+  return isZh
+    ? `${name}：进度已稳稳落在水面上，暂别片刻，随时回来都有微澜相伴。`
+    : `${name}: Everything is safely held on the water. Take a calm break — I will be right here.`;
+}
+
+/** Personalized watercolor poster signature quote for TrajectoryShareCard (#65). */
+export function getPetPosterQuote(
+  variant: PetVariantId,
+  params: {
+    totalCompleted: number;
+    totalFocusedSec: number;
+    streakDays: number;
+    petName?: string;
+  },
+  locale: ResolvedLocale,
+): { speaker: string; quote: string } {
+  const isZh = locale === 'zh-CN';
+  const speaker = getPetDisplayName(variant, locale, params.petName);
+  const hours = Math.round((params.totalFocusedSec / 3600) * 10) / 10;
+
+  if (variant === 'cat') {
+    return {
+      speaker,
+      quote: isZh
+        ? params.totalCompleted > 0
+          ? `「这段时间一起叼回 ${params.totalCompleted} 颗小鱼干，呼噜呼噜为你骄傲喵！」`
+          : '「留白晒太阳的日子也超治愈，随时准备陪你再开张喵！」'
+        : params.totalCompleted > 0
+          ? `"Brought home ${params.totalCompleted} wins together — purring with pride!"`
+          : '"Sunbathing pause days count too — ready whenever you pounce next!"',
+    };
+  }
+
+  if (variant === 'otter') {
+    return {
+      speaker,
+      quote: isZh
+        ? hours >= 1
+          ? `「提着小灯陪你潜行 ${hours} 小时，每一段安静航程都算数。」`
+          : `「稳稳靠岸 ${params.totalCompleted} 次，夜色和水面都记得你的步调。」`
+        : hours >= 1
+          ? `"Kept the lantern lit across ${hours}h of calm focus — every stroke counts."`
+          : `"${params.totalCompleted} gentle landings — the river remembers your steady pace."`,
+    };
+  }
+
+  return {
+    speaker,
+    quote: isZh
+      ? params.streakDays >= 3
+        ? `「陪你泛起连续 ${params.streakDays} 天微澜，静水深流最动人。」`
+        : `「点亮 ${params.totalCompleted} 颗嫩芽，每一次轻推都在悄悄滋养你。」`
+      : params.streakDays >= 3
+        ? `"${params.streakDays} calm days of ripples together — quiet consistency shines."`
+        : `"${params.totalCompleted} sprouts lit — every small nudge quietly compounds."`,
+  };
+}
+
+// ==================== SVG PET RENDERING + ACCESSORIES (#63, #64) ====================
+
+export interface PetVisualProps {
   variant: PetVariantId;
   mood: PetMood;
   size?: number;
-  paused?: boolean;
-  timePhase?: PetTimePhase;
-  focusedSec?: number;
+  accessory?: PetAccessoryId;
+  easterEgg?: 'none' | 'spin' | 'yawn';
+  quiet?: boolean;
   className?: string;
 }
 
-function moodAnimClass(mood: PetMood, timePhase?: PetTimePhase): string {
-  switch (mood) {
-    case 'focusing':
-      return 'fp-pet-focus';
-    case 'celebrating':
-      return 'fp-pet-hop';
-    case 'reminder':
-      return 'fp-pet-wiggle';
-    case 'sleepy':
-      return 'fp-pet-sleep';
-    case 'petted':
-      return 'fp-pet-petted';
-    case 'idle':
-    default:
-      return timePhase === 'morning' ? 'fp-pet-morning-stretch' : 'fp-pet-float';
-  }
-}
+const MOOD_ANIM_CLASS: Record<PetMood, string> = {
+  idle: 'fp-pet-float',
+  focusing: 'fp-pet-focus',
+  paused: 'fp-pet-stretch',
+  overdue: 'fp-pet-float',
+  ai_waiting: 'fp-pet-float',
+  celebrating: 'fp-pet-hop',
+  reminder: 'fp-pet-wiggle',
+  sleepy: 'fp-pet-sleep',
+  petted: 'fp-pet-petted',
+  feeding: 'fp-pet-feed',
+};
 
-const DewdropSvg: React.FC<{ mood: PetMood; size: number; uid: string }> = ({
+const AccessoryOverlay: React.FC<{
+  accessory?: PetAccessoryId;
+  variant: PetVariantId;
+}> = ({ accessory, variant }) => {
+  if (!accessory || accessory === 'none') return null;
+
+  if (accessory === 'leaf_hat') {
+    const yOff = variant === 'dewdrop' ? 1 : variant === 'cat' ? 3 : 2;
+    return (
+      <g transform={`translate(0, ${yOff})`}>
+        <ellipse cx="18" cy="7.5" rx="6.2" ry="2.2" fill="#22C55E" opacity="0.92" />
+        <path d="M18 5.8 C18 2.8, 22.5 1.8, 24.5 4.2 C22.5 5.4, 20 6, 18 5.8 Z" fill="#4ADE80" />
+        <path d="M18 6 C17 3.2, 13.2 2.4, 11.8 4.6 C13.8 5.6, 16 6.1, 18 6 Z" fill="#16A34A" />
+      </g>
+    );
+  }
+
+  if (accessory === 'scarf') {
+    const yOff = variant === 'dewdrop' ? 25.5 : variant === 'cat' ? 24.5 : 23.5;
+    return (
+      <g>
+        <path
+          d={`M10.5 ${yOff} Q18 ${yOff + 3.2} 25.5 ${yOff} L24.5 ${yOff + 3.2} Q18 ${yOff + 5.6} 11.5 ${yOff + 3.2} Z`}
+          fill="#FB7185"
+        />
+        <path d={`M21 ${yOff + 2.4} L24 ${yOff + 7.2} L21.2 ${yOff + 7.6} L19.2 ${yOff + 3} Z`} fill="#F43F5E" />
+        <line x1="13" y1={yOff + 1.5} x2="23" y2={yOff + 1.5} stroke="#FFE4E6" strokeWidth="0.9" strokeDasharray="2 2" />
+      </g>
+    );
+  }
+
+  if (accessory === 'night_lamp') {
+    return (
+      <g>
+        <circle cx="30.5" cy="21" r="4.6" fill="#FDE68A" opacity="0.28" />
+        <path d="M27.5 19.5 Q30.5 16 30.5 18.5" stroke="#B45309" strokeWidth="1.1" fill="none" strokeLinecap="round" />
+        <rect x="28.3" y="18.6" width="4.4" height="5.2" rx="1.6" fill="#FEF3C7" stroke="#D97706" strokeWidth="1" />
+        <circle cx="30.5" cy="21.2" r="1.2" fill="#F59E0B" />
+      </g>
+    );
+  }
+
+  return null;
+};
+
+const MoodPropOverlay: React.FC<{ mood: PetMood; quiet?: boolean }> = ({ mood, quiet }) => {
+  if (mood === 'ai_waiting') {
+    return (
+      <g className={quiet ? undefined : 'fp-pet-sign-bob'}>
+        <line x1="29.5" y1="25" x2="29.5" y2="9.5" stroke="var(--fp-accent)" strokeWidth="1.4" strokeLinecap="round" />
+        <rect
+          x="24.2"
+          y="4.2"
+          width="10.4"
+          height="6.4"
+          rx="2.4"
+          fill="var(--fp-accent)"
+          stroke="#FFFFFF"
+          strokeWidth="0.8"
+        />
+        <text
+          x="29.4"
+          y="8.7"
+          textAnchor="middle"
+          fontSize="4.6"
+          fontWeight="700"
+          fill="#FFFFFF"
+          fontFamily="ui-sans-serif, system-ui, sans-serif"
+        >
+          AI
+        </text>
+      </g>
+    );
+  }
+
+  if (mood === 'overdue') {
+    return (
+      <g>
+        <circle cx="29.5" cy="10" r="4.3" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.1" />
+        <path d="M29.5 7.7 V10 L31.2 11" stroke="#B45309" strokeWidth="1.1" strokeLinecap="round" fill="none" />
+      </g>
+    );
+  }
+
+  if (mood === 'paused') {
+    return (
+      <g opacity="0.85">
+        <path d="M27.5 11.5 Q28.8 9.5 27.5 7.8" stroke="var(--fp-text-3)" strokeWidth="1.1" strokeLinecap="round" fill="none" />
+        <path d="M30.5 12.2 Q31.8 10.2 30.5 8.5" stroke="var(--fp-text-3)" strokeWidth="1.1" strokeLinecap="round" fill="none" />
+      </g>
+    );
+  }
+
+  if (mood === 'feeding') {
+    return (
+      <g className={quiet ? undefined : 'fp-pet-drop'}>
+        <path
+          d="M18 1.5 C18 1.5 14.8 5.2 14.8 7.3 C14.8 9.1 16.2 10.4 18 10.4 C19.8 10.4 21.2 9.1 21.2 7.3 C21.2 5.2 18 1.5 18 1.5 Z"
+          fill="#38BDF8"
+          stroke="#0284C7"
+          strokeWidth="0.7"
+        />
+        <ellipse cx="16.9" cy="6.6" rx="0.7" ry="1.1" fill="#FFFFFF" opacity="0.85" />
+      </g>
+    );
+  }
+
+  return null;
+};
+
+/**
+ * 1. Dewdrop (澜仔) — Minimal Vector Water-Drop Spirit
+ */
+const DewdropSvg: React.FC<{ mood: PetMood; accessory?: PetAccessoryId; quiet?: boolean }> = ({
   mood,
-  size,
-  uid,
+  accessory,
+  quiet,
 }) => {
-  const isHappy = mood === 'celebrating' || mood === 'petted';
   const isSleepy = mood === 'sleepy';
+  const isHappy = mood === 'celebrating' || mood === 'petted' || mood === 'feeding';
   const isFocus = mood === 'focusing';
   const isReminder = mood === 'reminder';
 
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 36 36"
-      fill="none"
-      aria-hidden="true"
-      className="overflow-visible block"
-    >
+    <svg viewBox="0 0 36 36" className="w-full h-full overflow-visible" aria-hidden="true">
       <defs>
-        <linearGradient id={`${uid}-drop`} x1="18" y1="6" x2="18" y2="33" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#A7F3D0" />
-          <stop offset="55%" stopColor="#5EEAD4" />
-          <stop offset="100%" stopColor="#38BDF8" />
-        </linearGradient>
-        <linearGradient id={`${uid}-leaf`} x1="18" y1="2" x2="26" y2="10" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#6EE7B7" />
-          <stop offset="100%" stopColor="#10B981" />
-        </linearGradient>
+        <radialGradient id="fp-dew-grad" cx="38%" cy="30%" r="72%">
+          <stop offset="0%" stopColor="#99F6E4" />
+          <stop offset="55%" stopColor="#2DD4BF" />
+          <stop offset="100%" stopColor="#0D9488" />
+        </radialGradient>
+        <radialGradient id="fp-dew-glow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#5EEAD4" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="#5EEAD4" stopOpacity="0" />
+        </radialGradient>
       </defs>
 
-      {/* Soft ground ripple */}
-      <ellipse cx="18" cy="32.5" rx="9" ry="2.2" fill="var(--fp-accent)" fillOpacity="0.18" />
+      {isFocus && <circle cx="18" cy="20" r="16" fill="url(#fp-dew-glow)" />}
 
-      {/* Sprout on top */}
-      <g className="fp-pet-ear-twitch" style={{ transformOrigin: '18px 9.2px' }}>
-        <path
-          d="M18 9.2C18 6.8 18.4 5.2 19.6 4"
-          stroke="#10B981"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-        <path
-          d="M19.4 6.5C20.2 3.4 23.2 2.4 25.8 3.2C25 6.1 22.5 7.4 19.4 6.5Z"
-          fill={`url(#${uid}-leaf)`}
-        />
-      </g>
+      {/* Sprout on crown (hidden if leaf_hat worn) */}
+      {accessory !== 'leaf_hat' && (
+        <g>
+          <path d="M18 7.5 C18 4.2, 22 3.2, 23 5.8 C21.2 6.8, 19.2 7.2, 18 7.5 Z" fill="#34D399" />
+          <path d="M18 8 C17.4 5.5, 14.5 4.8, 13.8 6.8 C15.2 7.4, 16.8 7.8, 18 8 Z" fill="#10B981" />
+        </g>
+      )}
 
-      {/* Dewdrop body */}
+      {/* Waterdrop body */}
       <path
-        d="M18 8.2C18 8.2 7.8 17 7.8 23.2C7.8 28.4 12.3 31.8 18 31.8C23.7 31.8 28.2 28.4 28.2 23.2C28.2 17 18 8.2 18 8.2Z"
-        fill={`url(#${uid}-drop)`}
-        stroke="#FFFFFF"
-        strokeOpacity="0.65"
-        strokeWidth="1"
+        d="M18 6.8 C18 6.8, 7.5 16.8, 7.5 23.2 C7.5 29.2, 12.2 33.2, 18 33.2 C23.8 33.2, 28.5 29.2, 28.5 23.2 C28.5 16.8, 18 6.8, 18 6.8 Z"
+        fill="url(#fp-dew-grad)"
+        stroke="#0F766E"
+        strokeWidth="1.2"
       />
-      {/* Highlight sheen */}
-      <ellipse cx="13.5" cy="18.2" rx="2.1" ry="3.4" transform="rotate(-22 13.5 18.2)" fill="#FFFFFF" fillOpacity="0.55" />
+
+      {/* Specular highlight */}
+      <ellipse cx="13.5" cy="18" rx="2.1" ry="3.6" transform="rotate(-22 13.5 18)" fill="#FFFFFF" opacity="0.58" />
 
       {/* Cheeks */}
-      <ellipse cx="12.2" cy="24.2" rx="2" ry="1.15" fill="#FB7185" fillOpacity={isHappy ? 0.55 : 0.34} />
-      <ellipse cx="23.8" cy="24.2" rx="2" ry="1.15" fill="#FB7185" fillOpacity={isHappy ? 0.55 : 0.34} />
+      <ellipse cx="11.6" cy="24.2" rx="2" ry="1.15" fill="#FDA4AF" opacity={isHappy ? 0.78 : 0.42} />
+      <ellipse cx="24.4" cy="24.2" rx="2" ry="1.15" fill="#FDA4AF" opacity={isHappy ? 0.78 : 0.42} />
 
-      {/* Eyes */}
-      {isHappy ? (
-        <>
-          <path d="M12.5 22C13.3 20.6 14.9 20.6 15.7 22" stroke="#134E4A" strokeWidth="1.7" strokeLinecap="round" />
-          <path d="M20.3 22C21.1 20.6 22.7 20.6 23.5 22" stroke="#134E4A" strokeWidth="1.7" strokeLinecap="round" />
-        </>
-      ) : isSleepy ? (
-        <>
-          <path d="M12.5 22.2H15.8" stroke="#134E4A" strokeWidth="1.7" strokeLinecap="round" />
-          <path d="M20.2 22.2H23.5" stroke="#134E4A" strokeWidth="1.7" strokeLinecap="round" />
-        </>
+      {/* Eyes & Mouth */}
+      {isSleepy ? (
+        <g stroke="#083344" strokeWidth="1.6" strokeLinecap="round" fill="none">
+          <path d="M12.2 21.8 Q14 23.2 15.8 21.8" />
+          <path d="M20.2 21.8 Q22 23.2 23.8 21.8" />
+          <circle cx="18" cy="25.5" r="1.1" fill="#083344" stroke="none" opacity="0.65" />
+          <text x="26.5" y="13" fontSize="6.5" fontWeight="700" fill="#67E8F9" stroke="none">z</text>
+        </g>
+      ) : isHappy ? (
+        <g stroke="#083344" strokeWidth="1.7" strokeLinecap="round" fill="none">
+          <path d="M12 22 Q14 19.6 16 22" />
+          <path d="M20 22 Q22 19.6 24 22" />
+          <path d="M15.8 24.8 Q18 27.2 20.2 24.8" />
+        </g>
       ) : (
-        <g className="fp-pet-blink" style={{ transformOrigin: '18px 21.8px' }}>
-          <circle cx="14.2" cy="21.8" r="1.65" fill="#134E4A" />
-          <circle cx="21.8" cy="21.8" r="1.65" fill="#134E4A" />
-          <circle cx="14.7" cy="21.2" r="0.55" fill="#FFFFFF" />
-          <circle cx="22.3" cy="21.2" r="0.55" fill="#FFFFFF" />
+        <g className={quiet ? undefined : 'fp-pet-blink'}>
+          <circle cx="14" cy="21.6" r={isFocus ? 1.85 : 1.75} fill="#083344" />
+          <circle cx="22" cy="21.6" r={isFocus ? 1.85 : 1.75} fill="#083344" />
+          <circle cx="14.6" cy="20.9" r="0.6" fill="#FFFFFF" />
+          <circle cx="22.6" cy="20.9" r="0.6" fill="#FFFFFF" />
+          {isFocus ? (
+            <line x1="16.5" y1="25.2" x2="19.5" y2="25.2" stroke="#083344" strokeWidth="1.5" strokeLinecap="round" />
+          ) : (
+            <path d="M16.2 24.8 Q18 26.2 19.8 24.8" stroke="#083344" strokeWidth="1.4" strokeLinecap="round" fill="none" />
+          )}
         </g>
       )}
 
-      {/* Mouth */}
-      {isHappy ? (
-        <path d="M16.2 24.4C17.1 25.8 18.9 25.8 19.8 24.4" stroke="#134E4A" strokeWidth="1.5" strokeLinecap="round" />
-      ) : isSleepy ? (
-        <circle cx="18" cy="25.2" r="1.15" fill="#134E4A" fillOpacity="0.7" />
-      ) : isFocus ? (
-        <path d="M16.8 24.8H19.2" stroke="#134E4A" strokeWidth="1.4" strokeLinecap="round" />
-      ) : (
-        <path d="M16.7 24.5C17.4 25.2 18.6 25.2 19.3 24.5" stroke="#134E4A" strokeWidth="1.4" strokeLinecap="round" />
-      )}
-
-      {/* Mood props */}
-      {isFocus && (
-        <circle cx="18" cy="22" r="12.5" stroke="var(--fp-accent)" strokeOpacity="0.32" strokeWidth="1" strokeDasharray="3 3" />
-      )}
       {isReminder && (
         <g>
-          <rect x="26.2" y="13.5" width="6.2" height="6.8" rx="1.6" fill="#FFFFFF" stroke="#0EA5E9" strokeWidth="1.2" />
-          <path d="M27.4 16.5H31.2" stroke="#38BDF8" strokeWidth="1.4" strokeLinecap="round" />
+          <circle cx="29" cy="9.5" r="4" fill="#F59E0B" />
+          <text x="29" y="12" textAnchor="middle" fontSize="6.5" fontWeight="800" fill="#FFFFFF">!</text>
         </g>
       )}
       {mood === 'celebrating' && (
-        <>
-          <path d="M6 12L7.2 14.2L9.5 14.6L7.7 16.2L8.1 18.5L6 17.3L3.9 18.5L4.3 16.2L2.5 14.6L4.8 14.2Z" fill="#FBBF24" />
-          <circle cx="30" cy="11" r="1.6" fill="#34D399" />
-        </>
+        <g fill="#FBBF24">
+          <circle cx="6" cy="11" r="1.4" />
+          <circle cx="30" cy="10" r="1.6" />
+          <circle cx="28" cy="5.5" r="1" fill="#34D399" />
+        </g>
       )}
       {mood === 'petted' && (
         <path
-          d="M29 10.2C29 9 27.6 8.4 26.8 9.3C26 8.4 24.6 9 24.6 10.2C24.6 11.7 26.8 13.1 26.8 13.1C26.8 13.1 29 11.7 29 10.2Z"
+          className={quiet ? undefined : 'fp-pet-heart'}
+          d="M28.5 11.5 C28.5 10.2, 26.8 9.6, 26.2 10.7 C25.6 9.6, 23.9 10.2, 23.9 11.5 C23.9 13.1, 26.2 14.6, 26.2 14.6 C26.2 14.6, 28.5 13.1, 28.5 11.5 Z"
           fill="#FB7185"
-          className="fp-pet-heart"
         />
       )}
+
+      <AccessoryOverlay accessory={accessory} variant="dewdrop" />
+      <MoodPropOverlay mood={mood} quiet={quiet} />
     </svg>
   );
 };
 
-const CatSvg: React.FC<{ mood: PetMood; size: number; uid: string }> = ({
+/**
+ * 2. Mochi Cat (团子) — Cozy Hand-drawn Warm Orange/Cream Tabby
+ */
+const MochiCatSvg: React.FC<{ mood: PetMood; accessory?: PetAccessoryId; quiet?: boolean }> = ({
   mood,
-  size,
-  uid,
+  accessory,
+  quiet,
 }) => {
-  const isHappy = mood === 'celebrating' || mood === 'petted';
   const isSleepy = mood === 'sleepy';
+  const isHappy = mood === 'celebrating' || mood === 'petted' || mood === 'feeding';
+  const isFocus = mood === 'focusing';
+  const isReminder = mood === 'reminder';
+
+  return (
+    <svg viewBox="0 0 36 36" className="w-full h-full overflow-visible" aria-hidden="true">
+      {/* Tail */}
+      <path
+        className={quiet ? undefined : 'fp-pet-tail'}
+        d="M27.5 27.5 C32.5 26.5, 34 21.5, 31 19"
+        fill="none"
+        stroke="#F59E0B"
+        strokeWidth="3.2"
+        strokeLinecap="round"
+      />
+
+      {/* Ears */}
+      <path d="M9.5 15 L8.2 7.5 L14.8 11.5 Z" fill="#FBBF24" stroke="#B45309" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M26.5 15 L27.8 7.5 L21.2 11.5 Z" fill="#FBBF24" stroke="#B45309" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M10.4 13.6 L9.8 9.6 L13.4 11.8 Z" fill="#FDA4AF" opacity="0.85" />
+      <path d="M25.6 13.6 L26.2 9.6 L22.6 11.8 Z" fill="#FDA4AF" opacity="0.85" />
+
+      {/* Plump body */}
+      <rect x="7" y="11.2" width="22" height="21" rx="10.5" fill="#FEF3C7" stroke="#B45309" strokeWidth="1.2" />
+
+      {/* Forehead stripes */}
+      <path d="M15.5 12.2 V14.6 M18 11.6 V15 M20.5 12.2 V14.6" stroke="#D97706" strokeWidth="1.35" strokeLinecap="round" />
+
+      {/* Cheeks */}
+      <ellipse cx="11.4" cy="23.4" rx="2.1" ry="1.15" fill="#FB7185" opacity={isHappy ? 0.65 : 0.35} />
+      <ellipse cx="24.6" cy="23.4" rx="2.1" ry="1.15" fill="#FB7185" opacity={isHappy ? 0.65 : 0.35} />
+
+      {/* Whiskers */}
+      <g stroke="#B45309" strokeWidth="0.95" strokeLinecap="round" opacity="0.55">
+        <line x1="6.2" y1="21.5" x2="9.4" y2="22" />
+        <line x1="6.2" y1="23.8" x2="9.4" y2="23.5" />
+        <line x1="29.8" y1="21.5" x2="26.6" y2="22" />
+        <line x1="29.8" y1="23.8" x2="26.6" y2="23.5" />
+      </g>
+
+      {/* Eyes & mouth */}
+      {isSleepy ? (
+        <g stroke="#78350F" strokeWidth="1.6" strokeLinecap="round" fill="none">
+          <path d="M12 20.6 Q13.8 22 15.6 20.6" />
+          <path d="M20.4 20.6 Q22.2 22 24 20.6" />
+          <path d="M16.6 23.6 Q18 24.6 19.4 23.6" />
+          <text x="27" y="10.5" fontSize="6.5" fontWeight="700" fill="#D97706" stroke="none">z</text>
+        </g>
+      ) : isHappy ? (
+        <g stroke="#78350F" strokeWidth="1.65" strokeLinecap="round" fill="none">
+          <path d="M11.8 20.8 Q13.8 18.6 15.8 20.8" />
+          <path d="M20.2 20.8 Q22.2 18.6 24.2 20.8" />
+          <path d="M15.8 23.4 Q17 24.8 18 23.4 Q19 24.8 20.2 23.4" />
+        </g>
+      ) : (
+        <g className={quiet ? undefined : 'fp-pet-blink'}>
+          <circle cx="13.8" cy="20.4" r="1.75" fill="#451A03" />
+          <circle cx="22.2" cy="20.4" r="1.75" fill="#451A03" />
+          <circle cx="14.4" cy="19.8" r="0.58" fill="#FFFFFF" />
+          <circle cx="22.8" cy="19.8" r="0.58" fill="#FFFFFF" />
+          {isFocus && (
+            <g stroke="#B45309" strokeWidth="1" fill="none" opacity="0.8">
+              <circle cx="13.8" cy="20.4" r="3" />
+              <circle cx="22.2" cy="20.4" r="3" />
+              <line x1="16.8" y1="20.4" x2="19.2" y2="20.4" />
+            </g>
+          )}
+          <path d="M16.2 23.5 Q17.2 24.6 18 23.5 Q18.8 24.6 19.8 23.5" stroke="#78350F" strokeWidth="1.35" strokeLinecap="round" fill="none" />
+        </g>
+      )}
+
+      <ellipse cx="13.5" cy="31.5" rx="2.4" ry="1.3" fill="#FDE68A" stroke="#B45309" strokeWidth="0.9" />
+      <ellipse cx="22.5" cy="31.5" rx="2.4" ry="1.3" fill="#FDE68A" stroke="#B45309" strokeWidth="0.9" />
+
+      {isReminder && (
+        <g>
+          <circle cx="29.5" cy="8.5" r="4" fill="#F59E0B" />
+          <text x="29.5" y="11" textAnchor="middle" fontSize="6.5" fontWeight="800" fill="#FFFFFF">!</text>
+        </g>
+      )}
+      {mood === 'celebrating' && (
+        <g fill="#F43F5E">
+          <circle cx="5.5" cy="9.5" r="1.4" />
+          <circle cx="30.5" cy="9" r="1.5" fill="#FBBF24" />
+        </g>
+      )}
+      {mood === 'petted' && (
+        <path
+          className={quiet ? undefined : 'fp-pet-heart'}
+          d="M29.5 10.5 C29.5 9.2, 27.8 8.6, 27.2 9.7 C26.6 8.6, 24.9 9.2, 24.9 10.5 C24.9 12.1, 27.2 13.6, 27.2 13.6 C27.2 13.6, 29.5 12.1, 29.5 10.5 Z"
+          fill="#FB7185"
+        />
+      )}
+
+      <AccessoryOverlay accessory={accessory} variant="cat" />
+      <MoodPropOverlay mood={mood} quiet={quiet} />
+    </svg>
+  );
+};
+
+/**
+ * 3. Pip Otter (阿獭) — Retro Pixel Art River Otter (16x16 crisp grid)
+ */
+const PipOtterSvg: React.FC<{ mood: PetMood; accessory?: PetAccessoryId; quiet?: boolean }> = ({
+  mood,
+  accessory,
+  quiet,
+}) => {
+  const isSleepy = mood === 'sleepy';
+  const isHappy = mood === 'celebrating' || mood === 'petted' || mood === 'feeding';
   const isFocus = mood === 'focusing';
   const isReminder = mood === 'reminder';
 
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox="0 0 36 36"
-      fill="none"
+      viewBox="0 0 16 16"
+      className="w-full h-full overflow-visible"
+      style={{ shapeRendering: 'crispEdges' }}
       aria-hidden="true"
-      className="overflow-visible block"
     >
-      <defs>
-        <linearGradient id={`${uid}-fur`} x1="18" y1="8" x2="18" y2="33" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFFBEB" />
-          <stop offset="100%" stopColor="#FDE6C4" />
-        </linearGradient>
-      </defs>
-
-      {/* Tail */}
-      <path
-        d="M27.5 28C31.5 27.5 33.2 24.2 31.6 21.4"
-        stroke="#F5CBA0"
-        strokeWidth="2.8"
-        strokeLinecap="round"
-        className="fp-pet-tail"
-        style={{ transformOrigin: '27.5px 28px' }}
-      />
-
       {/* Ears */}
-      <g className="fp-pet-ear-twitch" style={{ transformOrigin: '18px 13px' }}>
-        <path d="M9.5 16L10.8 7.6L16.5 12.2Z" fill="#FDE6C4" stroke="#D9A373" strokeWidth="1.1" strokeLinejoin="round" />
-        <path d="M26.5 16L25.2 7.6L19.5 12.2Z" fill="#FDE6C4" stroke="#D9A373" strokeWidth="1.1" strokeLinejoin="round" />
-        <path d="M11 14.3L11.7 9.8L14.9 12.3Z" fill="#FDA4AF" fillOpacity="0.7" />
-        <path d="M25 14.3L24.3 9.8L21.1 12.3Z" fill="#FDA4AF" fillOpacity="0.7" />
-      </g>
+      <rect x="3" y="3" width="2" height="2" fill="#78350F" />
+      <rect x="11" y="3" width="2" height="2" fill="#78350F" />
+      <rect x="4" y="4" width="1" height="1" fill="#FDE68A" />
+      <rect x="11" y="4" width="1" height="1" fill="#FDE68A" />
 
-      {/* Round body + head */}
-      <ellipse cx="18" cy="22.4" rx="11.4" ry="10.2" fill={`url(#${uid}-fur)`} stroke="#D9A373" strokeWidth="1.15" />
-
-      {/* Forehead stripes */}
-      <path d="M18 12.6V15.2M15.4 13.2L16 15.2M20.6 13.2L20 15.2" stroke="#D9A373" strokeWidth="1.2" strokeLinecap="round" />
-
-      {/* Focus headphones */}
-      {isFocus && (
-        <g>
-          <path d="M7.5 21C7.5 12.2 12.2 8.2 18 8.2C23.8 8.2 28.5 12.2 28.5 21" stroke="#34D399" strokeWidth="1.8" strokeLinecap="round" />
-          <rect x="5.4" y="19" width="3.2" height="5.8" rx="1.6" fill="#10B981" />
-          <rect x="27.4" y="19" width="3.2" height="5.8" rx="1.6" fill="#10B981" />
-        </g>
-      )}
-
-      {/* Cheeks & Whiskers */}
-      <ellipse cx="11.6" cy="23.8" rx="2.1" ry="1.1" fill="#FB7185" fillOpacity={isHappy ? 0.52 : 0.3} />
-      <ellipse cx="24.4" cy="23.8" rx="2.1" ry="1.1" fill="#FB7185" fillOpacity={isHappy ? 0.52 : 0.3} />
-      <path d="M6.4 22.4H9.4M6.8 24.4H9.6M26.6 22.4H29.6M26.4 24.4H29.2" stroke="#C08A5B" strokeWidth="1" strokeLinecap="round" />
-
-      {/* Eyes */}
-      {isHappy ? (
-        <>
-          <path d="M12.2 21.3C13 19.8 14.7 19.8 15.5 21.3" stroke="#451A03" strokeWidth="1.7" strokeLinecap="round" />
-          <path d="M20.5 21.3C21.3 19.8 23 19.8 23.8 21.3" stroke="#451A03" strokeWidth="1.7" strokeLinecap="round" />
-        </>
-      ) : isSleepy ? (
-        <>
-          <path d="M12.2 21.4C13.2 22.2 14.5 22.2 15.5 21.4" stroke="#451A03" strokeWidth="1.6" strokeLinecap="round" />
-          <path d="M20.5 21.4C21.5 22.2 22.8 22.2 23.8 21.4" stroke="#451A03" strokeWidth="1.6" strokeLinecap="round" />
-        </>
-      ) : (
-        <g className="fp-pet-blink" style={{ transformOrigin: '18px 21px' }}>
-          <circle cx="13.8" cy="21" r="1.7" fill="#451A03" />
-          <circle cx="22.2" cy="21" r="1.7" fill="#451A03" />
-          <circle cx="14.3" cy="20.4" r="0.55" fill="#FFFFFF" />
-          <circle cx="22.7" cy="20.4" r="0.55" fill="#FFFFFF" />
-        </g>
-      )}
-
-      {/* Nose & cat mouth */}
-      <polygon points="18,22.4 17,23.5 19,23.5" fill="#F472B6" />
-      <path d="M16.2 24.6C16.8 25.3 17.6 25.1 18 24.3C18.4 25.1 19.2 25.3 19.8 24.6" stroke="#78350F" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+      {/* Head & Body */}
+      <rect x="4" y="3" width="8" height="2" fill="#92400E" />
+      <rect x="3" y="5" width="10" height="5" fill="#B45309" />
+      <rect x="4" y="10" width="8" height="4" fill="#92400E" />
+      {/* Cream snout & belly */}
+      <rect x="5" y="6" width="6" height="4" fill="#FEF3C7" />
+      <rect x="6" y="11" width="4" height="3" fill="#FDE68A" />
 
       {/* Paws */}
-      <ellipse cx="13.6" cy="31.5" rx="2.6" ry="1.6" fill="#FFFBEB" stroke="#D9A373" strokeWidth="1" />
-      <ellipse cx="22.4" cy="31.5" rx="2.6" ry="1.6" fill="#FFFBEB" stroke="#D9A373" strokeWidth="1" />
-
-      {/* Props */}
-      {isReminder && (
-        <g>
-          <rect x="26.8" y="13" width="6.2" height="5.8" rx="1.4" fill="#FFFFFF" stroke="#F59E0B" strokeWidth="1.2" />
-          <path d="M29 11.4V12.5M31 11V12.4" stroke="#F59E0B" strokeWidth="1.1" strokeLinecap="round" />
-        </g>
-      )}
-      {mood === 'celebrating' && (
-        <circle cx="29.5" cy="10.5" r="2.2" fill="#FBBF24" />
-      )}
-      {mood === 'petted' && (
-        <path
-          d="M30 9.6C30 8.4 28.6 7.8 27.8 8.7C27 7.8 25.6 8.4 25.6 9.6C25.6 11.1 27.8 12.5 27.8 12.5C27.8 12.5 30 11.1 30 9.6Z"
-          fill="#FB7185"
-          className="fp-pet-heart"
-        />
-      )}
-    </svg>
-  );
-};
-
-const OtterPixelSvg: React.FC<{ mood: PetMood; size: number }> = ({ mood, size }) => {
-  const isHappy = mood === 'celebrating' || mood === 'petted';
-  const isSleepy = mood === 'sleepy';
-  const isReminder = mood === 'reminder';
-
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      fill="none"
-      shapeRendering="crispEdges"
-      aria-hidden="true"
-      className="overflow-visible block"
-    >
-      {/* Ears */}
-      <g className="fp-pet-ear-twitch" style={{ transformOrigin: '8px 4px' }}>
-        <rect x="3" y="3" width="2" height="2" fill="#8B5A2B" />
-        <rect x="11" y="3" width="2" height="2" fill="#8B5A2B" />
-      </g>
-      {/* Head & Body */}
-      <rect x="4" y="3" width="8" height="2" fill="#A97142" />
-      <rect x="3" y="5" width="10" height="5" fill="#A97142" />
-      <rect x="4" y="10" width="8" height="4" fill="#8B5A2B" />
-      {/* Light cream face & belly */}
-      <rect x="4" y="6" width="8" height="4" fill="#F5DFC6" />
-      <rect x="5" y="10" width="6" height="3" fill="#F5DFC6" />
-      {/* Feet */}
-      <rect x="4" y="14" width="2" height="1" fill="#6F4520" />
-      <rect x="10" y="14" width="2" height="1" fill="#6F4520" />
+      <rect x="4" y="14" width="2" height="1" fill="#78350F" />
+      <rect x="10" y="14" width="2" height="1" fill="#78350F" />
       {/* Tail */}
-      <rect x="12" y="11" width="2" height="2" fill="#6F4520" />
+      <rect x="12" y="11" width="2" height="2" fill="#78350F" />
+      <rect x="13" y="10" width="2" height="1" fill="#92400E" />
 
       {/* Eyes */}
-      {isHappy ? (
+      {isSleepy ? (
         <>
-          <rect x="5" y="7" width="2" height="1" fill="#291A0E" />
-          <rect x="9" y="7" width="2" height="1" fill="#291A0E" />
+          <rect x="5" y="7" width="2" height="1" fill="#451A03" />
+          <rect x="9" y="7" width="2" height="1" fill="#451A03" />
+          <rect x="13" y="2" width="2" height="1" fill="#93C5FD" />
+          <rect x="13" y="3" width="1" height="1" fill="#93C5FD" />
+          <rect x="13" y="4" width="2" height="1" fill="#93C5FD" />
         </>
-      ) : isSleepy ? (
+      ) : isHappy ? (
         <>
-          <rect x="5" y="8" width="2" height="1" fill="#291A0E" />
-          <rect x="9" y="8" width="2" height="1" fill="#291A0E" />
+          <rect x="5" y="6" width="2" height="1" fill="#451A03" />
+          <rect x="9" y="6" width="2" height="1" fill="#451A03" />
+          <rect x="4" y="8" width="1" height="1" fill="#FB7185" />
+          <rect x="11" y="8" width="1" height="1" fill="#FB7185" />
         </>
       ) : (
-        <g className="fp-pet-blink" style={{ transformOrigin: '8px 7.5px' }}>
-          <rect x="5" y="7" width="1" height="2" fill="#291A0E" />
-          <rect x="10" y="7" width="1" height="2" fill="#291A0E" />
+        <g className={quiet ? undefined : 'fp-pet-blink'}>
+          <rect x="5" y="7" width="1" height="1" fill="#1C1917" />
+          <rect x="10" y="7" width="1" height="1" fill="#1C1917" />
+          {isFocus && (
+            <>
+              <rect x="4" y="6" width="3" height="1" fill="#38BDF8" opacity="0.85" />
+              <rect x="9" y="6" width="3" height="1" fill="#38BDF8" opacity="0.85" />
+            </>
+          )}
         </g>
       )}
 
-      {/* Nose & Cheeks */}
-      <rect x="7" y="8" width="2" height="1" fill="#4A2E1B" />
-      <rect x="4" y="8" width="1" height="1" fill="#F472B6" fillOpacity={isHappy ? 0.8 : 0.45} />
-      <rect x="11" y="8" width="1" height="1" fill="#F472B6" fillOpacity={isHappy ? 0.8 : 0.45} />
+      {/* Nose */}
+      <rect x="7" y="8" width="2" height="1" fill="#451A03" />
 
-      {/* Lucky shell / water cup on belly */}
-      {isReminder ? (
+      {/* Pixel accessories */}
+      {accessory === 'leaf_hat' && (
         <>
-          <rect x="6" y="10" width="4" height="3" fill="#38BDF8" />
-          <rect x="7" y="11" width="2" height="1" fill="#E0F2FE" />
+          <rect x="5" y="2" width="6" height="1" fill="#22C55E" />
+          <rect x="7" y="1" width="3" height="1" fill="#4ADE80" />
         </>
-      ) : (
+      )}
+      {accessory === 'scarf' && (
         <>
-          <rect x="6" y="11" width="4" height="2" fill="#34D399" />
-          <rect x="7" y="10" width="2" height="1" fill="#A7F3D0" />
+          <rect x="4" y="10" width="8" height="1" fill="#FB7185" />
+          <rect x="9" y="11" width="2" height="2" fill="#F43F5E" />
+        </>
+      )}
+      {accessory === 'night_lamp' && (
+        <>
+          <rect x="13" y="7" width="2" height="3" fill="#FEF3C7" />
+          <rect x="13" y="6" width="2" height="1" fill="#D97706" />
+          <rect x="14" y="8" width="1" height="1" fill="#F59E0B" />
         </>
       )}
 
-      {/* Mood pixel sparks */}
-      {mood === 'focusing' && (
+      {/* Pixel mood props */}
+      {mood === 'ai_waiting' && (
+        <g className={quiet ? undefined : 'fp-pet-sign-bob'}>
+          <rect x="13" y="4" width="1" height="6" fill="var(--fp-accent)" />
+          <rect x="11" y="1" width="4" height="3" fill="var(--fp-accent)" />
+          <rect x="12" y="2" width="2" height="1" fill="#FFFFFF" />
+        </g>
+      )}
+      {mood === 'overdue' && (
         <>
-          <rect x="2" y="2" width="1" height="1" fill="#38BDF8" />
-          <rect x="13" y="2" width="1" height="1" fill="#34D399" />
+          <rect x="12" y="2" width="3" height="3" fill="#FEF3C7" />
+          <rect x="13" y="2" width="1" height="2" fill="#D97706" />
+        </>
+      )}
+      {mood === 'feeding' && (
+        <g className={quiet ? undefined : 'fp-pet-drop'}>
+          <rect x="7" y="0" width="2" height="2" fill="#38BDF8" />
+          <rect x="7" y="2" width="2" height="1" fill="#0284C7" />
+        </g>
+      )}
+
+      {isReminder && (
+        <>
+          <rect x="12" y="1" width="3" height="4" fill="#F59E0B" />
+          <rect x="13" y="2" width="1" height="1" fill="#FFFFFF" />
+          <rect x="13" y="4" width="1" height="1" fill="#FFFFFF" />
         </>
       )}
       {mood === 'celebrating' && (
         <>
-          <rect x="1" y="2" width="2" height="2" fill="#FBBF24" />
-          <rect x="13" y="1" width="2" height="2" fill="#34D399" />
+          <rect x="1" y="2" width="1" height="1" fill="#FBBF24" />
+          <rect x="14" y="2" width="1" height="1" fill="#34D399" />
+          <rect x="2" y="1" width="1" height="1" fill="#FB7185" />
         </>
       )}
       {mood === 'petted' && (
-        <g className="fp-pet-heart">
-          <rect x="12" y="1" width="1" height="1" fill="#FB7185" />
-          <rect x="14" y="1" width="1" height="1" fill="#FB7185" />
-          <rect x="12" y="2" width="3" height="1" fill="#FB7185" />
-          <rect x="13" y="3" width="1" height="1" fill="#FB7185" />
+        <g className={quiet ? undefined : 'fp-pet-heart'}>
+          <rect x="12" y="2" width="1" height="1" fill="#FB7185" />
+          <rect x="14" y="2" width="1" height="1" fill="#FB7185" />
+          <rect x="12" y="3" width="3" height="1" fill="#FB7185" />
+          <rect x="13" y="4" width="1" height="1" fill="#FB7185" />
         </g>
       )}
     </svg>
   );
 };
 
-const PetAmbientOverlaySvg: React.FC<{
-  size: number;
-  timePhase: PetTimePhase;
-  milestone: PetMilestone;
-  mood: PetMood;
-}> = ({ size, timePhase, milestone, mood }) => {
-  if (mood === 'reminder' || mood === 'petted') return null;
-
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 36 36"
-      fill="none"
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 overflow-visible block"
-    >
-      {timePhase === 'morning' && mood !== 'celebrating' && (
-        <g className="fp-pet-sun-pulse" style={{ transformOrigin: '6.5px 6.5px' }}>
-          <circle cx="6.5" cy="6.5" r="2.6" fill="#FBBF24" fillOpacity="0.92" />
-          <path
-            d="M6.5 2V3.2M6.5 9.8V11M2 6.5H3.2M9.8 6.5H11M3.4 3.4L4.3 4.3M8.7 8.7L9.6 9.6M9.6 3.4L8.7 4.3M4.3 8.7L3.4 9.6"
-            stroke="#F59E0B"
-            strokeWidth="1"
-            strokeLinecap="round"
-          />
-        </g>
-      )}
-
-      {timePhase === 'noon' && mood !== 'sleepy' && (
-        <g>
-          <path d="M27.8 25.2C27.3 24.1 28.4 23.4 28 22.4" stroke="#94A3B8" strokeWidth="1" strokeLinecap="round" className="fp-pet-steam" />
-          <path d="M30.2 25.2C29.8 24 30.8 23.2 30.4 22.1" stroke="#94A3B8" strokeWidth="1" strokeLinecap="round" className="fp-pet-steam" />
-          <rect x="26.8" y="26.5" width="5" height="4.2" rx="1.4" fill="#ECFDF5" stroke="#10B981" strokeWidth="1.05" />
-          <path d="M31.8 27.6C33 27.6 33 29.8 31.8 29.8" stroke="#10B981" strokeWidth="1.05" strokeLinecap="round" />
-        </g>
-      )}
-
-      {timePhase === 'afternoon' && mood !== 'sleepy' && (
-        <g>
-          <path d="M28.2 25C27.8 23.8 28.8 23.2 28.4 22.2" stroke="#D97706" strokeOpacity="0.7" strokeWidth="1" strokeLinecap="round" className="fp-pet-steam" />
-          <rect x="27" y="26.5" width="4.8" height="4.2" rx="1.2" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.05" />
-          <path d="M31.8 27.5C32.9 27.5 32.9 29.6 31.8 29.6" stroke="#D97706" strokeWidth="1.05" strokeLinecap="round" />
-        </g>
-      )}
-
-      {timePhase === 'evening' && mood !== 'sleepy' && (
-        <g className="fp-pet-evening-glow" style={{ transformOrigin: '6.5px 8.5px' }}>
-          <path d="M3.2 10.5A3.6 3.6 0 0 1 10.2 10.5Z" fill="#FB923C" fillOpacity="0.88" />
-          <path d="M2.2 11.4H11.2" stroke="#F97316" strokeWidth="1.1" strokeLinecap="round" strokeOpacity="0.85" />
-        </g>
-      )}
-
-      {(timePhase === 'night' || mood === 'sleepy') && (
-        <>
-          {timePhase === 'night' && (
-            <path
-              d="M7.8 4.2A3.3 3.3 0 1 0 10.5 8.8A2.6 2.6 0 1 1 7.8 4.2Z"
-              fill="#FDE047"
-              stroke="#EAB308"
-              strokeWidth="0.6"
-            />
-          )}
-          {(mood === 'sleepy' || mood === 'idle') && (
-            <g className="fp-pet-zzz" style={{ transformOrigin: '29px 10px' }}>
-              <text x="26.2" y="11.5" fill="var(--fp-accent)" fontSize="6.4" fontWeight="700" fontFamily="monospace">
-                z
-              </text>
-              <text x="29.6" y="7.5" fill="var(--fp-accent)" fillOpacity="0.75" fontSize="5" fontWeight="700" fontFamily="monospace">
-                Z
-              </text>
-            </g>
-          )}
-        </>
-      )}
-
-      {milestone !== 'none' && (
-        <>
-          <path
-            d="M30 4.5L30.8 6.4L32.7 7.2L30.8 8L30 9.9L29.2 8L27.3 7.2L29.2 6.4Z"
-            fill="#FBBF24"
-            className="fp-pet-sparkle"
-            style={{ transformOrigin: '30px 7.2px' }}
-          />
-          {milestone === 'deep90' && (
-            <path
-              d="M6.5 14L7.1 15.3L8.4 15.9L7.1 16.5L6.5 17.8L5.9 16.5L4.6 15.9L5.9 15.3Z"
-              fill="#34D399"
-              className="fp-pet-sparkle-delay"
-              style={{ transformOrigin: '6.5px 15.9px' }}
-            />
-          )}
-        </>
-      )}
-    </svg>
-  );
-};
-
-export const CompanionPetVisual: React.FC<PetSvgProps> = ({
+export const CompanionPetVisual: React.FC<PetVisualProps> = ({
   variant,
   mood,
   size = 24,
-  paused = false,
-  timePhase,
-  focusedSec = 0,
+  accessory = 'none',
+  easterEgg = 'none',
+  quiet = false,
   className = '',
 }) => {
-  const uid = useId();
-  const effectivePhase = timePhase ?? resolvePetTimePhase();
-  const milestone = resolvePetMilestone(focusedSec);
-  const anim = paused ? '' : moodAnimClass(mood, effectivePhase);
+  const animClass = quiet
+    ? ''
+    : easterEgg === 'spin'
+      ? 'fp-pet-spin'
+      : easterEgg === 'yawn'
+        ? 'fp-pet-yawn'
+        : MOOD_ANIM_CLASS[mood];
+
   return (
     <span
-      className={`relative inline-flex items-center justify-center shrink-0 select-none ${anim} ${className}`}
+      className={`inline-flex items-center justify-center shrink-0 select-none ${animClass} ${className}`}
       style={{ width: size, height: size }}
     >
-      {variant === 'cat' ? (
-        <CatSvg mood={mood} size={size} uid={uid} />
-      ) : variant === 'otter' ? (
-        <OtterPixelSvg mood={mood} size={size} />
-      ) : (
-        <DewdropSvg mood={mood} size={size} uid={uid} />
-      )}
-      {!paused && (
-        <PetAmbientOverlaySvg
-          size={size}
-          timePhase={effectivePhase}
-          milestone={milestone}
-          mood={mood}
-        />
-      )}
+      {variant === 'dewdrop' && <DewdropSvg mood={mood} accessory={accessory} quiet={quiet} />}
+      {variant === 'cat' && <MochiCatSvg mood={mood} accessory={accessory} quiet={quiet} />}
+      {variant === 'otter' && <PipOtterSvg mood={mood} accessory={accessory} quiet={quiet} />}
     </span>
   );
 };
 
-interface CompanionPetButtonProps {
+// ==================== INTERACTIVE PET BUTTON (#61-#65) ====================
+
+export interface CompanionPetButtonProps {
   variant: PetVariantId;
   mood: PetMood;
   locale: ResolvedLocale;
   size?: number;
-  showBubble?: boolean;
-  bubbleAlign?: 'left' | 'center' | 'right';
-  paused?: boolean;
-  timePhase?: PetTimePhase;
+  accessory?: PetAccessoryId;
+  petName?: string;
   focusedSec?: number;
+  /** Render interactive speech bubble when patted or when events occur */
+  showBubble?: boolean;
+  /** Align speech bubble left or right */
+  bubbleAlign?: 'left' | 'right';
+  /** Quiet mode (DND / screen-share): suppresses unsolicited bubbles & animations (#63) */
+  quiet?: boolean;
+  /** Callback to jump straight to pet settings from right-click menu (#61) */
+  onOpenSettings?: () => void;
   className?: string;
 }
 
@@ -660,107 +1412,304 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
   mood,
   locale,
   size = 24,
-  showBubble = false,
-  bubbleAlign = 'left',
-  paused = false,
-  timePhase,
+  accessory = 'none',
+  petName,
   focusedSec = 0,
+  showBubble = false,
+  bubbleAlign = 'right',
+  quiet = false,
+  onOpenSettings,
   className = '',
 }) => {
-  const [petted, setPetted] = useState(false);
-  const [bubbleText, setBubbleText] = useState<string | null>(null);
+  const isZh = locale === 'zh-CN';
+  const [overrideMood, setOverrideMood] = useState<PetMood | null>(null);
+  const [easterEgg, setEasterEgg] = useState<'none' | 'spin' | 'yawn'>('none');
   const [tapCount, setTapCount] = useState(0);
-  const [clockPhase, setClockPhase] = useState<PetTimePhase>(() => resolvePetTimePhase());
-  const timerRef = useRef<number | null>(null);
+  const [bubbleText, setBubbleText] = useState<string | null>(null);
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
 
-  useEffect(() => {
-    if (timePhase) return;
-    const interval = window.setInterval(() => {
-      setClockPhase(resolvePetTimePhase());
-    }, 60_000);
-    return () => window.clearInterval(interval);
-  }, [timePhase]);
+  const moodTimerRef = useRef<number | null>(null);
+  const eggTimerRef = useRef<number | null>(null);
+  const bubbleTimerRef = useRef<number | null>(null);
+  const streakCountRef = useRef(0);
+  const streakResetRef = useRef<number | null>(null);
+  const prevVariantRef = useRef<PetVariantId>(variant);
 
+  const showTransientBubble = (text: string, durationMs: number = 3200) => {
+    if (!showBubble || quiet) return;
+    setBubbleText(text);
+    if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
+    bubbleTimerRef.current = window.setTimeout(() => setBubbleText(null), durationMs);
+  };
+
+  const triggerTransientMood = (nextMood: PetMood, durationMs: number = 1400) => {
+    setOverrideMood(nextMood);
+    if (moodTimerRef.current) window.clearTimeout(moodTimerRef.current);
+    moodTimerRef.current = window.setTimeout(() => setOverrideMood(null), durationMs);
+  };
+
+  // Cleanup timers
   useEffect(() => {
     return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
+      if (moodTimerRef.current) window.clearTimeout(moodTimerRef.current);
+      if (eggTimerRef.current) window.clearTimeout(eggTimerRef.current);
+      if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
+      if (streakResetRef.current) window.clearTimeout(streakResetRef.current);
     };
   }, []);
 
-  const effectivePhase = timePhase ?? clockPhase;
-  const milestone = resolvePetMilestone(focusedSec);
-  const effectiveMood: PetMood = petted ? 'petted' : mood;
-  const titleHint = useMemo(() => {
-    const line = getPetLine(variant, effectiveMood, locale, tapCount, {
-      timePhase: effectivePhase,
-      milestone,
-    });
-    return locale === 'en' ? `${line} · Click to pet` : `${line} · 点击撸一撸`;
-  }, [variant, effectiveMood, locale, tapCount, effectivePhase, milestone]);
+  // Shift-change toast when auto-rotation changes pet variant (#61)
+  useEffect(() => {
+    if (prevVariantRef.current !== variant) {
+      prevVariantRef.current = variant;
+      const name = getPetDisplayName(variant, locale, petName);
+      const shiftMsg = isZh
+        ? variant === 'otter'
+          ? `夜深了，${name}拎着小提灯来接班啦`
+          : variant === 'cat'
+            ? `午后时光，${name}伸个懒腰来陪你啦`
+            : `晨光清透，${name}来为你守着水面啦`
+        : variant === 'otter'
+          ? `Night shift — ${name} arrived with a warm lantern`
+          : variant === 'cat'
+            ? `Afternoon shift — ${name} stretched in to cheer you on`
+            : `Morning shift — ${name} is keeping the water calm`;
+      showTransientBubble(shiftMsg, 3600);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variant]);
 
-  const handlePet = (e: React.MouseEvent) => {
+  // Subscribe to global pet events (task done, subtask feed, accessory unlocked) (#62, #64)
+  useEffect(() => {
+    return subscribePetEvent((ev) => {
+      if (ev.kind === 'task_done') {
+        triggerTransientMood('celebrating', 1800);
+        const title = ev.taskTitle ? ev.taskTitle.slice(0, 14) : '';
+        const gain = ev.rippleGain ?? 2;
+        const text = isZh
+          ? title
+            ? `「${title}」落地啦，涟漪 +${gain}！`
+            : `完成一项啦，涟漪 +${gain}！`
+          : title
+            ? `"${title}" landed! Ripple +${gain}`
+            : `Task landed! Ripple +${gain}`;
+        showTransientBubble(text, 3400);
+      } else if (ev.kind === 'all_done') {
+        triggerTransientMood('celebrating', 2400);
+        showTransientBubble(getPetLine(variant, 'celebrating', locale, Date.now()), 4000);
+      } else if (ev.kind === 'subtask_done') {
+        triggerTransientMood('feeding', 1100);
+        showTransientBubble(getPetLine(variant, 'feeding', locale, Date.now()), 2600);
+      } else if (ev.kind === 'accessory_unlocked' && ev.accessoryId) {
+        const acc = PET_ACCESSORIES.find((a) => a.id === ev.accessoryId);
+        if (acc) {
+          triggerTransientMood('celebrating', 2200);
+          const text = isZh
+            ? `解锁新配饰「${acc.nameZh}」！去设置里戴上吧`
+            : `Unlocked "${acc.nameEn}"! Equip it in Pet Settings`;
+          showTransientBubble(text, 4200);
+        }
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variant, locale, showBubble, quiet]);
+
+  // Close right-click context menu on outside click or Escape
+  useEffect(() => {
+    if (!menuPos) return;
+    const close = () => setMenuPos(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menuPos]);
+
+  const effectiveMood: PetMood = overrideMood ?? mood;
+  const displayName = getPetDisplayName(variant, locale, petName);
+
+  const tooltip = useMemo(() => {
+    const line = getPetLine(variant, effectiveMood, locale, tapCount, { focusedSec, petName });
+    return `${displayName} · ${line}`;
+  }, [variant, effectiveMood, locale, tapCount, focusedSec, petName, displayName]);
+
+  const handlePat = (e: React.MouseEvent) => {
     e.stopPropagation();
     const nextTap = tapCount + 1;
     setTapCount(nextTap);
-    setPetted(true);
-    if (showBubble) {
-      setBubbleText(
-        getPetLine(variant, 'petted', locale, nextTap, {
-          timePhase: effectivePhase,
-          milestone,
-        }),
+
+    // Multi-tap easter egg counter (resets after 2.4s idle) (#62)
+    streakCountRef.current += 1;
+    if (streakResetRef.current) window.clearTimeout(streakResetRef.current);
+    streakResetRef.current = window.setTimeout(() => {
+      streakCountRef.current = 0;
+    }, 2400);
+
+    const streak = streakCountRef.current;
+
+    if (streak >= 10) {
+      streakCountRef.current = 0;
+      setEasterEgg('yawn');
+      triggerTransientMood('sleepy', 1600);
+      if (eggTimerRef.current) window.clearTimeout(eggTimerRef.current);
+      eggTimerRef.current = window.setTimeout(() => setEasterEgg('none'), 1200);
+      showTransientBubble(
+        isZh
+          ? `哈欠～再摸${displayName}就要撸秃啦`
+          : `*Yawn* Too many pats… ${displayName} needs a tiny nap`,
+        3200,
       );
+      return;
     }
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
+
+    if (streak === 3) {
+      setEasterEgg('spin');
+      triggerTransientMood('celebrating', 1300);
+      if (eggTimerRef.current) window.clearTimeout(eggTimerRef.current);
+      eggTimerRef.current = window.setTimeout(() => setEasterEgg('none'), 700);
+      showTransientBubble(
+        isZh
+          ? `转个圈圈！${displayName}为你充能完成`
+          : `Happy spin! ${displayName} is cheering you on`,
+        2800,
+      );
+      return;
     }
-    timerRef.current = window.setTimeout(() => {
-      setPetted(false);
-      setBubbleText(null);
-      timerRef.current = null;
-    }, 2000);
+
+    triggerTransientMood('petted', 1200);
+    showTransientBubble(getPetLine(variant, 'petted', locale, nextTap, { focusedSec, petName }), 2800);
   };
 
-  const bubblePosClass =
-    bubbleAlign === 'right'
-      ? 'right-0'
-      : bubbleAlign === 'center'
-        ? 'left-1/2 -translate-x-1/2'
-        : 'left-0';
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    triggerTransientMood('celebrating', 1400);
+    showTransientBubble(
+      isZh ? `双倍贴贴！${displayName}蹦起来给你比心` : `Double pat! ${displayName} hopped with joy`,
+      2800,
+    );
+  };
+
+  const handleContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const menuW = 148;
+    const menuH = 114;
+    const x = Math.min(window.innerWidth - menuW - 8, Math.max(8, e.clientX));
+    const y = Math.min(window.innerHeight - menuH - 8, Math.max(8, e.clientY));
+    setMenuPos({ x, y });
+  };
+
+  const handleCyclePet = () => {
+    const idx = PET_VARIANTS.findIndex((v) => v.id === variant);
+    const next = PET_VARIANTS[(idx + 1) % PET_VARIANTS.length];
+    saveAppearancePrefs({ petVariant: next.id, petAutoRotate: false });
+    setMenuPos(null);
+  };
+
+  const handleHidePet = () => {
+    saveAppearancePrefs({ petMode: 'off' });
+    setMenuPos(null);
+  };
 
   return (
-    <span className={`relative inline-flex items-center justify-center shrink-0 ${className}`}>
+    <span className={`relative inline-flex items-center shrink-0 ${className}`}>
       <button
         type="button"
-        onClick={handlePet}
+        onClick={handlePat}
+        onDoubleClick={handleDoubleClick}
+        onContextMenu={handleContextMenu}
         onPointerDown={(e) => e.stopPropagation()}
-        className="inline-flex items-center justify-center rounded-full p-0.5 transition-transform hover:scale-110 active:scale-95 focus:outline-none"
-        title={titleHint}
-        aria-label={titleHint}
+        title={tooltip}
+        aria-label={isZh ? `互动陪伴宠物：${displayName}（右键更多选项）` : `Companion pet: ${displayName} (right-click for options)`}
+        className="inline-flex items-center justify-center rounded-lg p-0.5 transition-transform active:scale-90 hover:scale-110 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--fp-accent)] cursor-pointer"
       >
         <CompanionPetVisual
           variant={variant}
           mood={effectiveMood}
           size={size}
-          paused={paused}
-          timePhase={effectivePhase}
-          focusedSec={focusedSec}
+          accessory={accessory}
+          easterEgg={easterEgg}
+          quiet={quiet}
         />
       </button>
-      {showBubble && bubbleText && (
+
+      {/* Non-occluding speech bubble positioned cleanly below pet (#62) */}
+      {showBubble && bubbleText && !quiet && (
         <span
-          className={`pointer-events-none absolute top-full mt-1.5 z-40 ${bubblePosClass} whitespace-nowrap rounded-xl px-2.5 py-1 text-[10.5px] font-medium shadow-lg fp-spring-enter`}
+          role="status"
+          className={`pointer-events-none absolute top-full mt-2 z-50 w-max max-w-[216px] rounded-xl px-2.5 py-1.5 text-[10.5px] leading-snug shadow-lg fp-surface-enter ${
+            bubbleAlign === 'left' ? 'left-0' : 'right-0'
+          }`}
           style={{
-            backgroundColor: 'var(--fp-card)',
+            backgroundColor: 'rgba(var(--fp-surface-rgb), 0.97)',
             border: '1px solid var(--fp-accent-border)',
             color: 'var(--fp-text)',
           }}
         >
+          <span
+            className="font-semibold mr-1"
+            style={{ color: 'var(--fp-accent)' }}
+          >
+            {displayName}
+          </span>
           {bubbleText}
         </span>
       )}
+
+      {/* Right-click quick context menu (#61) */}
+      {menuPos &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            role="menu"
+            className="fixed z-[120] min-w-[144px] rounded-xl p-1 shadow-xl fp-surface-enter text-[11.5px]"
+            style={{
+              left: menuPos.x,
+              top: menuPos.y,
+              backgroundColor: 'rgba(var(--fp-surface-rgb), 0.98)',
+              border: '1px solid var(--fp-border-strong)',
+              color: 'var(--fp-text)',
+            }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleCyclePet}
+              className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors flex items-center justify-between"
+            >
+              <span>{isZh ? '换一只萌宠' : 'Switch Pet'}</span>
+              <span className="text-[10px] opacity-60">↻</span>
+            </button>
+            {onOpenSettings && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuPos(null);
+                  onOpenSettings();
+                }}
+                className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+              >
+                {isZh ? '萌宠设置与配饰' : 'Pet Settings'}
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleHidePet}
+              className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+              style={{ color: 'var(--fp-text-3)' }}
+            >
+              {isZh ? '暂时隐藏萌宠' : 'Hide Pet'}
+            </button>
+          </div>,
+          document.body,
+        )}
     </span>
   );
 };

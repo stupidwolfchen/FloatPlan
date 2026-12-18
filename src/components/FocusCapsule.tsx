@@ -33,10 +33,15 @@ import type {
 import { api, isTauriEnv } from '../lib/api';
 import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
 import {
+  getUnlockedPetAccessories,
   loadAppearancePrefs,
+  resolveActivePetVariant,
+  resolvePetSizePx,
   shouldShowFocusState,
   subscribeAppearance,
+  type PetAccessoryId,
   type PetDisplayMode,
+  type PetSize,
   type PetVariantId,
 } from '../lib/appearance';
 import { CompanionPetButton, CompanionPetVisual, resolveAutoPetMood } from './CompanionPet';
@@ -107,6 +112,7 @@ interface FocusCapsuleProps {
   todayPendingTasks?: Task[];
   todayCompletedCount?: number;
   todayFocusedSec: number;
+  presentationDnd?: boolean;
   settings: Settings;
   locale: ResolvedLocale;
   activePeriodicReminder: PeriodicReminder | null;
@@ -198,6 +204,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   todayPendingTasks = [],
   todayCompletedCount = 0,
   todayFocusedSec,
+  presentationDnd = false,
   settings,
   locale,
   activePeriodicReminder,
@@ -290,8 +297,19 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     () => loadAppearancePrefs().petMode,
   );
   const [petVariant, setPetVariant] = useState<PetVariantId>(
-    () => loadAppearancePrefs().petVariant,
+    () => resolveActivePetVariant(loadAppearancePrefs()),
   );
+  const [petSize, setPetSize] = useState<PetSize>(
+    () => loadAppearancePrefs().petSize ?? 'md',
+  );
+  const [petName, setPetName] = useState<string>(
+    () => loadAppearancePrefs().petName ?? '',
+  );
+  const [petAccessory, setPetAccessory] = useState<PetAccessoryId>(() => {
+    const p0 = loadAppearancePrefs();
+    const unlocked = getUnlockedPetAccessories(p0.petRippleEnergy || 0);
+    return unlocked.includes(p0.petAccessory) ? p0.petAccessory : 'none';
+  });
   const [aiPulseActive, setAiPulseActive] = useState(false);
   const [celebrating, setCelebrating] = useState<{ taskId: string; title: string } | null>(null);
   const [spaceSyncTick, setSpaceSyncTick] = useState(0);
@@ -464,7 +482,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       setAutoCarousel(prefs.capsuleAutoCarousel);
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
       setPetMode(prefs.petMode);
-      setPetVariant(prefs.petVariant);
+      setPetVariant(resolveActivePetVariant(prefs));
+      setPetSize(prefs.petSize ?? 'md');
+      setPetName(prefs.petName ?? '');
+      const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
+      setPetAccessory(unlocked.includes(prefs.petAccessory) ? prefs.petAccessory : 'none');
       setAiSquadPrefs({
         aiSquadEnabled: prefs.aiSquadEnabled,
         aiSquadCapsuleHud: prefs.aiSquadCapsuleHud,
@@ -1351,8 +1373,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           style={{ borderColor: 'var(--fp-accent-border)' }}
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            {petMode === 'both' ? (
-              <CompanionPetVisual variant={petVariant} mood="reminder" size={20} />
+            {petMode === 'both' && !presentationDnd ? (
+              <CompanionPetVisual
+                variant={petVariant}
+                mood="reminder"
+                accessory={petAccessory}
+                size={resolvePetSizePx(petSize, 'capsule')}
+                quiet={prefersReducedMotion}
+              />
             ) : (
               <Coffee className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-accent)' }} />
             )}
@@ -1906,13 +1934,23 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         >
           {hasPending ? (
             <>
-              {petMode === 'both' ? (
+              {petMode === 'both' && !presentationDnd ? (
                 <CompanionPetButton
                   variant={petVariant}
-                  mood={aiSquadArb.moodOverride ?? resolveAutoPetMood({ isFocusing: false, allDoneToday: false })}
+                  mood={
+                    aiSquadArb.moodOverride ??
+                    resolveAutoPetMood({
+                      isFocusing: false,
+                      hasAiWaiting: (aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0),
+                      allDoneToday: false,
+                    })
+                  }
                   locale={locale}
-                  size={20}
+                  size={resolvePetSizePx(petSize, 'capsule')}
+                  accessory={petAccessory}
+                  petName={petName}
                   focusedSec={todayFocusedSec}
+                  quiet={presentationDnd || prefersReducedMotion}
                 />
               ) : (
                 <span
@@ -1934,7 +1972,20 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             </>
           ) : allDoneToday ? (
             <>
-              <SproutBadge size={17} />
+              {petMode === 'both' && !presentationDnd ? (
+                <CompanionPetButton
+                  variant={petVariant}
+                  mood="celebrating"
+                  locale={locale}
+                  size={resolvePetSizePx(petSize, 'capsule')}
+                  accessory={petAccessory}
+                  petName={petName}
+                  focusedSec={todayFocusedSec}
+                  quiet={presentationDnd || prefersReducedMotion}
+                />
+              ) : (
+                <SproutBadge size={17} />
+              )}
               <span
                 className={`${sizeSpec.titleClass} font-semibold truncate`}
                 style={{ color: 'var(--fp-emerald-text, var(--fp-emerald))' }}
@@ -2602,17 +2653,30 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         }`}
         title={primaryTask.attentionMessage ?? primaryTask.title}
       >
-        {petMode === 'both' ? (
+        {petMode === 'both' && !presentationDnd ? (
           <CompanionPetButton
             variant={petVariant}
             mood={
               passivePeeking
                 ? 'reminder'
-                : (aiSquadArb.moodOverride ?? resolveAutoPetMood({ isFocusing: isRunning }))
+                : (aiSquadArb.moodOverride ??
+                  resolveAutoPetMood({
+                    isFocusing: isRunning,
+                    isPaused: !isRunning,
+                    hasOverdue: Boolean(
+                      (primaryTask.estimatedMin && primaryTask.actualSec > primaryTask.estimatedMin * 60) ||
+                        (primaryTask.dueAt && Date.parse(primaryTask.dueAt) < Date.now()),
+                    ),
+                    hasAiWaiting:
+                      fState === 'needs_attention' || (aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0),
+                  }))
             }
             locale={locale}
-            size={20}
+            size={resolvePetSizePx(petSize, 'capsule')}
+            accessory={petAccessory}
+            petName={petName}
             focusedSec={todayFocusedSec}
+            quiet={presentationDnd || prefersReducedMotion}
           />
         ) : (
           <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" accentColor={capsuleAccentColor} />
