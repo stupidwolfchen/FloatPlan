@@ -3,6 +3,12 @@ import { CalendarArrowUp, Check, Coffee, Minimize2, MoonStar, Power, Sparkles, S
 import type { ResolvedLocale } from '../lib/i18n';
 import { useDialogFocusTrap } from '../lib/useDialogFocusTrap';
 import { formatFocusedDuration, SproutBadge } from './VisualFeedback';
+import {
+  getUnlockedPetAccessories,
+  loadAppearancePrefs,
+  resolveActivePetVariant,
+} from '../lib/appearance';
+import { CompanionPetVisual, getPetFarewellLine } from './CompanionPet';
 
 interface ExitRitualModalProps {
   exiting?: boolean;
@@ -97,16 +103,44 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
   const [quitting, setQuitting] = useState(false);
   const [deferPending, setDeferPending] = useState(false);
 
+  const hour = useMemo(() => new Date().getHours(), []);
+  const appearancePrefs = useMemo(() => loadAppearancePrefs(), []);
+  const showPetInExit = appearancePrefs.petMode !== 'off';
+  const activePetVariant = useMemo(
+    () => resolveActivePetVariant(appearancePrefs),
+    [appearancePrefs],
+  );
+  const activePetAccessory = useMemo(() => {
+    const unlocked = getUnlockedPetAccessories(appearancePrefs.petRippleEnergy || 0);
+    return unlocked.includes(appearancePrefs.petAccessory) ? appearancePrefs.petAccessory : 'none';
+  }, [appearancePrefs]);
+
   const copy = useMemo(
     () =>
       buildFarewellCopy(
-        new Date().getHours(),
+        hour,
         completedCount,
         pendingCount,
         todayFocusedSec,
         locale,
       ),
-    [completedCount, pendingCount, todayFocusedSec, locale],
+    [hour, completedCount, pendingCount, todayFocusedSec, locale],
+  );
+
+  const petFarewell = useMemo(
+    () =>
+      getPetFarewellLine(
+        activePetVariant,
+        {
+          completedCount,
+          pendingCount,
+          todayFocusedSec,
+          hour,
+          petName: appearancePrefs.petName,
+        },
+        locale,
+      ),
+    [activePetVariant, completedCount, pendingCount, todayFocusedSec, hour, appearancePrefs.petName, locale],
   );
 
   const HeaderIcon =
@@ -234,11 +268,28 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
           </div>
 
           <div
-            className="flex items-start gap-1.5 text-[11px] leading-relaxed pt-0.5"
+            className="flex items-center gap-2.5 text-[11px] leading-relaxed pt-0.5"
             style={{ color: 'var(--fp-text-2)' }}
           >
-            <Sparkles className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: 'var(--fp-accent)' }} />
-            <span>{copy.whisper}</span>
+            {showPetInExit ? (
+              <span
+                className="inline-flex items-center justify-center rounded-xl p-1 shrink-0"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  border: '1px solid var(--fp-accent-border)',
+                }}
+              >
+                <CompanionPetVisual
+                  variant={activePetVariant}
+                  mood={pendingCount === 0 && completedCount > 0 ? 'celebrating' : copy.icon === 'night' ? 'sleepy' : 'idle'}
+                  accessory={activePetAccessory}
+                  size={28}
+                />
+              </span>
+            ) : (
+              <Sparkles className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: 'var(--fp-accent)' }} />
+            )}
+            <span>{showPetInExit ? petFarewell : copy.whisper}</span>
           </div>
 
           {pendingCount > 0 && (

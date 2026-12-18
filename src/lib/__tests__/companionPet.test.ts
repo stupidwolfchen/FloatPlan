@@ -1,31 +1,74 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_APPEARANCE_PREFS, PET_VARIANTS } from '../appearance';
 import {
+  DEFAULT_APPEARANCE_PREFS,
+  getUnlockedPetAccessories,
+  PET_ACCESSORIES,
+  PET_VARIANTS,
+  resolveActivePetVariant,
+  resolvePetSizePx,
+} from '../appearance';
+import {
+  getPetDisplayName,
+  getPetFarewellLine,
   getPetLine,
+  getPetPosterQuote,
   resolveAutoPetMood,
   resolvePetMilestone,
   resolvePetTimePhase,
 } from '../../components/CompanionPet';
 
-describe('companion pet state & config', () => {
-  it('exposes three distinct pet styles with sensible defaults', () => {
+describe('CompanionPet appearance & mood logic', () => {
+  it('exposes three distinct character variants and defaults to both surfaces', () => {
     expect(PET_VARIANTS.map((v) => v.id)).toEqual(['dewdrop', 'cat', 'otter']);
     expect(DEFAULT_APPEARANCE_PREFS.petMode).toBe('both');
     expect(DEFAULT_APPEARANCE_PREFS.petVariant).toBe('dewdrop');
+    expect(DEFAULT_APPEARANCE_PREFS.petSize).toBe('md');
+    expect(DEFAULT_APPEARANCE_PREFS.petAutoRotate).toBe(false);
+    expect(DEFAULT_APPEARANCE_PREFS.petRippleEnergy).toBe(0);
   });
 
-  it('resolves pet mood by priority order (celebrating > reminder > focusing > sleepy > idle)', () => {
-    const noon = new Date('2026-12-15T12:00:00');
-    const midnight = new Date('2026-12-15T23:30:00');
+  it('supports time-of-day auto-rotation across morning/afternoon/night (#61, #65)', () => {
+    expect(
+      resolveActivePetVariant({ petVariant: 'dewdrop', petAutoRotate: false }, new Date(2026, 3, 18, 23, 0)),
+    ).toBe('dewdrop');
+    expect(
+      resolveActivePetVariant({ petVariant: 'dewdrop', petAutoRotate: true }, new Date(2026, 3, 18, 9, 0)),
+    ).toBe('dewdrop');
+    expect(
+      resolveActivePetVariant({ petVariant: 'dewdrop', petAutoRotate: true }, new Date(2026, 3, 18, 16, 0)),
+    ).toBe('cat');
+    expect(
+      resolveActivePetVariant({ petVariant: 'dewdrop', petAutoRotate: true }, new Date(2026, 3, 18, 23, 0)),
+    ).toBe('otter');
+  });
+
+  it('maps 3-tier petSize cleanly for panel and capsule (#61)', () => {
+    expect(resolvePetSizePx('sm', 'panel')).toBeLessThan(resolvePetSizePx('md', 'panel'));
+    expect(resolvePetSizePx('md', 'panel')).toBeLessThan(resolvePetSizePx('lg', 'panel'));
+    expect(resolvePetSizePx('sm', 'capsule')).toBeLessThan(resolvePetSizePx('lg', 'capsule'));
+  });
+
+  it('prioritizes celebrating > feeding > reminder > ai_waiting > overdue > focusing > paused > sleepy > idle', () => {
+    const noon = new Date(2026, 3, 18, 13, 0, 0);
+    const midnight = new Date(2026, 3, 18, 23, 30, 0);
 
     expect(
       resolveAutoPetMood({
         isFocusing: true,
-        isCelebrating: true,
+        hasReminder: true,
+        allDoneToday: true,
+        now: midnight,
+      }),
+    ).toBe('celebrating');
+
+    expect(
+      resolveAutoPetMood({
+        isFocusing: true,
+        isFeeding: true,
         hasReminder: true,
         now: noon,
       }),
-    ).toBe('celebrating');
+    ).toBe('feeding');
 
     expect(
       resolveAutoPetMood({
@@ -38,9 +81,33 @@ describe('companion pet state & config', () => {
     expect(
       resolveAutoPetMood({
         isFocusing: true,
+        hasAiWaiting: true,
+        now: noon,
+      }),
+    ).toBe('ai_waiting');
+
+    expect(
+      resolveAutoPetMood({
+        isFocusing: true,
+        hasOverdue: true,
+        now: noon,
+      }),
+    ).toBe('overdue');
+
+    expect(
+      resolveAutoPetMood({
+        isFocusing: true,
         now: midnight,
       }),
     ).toBe('focusing');
+
+    expect(
+      resolveAutoPetMood({
+        isFocusing: false,
+        isPaused: true,
+        now: noon,
+      }),
+    ).toBe('paused');
 
     expect(
       resolveAutoPetMood({
@@ -52,59 +119,69 @@ describe('companion pet state & config', () => {
     expect(
       resolveAutoPetMood({
         isFocusing: false,
-        allDoneToday: true,
-        now: noon,
-      }),
-    ).toBe('celebrating');
-
-    expect(
-      resolveAutoPetMood({
-        isFocusing: false,
         now: noon,
       }),
     ).toBe('idle');
   });
 
-  it('returns localized lines for every variant and mood', () => {
-    for (const v of PET_VARIANTS) {
-      const zh = getPetLine(v.id, 'petted', 'zh-CN', 1);
-      const en = getPetLine(v.id, 'petted', 'en', 1);
-      expect(zh.length).toBeGreaterThan(0);
-      expect(en.length).toBeGreaterThan(0);
-    }
+  it('resolves time phases across the full 24h cycle', () => {
+    expect(resolvePetTimePhase(new Date(2026, 3, 18, 7, 30))).toBe('morning');
+    expect(resolvePetTimePhase(new Date(2026, 3, 18, 10, 0))).toBe('day');
+    expect(resolvePetTimePhase(new Date(2026, 3, 18, 12, 30))).toBe('noon');
+    expect(resolvePetTimePhase(new Date(2026, 3, 18, 15, 0))).toBe('afternoon');
+    expect(resolvePetTimePhase(new Date(2026, 3, 18, 19, 30))).toBe('evening');
+    expect(resolvePetTimePhase(new Date(2026, 3, 18, 23, 0))).toBe('night');
+    expect(resolvePetTimePhase(new Date(2026, 3, 18, 2, 0))).toBe('night');
   });
 
-  it('resolves time-of-day phases, focus milestones, and contextual lines', () => {
-    expect(resolvePetTimePhase(new Date('2026-12-15T07:30:00'))).toBe('morning');
-    expect(resolvePetTimePhase(new Date('2026-12-15T10:30:00'))).toBe('day');
-    expect(resolvePetTimePhase(new Date('2026-12-15T12:30:00'))).toBe('noon');
-    expect(resolvePetTimePhase(new Date('2026-12-15T15:30:00'))).toBe('afternoon');
-    expect(resolvePetTimePhase(new Date('2026-12-15T19:30:00'))).toBe('evening');
-    expect(resolvePetTimePhase(new Date('2026-12-15T23:30:00'))).toBe('night');
-    expect(resolvePetTimePhase(new Date('2026-12-15T03:00:00'))).toBe('night');
-
-    expect(resolvePetMilestone(0)).toBe('none');
-    expect(resolvePetMilestone(44 * 60)).toBe('none');
+  it('triggers focus milestone cheers at 45m and 90m+', () => {
+    expect(resolvePetMilestone(1200)).toBe('none');
     expect(resolvePetMilestone(45 * 60)).toBe('flow45');
     expect(resolvePetMilestone(90 * 60)).toBe('deep90');
 
-    expect(
-      getPetLine('dewdrop', 'focusing', 'zh-CN', 0, {
-        timePhase: 'afternoon',
-        milestone: 'flow45',
-      }),
-    ).toContain('45');
-    expect(
-      getPetLine('cat', 'focusing', 'en', 0, {
-        timePhase: 'evening',
-        milestone: 'deep90',
-      }),
-    ).toContain('90m+');
-    expect(
-      getPetLine('otter', 'idle', 'zh-CN', 0, {
-        timePhase: 'noon',
-        milestone: 'none',
-      }).length,
-    ).toBeGreaterThan(0);
+    const zh45 = getPetLine('dewdrop', 'focusing', 'zh-CN', 0, { focusedSec: 45 * 60 });
+    const en90 = getPetLine('cat', 'focusing', 'en', 0, { focusedSec: 95 * 60 });
+    expect(zh45).toContain('45');
+    expect(en90).toContain('90m+');
+  });
+
+  it('provides distinct 8-line persona pools per variant & mood (#62, #65)', () => {
+    const moods = ['idle', 'focusing', 'paused', 'overdue', 'ai_waiting', 'celebrating', 'petted', 'feeding'] as const;
+    for (const variant of ['dewdrop', 'cat', 'otter'] as const) {
+      for (const mood of moods) {
+        const uniqueZh = new Set(Array.from({ length: 8 }, (_, i) => getPetLine(variant, mood, 'zh-CN', i)));
+        const uniqueEn = new Set(Array.from({ length: 8 }, (_, i) => getPetLine(variant, mood, 'en', i)));
+        expect(uniqueZh.size).toBeGreaterThanOrEqual(8);
+        expect(uniqueEn.size).toBeGreaterThanOrEqual(8);
+      }
+    }
+    // Distinct voices across the 3 pets
+    expect(getPetLine('dewdrop', 'petted', 'zh-CN', 0)).not.toBe(getPetLine('cat', 'petted', 'zh-CN', 0));
+    expect(getPetLine('cat', 'petted', 'zh-CN', 0)).not.toBe(getPetLine('otter', 'petted', 'zh-CN', 0));
+  });
+
+  it('unlocks accessories monotonically from Ripple Energy with zero decay (#64)', () => {
+    expect(PET_ACCESSORIES.length).toBe(4);
+    expect(getUnlockedPetAccessories(0)).toEqual(['none']);
+    expect(getUnlockedPetAccessories(5)).toEqual(['none', 'leaf_hat']);
+    expect(getUnlockedPetAccessories(15)).toEqual(['none', 'leaf_hat', 'scarf']);
+    expect(getUnlockedPetAccessories(30)).toEqual(['none', 'leaf_hat', 'scarf', 'night_lamp']);
+  });
+
+  it('generates personalized farewell & poster quotes respecting custom nickname (#65)', () => {
+    expect(getPetDisplayName('cat', 'zh-CN', '橘子')).toBe('橘子');
+    const farewell = getPetFarewellLine(
+      'otter',
+      { completedCount: 3, pendingCount: 0, todayFocusedSec: 3600, hour: 22, petName: '小獭' },
+      'zh-CN',
+    );
+    expect(farewell).toContain('小獭');
+    const poster = getPetPosterQuote(
+      'cat',
+      { totalCompleted: 7, totalFocusedSec: 7200, streakDays: 4, petName: '毛球' },
+      'zh-CN',
+    );
+    expect(poster.speaker).toBe('毛球');
+    expect(poster.quote).toContain('7');
   });
 });

@@ -1,6 +1,8 @@
 import type { Task } from '../types';
 import type { ResolvedLocale } from './i18n';
 import { formatFocusedDuration } from '../components/VisualFeedback';
+import type { PetVariantId } from './appearance';
+import { getPetPosterQuote } from '../components/CompanionPet';
 
 export type ShareCardThemeId = 'morning-dew' | 'misty-forest' | 'warm-paper';
 export type ShareCardLayout = 'mobile' | 'desktop';
@@ -83,6 +85,9 @@ export interface ShareCardOptions {
   layout?: ShareCardLayout;
   /** Gentle bottom brand colophon ("微澜待办 · Floating Todo"); defaults to true and can be toggled off with 1 click. */
   showBrandColophon?: boolean;
+  /** Optional companion pet signature badge & quote on the watercolor recap poster (#65). */
+  petVariant?: PetVariantId;
+  petName?: string;
 }
 
 export function resolveShowBrandColophon(
@@ -1147,6 +1152,113 @@ function drawHighlightsSection(
   ctx.textBaseline = 'top';
 }
 
+function drawPetPosterEmblem(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  variant: PetVariantId,
+) {
+  ctx.save();
+  // Soft watercolor halo
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+  ctx.fillStyle =
+    variant === 'cat'
+      ? 'rgba(251, 191, 36, 0.22)'
+      : variant === 'otter'
+        ? 'rgba(180, 83, 9, 0.18)'
+        : 'rgba(45, 212, 191, 0.22)';
+  ctx.fill();
+
+  if (variant === 'cat') {
+    // Ears
+    ctx.fillStyle = '#FBBF24';
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.72, cy - r * 0.25);
+    ctx.lineTo(cx - r * 0.85, cy - r * 0.95);
+    ctx.lineTo(cx - r * 0.22, cy - r * 0.62);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx + r * 0.72, cy - r * 0.25);
+    ctx.lineTo(cx + r * 0.85, cy - r * 0.95);
+    ctx.lineTo(cx + r * 0.22, cy - r * 0.62);
+    ctx.closePath();
+    ctx.fill();
+    // Face
+    ctx.fillStyle = '#FEF3C7';
+    ctx.strokeStyle = '#B45309';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy + r * 0.08, r * 0.86, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Happy eyes
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.3, cy + r * 0.04, r * 0.14, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + r * 0.3, cy + r * 0.04, r * 0.14, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+  } else if (variant === 'otter') {
+    // Otter ears
+    ctx.fillStyle = '#92400E';
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.68, cy - r * 0.56, r * 0.28, 0, Math.PI * 2);
+    ctx.arc(cx + r * 0.68, cy - r * 0.56, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    // Face
+    ctx.fillStyle = '#B45309';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.86, 0, Math.PI * 2);
+    ctx.fill();
+    // Cream snout
+    ctx.fillStyle = '#FEF3C7';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + r * 0.14, r * 0.56, r * 0.42, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Eyes & nose
+    ctx.fillStyle = '#1C1917';
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.28, cy - r * 0.06, r * 0.1, 0, Math.PI * 2);
+    ctx.arc(cx + r * 0.28, cy - r * 0.06, r * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#451A03';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + r * 0.12, r * 0.16, r * 0.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Dewdrop spirit
+    ctx.fillStyle = '#2DD4BF';
+    ctx.strokeStyle = '#0F766E';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r * 0.92);
+    ctx.bezierCurveTo(cx + r * 0.95, cy - r * 0.05, cx + r * 0.85, cy + r * 0.92, cx, cy + r * 0.92);
+    ctx.bezierCurveTo(cx - r * 0.85, cy + r * 0.92, cx - r * 0.95, cy - r * 0.05, cx, cy - r * 0.92);
+    ctx.fill();
+    ctx.stroke();
+    // Sprout
+    ctx.fillStyle = '#34D399';
+    ctx.beginPath();
+    ctx.ellipse(cx + r * 0.22, cy - r * 0.95, r * 0.24, r * 0.12, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    // Happy eyes
+    ctx.strokeStyle = '#083344';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.28, cy + r * 0.14, r * 0.14, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + r * 0.28, cy + r * 0.14, r * 0.14, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawColophonFooter(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -1154,22 +1266,46 @@ function drawColophonFooter(
   padX: number,
   data: TrajectoryShareData,
   theme: ShareThemeSpec,
+  options?: ShareCardOptions,
 ) {
   const copy = buildColophonCopy(data.locale);
   drawHairline(ctx, padX, footerTopY, width - padX, footerTopY, theme.hairline, 1);
 
   const midY = footerTopY + 46;
-  drawWaterDropEmblem(ctx, padX + 20, midY, 34, theme.accent, theme.emerald, true);
+  if (options?.petVariant) {
+    drawPetPosterEmblem(ctx, padX + 22, midY, 18, options.petVariant);
+    const petQuote = getPetPosterQuote(
+      options.petVariant,
+      {
+        totalCompleted: data.totalCompleted,
+        totalFocusedSec: data.totalFocusedSec,
+        streakDays: data.streakDays,
+        petName: options.petName,
+      },
+      data.locale,
+    );
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = theme.textPrimary;
+    ctx.font = `600 16.5px ${FONT_SANS}`;
+    ctx.fillText(`${petQuote.speaker} · ${copy.brand}`, padX + 54, footerTopY + 22);
 
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = theme.textPrimary;
-  ctx.font = `600 18px ${FONT_SANS}`;
-  ctx.fillText(copy.brand, padX + 54, footerTopY + 23);
+    ctx.fillStyle = theme.textSecondary;
+    ctx.font = `400 14px ${FONT_SANS}`;
+    ctx.fillText(petQuote.quote, padX + 54, footerTopY + 48);
+  } else {
+    drawWaterDropEmblem(ctx, padX + 20, midY, 34, theme.accent, theme.emerald, true);
 
-  ctx.fillStyle = theme.textMuted;
-  ctx.font = `400 14.5px ${FONT_SANS}`;
-  ctx.fillText(copy.tagline, padX + 54, footerTopY + 49);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = theme.textPrimary;
+    ctx.font = `600 18px ${FONT_SANS}`;
+    ctx.fillText(copy.brand, padX + 54, footerTopY + 23);
+
+    ctx.fillStyle = theme.textMuted;
+    ctx.font = `400 14.5px ${FONT_SANS}`;
+    ctx.fillText(copy.tagline, padX + 54, footerTopY + 49);
+  }
 
   // Subtle right-aligned discovery cue for social sharing (Xiaohongshu / Moments)
   ctx.save();
@@ -1224,7 +1360,7 @@ function renderMobilePoster(
 
   // 6. Quiet Gallery Colophon Footer (on by default, 1-click toggleable)
   if (showColophon) {
-    drawColophonFooter(ctx, width, footerTopY, padX, data, theme);
+    drawColophonFooter(ctx, width, footerTopY, padX, data, theme, options);
   }
 }
 
@@ -1274,7 +1410,7 @@ function renderDesktopPoster(
 
   // Bottom Full-Width Gallery Colophon Footer (on by default, 1-click toggleable)
   if (showColophon) {
-    drawColophonFooter(ctx, width, footerTopY, padX, data, theme);
+    drawColophonFooter(ctx, width, footerTopY, padX, data, theme, options);
   }
 }
 
