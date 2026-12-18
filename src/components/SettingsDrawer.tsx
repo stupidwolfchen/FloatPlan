@@ -139,6 +139,16 @@ const SETTING_SEARCH_INDEX: SettingSearchEntry[] = [
     keywords: '萌宠 宠物 陪伴 澜仔 团子 阿獭 大小 关闭 轮换 配饰 涟漪 pet companion dew mochi otter size accessory',
   },
   {
+    id: 'reduce-motion',
+    tab: 'appearance',
+    anchor: 'sec-motion',
+    titleZh: '减少动效（减弱界面与萌宠动画）',
+    titleEn: 'Reduce Motion (Calm UI & Pet Animations)',
+    descZh: '关闭萌宠呼吸、弹跳与窗口过渡动画，适合专注防分心与低功耗',
+    descEn: 'Disable pet bounce, float, and transition animations for calm focus',
+    keywords: '减少动效 动效 动画 减弱动态效果 静止 reduce motion animation pet calm',
+  },
+  {
     id: 'opacity',
     tab: 'appearance',
     anchor: 'sec-window',
@@ -428,11 +438,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
     () => loadAppearancePrefs().enableClickThroughLock,
   );
+  const [reduceMotion, setReduceMotion] = useState<boolean>(
+    () => Boolean(loadAppearancePrefs().reduceMotion),
+  );
 
   useEffect(() => {
     return subscribeAppearance((prefs) => {
       setCapsuleAutoCarousel(prefs.capsuleAutoCarousel !== false);
       setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
+      setReduceMotion(Boolean(prefs.reduceMotion));
     });
   }, []);
 
@@ -1120,6 +1134,30 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 <div data-setting-id="sec-pet" className={sectionHighlightClass('sec-pet')}>
                   <CompanionPetSettingsCard locale={locale} />
                 </div>
+
+                <section
+                  data-setting-id="sec-motion"
+                  className={`flex items-center justify-between gap-3 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-motion')}`}
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium text-[var(--fp-text)]">
+                      {isZh ? '减少动效' : 'Reduce Motion'}
+                    </div>
+                    <div className="text-[11px] text-[var(--fp-text-3)]">
+                      {isZh
+                        ? '减弱萌宠弹跳、呼吸与界面过渡动画，保持桌面极致沉静'
+                        : 'Disable pet bounce and UI motion for a calmer desktop'}
+                    </div>
+                  </div>
+                  <GlassCheckbox
+                    checked={reduceMotion}
+                    label={isZh ? '减少动效' : 'Reduce Motion'}
+                    onChange={(next: boolean) => {
+                      setReduceMotion(next);
+                      saveAppearancePrefs({ reduceMotion: next });
+                    }}
+                  />
+                </section>
 
                 <section
                   data-setting-id="sec-window"

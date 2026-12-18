@@ -305,6 +305,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [petName, setPetName] = useState<string>(
     () => loadAppearancePrefs().petName ?? '',
   );
+  const [reduceMotion, setReduceMotion] = useState<boolean>(
+    () => Boolean(loadAppearancePrefs().reduceMotion),
+  );
   const [petAccessory, setPetAccessory] = useState<PetAccessoryId>(() => {
     const p0 = loadAppearancePrefs();
     const unlocked = getUnlockedPetAccessories(p0.petRippleEnergy || 0);
@@ -485,6 +488,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       setPetVariant(resolveActivePetVariant(prefs));
       setPetSize(prefs.petSize ?? 'md');
       setPetName(prefs.petName ?? '');
+      setReduceMotion(Boolean(prefs.reduceMotion));
       const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
       setPetAccessory(unlocked.includes(prefs.petAccessory) ? prefs.petAccessory : 'none');
       setAiSquadPrefs({
@@ -1379,7 +1383,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 mood="reminder"
                 accessory={petAccessory}
                 size={resolvePetSizePx(petSize, 'capsule')}
-                quiet={prefersReducedMotion}
+                quiet={prefersReducedMotion || reduceMotion}
               />
             ) : (
               <Coffee className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-accent)' }} />
@@ -1950,7 +1954,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                   accessory={petAccessory}
                   petName={petName}
                   focusedSec={todayFocusedSec}
-                  quiet={presentationDnd || prefersReducedMotion}
+                  quiet={presentationDnd || prefersReducedMotion || reduceMotion}
                 />
               ) : (
                 <span
@@ -1981,7 +1985,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                   accessory={petAccessory}
                   petName={petName}
                   focusedSec={todayFocusedSec}
-                  quiet={presentationDnd || prefersReducedMotion}
+                  quiet={presentationDnd || prefersReducedMotion || reduceMotion}
                 />
               ) : (
                 <SproutBadge size={17} />
@@ -2676,7 +2680,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             accessory={petAccessory}
             petName={petName}
             focusedSec={todayFocusedSec}
-            quiet={presentationDnd || prefersReducedMotion}
+            quiet={presentationDnd || prefersReducedMotion || reduceMotion}
           />
         ) : (
           <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" accentColor={capsuleAccentColor} />
