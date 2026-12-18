@@ -1171,6 +1171,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               onPreviewTaskAlert={onPreviewTaskAlert}
               onSimulateAiActivity={onSimulateAiActivity}
               onOpenQuickGuide={() => setShowQuickGuide(true)}
+              activePreviewTaskTitle={focusedTasks[0]?.title ?? pendingTasks[0]?.title}
             />
           </React.Suspense>
         ) : (

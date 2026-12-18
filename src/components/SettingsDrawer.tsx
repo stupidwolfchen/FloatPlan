@@ -73,6 +73,7 @@ interface SettingsDrawerProps {
   onPreviewTaskAlert: () => void;
   onSimulateAiActivity?: () => void;
   onOpenQuickGuide?: () => void;
+  activePreviewTaskTitle?: string;
 }
 
 type SettingsTab = 'appearance' | 'capsule' | 'reminders' | 'ai' | 'general';
@@ -350,6 +351,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onPreviewTaskAlert,
   onSimulateAiActivity,
   onOpenQuickGuide,
+  activePreviewTaskTitle,
 }) => {
   const s = getMessages(locale).settings;
   const isZh = locale === 'zh-CN';
@@ -1238,9 +1240,100 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       <div className="text-[11px] text-[var(--fp-accent)]">
                         {isZh
                           ? `已在桌面真实位置预览（${activeSizeSpec.hint}px · ${Math.round(capsuleOpacity * 100)}%），3 秒后自动收回`
-                          : `Previewing at real position (${activeSizeSpec.hint}px · ${Math.round(capsuleOpacity * 100)}%)`}
+                          : `Previewing at real position (${activeSizeSpec.hint}px · ${Math.round(capsuleOpacity * 100)}%), auto-hides in 3s`}
                       </div>
                     )}
+
+                    {/* #40: Inline 1:1 WYSIWYG Live Capsule Preview (syncs live with size, opacity & theme) */}
+                    {(() => {
+                      const previewDims =
+                        settings.capsuleSize === 'compact'
+                          ? { w: 240, h: 30, px: 'px-2.5', text: 'text-[11px]' }
+                          : settings.capsuleSize === 'large'
+                            ? { w: 340, h: 40, px: 'px-3.5', text: 'text-[13px]' }
+                            : { w: 280, h: 34, px: 'px-3', text: 'text-[12px]' };
+                      const isLiveTask = Boolean(activePreviewTaskTitle?.trim());
+                      const previewTitle = isLiveTask
+                        ? activePreviewTaskTitle!.trim()
+                        : isZh
+                          ? '整理今日重点事项'
+                          : "Review today's top priorities";
+                      return (
+                        <div
+                          data-testid="capsule-live-preview"
+                          className="mt-2 rounded-xl border border-[var(--fp-border)] p-2.5 space-y-2"
+                          style={{
+                            backgroundImage:
+                              'radial-gradient(circle at 18% 20%, var(--fp-accent-soft), transparent 58%), radial-gradient(circle at 85% 80%, var(--fp-emerald-soft), transparent 55%)',
+                            backgroundColor: 'var(--fp-card-subtle)',
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                            <span className="font-medium text-[var(--fp-text-2)]">
+                              {isZh ? '实时效果预览（1:1 尺寸与通透度）' : 'Live 1:1 Preview (Size, Opacity & Theme)'}
+                            </span>
+                            <span className="font-mono tabular-nums text-[var(--fp-text-3)]">
+                              {activeSizeSpec.hint}px · {Math.round(capsuleOpacity * 100)}%
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-center py-1 overflow-x-auto">
+                            <div
+                              className={`relative overflow-hidden rounded-full glass-capsule ${previewDims.px} flex items-center justify-between gap-2 shrink-0 transition-[width,height] duration-200`}
+                              style={{
+                                width: `min(100%, ${previewDims.w}px)`,
+                                height: `${previewDims.h}px`,
+                                backgroundColor: `rgba(var(--fp-capsule-rgb), ${capsuleOpacity})`,
+                                borderColor: 'var(--fp-accent-border)',
+                                backgroundImage:
+                                  'linear-gradient(96deg, var(--fp-accent-soft) 0%, transparent 60%)',
+                              }}
+                            >
+                              <div className="flex items-center gap-2 min-w-0 flex-1">
+                                <span className="inline-flex items-end gap-[2px] h-3 shrink-0" aria-hidden="true">
+                                  <span className="fp-eq-bar fp-eq-1" />
+                                  <span className="fp-eq-bar fp-eq-2" />
+                                  <span className="fp-eq-bar fp-eq-3" />
+                                </span>
+                                <span
+                                  className={`${previewDims.text} font-medium truncate`}
+                                  style={{ color: 'var(--fp-text)' }}
+                                >
+                                  {previewTitle}
+                                </span>
+                              </div>
+                              <span
+                                className="shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium leading-none"
+                                style={{
+                                  backgroundColor: isLiveTask ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+                                  color: isLiveTask ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                                  border: '1px solid var(--fp-border-strong)',
+                                }}
+                              >
+                                {isLiveTask ? (isZh ? '当前任务' : 'Live') : isZh ? '示例' : 'Sample'}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 pt-0.5">
+                            <span className="text-[10.5px] text-[var(--fp-text-2)] shrink-0">
+                              {isZh ? '胶囊透明度' : 'Opacity'}
+                            </span>
+                            <input
+                              type="range"
+                              min={0.2}
+                              max={1}
+                              step={0.01}
+                              aria-label={isZh ? '实时预览胶囊不透明度' : 'Live preview capsule opacity'}
+                              value={capsuleOpacity}
+                              onChange={(e) => updateField('capsuleOpacity', parseFloat(e.target.value))}
+                              className="flex-1 fp-range"
+                            />
+                            <span className="font-mono tabular-nums text-[10.5px] text-[var(--fp-accent)] w-8 text-right shrink-0">
+                              {Math.round(capsuleOpacity * 100)}%
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
