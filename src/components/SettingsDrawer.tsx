@@ -367,6 +367,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     null,
   );
   const capsulePreviewStatusTimerRef = useRef<number | null>(null);
+  const [gestureHintReplayed, setGestureHintReplayed] = useState(false);
   const [reminderPreviewStatus, setReminderPreviewStatus] = useState<'periodic' | 'task' | null>(
     null,
   );
@@ -1355,6 +1356,42 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         saveAppearancePrefs({ capsuleAutoCarousel: v });
                       }}
                     />
+                  </div>
+
+                  {/* #43: Replay 3-part capsule gesture tip */}
+                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[var(--fp-text)]">
+                        {isZh ? '胶囊手势引导条' : 'Capsule Gesture Tip'}
+                      </div>
+                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                        {isZh
+                          ? '单击快切 · 右键快捷菜单 · 悬停工具栏 · 滚轮切任务'
+                          : 'Click: switch · Right-click: menu · Hover: toolbar · Wheel: cycle'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          window.localStorage.removeItem('floatplan_capsule_first_hint_v1');
+                        } catch {
+                          // ignore
+                        }
+                        window.dispatchEvent(new CustomEvent('floatplan:replay-capsule-hint'));
+                        setGestureHintReplayed(true);
+                        window.setTimeout(() => setGestureHintReplayed(false), 2600);
+                      }}
+                      className="shrink-0 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[11px] font-medium text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] hover:border-[var(--fp-accent-border)] transition-colors"
+                    >
+                      {gestureHintReplayed
+                        ? isZh
+                          ? '已重新显示'
+                          : 'Shown'
+                        : isZh
+                          ? '重新显示'
+                          : 'Replay Tip'}
+                    </button>
                   </div>
 
                   {IS_MAC_PLATFORM && (
