@@ -249,7 +249,7 @@ const STORAGE_KEY = 'floatplan_appearance_prefs_v1';
 const EVENT_NAME = 'floatplan-appearance-updated';
 
 export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
-  mode: 'light',
+  mode: 'system',
   preferredLight: 'apple-light',
   preferredDark: 'forest',
   fontPreset: 'apple',
@@ -296,6 +296,19 @@ export function saveAppearancePrefs(patch: Partial<AppearancePrefs>): Appearance
     ...patch,
     priorityDisplayStyle: 'code',
   };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+  applyAppearanceToDom(next);
+  window.dispatchEvent(new CustomEvent<AppearancePrefs>(EVENT_NAME, { detail: next }));
+  return next;
+}
+
+
+export function resetAppearancePrefs(): AppearancePrefs {
+  const next: AppearancePrefs = { ...DEFAULT_APPEARANCE_PREFS };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {

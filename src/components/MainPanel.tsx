@@ -215,6 +215,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
   const [showSettings, setShowSettings] = useState(false);
+  const settingsBtnRef = useRef<HTMLButtonElement>(null);
   const [showQuickGuide, setShowQuickGuide] = useState(false);
   const [showExitRitual, setShowExitRitual] = useState(false);
   const [showAmbientPopover, setShowAmbientPopover] = useState(false);
@@ -1071,10 +1072,13 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               )}
             </button>
             <button
+              ref={settingsBtnRef}
               type="button"
               onClick={() => setShowSettings((s) => !s)}
               className={`fp-btn-icon ${showSettings ? 'fp-btn-icon-accent' : ''}`}
               title={t.settingsTitle}
+              aria-label={t.settingsTitle}
+              aria-expanded={showSettings}
             >
               <SettingsIcon className="w-3.5 h-3.5" />
             </button>
@@ -1153,13 +1157,21 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               settings={settings}
               backupStatus={backupStatus}
               logicalToday={logicalToday}
+              clickThrough={clickThrough}
+              onToggleClickThrough={() => void api.setClickThrough(!clickThrough)}
+              presentationDnd={presentationDnd}
+              onTogglePresentationDnd={onTogglePresentationDnd}
               onSaveSettings={onSaveSettings}
-              onClose={() => setShowSettings(false)}
+              onClose={() => {
+                setShowSettings(false);
+                window.requestAnimationFrame(() => settingsBtnRef.current?.focus());
+              }}
               onImported={onRefresh}
               onPreviewPeriodic={onPreviewPeriodic}
               onPreviewTaskAlert={onPreviewTaskAlert}
               onSimulateAiActivity={onSimulateAiActivity}
               onOpenQuickGuide={() => setShowQuickGuide(true)}
+              activePreviewTaskTitle={focusedTasks[0]?.title ?? pendingTasks[0]?.title}
             />
           </React.Suspense>
         ) : (
@@ -2307,6 +2319,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         locale={locale}
         state={ambientState}
         muted={muted}
+        remindersMuted={settings.remindersMuted}
+        remindersMutedUntil={settings.remindersMutedUntil}
         presentationDnd={presentationDnd}
         onSelectKind={(k) => ambientSound.setKind(k)}
         onChangeVolume={(v) => ambientSound.setVolume(v)}
