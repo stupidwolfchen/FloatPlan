@@ -286,6 +286,19 @@ fn toggle_subtask(
 }
 
 #[tauri::command]
+fn rename_subtask(
+    app: AppHandle,
+    state: State<DbState>,
+    subtask_id: String,
+    title: String,
+) -> Result<(), String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    db.rename_subtask(&subtask_id, &title)?;
+    emit_tasks_updated(&app);
+    Ok(())
+}
+
+#[tauri::command]
 fn delete_subtask(
     app: AppHandle,
     state: State<DbState>,
@@ -1590,6 +1603,7 @@ pub fn run() {
             reorder_tasks,
             add_subtask,
             toggle_subtask,
+            rename_subtask,
             delete_subtask,
             reorder_subtasks,
             get_settings,

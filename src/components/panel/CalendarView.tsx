@@ -264,7 +264,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           ) : (
             <button
               type="button"
-              onClick={() => onToggleComplete(task)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleComplete(task);
+              }}
               className="fp-hit-target mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors hover:border-[var(--fp-emerald)]"
               style={{
                 borderColor: isCompleted ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',

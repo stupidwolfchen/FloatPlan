@@ -777,6 +777,24 @@ const rawApi = {
     }
   },
 
+  async renameSubtask(subtaskId: string, title: string): Promise<void> {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    if (isTauriEnv()) {
+      return invokeTauri<void>('rename_subtask', { subtaskId, title: trimmed });
+    }
+    const tasks = loadDevTasks();
+    for (const t of tasks) {
+      const sub = t.subtasks.find((s) => s.id === subtaskId);
+      if (sub) {
+        sub.title = trimmed;
+        t.updatedAt = new Date().toISOString();
+        break;
+      }
+    }
+    saveDevTasks(tasks);
+  },
+
   async deleteSubtask(subtaskId: string): Promise<void> {
     if (isTauriEnv()) {
       return invokeTauri<void>('delete_subtask', { subtaskId });

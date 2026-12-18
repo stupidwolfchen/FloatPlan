@@ -5,6 +5,7 @@ import {
   Clock,
   CornerDownLeft,
   Flame,
+  Hash,
   Paperclip,
   Plus,
   Repeat,
@@ -83,6 +84,7 @@ interface PreservedDraftState {
   manualDueDate: string;
   manualDueTime: string;
   attachedNote: string | null;
+  ignoredTokens: string[];
   useTomorrowDue: boolean;
   focusImmediately: boolean;
 }
@@ -146,7 +148,10 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
   const [manualDueDate, setManualDueDate] = useState(() => restoredDraft?.manualDueDate ?? '');
   const [manualDueTime, setManualDueTime] = useState(() => restoredDraft?.manualDueTime ?? '');
   const [rangeOpen, setRangeOpen] = useState(false);
-  const [ignoredTokens, setIgnoredTokens] = useState<Set<string>>(() => new Set());
+  const [ignoredTokens, setIgnoredTokens] = useState<Set<string>>(
+    () => new Set(restoredDraft?.ignoredTokens ?? []),
+  );
+  const [selectedAmbiguousDate, setSelectedAmbiguousDate] = useState<string | null>(null);
   const [useTomorrowDue, setUseTomorrowDue] = useState(() => restoredDraft?.useTomorrowDue ?? false);
   const [focusImmediately, setFocusImmediately] = useState(() => restoredDraft?.focusImmediately ?? defaultFocusImmediately);
   const [attachedNote, setAttachedNote] = useState<string | null>(() => restoredDraft?.attachedNote ?? null);
@@ -173,6 +178,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     setManualDueDate('');
     setManualDueTime('');
     setIgnoredTokens(new Set());
+    setSelectedAmbiguousDate(null);
     setUseTomorrowDue(false);
     setAttachedNote(null);
     setRangeOpenSynced(false);
@@ -195,7 +201,8 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
       manualStartTime ||
       manualDueDate ||
       manualDueTime ||
-      attachedNote
+      attachedNote ||
+      ignoredTokens.size > 0
     ) {
       preservedDraftStore.set(draftKey, {
         raw,
@@ -206,6 +213,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
         manualDueDate,
         manualDueTime,
         attachedNote,
+        ignoredTokens: Array.from(ignoredTokens),
         useTomorrowDue,
         focusImmediately,
       });
@@ -222,6 +230,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     manualDueDate,
     manualDueTime,
     attachedNote,
+    ignoredTokens,
     useTomorrowDue,
     focusImmediately,
   ]);
@@ -247,6 +256,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     setManualStartTime('');
     setManualDueTime('');
     setIgnoredTokens(new Set());
+    setSelectedAmbiguousDate(null);
     setFocused(true);
     window.setTimeout(() => inputRef.current?.focus(), 10);
   }, [prefillRequest, inputRef]);
@@ -385,11 +395,28 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           : null;
         scheduledDate = manualStartDate || manualDueDate || scheduledDate;
       } else if (useTomorrowDue && parsed.suggestedTomorrowDueAt) {
-        const tomorrowDate = addDaysYmd(logicalToday, 1);
-        scheduledDate = tomorrowDate;
+        scheduledDate = parsed.suggestedPostponedDate ?? addDaysYmd(logicalToday, 1);
+        startAt = parsed.suggestedTomorrowStartAt ?? null;
         dueAt = parsed.suggestedTomorrowDueAt;
-        startAt = null;
+      } else if (selectedAmbiguousDate && selectedAmbiguousDate !== scheduledDate) {
+        const shifted = shiftTaskTimestampsToDate(
+          startAt,
+          dueAt,
+          scheduledDate,
+          selectedAmbiguousDate,
+        );
+        scheduledDate = selectedAmbiguousDate;
+        startAt = shifted.startAt;
+        dueAt = shifted.dueAt;
       }
+
+      const tagLine = parsed.tags.length > 0 ? parsed.tags.join(' ') : null;
+      const mergedNote = attachedNote
+        ? tagLine && !attachedNote.includes(tagLine)
+          ? `${attachedNote}
+${tagLine}`
+          : attachedNote
+        : tagLine;
 
       await onCapture(
         {
@@ -401,7 +428,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           scheduledDate,
           recurrence: effectiveRecurrence,
           focusImmediately: forceFocus || focusImmediately,
-          note: attachedNote,
+          note: mergedNote,
         },
         { keepOpen },
       );
@@ -644,8 +671,9 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                     color: 'var(--fp-text-3)',
                   }
             }
+            title={isZh ? '快捷设为今日 18:00（下班前）' : 'Quick preset: 18:00 (end of day)'}
           >
-            18:00
+            {isZh ? '下班前' : '6 PM'}
           </button>
 
           <button
@@ -708,7 +736,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                 ? manualRangeBadge
                 : parsed.timeLabel
                   ? useTomorrowDue
-                    ? `${isZh ? '明天 ' : 'Tomorrow '}${parsed.timeLabel}`
+                    ? `${parsed.suggestedPostponedLabel ?? (isZh ? '明天' : 'Tomorrow')} ${parsed.timeLabel}`
                     : parsed.timeLabel
                   : isZh
                     ? '起止'
@@ -750,20 +778,59 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
 
           {!hasManualRange &&
             parsed.isPastDueTime &&
-            !useTomorrowDue &&
             parsed.suggestedTomorrowDueAt && (
-              <button
-                type="button"
-                onClick={() => setUseTomorrowDue(true)}
-                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]"
-                style={{
-                  backgroundColor: 'var(--fp-rose-soft)',
-                  color: 'var(--fp-rose)',
-                }}
-              >
-                <AlertTriangle className="w-2.5 h-2.5" />
-                {isZh ? `${parsed.timeLabel} 已过 → 明天` : `${parsed.timeLabel} passed → Tomorrow`}
-              </button>
+              useTomorrowDue ? (
+                <span
+                  className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px]"
+                  style={{
+                    backgroundColor: 'var(--fp-emerald-soft)',
+                    borderColor: 'var(--fp-emerald-border)',
+                    color: 'var(--fp-emerald-text, var(--fp-emerald))',
+                  }}
+                >
+                  <span>
+                    {isZh
+                      ? `已顺延至 ${parsed.suggestedPostponedLabel ?? '明天'} ${parsed.timeLabel}`
+                      : `Postponed to ${parsed.suggestedPostponedLabel ?? 'Tomorrow'} ${parsed.timeLabel}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setUseTomorrowDue(false)}
+                    className="underline opacity-80 hover:opacity-100 ml-0.5"
+                  >
+                    {isZh ? '改回今日' : 'Keep today'}
+                  </button>
+                </span>
+              ) : (
+                <span
+                  className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px]"
+                  style={{
+                    backgroundColor: 'var(--fp-rose-soft)',
+                    borderColor: 'var(--fp-rose-border)',
+                    color: 'var(--fp-rose)',
+                  }}
+                >
+                  <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                  <span>
+                    {isZh
+                      ? `${parsed.timeLabel} 已过（将记为今日逾期）`
+                      : `${parsed.timeLabel} passed (will be overdue)`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setUseTomorrowDue(true)}
+                    className="rounded px-1 py-0.5 font-medium transition-opacity hover:opacity-90 ml-0.5"
+                    style={{
+                      backgroundColor: 'var(--fp-card)',
+                      color: 'var(--fp-accent)',
+                    }}
+                  >
+                    {isZh
+                      ? `顺延至${parsed.suggestedPostponedLabel ?? '明天'}`
+                      : `Move to ${parsed.suggestedPostponedLabel ?? 'Tomorrow'}`}
+                  </button>
+                </span>
+              )
             )}
         </div>
 
@@ -933,6 +1000,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                 setManualDueTime('');
               }
               setUseTomorrowDue(false);
+              setSelectedAmbiguousDate(null);
             }}
             onKeyDown={handleKeyDown}
             {...imeInputProps}
@@ -1041,7 +1109,9 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                   ? 'border-[var(--fp-emerald-border)] bg-[var(--fp-emerald-soft)] text-[var(--fp-emerald)]'
                   : tok.kind === 'recurrence'
                     ? 'border-[var(--fp-amber-border)] bg-[var(--fp-amber-soft)] text-[var(--fp-amber)]'
-                    : 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]';
+                    : tok.kind === 'tag'
+                      ? 'border-[var(--fp-violet-border)] bg-[var(--fp-violet-soft)] text-[var(--fp-violet)]'
+                      : 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]';
             const TokenIcon =
               tok.kind === 'priority'
                 ? Flame
@@ -1049,9 +1119,11 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                   ? CalendarClock
                   : tok.kind === 'recurrence'
                     ? Repeat
-                    : tok.kind === 'duration'
-                      ? Timer
-                      : Clock;
+                    : tok.kind === 'tag'
+                      ? Hash
+                      : tok.kind === 'duration'
+                        ? Timer
+                        : Clock;
             return (
               <span
                 key={tok.id}
@@ -1083,6 +1155,82 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
               </span>
             );
           })}
+        </div>
+      )}
+
+      {/* Ambiguous Date Disambiguation Chips (#52) */}
+      {parsed.ambiguousDateOptions && parsed.ambiguousDateOptions.length >= 2 && !hasManualRange && (
+        <div
+          className="pt-1 flex items-center gap-1.5 flex-wrap text-[10.5px] fp-surface-enter"
+          role="group"
+          aria-label={isZh ? '日期消歧选择' : 'Disambiguate date'}
+        >
+          <span style={{ color: 'var(--fp-text-3)' }}>
+            {isZh ? '指哪一天？' : 'Which day?'}
+          </span>
+          {parsed.ambiguousDateOptions.map((opt) => {
+            const active = (selectedAmbiguousDate ?? parsed.scheduledDate) === opt.date;
+            return (
+              <button
+                key={opt.date}
+                type="button"
+                onClick={() => setSelectedAmbiguousDate(opt.date)}
+                className="rounded-full border px-2 py-0.5 font-mono transition-colors"
+                style={
+                  active
+                    ? {
+                        backgroundColor: 'var(--fp-emerald-soft)',
+                        borderColor: 'var(--fp-emerald-border)',
+                        color: 'var(--fp-emerald-text, var(--fp-emerald))',
+                        fontWeight: 600,
+                      }
+                    : {
+                        backgroundColor: 'var(--fp-card-subtle)',
+                        borderColor: 'var(--fp-border)',
+                        color: 'var(--fp-text-2)',
+                      }
+                }
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Unrecognized Time Expression Hints (#52) */}
+      {parsed.unrecognizedHints.length > 0 && (
+        <div className="pt-1 flex items-center gap-1 flex-wrap text-[10.5px] fp-surface-enter">
+          {parsed.unrecognizedHints.map((hint) => (
+            <span
+              key={hint}
+              className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono"
+              style={{
+                backgroundColor: 'var(--fp-card-subtle)',
+                borderColor: 'var(--fp-border)',
+                color: 'var(--fp-text-3)',
+              }}
+              title={isZh ? '暂未自动解析此时间表达，可点下方「起止」手动设定日期' : 'Not auto-parsed; use Time picker below to set date'}
+            >
+              {isZh ? `未识别：${hint}` : `Unparsed: ${hint}`}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Long Title Multi-Line Preview (#53) */}
+      {raw.trim().length > 42 && (
+        <div
+          className="pt-1 px-1 flex items-start justify-between gap-2 text-[10.5px] leading-relaxed"
+          style={{ color: 'var(--fp-text-3)' }}
+        >
+          <span className="break-words min-w-0 flex-1">
+            {isZh ? '标题预览：' : 'Title: '}
+            <span style={{ color: 'var(--fp-text-2)' }}>{parsed.title || raw.trim()}</span>
+          </span>
+          <span className="shrink-0 font-mono tabular-nums opacity-75">
+            {(parsed.title || raw.trim()).length}
+          </span>
         </div>
       )}
 
