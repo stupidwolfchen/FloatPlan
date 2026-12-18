@@ -67,6 +67,11 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
     { id: 'dark', label: isZh ? '深色' : 'Dark', icon: <Moon className="w-3 h-3" /> },
   ];
 
+  const activeThemeObj = resolvedIsDark
+    ? DARK_THEMES.find((t) => t.id === prefs.preferredDark) ?? DARK_THEMES[0]
+    : LIGHT_THEMES.find((t) => t.id === prefs.preferredLight) ?? LIGHT_THEMES[0];
+  const activeFontObj = RECOMMENDED_FONTS.find((f) => f.id === prefs.fontPreset);
+
   const activeFontStack =
     prefs.fontPreset === 'custom' && prefs.customSystemFont
       ? `'${prefs.customSystemFont}', sans-serif`
@@ -138,10 +143,17 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
     <div className="space-y-2.5">
       {/* Appearance Mode + Circular Dual-Tone Theme Swatches */}
       <section className="space-y-2 rounded-xl fp-bento-card p-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-medium text-xs shrink-0" style={{ color: 'var(--fp-text)' }}>
-            {isZh ? '主题配色' : 'Theme'}
-          </span>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="font-medium text-xs" style={{ color: 'var(--fp-text)' }}>
+              {isZh ? '主题配色' : 'Theme'}
+            </div>
+            <div className="text-[11px] leading-snug" style={{ color: 'var(--fp-text-3)' }}>
+              {isZh
+                ? `${activeThemeObj.nameZh} · ${activeThemeObj.descZh}`
+                : `${activeThemeObj.nameEn} · ${activeThemeObj.descEn}`}
+            </div>
+          </div>
           <div
             className="inline-flex items-center gap-0.5 rounded-lg p-0.5"
             style={{
@@ -202,12 +214,25 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
 
       {/* Global Typography */}
       <section className="space-y-2 rounded-xl fp-bento-card p-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5">
-            <Type className="w-3.5 h-3.5" style={{ color: 'var(--fp-accent)' }} />
-            <span className="font-medium text-xs" style={{ color: 'var(--fp-text)' }}>
-              {isZh ? '全局字体' : 'Typography'}
-            </span>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1.5">
+              <Type className="w-3.5 h-3.5" style={{ color: 'var(--fp-accent)' }} />
+              <span className="font-medium text-xs" style={{ color: 'var(--fp-text)' }}>
+                {isZh ? '全局字体' : 'Typography'}
+              </span>
+            </div>
+            <div className="text-[11px] leading-snug" style={{ color: 'var(--fp-text-3)' }}>
+              {prefs.fontPreset === 'custom' && prefs.customSystemFont
+                ? isZh
+                  ? `当前使用本机字体：${prefs.customSystemFont}`
+                  : `Using system font: ${prefs.customSystemFont}`
+                : activeFontObj
+                  ? isZh
+                    ? activeFontObj.descZh
+                    : activeFontObj.descEn
+                  : ''}
+            </div>
           </div>
           <span
             className="text-[10.5px] tabular-nums truncate max-w-[160px]"

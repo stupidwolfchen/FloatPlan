@@ -1322,15 +1322,24 @@ svg.lucide {
 }
 
 /* ==================== KEYBOARD FOCUS-VISIBLE & INTERRUPTIBLE DISCLOSURE ==================== */
+:root {
+  --fp-focus-ring: #d97706;
+}
+[data-theme-mode="dark"] {
+  --fp-focus-ring: #f59e0b;
+}
+
 button:focus-visible,
 [role="button"]:focus-visible,
+[role="switch"]:focus-visible,
+[role="checkbox"]:focus-visible,
 [role="radio"]:focus-visible,
 [role="tab"]:focus-visible,
 a:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
-input[type="range"]:focus-visible {
-  outline: 2px solid var(--fp-accent);
+input:focus-visible {
+  outline: 2px solid var(--fp-focus-ring);
   outline-offset: 2px;
 }
 

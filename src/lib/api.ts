@@ -18,7 +18,7 @@ const STORAGE_KEY_TASKS = 'floatplan_dev_tasks';
 const STORAGE_KEY_SETTINGS = 'floatplan_dev_settings';
 const STORAGE_KEY_DAILY_FOCUS = 'floatplan_daily_focus_v1';
 
-const DEFAULT_SETTINGS: Settings = {
+export const DEFAULT_SETTINGS: Settings = {
   opacity: 0.92,
   dailyCapacityMin: 480,
   rolloverHour: 4,
@@ -61,7 +61,7 @@ const DEFAULT_SETTINGS: Settings = {
   reminderX: null,
   reminderY: null,
   language: 'auto',
-  aiApiEnabled: true,
+  aiApiEnabled: false,
   aiApiPort: 21740,
   aiApiToken: 'dev-preview-token',
   autoCompleteOnSubtasksDone: true,

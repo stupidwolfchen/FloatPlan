@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bell, BellOff, BookOpen, CloudRain, MonitorOff, Trees, Volume2, VolumeX, Waves } from 'lucide-react';
 import type { AmbientSoundKind, AmbientSoundState } from '../lib/ambientSound';
 import type { ResolvedLocale } from '../lib/i18n';
+import { formatMuteStatusLabel } from '../lib/reminders';
 
 export type QuickMutePreset = '1h' | '2h' | 'today' | 'forever' | 'off';
 
@@ -10,6 +11,8 @@ interface AmbientSoundPopoverProps {
   locale: ResolvedLocale;
   state: AmbientSoundState;
   muted?: boolean;
+  remindersMuted?: boolean;
+  remindersMutedUntil?: string | null;
   presentationDnd?: boolean;
   onSelectKind: (kind: AmbientSoundKind) => void;
   onChangeVolume: (vol: number) => void;
@@ -24,6 +27,8 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
   locale,
   state,
   muted = false,
+  remindersMuted = false,
+  remindersMutedUntil = null,
   presentationDnd = false,
   onSelectKind,
   onChangeVolume,
@@ -34,6 +39,21 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
 }) => {
   const ref = useRef<HTMLDivElement>(null);
   const isEn = locale === 'en';
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!open) return;
+    setNowTick(Date.now());
+    const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, [open]);
+
+  const muteInfo = formatMuteStatusLabel(
+    remindersMuted || (muted && !remindersMutedUntil),
+    remindersMutedUntil,
+    locale,
+    new Date(nowTick),
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -65,10 +85,10 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
   ];
 
   const mutePresets: Array<{ preset: QuickMutePreset; label: string }> = [
-    { preset: '1h', label: isEn ? '1h' : '1小时' },
-    { preset: '2h', label: isEn ? '2h' : '2小时' },
-    { preset: 'today', label: isEn ? 'Today' : '今日' },
-    { preset: 'forever', label: isEn ? 'Always' : '永久' },
+    { preset: '1h', label: isEn ? '1h' : '静音 1h' },
+    { preset: '2h', label: isEn ? '2h' : '静音 2h' },
+    { preset: 'today', label: isEn ? 'Today' : '今日静音' },
+    { preset: 'forever', label: isEn ? 'Always' : '持续静音' },
   ];
 
   return (
@@ -167,10 +187,10 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
               className="inline-flex items-center gap-1.5 text-[11.5px] font-medium"
               style={{ color: muted ? 'var(--fp-rose)' : 'var(--fp-text)' }}
             >
-              {muted ? <BellOff className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
-              <span>{isEn ? 'Reminder Alerts' : '提醒静音'}</span>
+              {muteInfo.active ? <BellOff className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
+              <span>{isEn ? 'Temporary Mute' : '临时静音'}</span>
             </span>
-            {muted ? (
+            {muteInfo.active ? (
               <button
                 type="button"
                 tabIndex={open ? 0 : -1}
@@ -181,14 +201,19 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
                   color: 'var(--fp-accent)',
                 }}
               >
-                {isEn ? 'Unmute' : '恢复提醒'}
+                {isEn ? 'Resume' : '恢复提醒'}
               </button>
             ) : (
               <span className="text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
-                {isEn ? 'Active' : '正常提醒'}
+                {muteInfo.label}
               </span>
             )}
           </div>
+          {muteInfo.active && (
+            <div className="px-0.5 text-[10px] font-mono tabular-nums" style={{ color: 'var(--fp-rose)' }}>
+              {muteInfo.label}
+            </div>
+          )}
           <div className="grid grid-cols-4 gap-1">
             {mutePresets.map((item) => (
               <button

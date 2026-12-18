@@ -47,6 +47,9 @@ interface AiSquadSettingsCardProps {
   apiPort?: number;
   apiToken?: string;
   binaryPath?: string;
+  /** 'summary' renders master switch + granular rules only; 'mcp' renders local MCP probe/connect only; 'all' renders both */
+  sectionMode?: 'all' | 'summary' | 'mcp';
+  onToggleMaster?: (next: boolean) => void;
 }
 
 function TogglePill({
@@ -60,6 +63,7 @@ function TogglePill({
   onChange: (next: boolean) => void;
   label: string;
 }) {
+  const visuallyOn = checked && !disabled;
   return (
     <button
       type="button"
@@ -68,19 +72,23 @@ function TogglePill({
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-[18px] w-[32px] shrink-0 items-center rounded-full border transition-colors duration-200 ${
-        disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
-      } ${
-        checked
-          ? 'bg-[var(--fp-accent)] border-[var(--fp-accent)]'
-          : 'bg-[var(--fp-card-subtle)] border-[var(--fp-border-strong)]'
+      className={`inline-flex min-h-[28px] min-w-[36px] shrink-0 items-center justify-center rounded-full ${
+        disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
       }`}
     >
       <span
-        className={`inline-block h-[12px] w-[12px] rounded-full bg-white shadow-sm transition-transform duration-200 ${
-          checked ? 'translate-x-[16px]' : 'translate-x-[2px]'
+        className={`relative inline-flex h-[18px] w-[34px] items-center rounded-full border transition-colors duration-200 ${
+          visuallyOn
+            ? 'bg-[var(--fp-accent)] border-[var(--fp-accent)]'
+            : 'bg-[var(--fp-card-subtle)] border-[var(--fp-border-strong)]'
         }`}
-      />
+      >
+        <span
+          className={`inline-block h-[12px] w-[12px] rounded-full shadow-sm transition-transform duration-200 ${
+            visuallyOn ? 'translate-x-[17px] bg-white' : checked ? 'translate-x-[17px] bg-[var(--fp-text-3)]' : 'translate-x-[2px] bg-[var(--fp-text-3)]'
+          }`}
+        />
+      </span>
     </button>
   );
 }
@@ -99,6 +107,8 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
   apiPort = 21740,
   apiToken,
   binaryPath,
+  sectionMode = 'all',
+  onToggleMaster,
 }) => {
   const isZh = locale === 'zh-CN';
   const [prefs, setPrefs] = useState<AppearancePrefs>(() => loadAppearancePrefs());
@@ -408,7 +418,7 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
     },
   ];
 
-  if (scanCompleted && !showSquadControls) {
+  if (sectionMode === 'all' && scanCompleted && !showSquadControls) {
     return (
       <div className="pt-2.5 border-t border-[var(--fp-border)]">
         <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-2">
@@ -435,76 +445,120 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
     );
   }
 
+  const masterChecked = onToggleMaster ? squadActive : prefs.aiSquadEnabled;
+  const enabledRulesCount = granularToggleItems.filter((item) => prefs[item.key]).length;
+
   return (
-    <div className="pt-2.5 border-t border-[var(--fp-border)] space-y-2.5">
-      {/* Master Switch */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="text-[12px] font-semibold text-[var(--fp-text)]">
-            {isZh ? 'AI 协作监听（默认静默降噪）' : 'AI Collaboration Monitor (Quiet by Default)'}
-          </div>
-          <div className="text-[11px] text-[var(--fp-text-3)]">
-            {isZh
-              ? '运行中静默陪伴，仅在等待确认或报错时于胶囊轻提醒并支持跳回源窗口'
-              : 'Quiet while running; highlights capsule only on approval needed or failure'}
-          </div>
-        </div>
-        <TogglePill
-          checked={prefs.aiSquadEnabled}
-          disabled={!aiApiEnabled}
-          onChange={(v) => updateToggle('aiSquadEnabled', v)}
-          label={isZh ? 'AI 协作监听' : 'AI Collaboration Monitor'}
-        />
-      </div>
-
-      {/* Collapsible 6 Granular Anti-Noise & Sync Rules (7 toggles total with master switch) */}
-      <div className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setGranularRulesOpen((v) => !v)}
-          aria-expanded={granularRulesOpen}
-          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-left hover:opacity-90"
-        >
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--fp-text-2)]">
-            {granularRulesOpen ? (
-              <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
-            ) : (
-              <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
-            )}
-            <span>
-              {isZh ? '细粒度降噪与联动开关（6 项默认已调优）' : 'Granular anti-noise & sync rules (6 smart defaults)'}
-            </span>
-          </span>
-          <span className="text-[10px] font-mono text-[var(--fp-text-3)]">
-            {granularToggleItems.filter((item) => prefs[item.key]).length}/6
-          </span>
-        </button>
-
-        {granularRulesOpen && (
-          <div className="px-2.5 pb-2 pt-1.5 border-t border-[var(--fp-border)] space-y-1.5">
-            {granularToggleItems.map((item) => (
-              <div key={item.key} className="flex items-center justify-between gap-2 py-0.5">
-                <div className="min-w-0">
-                  <div className="text-[11px] font-medium text-[var(--fp-text)]">
-                    {isZh ? item.labelZh : item.labelEn}
-                  </div>
-                  <div className="text-[10px] text-[var(--fp-text-3)] leading-snug">
-                    {isZh ? item.descZh : item.descEn}
-                  </div>
-                </div>
-                <TogglePill
-                  checked={prefs[item.key]}
-                  disabled={!squadActive}
-                  onChange={(v) => updateToggle(item.key, v)}
-                  label={isZh ? item.labelZh : item.labelEn}
-                />
+    <div className={`${sectionMode === 'all' ? 'pt-2.5 border-t border-[var(--fp-border)]' : ''} space-y-2.5`}>
+      {sectionMode !== 'mcp' && (
+        <>
+          {/* Master Switch */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[12.5px] font-semibold text-[var(--fp-text)]">
+                {isZh ? 'AI 小队监工（协作监听）' : 'AI Squad Monitor (Collab Watch)'}
               </div>
-            ))}
+              <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                {isZh
+                  ? '运行中静默陪伴，仅在等待确认或报错时于胶囊轻提醒；关闭后本地接口停止监听'
+                  : 'Quiet while running; nudges capsule only on approval or error. Local API stops when off.'}
+              </div>
+            </div>
+            <TogglePill
+              checked={masterChecked}
+              disabled={!onToggleMaster && !aiApiEnabled}
+              onChange={(v) => {
+                if (onToggleMaster) {
+                  onToggleMaster(v);
+                } else {
+                  updateToggle('aiSquadEnabled', v);
+                }
+              }}
+              label={isZh ? 'AI 小队监工（协作监听）' : 'AI Squad Monitor (Collab Watch)'}
+            />
           </div>
-        )}
-      </div>
 
-      {/* Collapsible, Height-Bounded MCP Tool Detection & One-Click Connect + Custom Config */}
+          {/* Collapsible 6 Granular Anti-Noise & Sync Rules */}
+          <div className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setGranularRulesOpen((v) => !v)}
+              aria-expanded={granularRulesOpen}
+              className="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left hover:opacity-90"
+            >
+              <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--fp-text-2)]">
+                {granularRulesOpen ? (
+                  <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                )}
+                <span>
+                  {squadActive
+                    ? isZh
+                      ? '降噪与联动规则（6 项默认已调优）'
+                      : 'Anti-noise & sync rules (6 smart defaults)'
+                    : isZh
+                      ? '降噪与联动规则（总开关已关闭 · 已暂停）'
+                      : 'Anti-noise & sync rules (Paused while monitor is off)'}
+                </span>
+              </span>
+              <span
+                className={`text-[10.5px] font-mono shrink-0 rounded-full px-1.5 py-0.5 ${
+                  squadActive
+                    ? 'text-[var(--fp-accent)] bg-[var(--fp-accent-soft)]'
+                    : 'text-[var(--fp-text-3)] bg-[var(--fp-card)] border border-[var(--fp-border)]'
+                }`}
+              >
+                {squadActive
+                  ? isZh
+                    ? `${enabledRulesCount}/6 开启`
+                    : `${enabledRulesCount}/6 on`
+                  : isZh
+                    ? '已暂停'
+                    : 'Paused'}
+              </span>
+            </button>
+
+            {granularRulesOpen && (
+              <div className="px-2.5 pb-2 pt-1.5 border-t border-[var(--fp-border)] space-y-1.5">
+                {!squadActive && (
+                  <div className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card)] px-2 py-1.5 text-[11px] text-[var(--fp-text-3)]">
+                    {isZh
+                      ? '「AI 小队监工」总开关当前关闭，以下 6 项均处于未生效状态；开启总开关后自动恢复。'
+                      : 'AI Squad Monitor is off — all 6 rules below are paused until re-enabled.'}
+                  </div>
+                )}
+                {granularToggleItems.map((item) => (
+                  <div
+                    key={item.key}
+                    className={`flex items-center justify-between gap-2 py-0.5 ${
+                      !squadActive ? 'opacity-60' : ''
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11.5px] font-medium text-[var(--fp-text)]">
+                        {isZh ? item.labelZh : item.labelEn}
+                      </div>
+                      <div className="text-[10.5px] text-[var(--fp-text-3)] leading-snug">
+                        {isZh ? item.descZh : item.descEn}
+                      </div>
+                    </div>
+                    <TogglePill
+                      checked={prefs[item.key]}
+                      disabled={!squadActive}
+                      onChange={(v) => updateToggle(item.key, v)}
+                      label={isZh ? item.labelZh : item.labelEn}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {sectionMode !== 'summary' && (
+      /* Collapsible, Height-Bounded MCP Tool Detection & One-Click Connect + Custom Config */
       <div className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] overflow-hidden">
         <div className="flex items-center justify-between gap-2 px-2.5 py-2">
           <button
@@ -988,6 +1042,7 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };

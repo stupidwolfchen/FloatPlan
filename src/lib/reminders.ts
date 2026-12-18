@@ -17,6 +17,64 @@ export function isRemindersMuted(settings: Settings, now: Date = new Date()): bo
   return untilMs > now.getTime();
 }
 
+
+export interface MuteStatusInfo {
+  active: boolean;
+  forever: boolean;
+  label: string;
+  remainingText: string;
+}
+
+export function formatMuteStatusLabel(
+  remindersMuted: boolean,
+  remindersMutedUntil: string | null,
+  locale: ResolvedLocale = 'zh-CN',
+  now: Date = new Date(),
+): MuteStatusInfo {
+  const isEn = locale === 'en';
+  if (remindersMuted) {
+    return {
+      active: true,
+      forever: true,
+      label: isEn ? 'Muted indefinitely' : '持续静音中',
+      remainingText: isEn ? 'Indefinite' : '持续静音',
+    };
+  }
+  if (remindersMutedUntil) {
+    const untilMs = Date.parse(remindersMutedUntil);
+    if (!Number.isNaN(untilMs) && untilMs > now.getTime()) {
+      const diffMin = Math.max(1, Math.ceil((untilMs - now.getTime()) / 60_000));
+      const d = new Date(untilMs);
+      const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const hours = Math.floor(diffMin / 60);
+      const mins = diffMin % 60;
+      const remain = isEn
+        ? hours > 0
+          ? mins > 0
+            ? `${hours}h ${mins}m left`
+            : `${hours}h left`
+          : `${diffMin}m left`
+        : hours > 0
+          ? mins > 0
+            ? `剩余 ${hours}小时${mins}分`
+            : `剩余 ${hours}小时`
+          : `剩余 ${diffMin}分钟`;
+      return {
+        active: true,
+        forever: false,
+        label: isEn ? `${remain} (until ${hhmm})` : `${remain}（至 ${hhmm}）`,
+        remainingText: remain,
+      };
+    }
+  }
+  return {
+    active: false,
+    forever: false,
+    label: isEn ? 'Alerts active' : '正常提醒',
+    remainingText: isEn ? 'Active' : '正常提醒',
+  };
+}
+
 export function collectDueReminders(
   tasks: Task[],
   notifiedKeys: Set<string>,
