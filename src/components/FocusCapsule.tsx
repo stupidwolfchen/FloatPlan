@@ -40,11 +40,13 @@ import {
   shouldShowFocusState,
   subscribeAppearance,
   type PetAccessoryId,
+  type PetActivityLevel,
   type PetDisplayMode,
   type PetSize,
   type PetVariantId,
 } from '../lib/appearance';
 import { CompanionPetButton, CompanionPetVisual, resolveAutoPetMood } from './CompanionPet';
+import { EdgePatrolPet } from './EdgePatrolPet';
 import {
   arbitrateAiSquad,
   buildAiSessionTitle,
@@ -308,6 +310,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [reduceMotion, setReduceMotion] = useState<boolean>(
     () => Boolean(loadAppearancePrefs().reduceMotion),
   );
+  const [petActivity, setPetActivity] = useState<PetActivityLevel>(
+    () => loadAppearancePrefs().petActivity ?? 'lively',
+  );
   const [petAccessory, setPetAccessory] = useState<PetAccessoryId>(() => {
     const p0 = loadAppearancePrefs();
     const unlocked = getUnlockedPetAccessories(p0.petRippleEnergy || 0);
@@ -489,6 +494,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       setPetSize(prefs.petSize ?? 'md');
       setPetName(prefs.petName ?? '');
       setReduceMotion(Boolean(prefs.reduceMotion));
+      setPetActivity(prefs.petActivity ?? 'lively');
       const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
       setPetAccessory(unlocked.includes(prefs.petAccessory) ? prefs.petAccessory : 'none');
       setAiSquadPrefs({
@@ -2648,6 +2654,39 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           : 'none',
       }}
     >
+      {petMode === 'both' &&
+        !presentationDnd &&
+        !prefersReducedMotion &&
+        !reduceMotion &&
+        petActivity !== 'quiet' && (
+          <EdgePatrolPet
+            variant={petVariant}
+            mood={
+              passivePeeking
+                ? 'reminder'
+                : (aiSquadArb.moodOverride ??
+                  resolveAutoPetMood({
+                    isFocusing: isRunning,
+                    isPaused: !isRunning,
+                    hasOverdue: Boolean(
+                      (primaryTask.estimatedMin && primaryTask.actualSec > primaryTask.estimatedMin * 60) ||
+                        (primaryTask.dueAt && Date.parse(primaryTask.dueAt) < Date.now()),
+                    ),
+                    hasAiWaiting:
+                      fState === 'needs_attention' ||
+                      (aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0),
+                  }))
+            }
+            locale={locale}
+            size={resolvePetSizePx(petSize, 'capsule')}
+            accessory={petAccessory}
+            petName={petName}
+            focusedSec={todayFocusedSec}
+            activity={petActivity}
+            surface="capsule"
+            quiet={presentationDnd || prefersReducedMotion || reduceMotion}
+          />
+        )}
       <div
         key={primaryTask.id}
         onClick={handlePillTitleClick}

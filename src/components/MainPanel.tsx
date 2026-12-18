@@ -42,11 +42,13 @@ import {
   subscribeAppearance,
   type AppearanceMode,
   type PetAccessoryId,
+  type PetActivityLevel,
   type PetDisplayMode,
   type PetSize,
   type PetVariantId,
 } from '../lib/appearance';
 import { CompanionPetButton, resolveAutoPetMood } from './CompanionPet';
+import { EdgePatrolPet } from './EdgePatrolPet';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import {
   formatRecurrenceLabel,
@@ -256,6 +258,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [reduceMotion, setReduceMotion] = useState<boolean>(
     () => Boolean(loadAppearancePrefs().reduceMotion),
   );
+  const [petActivity, setPetActivity] = useState<PetActivityLevel>(
+    () => loadAppearancePrefs().petActivity ?? 'lively',
+  );
   const [demoAiWaiting, setDemoAiWaiting] = useState(false);
   const [petAccessory, setPetAccessory] = useState<PetAccessoryId>(() => {
     const p0 = loadAppearancePrefs();
@@ -335,6 +340,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setPetSize(prefs.petSize ?? 'md');
       setPetName(prefs.petName ?? '');
       setReduceMotion(Boolean(prefs.reduceMotion));
+      setPetActivity(prefs.petActivity ?? 'lively');
       const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
       setPetAccessory(unlocked.includes(prefs.petAccessory) ? prefs.petAccessory : 'none');
     });
@@ -993,6 +999,66 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         id="fp-main-panel-card"
         className="relative h-full w-full rounded-[22px] glass-surface p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter"
       >
+        {petMode !== 'off' && !presentationDnd && !showSettings && !reduceMotion && petActivity !== 'quiet' && (
+          <EdgePatrolPet
+            variant={petVariant}
+            mood={resolveAutoPetMood({
+              isFocusing: focusedTasks.some((t) => t.focusStartedAt !== null),
+              isPaused:
+                focusedTasks.length > 0 && focusedTasks.every((t) => t.focusStartedAt === null),
+              hasOverdue: focusedTasks.some(
+                (t) =>
+                  (t.estimatedMin && t.actualSec > t.estimatedMin * 60) ||
+                  (t.dueAt ? Date.parse(t.dueAt) < Date.now() : false),
+              ),
+              hasAiWaiting:
+                demoAiWaiting ||
+                Boolean(activeAiRibbon) ||
+                focusedTasks.some((t) => t.focusState === 'needs_attention'),
+              hasReminder: Boolean(activePeriodicReminder || activeTaskAlert),
+              allDoneToday: pendingTasks.length === 0 && completedTasks.length > 0,
+            })}
+            locale={locale}
+            size={resolvePetSizePx(petSize, 'panel')}
+            accessory={petAccessory}
+            petName={petName}
+            focusedSec={todayFocusedSec}
+            activity={petActivity}
+            surface="panel"
+            quiet={presentationDnd || showSettings || reduceMotion}
+            onOpenSettings={() => {
+              setSettingsInitialSection('pet');
+              setShowSettings(true);
+            }}
+          />
+        )}
+        {petMode !== 'off' && !presentationDnd && !reduceMotion && petActivity === 'roam' && (
+          <EdgePatrolPet
+            variant={petVariant}
+            mood={resolveAutoPetMood({
+              isFocusing: focusedTasks.some((t) => t.focusStartedAt !== null),
+              isPaused:
+                focusedTasks.length > 0 && focusedTasks.every((t) => t.focusStartedAt === null),
+              hasAiWaiting:
+                demoAiWaiting ||
+                Boolean(activeAiRibbon) ||
+                focusedTasks.some((t) => t.focusState === 'needs_attention'),
+              allDoneToday: pendingTasks.length === 0 && completedTasks.length > 0,
+            })}
+            locale={locale}
+            size={resolvePetSizePx(petSize, 'panel')}
+            accessory={petAccessory}
+            petName={petName}
+            focusedSec={todayFocusedSec}
+            activity="roam"
+            surface="viewport"
+            quiet={presentationDnd || reduceMotion}
+            onOpenSettings={() => {
+              setSettingsInitialSection('pet');
+              setShowSettings(true);
+            }}
+          />
+        )}
         {/* Draggable Header */}
         <header
           onPointerDown={handleHeaderDrag}
@@ -1011,7 +1077,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             >
               {isZh ? '微澜待办' : 'Floating Todo'}
             </h1>
-            {petMode !== 'off' && !presentationDnd && (
+            {petMode !== 'off' && !presentationDnd && (petActivity === 'quiet' || reduceMotion) && (
               <CompanionPetButton
                 variant={petVariant}
                 mood={resolveAutoPetMood({

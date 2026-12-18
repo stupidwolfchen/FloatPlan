@@ -11,11 +11,13 @@ import {
   subscribeAppearance,
   type AppearancePrefs,
   type PetAccessoryId,
+  type PetActivityLevel,
   type PetDisplayMode,
   type PetMood,
   type PetSize,
   type PetVariantId,
 } from '../lib/appearance';
+import type { PetMicroAction } from '../lib/petMotion';
 import type { ResolvedLocale } from '../lib/i18n';
 import { CompanionPetVisual, getPetDisplayName, getPetLine } from './CompanionPet';
 
@@ -59,10 +61,51 @@ const SIZE_OPTIONS: Array<{ id: PetSize; labelZh: string; labelEn: string }> = [
   { id: 'lg', labelZh: '舒展', labelEn: 'Large' },
 ];
 
+const ACTIVITY_OPTIONS: Array<{
+  id: PetActivityLevel;
+  labelZh: string;
+  labelEn: string;
+  descZh: string;
+  descEn: string;
+}> = [
+  {
+    id: 'quiet',
+    labelZh: '安静陪伴',
+    labelEn: 'Calm Dock',
+    descZh: '安静待在标题栏角落，不走动',
+    descEn: 'Stays calmly in header without walking',
+  },
+  {
+    id: 'lively',
+    labelZh: '活泼散步',
+    labelEn: 'Edge Patrol',
+    descZh: '沿窗口与胶囊顶边走走停停（默认）',
+    descEn: 'Strolls along panel & capsule top border (default)',
+  },
+  {
+    id: 'roam',
+    labelZh: '桌面漫游',
+    labelEn: 'Screen Roam',
+    descZh: '沿屏幕边缘自由漫步，可拎起互动（默认关）',
+    descEn: 'Roams along screen edge with drag & curiosity (opt-in)',
+  },
+];
+
+const ACTION_PREVIEW_CHIPS: Array<{ id: PetMicroAction; zh: string; en: string }> = [
+  { id: 'walk', zh: '散步', en: 'Walk' },
+  { id: 'sit', zh: '坐下', en: 'Sit' },
+  { id: 'stretch', zh: '伸懒腰', en: 'Stretch' },
+  { id: 'yawn', zh: '打哈欠', en: 'Yawn' },
+  { id: 'peek', zh: '探头', en: 'Peek' },
+  { id: 'wave', zh: '挥手', en: 'Wave' },
+  { id: 'ai_flag', zh: 'AI举旗', en: 'AI Flag' },
+];
+
 export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> = ({ locale }) => {
   const isZh = locale === 'zh-CN';
   const [prefs, setPrefs] = useState<AppearancePrefs>(() => loadAppearancePrefs());
   const [previewMood, setPreviewMood] = useState<PetMood>('idle');
+  const [previewAction, setPreviewAction] = useState<PetMicroAction | undefined>(undefined);
   const [patSeed, setPatSeed] = useState(0);
 
   useEffect(() => {
@@ -149,6 +192,7 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
               variant={activeVariant}
               mood={previewMood}
               accessory={activeAccessory}
+              action={previewAction}
               size={previewSize}
             />
           </button>
@@ -266,6 +310,47 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
                 </button>
               );
             })}
+          </div>
+
+          {/* 3-tier Activity Level: Quiet / Edge Patrol / Desktop Roam (#72, #74) */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[10.5px] text-[var(--fp-text-3)]">
+              <span>{isZh ? '活跃度与漫游模式' : 'Activity & Roaming'}</span>
+              <span>
+                {isZh
+                  ? ACTIVITY_OPTIONS.find((a) => a.id === (prefs.petActivity ?? 'lively'))?.descZh
+                  : ACTIVITY_OPTIONS.find((a) => a.id === (prefs.petActivity ?? 'lively'))?.descEn}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {ACTIVITY_OPTIONS.map((aOpt) => {
+                const active = (prefs.petActivity ?? 'lively') === aOpt.id;
+                return (
+                  <button
+                    key={aOpt.id}
+                    type="button"
+                    onClick={() => setPrefs(saveAppearancePrefs({ petActivity: aOpt.id }))}
+                    title={isZh ? aOpt.descZh : aOpt.descEn}
+                    className="rounded-lg px-2 py-1 text-[10.5px] font-medium border transition-colors"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--fp-accent-soft)',
+                            borderColor: 'var(--fp-accent-border)',
+                            color: 'var(--fp-accent)',
+                          }
+                        : {
+                            backgroundColor: 'var(--fp-card-subtle)',
+                            borderColor: 'var(--fp-border)',
+                            color: 'var(--fp-text-2)',
+                          }
+                    }
+                  >
+                    {isZh ? aOpt.labelZh : aOpt.labelEn}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* 3-tier Size + Custom Nickname */}
@@ -436,6 +521,42 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Micro-action library preview chips (#73) */}
+          <div className="flex items-center flex-wrap gap-1">
+            <span className="text-[10px] text-[var(--fp-text-3)] mr-0.5">
+              {isZh ? '小动作预览：' : 'Actions:'}
+            </span>
+            {ACTION_PREVIEW_CHIPS.map((chip) => {
+              const active = previewAction === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => {
+                    setPreviewAction(active ? undefined : chip.id);
+                    setPreviewMood(chip.id === 'ai_flag' ? 'ai_waiting' : 'idle');
+                  }}
+                  className="rounded-md px-1.5 py-0.5 text-[9.5px] border transition-colors"
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--fp-accent-soft)',
+                          borderColor: 'var(--fp-accent-border)',
+                          color: 'var(--fp-accent)',
+                        }
+                      : {
+                          backgroundColor: 'var(--fp-card-subtle)',
+                          borderColor: 'var(--fp-border)',
+                          color: 'var(--fp-text-3)',
+                        }
+                  }
+                >
+                  {isZh ? chip.zh : chip.en}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
