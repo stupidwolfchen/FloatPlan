@@ -14,6 +14,7 @@ import {
   Minimize2,
   Headphones,
   Moon,
+  Pencil,
   Repeat,
   Play,
   Plus,
@@ -29,6 +30,8 @@ import type { AiActivityEvent, AppSnapshot, FocusState, InlineTaskAlert, Periodi
 import { api, isTauriEnv } from '../lib/api';
 import { useAnimatedPresence } from '../lib/useAnimatedPresence';
 import {
+  getPriorityOptions,
+  isPrioritySelected,
   loadAppearancePrefs,
   resolveActiveTheme,
   saveAppearancePrefs,
@@ -40,11 +43,19 @@ import {
 import { CompanionPetButton, resolveAutoPetMood } from './CompanionPet';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import {
+  formatRecurrenceLabel,
   formatRecurrenceWithWeekday,
   getProjectedRecurringTasksForDate,
+  RECURRENCE_OPTIONS,
 } from '../lib/recurrence';
 import { ambientSound, type AmbientSoundState } from '../lib/ambientSound';
-import { hasPendingOnboardingTasks } from '../lib/onboarding';
+import {
+  getOnboardingSeeds,
+  hasPendingOnboardingTasks,
+  ONBOARDING_SOURCE_APP,
+} from '../lib/onboarding';
+import { useDialogFocusTrap } from '../lib/useDialogFocusTrap';
+import type { UndoToastKind } from '../App';
 import { AmbientSoundPopover } from './AmbientSoundPopover';
 import { isRemindersMuted } from '../lib/reminders';
 import { formatShortcutDisplay } from '../lib/shortcuts';
@@ -69,6 +80,7 @@ const ExitRitualModal = React.lazy(() =>
   import('./ExitRitualModal').then((m) => ({ default: m.ExitRitualModal })),
 );
 import {
+  TimeRangePicker,
   toLocalDateStr,
   toLocalTimeStr,
 } from './TimeRangePicker';
@@ -131,10 +143,19 @@ interface MainPanelProps {
   onTogglePresentationDnd?: () => void;
   onClearOnboardingTasks?: () => void;
   onReplayOnboardingTasks?: () => void;
+  onPushUndo?: (
+    kind: UndoToastKind,
+    title: string,
+    label: string,
+    action: () => Promise<void>,
+  ) => void;
+  onReportError?: (err: unknown, retry?: () => Promise<void>) => void;
 }
 
 
 const EMPTY_EDIT_DRAFT: TaskEditDraft = {
+  title: '',
+  notes: '',
   priority: 'P2',
   estMin: null,
   hoursText: '',
@@ -143,6 +164,7 @@ const EMPTY_EDIT_DRAFT: TaskEditDraft = {
   dueDate: '',
   dueTime: '',
   recurrence: null,
+  autoFilledStartTime: false,
 };
 
 export const MainPanel: React.FC<MainPanelProps> = ({
@@ -186,6 +208,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   onTogglePresentationDnd,
   onClearOnboardingTasks,
   onReplayOnboardingTasks,
+  onPushUndo,
+  onReportError,
 }) => {
   void activeAiRibbon; void onDismissAiRibbon; void onPauseAiRibbon; void onUndoAiActivity;
   const t = getMessages(locale).panel;
@@ -249,6 +273,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<TaskEditDraft>(EMPTY_EDIT_DRAFT);
+  const [modalEditingTask, setModalEditingTask] = useState<Task | null>(null);
+  const modalEditDialogRef = useRef<HTMLDivElement>(null);
+  const savedEditDraftsRef = useRef<Map<string, TaskEditDraft>>(new Map());
+  const taskListScrollRef = useRef<HTMLDivElement>(null);
+
+  useDialogFocusTrap(Boolean(modalEditingTask), modalEditDialogRef, () => {
+    setModalEditingTask(null);
+  });
   const [copiedTaskId, setCopiedTaskId] = useState<string | null>(null);
   const [expandedSubtaskIds, setExpandedSubtaskIds] = useState<Set<string>>(new Set());
   const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
@@ -482,7 +514,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   // Visual rhythm bars (4-5 gentle bars representing daily accumulated focus without any cap anxiety)
   const focusMinutes = Math.max(0, Math.round(todayFocusedSec / 60));
   const dailyCapacity = useMemo(
-    () => computeCapacity(todayTasks, settings.dailyCapacityMin),
+    () =>
+      computeCapacity(
+        todayTasks.filter((tk) => tk.sourceApp !== ONBOARDING_SOURCE_APP),
+        settings.dailyCapacityMin,
+      ),
     [todayTasks, settings.dailyCapacityMin],
   );
   const ringProgress = Math.min(1, focusMinutes / 180); // soft visual fill (3h = full glow, no red cap)
@@ -557,11 +593,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     }
   };
 
-  const openTaskEditor = (task: Task) => {
-    if (editingTaskId === task.id) {
-      setEditingTaskId(null);
-      return;
-    }
+  const buildEditDraftFromTask = (task: Task): TaskEditDraft => {
     let startDate = task.scheduledDate || logicalToday;
     let startTime = '';
     if (task.startAt) {
@@ -580,8 +612,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         dueTime = toLocalTimeStr(d);
       }
     }
-    setEditingTaskId(task.id);
-    setEditDraft({
+    return {
+      title: task.title,
+      notes: task.notes ?? '',
       priority: task.priority,
       estMin: task.estimatedMin,
       hoursText: formatMinutesToHoursInput(task.estimatedMin),
@@ -590,40 +623,73 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       dueDate,
       dueTime,
       recurrence: task.recurrence ?? null,
-    });
+      autoFilledStartTime: false,
+    };
+  };
+
+  const openTaskEditor = (task: Task) => {
+    if (editingTaskId === task.id) {
+      savedEditDraftsRef.current.set(task.id, editDraft);
+      setEditingTaskId(null);
+      return;
+    }
+    // Preserve unsaved draft when switching to another task (#27)
+    if (editingTaskId) {
+      savedEditDraftsRef.current.set(editingTaskId, editDraft);
+    }
+    const restored = savedEditDraftsRef.current.get(task.id);
+    setEditingTaskId(task.id);
+    setEditDraft(restored ?? buildEditDraftFromTask(task));
+  };
+
+  const openFutureTaskEditor = (task: Task) => {
+    const restored = savedEditDraftsRef.current.get(task.id);
+    setEditDraft(restored ?? buildEditDraftFromTask(task));
+    setModalEditingTask(task);
   };
 
   const handleSaveTaskEdit = async (task: Task) => {
+    const draftSnapshot = { ...editDraft };
     const resolved = resolveTaskScheduleUpdate(
       task,
       {
-        startDate: editDraft.startDate,
-        startTime: editDraft.startTime,
-        dueDate: editDraft.dueDate,
-        dueTime: editDraft.dueTime,
+        startDate: draftSnapshot.startDate,
+        startTime: draftSnapshot.startTime,
+        dueDate: draftSnapshot.dueDate,
+        dueTime: draftSnapshot.dueTime,
       },
       logicalToday,
     );
+    const trimmedTitle = draftSnapshot.title.trim() || task.title;
+    const trimmedNotes = draftSnapshot.notes.trim();
 
-    const updated = await api.updateTask({
-      id: task.id,
-      priority: editDraft.priority,
-      estimatedMin: editDraft.estMin,
-      startAt: resolved.startAt,
-      dueAt: resolved.dueAt,
-      scheduledDate: resolved.scheduledDate,
-      recurrence: editDraft.recurrence,
-    });
-    setEditingTaskId(null);
-    setHistoryTasks((prev) =>
-      prev.some((tk) => tk.id === updated.id)
-        ? prev.map((tk) => (tk.id === updated.id ? updated : tk))
-        : prev,
-    );
-    if (updated.scheduledDate > logicalToday) {
-      setUpcomingListOpen(true);
+    try {
+      const updated = await api.updateTask({
+        id: task.id,
+        title: trimmedTitle,
+        notes: trimmedNotes ? trimmedNotes : null,
+        priority: draftSnapshot.priority,
+        estimatedMin: draftSnapshot.estMin,
+        startAt: resolved.startAt,
+        dueAt: resolved.dueAt,
+        scheduledDate: resolved.scheduledDate,
+        recurrence: draftSnapshot.recurrence,
+      });
+      savedEditDraftsRef.current.delete(task.id);
+      setEditingTaskId((cur) => (cur === task.id ? null : cur));
+      setModalEditingTask((cur) => (cur?.id === task.id ? null : cur));
+      setHistoryTasks((prev) =>
+        prev.some((tk) => tk.id === updated.id)
+          ? prev.map((tk) => (tk.id === updated.id ? updated : tk))
+          : prev,
+      );
+      if (updated.scheduledDate > logicalToday) {
+        setUpcomingListOpen(true);
+      }
+      await onRefresh();
+    } catch (err) {
+      onReportError?.(err, () => handleSaveTaskEdit(task));
     }
-    await onRefresh();
   };
 
   const flashMovedTask = (taskId: string) => {
@@ -670,10 +736,30 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     return merged;
   }, [aiHighlightedTaskIds, recentlyMovedIds]);
 
+  // Prevent half-clipped top task card after list mutations (#32)
+  const stabilizeTaskListScroll = () => {
+    window.requestAnimationFrame(() => {
+      const container = taskListScrollRef.current;
+      if (!container || container.scrollTop <= 0) return;
+      const containerTop = container.getBoundingClientRect().top;
+      const cards = container.querySelectorAll<HTMLElement>('[id^="task-card-"]');
+      for (const card of cards) {
+        const rect = card.getBoundingClientRect();
+        if (rect.bottom > containerTop + 4) {
+          if (rect.top < containerTop - 4) {
+            container.scrollTop = Math.max(0, container.scrollTop + (rect.top - containerTop) - 6);
+          }
+          break;
+        }
+      }
+    });
+  };
+
   const handleToggleFocusLinked = async (taskId: string) => {
     setRelayCandidate(null);
     flashMovedTask(taskId);
     await onToggleFocus(taskId);
+    stabilizeTaskListScroll();
   };
 
   const handleAddToFocusQueueLinked = async (taskId: string) => {
@@ -699,6 +785,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       flashMovedTask(task.id);
     }
     await onToggleCompleteWithUndo(task);
+    stabilizeTaskListScroll();
     if (nextCandidate) {
       setRelayPaused(false);
       setRelayCandidate(nextCandidate);
@@ -706,8 +793,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   };
 
   const handleRenameTaskTitle = async (taskId: string, nextTitle: string) => {
-    await api.updateTask({ id: taskId, title: nextTitle });
-    await onRefresh();
+    try {
+      await api.updateTask({ id: taskId, title: nextTitle });
+      await onRefresh();
+    } catch (err) {
+      onReportError?.(err, () => handleRenameTaskTitle(taskId, nextTitle));
+    }
   };
 
   const toggleSubtaskDrawer = (taskId: string) => {
@@ -722,34 +813,125 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const handleAddSubtask = async (taskId: string) => {
     const title = (subtaskDrafts[taskId] ?? '').trim();
     if (!title) return;
-    await api.addSubtask(taskId, title);
-    setSubtaskDrafts((prev) => ({ ...prev, [taskId]: '' }));
-    await onRefresh();
+    try {
+      await api.addSubtask(taskId, title);
+      setSubtaskDrafts((prev) => ({ ...prev, [taskId]: '' }));
+      await onRefresh();
+    } catch (err) {
+      onReportError?.(err, () => handleAddSubtask(taskId));
+    }
+  };
+
+  const handleDeferTaskWithUndo = async (task: Task, mode: '+1h' | 'tomorrow') => {
+    const prevSchedule = {
+      startAt: task.startAt,
+      dueAt: task.dueAt,
+      scheduledDate: task.scheduledDate,
+    };
+    try {
+      await api.deferTask(task.id, mode, logicalToday);
+      if (mode === 'tomorrow') {
+        setUpcomingListOpen(true);
+      }
+      await onRefresh();
+      stabilizeTaskListScroll();
+      const label =
+        mode === 'tomorrow'
+          ? isZh
+            ? `已将「${task.title}」移至明天`
+            : `Moved "${task.title}" to tomorrow`
+          : isZh
+            ? `已将「${task.title}」顺延 1 小时`
+            : `Deferred "${task.title}" by 1 hour`;
+      onPushUndo?.('action', task.title, label, async () => {
+        await api.updateTask({
+          id: task.id,
+          startAt: prevSchedule.startAt,
+          dueAt: prevSchedule.dueAt,
+          scheduledDate: prevSchedule.scheduledDate,
+        });
+        await onRefresh();
+      });
+    } catch (err) {
+      onReportError?.(err, () => handleDeferTaskWithUndo(task, mode));
+    }
+  };
+
+  const handleDeleteSubtaskWithUndo = async (task: Task, subtaskId: string) => {
+    const sub = task.subtasks.find((s) => s.id === subtaskId);
+    try {
+      await api.deleteSubtask(subtaskId);
+      await onRefresh();
+      if (sub) {
+        const label = isZh
+          ? `已删除子步骤「${sub.title}」`
+          : `Deleted step "${sub.title}"`;
+        onPushUndo?.('delete', sub.title, label, async () => {
+          await api.addSubtask(task.id, sub.title);
+          await onRefresh();
+        });
+      }
+    } catch (err) {
+      onReportError?.(err, () => handleDeleteSubtaskWithUndo(task, subtaskId));
+    }
   };
 
   const handleManualDrop = async (targetId: string) => {
     if (!draggedId || draggedId === targetId || settings.sortMode !== 'manual') return;
-    const ids = pendingTasks.map((tk) => tk.id);
+    const prevIds = pendingTasks.map((tk) => tk.id);
+    const ids = [...prevIds];
     const fromIdx = ids.indexOf(draggedId);
     const toIdx = ids.indexOf(targetId);
     if (fromIdx === -1 || toIdx === -1) return;
     ids.splice(fromIdx, 1);
     ids.splice(toIdx, 0, draggedId);
+    const movedTitle = pendingTasks[fromIdx]?.title ?? '';
     setDraggedId(null);
-    await api.reorderTasks(ids);
-    await onRefresh();
+    try {
+      await api.reorderTasks(ids);
+      await onRefresh();
+      onPushUndo?.(
+        'action',
+        movedTitle,
+        isZh ? `已调整「${movedTitle}」排序` : `Reordered "${movedTitle}"`,
+        async () => {
+          await api.reorderTasks(prevIds);
+          await onRefresh();
+        },
+      );
+    } catch (err) {
+      onReportError?.(err, async () => {
+        await api.reorderTasks(ids);
+        await onRefresh();
+      });
+    }
   };
 
   const handleManualStep = async (taskId: string, delta: -1 | 1) => {
     if (settings.sortMode !== 'manual') return;
-    const ids = pendingTasks.map((tk) => tk.id);
+    const prevIds = pendingTasks.map((tk) => tk.id);
+    const ids = [...prevIds];
     const idx = ids.indexOf(taskId);
     const nextIdx = idx + delta;
     if (idx === -1 || nextIdx < 0 || nextIdx >= ids.length) return;
+    const movedTitle = pendingTasks[idx]?.title ?? '';
     ids.splice(idx, 1);
     ids.splice(nextIdx, 0, taskId);
-    await api.reorderTasks(ids);
-    await onRefresh();
+    try {
+      await api.reorderTasks(ids);
+      await onRefresh();
+      onPushUndo?.(
+        'action',
+        movedTitle,
+        isZh ? `已调整「${movedTitle}」排序` : `Reordered "${movedTitle}"`,
+        async () => {
+          await api.reorderTasks(prevIds);
+          await onRefresh();
+        },
+      );
+    } catch (err) {
+      onReportError?.(err, () => handleManualStep(taskId, delta));
+    }
   };
 
   const toggleSortMode = () => {
@@ -1104,8 +1286,13 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </button>
             </div>
 
-            {/* Expandable 2-Tile Bento Rhythm Drawer (Daily Focused Duration + Completed Constellation + Capacity Guard) */}
-            <div className="fp-accordion shrink-0" data-open={rhythmOpen ? 'true' : 'false'}>
+            {/* Expandable 2-Tile Bento Rhythm Drawer (Daily Focused Duration + Completed Constellation + Capacity Guard) (#24) */}
+            <div
+              className="fp-accordion shrink-0"
+              data-open={rhythmOpen ? 'true' : 'false'}
+              inert={!rhythmOpen}
+              aria-hidden={!rhythmOpen}
+            >
               <div className="space-y-1.5">
                 <CapacityBar capacity={dailyCapacity} locale={locale} />
                 <div className="grid grid-cols-2 gap-2 pb-0.5">
@@ -1391,8 +1578,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     locale={locale}
                     onSelectedDateChange={setCalendarSelectedDate}
                     onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
-                    onRestoreTask={(tk) => void api.setTaskCompleted(tk.id, false).then(onRefresh)}
+                    onRestoreTask={(tk) =>
+                      void api
+                        .setTaskCompleted(tk.id, false)
+                        .then(onRefresh)
+                        .catch((err) => onReportError?.(err))
+                    }
                     onToggleFocus={(id) => void onToggleFocus(id)}
+                    onEditTask={openFutureTaskEditor}
                   />
                 </React.Suspense>
               </div>
@@ -1449,9 +1642,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          void api.deferTask(urgentAlertTask.id, '+1h', logicalToday).then(onRefresh)
-                        }
+                        onClick={() => void handleDeferTaskWithUndo(urgentAlertTask, '+1h')}
                         className="fp-hit-target rounded-lg px-2 py-1 text-[11px] bg-[var(--fp-card-subtle)]"
                         style={{ color: 'var(--fp-text-2)' }}
                       >
@@ -1488,6 +1679,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         logicalToday,
                       )
                       .then(onRefresh)
+                      .catch((err) => onReportError?.(err))
                   }
                   onAbandonAll={() =>
                     void api
@@ -1497,6 +1689,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         logicalToday,
                       )
                       .then(onRefresh)
+                      .catch((err) => onReportError?.(err))
                   }
                 />
 
@@ -1515,8 +1708,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   onJumpToSource={(id) => void onJumpToSource(id)}
                   onToggleSubtask={(subId) => void onToggleSubtask(subId)}
                   onAddSubtask={async (taskId, title) => {
-                    await api.addSubtask(taskId, title);
-                    await onRefresh();
+                    try {
+                      await api.addSubtask(taskId, title);
+                      await onRefresh();
+                    } catch (err) {
+                      onReportError?.(err);
+                    }
                   }}
                 />
 
@@ -1569,7 +1766,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 )}
 
                 {/* Scrollable Queued Task List (Next — zero duplication with FocusedStrip) + Collapsible Completed */}
-                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden fp-scroll space-y-1.5 pr-0.5 pb-16">
+                <div
+                  ref={taskListScrollRef}
+                  className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden fp-scroll space-y-1.5 pr-0.5 pb-16"
+                >
                   {queuedTasks.length > 0 && (
                     <div
                       className="flex items-center justify-between px-1 pt-1 pb-0.5 text-[11px] font-medium"
@@ -1709,7 +1909,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                   color: 'var(--fp-emerald)',
                                 }}
                               >
-                                {isZh ? '体验 3 条示范任务' : 'Load 3 Starter Tasks'}
+                                {isZh
+                                  ? `体验 ${getOnboardingSeeds(locale).length} 条示范任务`
+                                  : `Load ${getOnboardingSeeds(locale).length} Starter Tasks`}
                               </button>
                             )}
                             <button
@@ -1764,27 +1966,27 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         onToggleComplete={(tk) => void handleCompleteLinked(tk)}
                         onToggleFocus={(id) => void handleToggleFocusLinked(id)}
                         onAddToFocusQueue={(id) => void handleAddToFocusQueueLinked(id)}
-                        onDefer1h={(id) => void api.deferTask(id, '+1h', logicalToday).then(onRefresh)}
-                        onMoveTomorrow={(id) =>
-                          void api.deferTask(id, 'tomorrow', logicalToday).then(() => {
-                            setUpcomingListOpen(true);
-                            return onRefresh();
-                          })
-                        }
+                        onDefer1h={() => void handleDeferTaskWithUndo(task, '+1h')}
+                        onMoveTomorrow={() => void handleDeferTaskWithUndo(task, 'tomorrow')}
                         onCopyTask={(tk) => void handleCopyTask(tk)}
                         onOpenEditor={openTaskEditor}
                         onChangeEditDraft={setEditDraft}
-                        onCancelEdit={() => setEditingTaskId(null)}
+                        onCancelEdit={() => {
+                          savedEditDraftsRef.current.delete(task.id);
+                          setEditingTaskId(null);
+                        }}
                         onSaveEdit={(tk) => void handleSaveTaskEdit(tk)}
                         onToggleSubtaskDrawer={toggleSubtaskDrawer}
                         onToggleSubtask={(subId) => void onToggleSubtask(subId)}
                         onReorderSubtasks={(taskId, orderedIds) => void onReorderSubtasks(taskId, orderedIds)}
-                        onDeleteSubtask={(subId) => void api.deleteSubtask(subId).then(onRefresh)}
+                        onDeleteSubtask={(subId) => void handleDeleteSubtaskWithUndo(task, subId)}
                         onChangeSubtaskDraft={(id, val) =>
                           setSubtaskDrafts((prev) => ({ ...prev, [id]: val }))
                         }
                         onAddSubtask={(id) => void handleAddSubtask(id)}
-                        onSoftDelete={(tk) => void onSoftDeleteWithUndo(tk)}
+                        onSoftDelete={(tk) => {
+                          void onSoftDeleteWithUndo(tk).then(stabilizeTaskListScroll);
+                        }}
                         onRenameTitle={handleRenameTaskTitle}
                         onWheelEstimate={onUpdateEstimate}
                       />
@@ -1814,7 +2016,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         </span>
                       </button>
 
-                      <div className="fp-disclosure" data-open={upcomingListOpen ? 'true' : 'false'}>
+                      <div
+                        className="fp-disclosure"
+                        data-open={upcomingListOpen ? 'true' : 'false'}
+                        inert={!upcomingListOpen}
+                        aria-hidden={!upcomingListOpen}
+                      >
                         <div className="fp-disclosure-inner">
                         <div className="mt-1.5 space-y-2 pl-1">
                           {upcomingGroups.map((group) => (
@@ -1853,13 +2060,15 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                           {ut.priority}
                                         </span>
                                       )}
-                                      <span
-                                        className="truncate"
+                                      <button
+                                        type="button"
+                                        onClick={() => openFutureTaskEditor(ut)}
+                                        className="truncate text-left hover:underline hover:text-[var(--fp-accent)] transition-colors"
                                         style={{ color: 'var(--fp-text)' }}
-                                        title={ut.title}
+                                        title={isZh ? `${ut.title}（点击编辑）` : `${ut.title} (click to edit)`}
                                       >
                                         {ut.title}
-                                      </span>
+                                      </button>
                                       {timeLabel && (
                                         <span
                                           className="shrink-0 text-[11px] font-mono tabular-nums"
@@ -1880,21 +2089,34 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                         </span>
                                       )}
                                     </div>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        void api
-                                          .updateTask({ id: ut.id, scheduledDate: logicalToday })
-                                          .then(onRefresh)
-                                      }
-                                      className="shrink-0 rounded-lg px-1.5 py-0.5 text-[11px] font-medium transition-opacity opacity-80 hover:opacity-100"
-                                      style={{
-                                        backgroundColor: 'var(--fp-accent-soft)',
-                                        color: 'var(--fp-accent)',
-                                      }}
-                                    >
-                                      {isZh ? '移到今天' : 'Today'}
-                                    </button>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => openFutureTaskEditor(ut)}
+                                        className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card)] transition-colors"
+                                        style={{ color: 'var(--fp-text-2)' }}
+                                        title={isZh ? '编辑任务' : 'Edit task'}
+                                        aria-label={isZh ? `编辑任务：${ut.title}` : `Edit task: ${ut.title}`}
+                                      >
+                                        <Pencil className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void api
+                                            .updateTask({ id: ut.id, scheduledDate: logicalToday })
+                                            .then(onRefresh)
+                                            .catch((err) => onReportError?.(err))
+                                        }
+                                        className="shrink-0 rounded-lg px-1.5 py-0.5 text-[11px] font-medium transition-opacity opacity-80 hover:opacity-100"
+                                        style={{
+                                          backgroundColor: 'var(--fp-accent-soft)',
+                                          color: 'var(--fp-accent)',
+                                        }}
+                                      >
+                                        {isZh ? '移到今天' : 'Today'}
+                                      </button>
+                                    </div>
                                   </div>
                                 );
                               })}
@@ -2161,6 +2383,212 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         >
           <Plus className="w-5 h-5" strokeWidth={2.2} />
         </button>
+      )}
+
+      {/* Unified Task Property Editor Modal for Future & Calendar Tasks (#30) */}
+      {modalEditingTask && (
+        <div
+          className="absolute inset-0 z-50 flex items-center justify-center p-3 fp-backdrop-enter"
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.45)', backdropFilter: 'blur(6px)' }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setModalEditingTask(null);
+          }}
+        >
+          <div
+            ref={modalEditDialogRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label={isZh ? '编辑任务详情' : 'Edit task details'}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                void handleSaveTaskEdit(modalEditingTask);
+              }
+            }}
+            className="w-full max-w-[380px] max-h-full flex flex-col rounded-2xl glass-surface shadow-2xl overflow-hidden fp-surface-enter focus:outline-none"
+            style={{ borderColor: 'var(--fp-border-strong)' }}
+          >
+            <div
+              className="flex items-center justify-between px-3.5 py-2.5 shrink-0"
+              style={{ borderBottom: '1px solid var(--fp-border)' }}
+            >
+              <span className="text-[12.5px] font-semibold" style={{ color: 'var(--fp-text)' }}>
+                {isZh ? '编辑任务' : 'Edit Task'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setModalEditingTask(null)}
+                className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+                style={{ color: 'var(--fp-text-3)' }}
+                aria-label={isZh ? '关闭编辑器' : 'Close editor'}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto fp-scroll fp-scroll-shadow p-3 space-y-2.5 text-[11px]">
+              <input
+                type="text"
+                value={editDraft.title}
+                onChange={(e) => setEditDraft((prev) => ({ ...prev, title: e.target.value }))}
+                aria-label={isZh ? '任务标题' : 'Task title'}
+                placeholder={isZh ? '任务标题…' : 'Task title…'}
+                className="w-full rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium focus:outline-none focus:ring-1 focus:ring-[var(--fp-accent)]"
+                style={{
+                  backgroundColor: 'var(--fp-card)',
+                  border: '1px solid var(--fp-border)',
+                  color: 'var(--fp-text)',
+                }}
+              />
+              <textarea
+                rows={2}
+                value={editDraft.notes}
+                onChange={(e) => setEditDraft((prev) => ({ ...prev, notes: e.target.value }))}
+                aria-label={isZh ? '任务备注或链接' : 'Task notes or URL'}
+                placeholder={isZh ? '备注或相关链接（可选）…' : 'Notes or link (optional)…'}
+                className="w-full resize-none rounded-lg px-2.5 py-1.5 text-[11px] leading-relaxed focus:outline-none focus:ring-1 focus:ring-[var(--fp-accent)]"
+                style={{
+                  backgroundColor: 'var(--fp-card)',
+                  border: '1px solid var(--fp-border)',
+                  color: 'var(--fp-text-2)',
+                }}
+              />
+              <div className="flex items-center gap-1 flex-wrap">
+                <span style={{ color: 'var(--fp-text-3)' }}>{t.priorityLabel}</span>
+                {getPriorityOptions('code', locale).map((opt) => {
+                  const selected = isPrioritySelected(editDraft.priority, opt.value, 'code');
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setEditDraft((prev) => ({ ...prev, priority: opt.value }))}
+                      className={`rounded-md border px-1.5 py-0.5 text-[11px] font-mono transition-colors ${
+                        selected
+                          ? PRIORITY_BADGE[opt.value]
+                          : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <TimeRangePicker
+                locale={locale}
+                logicalToday={logicalToday}
+                startDate={editDraft.startDate}
+                startTime={editDraft.startTime}
+                dueDate={editDraft.dueDate}
+                dueTime={editDraft.dueTime}
+                estimatedMin={editDraft.estMin}
+                onChangeRange={(next) => {
+                  setEditDraft((prev) => ({
+                    ...prev,
+                    startDate: next.startDate,
+                    startTime: next.startTime,
+                    dueDate: next.dueDate,
+                    dueTime: next.dueTime,
+                    estMin: next.estimatedMin !== undefined ? next.estimatedMin : prev.estMin,
+                    hoursText:
+                      next.estimatedMin !== undefined
+                        ? formatMinutesToHoursInput(next.estimatedMin)
+                        : prev.hoursText,
+                  }));
+                }}
+              />
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="inline-flex items-center gap-1" style={{ color: 'var(--fp-text-3)' }}>
+                  <Repeat className="w-3 h-3" />
+                  {isZh ? '重复周期' : 'Repeat'}
+                </span>
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setEditDraft((prev) => ({ ...prev, recurrence: null }))}
+                    className="rounded-md px-1.5 py-0.5 text-[11px] border transition-colors"
+                    style={
+                      !editDraft.recurrence
+                        ? {
+                            backgroundColor: 'var(--fp-accent-soft)',
+                            borderColor: 'var(--fp-accent-border)',
+                            color: 'var(--fp-accent)',
+                            fontWeight: 500,
+                          }
+                        : {
+                            backgroundColor: 'var(--fp-card-subtle)',
+                            borderColor: 'transparent',
+                            color: 'var(--fp-text-3)',
+                          }
+                    }
+                  >
+                    {isZh ? '不重复' : 'None'}
+                  </button>
+                  {RECURRENCE_OPTIONS.map((rule) => {
+                    const active = editDraft.recurrence === rule;
+                    return (
+                      <button
+                        key={rule}
+                        type="button"
+                        onClick={() =>
+                          setEditDraft((prev) => ({
+                            ...prev,
+                            recurrence: rule,
+                            startDate: prev.startDate || modalEditingTask.scheduledDate || logicalToday,
+                            startTime: prev.startTime || prev.dueTime || '09:30',
+                          }))
+                        }
+                        className="rounded-md px-1.5 py-0.5 text-[11px] border transition-colors"
+                        style={
+                          active
+                            ? {
+                                backgroundColor: 'var(--fp-amber-soft)',
+                                borderColor: 'var(--fp-amber-border)',
+                                color: 'var(--fp-amber)',
+                                fontWeight: 500,
+                              }
+                            : {
+                                backgroundColor: 'var(--fp-card-subtle)',
+                                borderColor: 'transparent',
+                                color: 'var(--fp-text-3)',
+                              }
+                        }
+                      >
+                        {formatRecurrenceLabel(rule, locale)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+            <div
+              className="flex items-center justify-end gap-1.5 px-3.5 py-2.5 shrink-0"
+              style={{ borderTop: '1px solid var(--fp-border)' }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  savedEditDraftsRef.current.delete(modalEditingTask.id);
+                  setModalEditingTask(null);
+                }}
+                className="rounded-lg px-2.5 py-1 text-[11.5px] bg-[var(--fp-card-subtle)]"
+                style={{ color: 'var(--fp-text-2)' }}
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSaveTaskEdit(modalEditingTask)}
+                className="rounded-lg px-3 py-1 text-[11.5px] font-medium"
+                style={{
+                  backgroundColor: 'var(--fp-accent)',
+                  color: 'var(--fp-on-accent)',
+                }}
+              >
+                {t.save}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* In-Panel Spotlight Quick Capture Modal (⌘K / Ctrl+K & Floating '+' FAB) */}

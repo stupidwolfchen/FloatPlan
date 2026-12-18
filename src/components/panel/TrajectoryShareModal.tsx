@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { useDialogFocusTrap } from '../../lib/useDialogFocusTrap';
 import {
   buildSocialCaption,
   canvasToPngBlob,
@@ -56,6 +57,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
   const [savingImage, setSavingImage] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [copiedCaption, setCopiedCaption] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<number | null>(null);
   const copyCaptionTimerRef = useRef<number | null>(null);
 
@@ -95,14 +97,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
     };
   }, []);
 
-  // Close on Escape
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useDialogFocusTrap(!exiting, dialogRef, onClose);
 
   const handleSaveImage = async () => {
     if (savingImage) return;
@@ -172,7 +167,9 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
       aria-label={isZh ? '轨迹图文分享' : 'Share Trajectory Card'}
     >
       <div
-        className={`w-full ${layout === 'desktop' ? 'max-w-[440px]' : 'max-w-[392px]'} max-h-[92vh] rounded-2xl flex flex-col overflow-hidden shadow-2xl ${
+        ref={dialogRef}
+        tabIndex={-1}
+        className={`w-full ${layout === 'desktop' ? 'max-w-[440px]' : 'max-w-[392px]'} max-h-full rounded-2xl flex flex-col overflow-hidden shadow-2xl focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-surface-enter'
         } transition-[max-width] duration-200`}
         style={{
@@ -204,7 +201,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto fp-scroll p-3 space-y-2.5">
+        <div className="flex-1 min-h-0 overflow-y-auto fp-scroll fp-scroll-shadow p-3 space-y-2.5">
           {/* Device Format Switcher (Mobile 3:4 vs Desktop 16:9) */}
           <div
             className="grid grid-cols-2 gap-1 p-1 rounded-xl"

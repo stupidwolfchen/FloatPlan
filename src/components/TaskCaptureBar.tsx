@@ -153,6 +153,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
   const [batchCount, setBatchCount] = useState(0);
   const [blooming, setBlooming] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [captureError, setCaptureError] = useState<string | null>(null);
   const { imeInputProps, isImeEvent } = useImeGuard();
 
   const targetDefaultDate = defaultScheduledDate || logicalToday;
@@ -356,6 +357,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     const title = parsed.title.trim();
     if (!title || submitting) return;
     setSubmitting(true);
+    setCaptureError(null);
     try {
       let scheduledDate = hasInlineDateToken ? parsed.scheduledDate : targetDefaultDate;
       let startAt: string | null = parsed.startAt;
@@ -404,6 +406,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
         { keepOpen },
       );
 
+      setCaptureError(null);
       if (keepOpen) {
         resetDraft(true);
         setBatchCount((n) => n + 1);
@@ -416,6 +419,13 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           inputRef.current?.focus();
         }
       }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      setCaptureError(
+        isZh
+          ? `保存失败：${reason || '请稍后重试'}`
+          : `Failed to save: ${reason || 'Please try again'}`,
+      );
     } finally {
       setSubmitting(false);
     }
@@ -578,7 +588,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
             role="radiogroup"
             aria-label={isZh ? '任务优先级' : 'Task priority'}
           >
-            {getPriorityOptions('code', locale).map((opt) => {
+            {getPriorityOptions('code', locale).map((opt, optIdx, allOpts) => {
               const active = isPrioritySelected(effectivePriority, opt.value, 'code');
               return (
                 <button
@@ -586,6 +596,22 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  tabIndex={active ? 0 : -1}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      const next = allOpts[(optIdx + 1) % allOpts.length];
+                      handleSelectPriority(next.value);
+                      const btns = e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+                      btns?.[(optIdx + 1) % allOpts.length]?.focus();
+                    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      const prev = allOpts[(optIdx - 1 + allOpts.length) % allOpts.length];
+                      handleSelectPriority(prev.value);
+                      const btns = e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+                      btns?.[(optIdx - 1 + allOpts.length) % allOpts.length]?.focus();
+                    }
+                  }}
                   onClick={() => handleSelectPriority(opt.value)}
                   className={`rounded-md border px-1.5 py-0.5 text-[11px] font-mono transition-[background-color,border-color,color] ${
                     active
@@ -910,6 +936,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
             }}
             onKeyDown={handleKeyDown}
             {...imeInputProps}
+            aria-label={isZh ? '输入任务标题与时间' : 'Enter task title and schedule'}
             placeholder={placeholder ?? defaultPlaceholder}
             className={`flex-1 min-w-0 bg-transparent outline-none ${
               variant === 'window'
@@ -1059,9 +1086,40 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
         </div>
       )}
 
+      {captureError && (
+        <div
+          role="alert"
+          className="mt-1.5 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[11px]"
+          style={{
+            backgroundColor: 'var(--fp-rose-soft)',
+            border: '1px solid var(--fp-rose-border)',
+            color: 'var(--fp-rose)',
+          }}
+        >
+          <span className="inline-flex items-center gap-1.5 min-w-0 break-words">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+            <span>{captureError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void submitCapture(false, false)}
+            disabled={submitting}
+            className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium"
+            style={{ backgroundColor: 'var(--fp-card)', color: 'var(--fp-rose)' }}
+          >
+            {isZh ? '重试' : 'Retry'}
+          </button>
+        </div>
+      )}
+
       {/* Attribute Controls: Smooth Progressive Disclosure or Always Visible */}
       {collapsibleControls ? (
-        <div className="fp-disclosure" data-open={controlsOpen ? 'true' : 'false'}>
+        <div
+          className="fp-disclosure"
+          data-open={controlsOpen ? 'true' : 'false'}
+          inert={!controlsOpen}
+          aria-hidden={!controlsOpen}
+        >
           <div
             className="fp-disclosure-inner"
             data-allow-overflow={rangeOpen ? 'true' : 'false'}

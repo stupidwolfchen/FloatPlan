@@ -381,12 +381,15 @@ body,
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+  visibility: hidden;
+  transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease, visibility 0ms linear 240ms;
 }
 
 .fp-accordion[data-open='true'] {
   grid-template-rows: 1fr;
   opacity: 1;
+  visibility: visible;
+  transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease, visibility 0ms linear 0ms;
 }
 
 .fp-accordion > div {
@@ -1339,12 +1342,27 @@ input[type="range"]:focus-visible {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transition: grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+  visibility: hidden;
+  transition: grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, visibility 0ms linear 200ms;
 }
 
 .fp-disclosure[data-open="true"] {
   grid-template-rows: 1fr;
   opacity: 1;
+  visibility: visible;
+  transition: grid-template-rows 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, visibility 0ms linear 0ms;
+}
+
+/* Subtle top/bottom scroll-affordance shadow for modal scroll containers (#32) */
+.fp-scroll-shadow {
+  background:
+    linear-gradient(var(--fp-card) 30%, transparent) center top,
+    linear-gradient(transparent, var(--fp-card) 70%) center bottom,
+    radial-gradient(farthest-side at 50% 0, rgba(15, 23, 42, 0.14), transparent) center top,
+    radial-gradient(farthest-side at 50% 100%, rgba(15, 23, 42, 0.14), transparent) center bottom;
+  background-repeat: no-repeat;
+  background-size: 100% 24px, 100% 24px, 100% 10px, 100% 10px;
+  background-attachment: local, local, scroll, scroll;
 }
 
 .fp-disclosure-inner {

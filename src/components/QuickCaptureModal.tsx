@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import type { Priority, RecurrenceRule } from '../types';
 import type { ResolvedLocale } from '../lib/i18n';
+import { useDialogFocusTrap } from '../lib/useDialogFocusTrap';
 import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
 
 interface QuickCaptureModalProps {
@@ -42,6 +43,8 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   onCapture,
 }) => {
   const isZh = locale === 'zh-CN';
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocusTrap(open && !exiting, dialogRef, onClose);
   if (!open) return null;
 
   const handleUnifiedCapture = async (
@@ -74,10 +77,12 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={isZh ? '快速录入任务' : 'Quick capture task'}
-        className={`w-full max-w-[440px] rounded-2xl glass-surface px-4 py-3.5 shadow-2xl ${
+        className={`w-full max-w-[440px] max-h-full overflow-y-auto fp-scroll rounded-2xl glass-surface px-4 py-3.5 shadow-2xl focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-spring-enter'
         }`}
         style={{ borderColor: 'var(--fp-border-strong)' }}

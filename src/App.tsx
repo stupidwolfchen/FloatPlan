@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, RotateCcw } from 'lucide-react';
+import { AlertCircle, Check, Copy, RotateCcw, X } from 'lucide-react';
 import type {
   AiActivityEvent,
   AiActivityKind,
@@ -84,12 +84,19 @@ function saveRecentDeleted(items: RecentDeletedItem[]): void {
   }
 }
 
+export type UndoToastKind = 'complete' | 'delete' | 'action';
+
 interface UndoToast {
   id: string;
-  kind: 'complete' | 'delete';
+  kind: UndoToastKind;
   title: string;
   label: string;
   action: () => Promise<void>;
+}
+
+interface ErrorToastState {
+  message: string;
+  retry?: () => Promise<void>;
 }
 
 export const App: React.FC = () => {
@@ -140,8 +147,11 @@ const MainAppView: React.FC = () => {
   const [modeTransition, setModeTransition] = useState<'to-capsule' | 'to-panel' | null>(null);
   const onboardingCheckedRef = useRef(false);
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null);
+  const undoStackRef = useRef<UndoToast[]>([]);
   const [undoPaused, setUndoPaused] = useState(false);
-  const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [errorToast, setErrorToast] = useState<ErrorToastState | null>(null);
+  const [errorPaused, setErrorPaused] = useState(false);
+  const [copiedError, setCopiedError] = useState(false);
   const [activePeriodic, setActivePeriodic] = useState<PeriodicReminder | null>(null);
   const [activeTaskAlert, setActiveTaskAlert] = useState<InlineTaskAlert | null>(null);
   const [aiAmbientFeedback, setAiAmbientFeedback] = useState<boolean>(
@@ -179,7 +189,7 @@ const MainAppView: React.FC = () => {
   const estimateTimersRef = useRef<Map<string, number>>(new Map());
   const aiRibbonTimerRef = useRef<number | null>(null);
   const showUndoRef = useRef<
-    (kind: 'complete' | 'delete', title: string, label: string, action: () => Promise<void>) => void
+    (kind: UndoToastKind, title: string, label: string, action: () => Promise<void>) => void
   >(() => {});
   const handleUndoAiActivityRef = useRef<(ev: AiActivityEvent) => Promise<void>>(async () => {});
   const latestSettingsRef = useRef<Settings | null>(null);
@@ -306,15 +316,36 @@ const MainAppView: React.FC = () => {
     [formatAiActivityDetail, startAiRibbonTimer],
   );
 
-  const showError = useCallback((text: string) => {
+  const startErrorTimer = useCallback(() => {
     if (errorTimerRef.current) {
       window.clearTimeout(errorTimerRef.current);
     }
-    setErrorToast(text);
     errorTimerRef.current = window.setTimeout(() => {
       setErrorToast(null);
-    }, 3000);
+    }, 8000);
   }, []);
+
+  const showError = useCallback(
+    (text: string, retry?: () => Promise<void>) => {
+      setCopiedError(false);
+      setErrorPaused(false);
+      setErrorToast({ message: text, retry });
+      startErrorTimer();
+    },
+    [startErrorTimer],
+  );
+
+  useEffect(() => {
+    if (!errorToast) return;
+    if (errorPaused) {
+      if (errorTimerRef.current) {
+        window.clearTimeout(errorTimerRef.current);
+        errorTimerRef.current = null;
+      }
+    } else {
+      startErrorTimer();
+    }
+  }, [errorPaused, errorToast, startErrorTimer]);
 
   const refresh = useCallback(async () => {
     if (retryTimerRef.current) {
@@ -566,14 +597,51 @@ const MainAppView: React.FC = () => {
   }, []);
 
   const showUndo = useCallback(
-    (kind: 'complete' | 'delete', title: string, label: string, action: () => Promise<void>) => {
+    (kind: UndoToastKind, title: string, label: string, action: () => Promise<void>) => {
+      const entry: UndoToast = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, kind, title, label, action };
+      undoStackRef.current = [...undoStackRef.current.slice(-19), entry];
       setUndoPaused(false);
-      setUndoToast({ id: String(Date.now()), kind, title, label, action });
+      setUndoToast(entry);
       startUndoTimer();
     },
     [startUndoTimer],
   );
   showUndoRef.current = showUndo;
+
+  const triggerLatestUndo = useCallback(async () => {
+    const stack = undoStackRef.current;
+    const latest = stack[stack.length - 1];
+    if (!latest) return;
+    undoStackRef.current = stack.slice(0, -1);
+    setUndoToast((cur) => (cur?.id === latest.id ? null : cur));
+    try {
+      await latest.action();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+    }
+  }, [showError]);
+
+  useEffect(() => {
+    const onGlobalUndoKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      if (e.key.toLowerCase() !== 'z') return;
+      const active = document.activeElement as HTMLElement | null;
+      if (
+        active &&
+        (active.tagName === 'INPUT' ||
+          active.tagName === 'TEXTAREA' ||
+          active.tagName === 'SELECT' ||
+          active.isContentEditable)
+      ) {
+        return;
+      }
+      if (undoStackRef.current.length === 0) return;
+      e.preventDefault();
+      void triggerLatestUndo();
+    };
+    window.addEventListener('keydown', onGlobalUndoKey);
+    return () => window.removeEventListener('keydown', onGlobalUndoKey);
+  }, [triggerLatestUndo]);
 
   useEffect(() => {
     if (!undoToast) return;
@@ -716,6 +784,19 @@ const MainAppView: React.FC = () => {
       }
       await api.toggleFocus(taskId);
       await refresh();
+      if (evictTarget) {
+        const evicted = evictTarget;
+        const label =
+          locale === 'en'
+            ? `Focus queue full (4/4) · Moved "${evicted.title}" back to queue`
+            : `专注槽位已满 (4/4) · 已将「${evicted.title}」移回待办`;
+        showUndo('action', evicted.title, label, async () => {
+          await api.stopFocus(taskId);
+          await api.toggleFocus(evicted.id);
+          await api.toggleFocus(evicted.id);
+          await refresh();
+        });
+      }
     } catch (err) {
       if (prevSnapshot) setSnapshot(prevSnapshot);
       void refresh();
@@ -783,6 +864,19 @@ const MainAppView: React.FC = () => {
       await api.toggleFocus(taskId);
       await api.toggleFocus(taskId);
       await refresh();
+      if (evictTarget) {
+        const evicted = evictTarget;
+        const label =
+          locale === 'en'
+            ? `Focus queue full (4/4) · Moved "${evicted.title}" back to queue`
+            : `专注槽位已满 (4/4) · 已将「${evicted.title}」移回待办`;
+        showUndo('action', evicted.title, label, async () => {
+          await api.stopFocus(taskId);
+          await api.toggleFocus(evicted.id);
+          await api.toggleFocus(evicted.id);
+          await refresh();
+        });
+      }
     } catch (err) {
       if (prevSnapshot) setSnapshot(prevSnapshot);
       showError(err instanceof Error ? err.message : String(err));
@@ -1288,10 +1382,26 @@ const MainAppView: React.FC = () => {
   const handleClearOnboardingTasks = async () => {
     if (!snapshot) return;
     const targets = snapshot.todayTasks.filter((t) => t.sourceApp === ONBOARDING_SOURCE_APP);
-    for (const item of targets) {
-      await api.softDeleteTask(item.id);
+    if (targets.length === 0) return;
+    try {
+      for (const item of targets) {
+        await api.softDeleteTask(item.id);
+      }
+      await refresh();
+      const ids = targets.map((t) => t.id);
+      const label =
+        locale === 'en'
+          ? `Cleared ${ids.length} starter tasks`
+          : `已清空 ${ids.length} 条新手示范任务`;
+      showUndo('delete', label, label, async () => {
+        for (const id of ids) {
+          await api.restoreTask(id);
+        }
+        await refresh();
+      });
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err), handleClearOnboardingTasks);
     }
-    await refresh();
   };
 
   const handleReplayOnboardingTasks = async () => {
@@ -1535,36 +1645,97 @@ const MainAppView: React.FC = () => {
           onUpdateEstimate={handleUpdateEstimate}
           onSetFocusState={handleSetFocusState}
           onJumpToSource={handleJumpToSource}
+          onPushUndo={showUndo}
+          onReportError={(err, retry) =>
+            showError(err instanceof Error ? err.message : String(err), retry)
+          }
         />
       )}
       </div>
 
+      {/* Error Toast positioned above bottom-right '+' FAB with copy & retry (#22, #29) */}
       {errorToast && snapshot.settings.windowMode === 'panel' && (
         <div
-          className="absolute bottom-4 left-4 right-4 rounded-2xl glass-surface px-3 py-2 flex items-center gap-2 text-xs shadow-lg fp-spring-enter"
+          role="alert"
+          onMouseEnter={() => setErrorPaused(true)}
+          onMouseLeave={() => setErrorPaused(false)}
+          onFocus={() => setErrorPaused(true)}
+          onBlur={() => setErrorPaused(false)}
+          className="absolute bottom-[70px] left-3 right-3 z-40 rounded-2xl glass-surface px-3 py-2 flex items-start justify-between gap-2 text-xs shadow-xl fp-spring-enter"
           style={{
             borderColor: 'var(--fp-rose-border)',
             color: 'var(--fp-rose)',
           }}
         >
-          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">{errorToast}</span>
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+            <span className="break-words line-clamp-3 leading-snug select-text">
+              {errorToast.message}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            {errorToast.retry && (
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = errorToast.retry;
+                  setErrorToast(null);
+                  if (fn) void fn();
+                }}
+                className="rounded-lg px-2 py-1 text-[11px] font-medium transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--fp-rose-soft)',
+                  color: 'var(--fp-rose)',
+                }}
+              >
+                {msg.app.retry}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(errorToast.message).then(() => {
+                  setCopiedError(true);
+                  window.setTimeout(() => setCopiedError(false), 1500);
+                });
+              }}
+              className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+              style={{ color: copiedError ? 'var(--fp-emerald)' : 'var(--fp-text-2)' }}
+              title={locale === 'en' ? 'Copy error details' : '复制错误详情'}
+              aria-label={locale === 'en' ? 'Copy error details' : '复制错误详情'}
+            >
+              {copiedError ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setErrorToast(null)}
+              className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+              style={{ color: 'var(--fp-text-3)' }}
+              aria-label={locale === 'en' ? 'Dismiss error' : '关闭错误提示'}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Illustration & Color-First Positive Feedback Toast (Minimal Text) */}
+      {/* Undo Toast positioned above bottom-right '+' FAB, showing full label incl. recurring next date (#22, #28) */}
       {undoToast && !errorToast && snapshot.settings.windowMode === 'panel' && (
         <div
           key={undoToast.id}
+          role="status"
+          aria-live="polite"
           onMouseEnter={() => setUndoPaused(true)}
           onMouseLeave={() => setUndoPaused(false)}
-          className="absolute bottom-4 left-4 right-4 overflow-hidden rounded-2xl glass-surface px-3 py-2 flex items-center justify-between gap-2 text-xs shadow-xl fp-celebrate-pill"
+          onFocus={() => setUndoPaused(true)}
+          onBlur={() => setUndoPaused(false)}
+          className="absolute bottom-[70px] left-3 right-3 z-40 overflow-hidden rounded-2xl glass-surface px-3 py-2 flex items-center justify-between gap-2 text-xs shadow-xl fp-celebrate-pill"
           style={{
             borderColor:
               undoToast.kind === 'complete' ? 'var(--fp-emerald-border)' : 'var(--fp-border-strong)',
           }}
         >
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             {undoToast.kind === 'complete' && (
               <span className="relative flex items-center justify-center shrink-0">
                 <SproutBadge size={20} />
@@ -1582,25 +1753,34 @@ const MainAppView: React.FC = () => {
                 +1
               </span>
             )}
-            <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
-              {undoToast.kind === 'complete' ? undoToast.title : undoToast.label}
+            <span
+              className="truncate font-medium"
+              style={{ color: 'var(--fp-text)' }}
+              title={undoToast.label}
+            >
+              {undoToast.label}
             </span>
           </div>
           <button
             type="button"
             onClick={() => {
+              const targetId = undoToast.id;
               const fn = undoToast.action;
+              undoStackRef.current = undoStackRef.current.filter((u) => u.id !== targetId);
               setUndoToast(null);
-              void fn();
+              void fn().catch((err) => {
+                showError(err instanceof Error ? err.message : String(err));
+              });
             }}
-            className="shrink-0 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors"
+            className="shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors hover:opacity-90"
             style={{
               backgroundColor: 'var(--fp-card-subtle)',
-              color: 'var(--fp-text-2)',
+              color: 'var(--fp-text)',
             }}
+            title={locale === 'en' ? 'Undo (⌘Z / Ctrl+Z)' : '撤销 (⌘Z / Ctrl+Z)'}
           >
             <RotateCcw className="w-3 h-3" />
-            {msg.app.undo}
+            <span>{msg.app.undo}</span>
           </button>
 
           {!undoPaused && (

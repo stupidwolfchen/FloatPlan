@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  MoreHorizontal,
   Pause,
   Play,
   Plus,
@@ -95,12 +96,27 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   onAddSubtask,
 }) => {
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [openMenuTaskId, setOpenMenuTaskId] = useState<string | null>(null);
   const [subDraft, setSubDraft] = useState('');
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const { imeInputProps, isImeEvent } = useImeGuard();
 
   const hasRunning = focusedTasks.some((tk) => tk.focusStartedAt !== null);
+
+  useEffect(() => {
+    if (!openMenuTaskId) return;
+    const close = () => setOpenMenuTaskId(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuTaskId(null);
+    };
+    window.addEventListener('click', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [openMenuTaskId]);
 
   useEffect(() => {
     if (!hasRunning) return;
@@ -303,6 +319,18 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                       </button>
                     )}
 
+                    {!running && !showAiStateBadge && (
+                      <span
+                        className="rounded-md px-1.5 py-0.5 text-[10px] font-medium shrink-0"
+                        style={{
+                          backgroundColor: 'var(--fp-card-subtle)',
+                          color: 'var(--fp-text-3)',
+                        }}
+                      >
+                        {isZh ? '已暂停' : 'Paused'}
+                      </span>
+                    )}
+
                     {compactDuration && (
                       <span
                         className="text-[11.5px] font-mono tabular-nums px-1"
@@ -322,33 +350,65 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                         onClick={() => onJumpToSource(ft.id)}
                         className="hidden group-hover/frow:inline-flex group-focus-within/frow:inline-flex fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm fp-btn-icon-hover-emerald"
                         title={t.jumpSourceTitle(ft.sourceApp)}
+                        aria-label={t.jumpSourceTitle(ft.sourceApp)}
                       >
                         <ArrowUpRight className="w-3.5 h-3.5" />
                       </button>
                     )}
 
-                    {/* Hover-only secondary actions placed left of primary actions so primary stays flush right */}
-                    <button
-                      type="button"
-                      onClick={() => onStopFocus(ft.id)}
-                      className="hidden group-hover/frow:inline-flex group-focus-within/frow:inline-flex fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm"
-                      title={isZh ? '退回待办队列' : 'Return to queue'}
-                      aria-label={isZh ? '退回待办队列' : 'Return to queue'}
-                    >
-                      <ArrowDownToLine className="w-3.5 h-3.5" />
-                    </button>
-
-                    {!running && onDelete && (
+                    {/* More menu houses secondary & destructive actions away from Play (#33) */}
+                    <div className="relative">
                       <button
                         type="button"
-                        onClick={() => onDelete(ft)}
-                        className="hidden group-hover/frow:inline-flex group-focus-within/frow:inline-flex fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm fp-btn-icon-hover-danger"
-                        title={isZh ? '删除任务（可撤销）' : 'Delete task (undoable)'}
-                        aria-label={isZh ? '删除任务' : 'Delete task'}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenMenuTaskId((cur) => (cur === ft.id ? null : ft.id));
+                        }}
+                        className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm opacity-60 group-hover/frow:opacity-100 focus-visible:opacity-100"
+                        title={isZh ? '更多操作' : 'More actions'}
+                        aria-label={isZh ? '更多操作' : 'More actions'}
+                        aria-haspopup="menu"
+                        aria-expanded={openMenuTaskId === ft.id}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <MoreHorizontal className="w-3.5 h-3.5" />
                       </button>
-                    )}
+                      {openMenuTaskId === ft.id && (
+                        <div
+                          role="menu"
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute right-0 top-7 z-30 w-36 rounded-xl glass-surface p-1 shadow-xl flex flex-col gap-0.5 text-[11px] fp-spring-enter"
+                        >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenMenuTaskId(null);
+                              onStopFocus(ft.id);
+                            }}
+                            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)]"
+                            style={{ color: 'var(--fp-text-2)' }}
+                          >
+                            <ArrowDownToLine className="w-3 h-3" />
+                            <span>{isZh ? '退回待办队列' : 'Return to queue'}</span>
+                          </button>
+                          {onDelete && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenMenuTaskId(null);
+                                onDelete(ft);
+                              }}
+                              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-rose-soft)]"
+                              style={{ color: 'var(--fp-rose)' }}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>{isZh ? '删除任务' : 'Delete task'}</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
 
                     {running ? (
                       <>

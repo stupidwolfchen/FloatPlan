@@ -37,7 +37,7 @@ export function getOnboardingSeeds(locale: ResolvedLocale): OnboardingTaskSeed[]
   if (locale === 'en') {
     return [
       {
-        title: 'Click to check me off and feel the calm ripple feedback',
+        title: 'Click the circle on the left to check me off and feel the calm ripple feedback',
         priority: 'P3',
         estimatedMin: 5,
         recurrence: null,
@@ -45,18 +45,18 @@ export function getOnboardingSeeds(locale: ResolvedLocale): OnboardingTaskSeed[]
         subtasks: [],
       },
       {
-        title: 'Expand this task and try dragging its 2 subtasks to reorder',
+        title: 'Click this title to expand, then drag its 2 subtasks to reorder',
         priority: 'P1',
         estimatedMin: 15,
         recurrence: null,
         notes: 'Check off every subtask and the parent task completes automatically.',
         subtasks: [
-          'Drag the left handle to swap the order of these two steps',
+          'Hover the left handle or drag directly to swap the order of these two steps',
           'Check both steps off to trigger auto-complete on the parent task',
         ],
       },
       {
-        title: 'Press Alt+Space or type "Grab coffee 15:00 15m" below',
+        title: 'Press Alt+Space or click "+" below to try "Grab coffee 15:00 15m"',
         priority: 'P2',
         estimatedMin: 15,
         recurrence: null,
@@ -79,7 +79,7 @@ export function getOnboardingSeeds(locale: ResolvedLocale): OnboardingTaskSeed[]
 
   return [
     {
-      title: '点我划掉，感受「露珠微光」完成反馈',
+      title: '点左侧圆圈划掉我，感受「露珠微光」完成反馈',
       priority: 'P3',
       estimatedMin: 5,
       recurrence: null,
@@ -87,18 +87,18 @@ export function getOnboardingSeeds(locale: ResolvedLocale): OnboardingTaskSeed[]
       subtasks: [],
     },
     {
-      title: '展开这条任务，试着拖拽调整 2 个子步骤顺序',
+      title: '点标题展开这条任务，试着拖拽调整 2 个子步骤顺序',
       priority: 'P1',
       estimatedMin: 15,
       recurrence: null,
       notes: '子步骤全部勾选后会自动完成主任务，随时可在「设置 → 通用」开关双向联动。',
       subtasks: [
-        '长按左侧手柄拖拽，调换我们两个的顺序',
+        '悬停左侧手柄或直接拖拽，调换我们两个的顺序',
         '把两个子步骤都勾掉，看看主任务自动完成',
       ],
     },
     {
-      title: '按 Alt + Space 或点下方输入「买咖啡 15:00 15m」试一试',
+      title: '按 Alt + Space 或点右下角「+」输入「买咖啡 15:00 15m」试一试',
       priority: 'P2',
       estimatedMin: 15,
       recurrence: null,
