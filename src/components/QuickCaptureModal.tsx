@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Sparkles, X } from 'lucide-react';
+import { ListPlus, Sparkles, X } from 'lucide-react';
 import type { Priority, RecurrenceRule } from '../types';
 import type { ResolvedLocale } from '../lib/i18n';
 import { useDialogFocusTrap } from '../lib/useDialogFocusTrap';
@@ -16,6 +16,7 @@ interface QuickCaptureModalProps {
   shortcutLabel?: string;
   prefillRequest?: { text: string; nonce: number } | null;
   onClose: () => void;
+  onOpenBatchImport?: () => void;
   onCapture: (payload: {
     title: string;
     priority: Priority;
@@ -40,6 +41,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   shortcutLabel,
   prefillRequest,
   onClose,
+  onOpenBatchImport,
   onCapture,
 }) => {
   const isZh = locale === 'zh-CN';
@@ -119,15 +121,32 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
             <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
           }
           trailingSlot={
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
-              style={{ color: 'var(--fp-text-3)' }}
-              aria-label={isZh ? '关闭快速录入' : 'Close quick capture'}
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-0.5 shrink-0">
+              {onOpenBatchImport && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenBatchImport();
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[10.5px] font-medium hover:bg-[var(--fp-card-subtle)] transition-colors"
+                  style={{ color: 'var(--fp-text-3)' }}
+                  title={isZh ? '从纯文本 / Markdown / CSV 批量粘贴导入' : 'Batch import from text / Markdown / CSV'}
+                >
+                  <ListPlus className="w-3 h-3" />
+                  <span>{isZh ? '批量导入' : 'Import'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
+                style={{ color: 'var(--fp-text-3)' }}
+                aria-label={isZh ? '关闭快速录入' : 'Close quick capture'}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           }
           onEscape={onClose}
           onCapture={handleUnifiedCapture}

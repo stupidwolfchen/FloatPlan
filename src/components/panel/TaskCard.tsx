@@ -104,6 +104,7 @@ interface TaskCardProps {
   onToggleSubtaskDrawer: (taskId: string) => void;
   onToggleSubtask: (subtaskId: string) => void;
   onReorderSubtasks?: (taskId: string, orderedIds: string[]) => void;
+  onRenameSubtask?: (subtaskId: string, nextTitle: string) => Promise<void>;
   onDeleteSubtask: (subtaskId: string) => void;
   onChangeSubtaskDraft: (taskId: string, value: string) => void;
   onAddSubtask: (taskId: string) => void;
@@ -143,6 +144,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onToggleSubtaskDrawer,
   onToggleSubtask,
   onReorderSubtasks,
+  onRenameSubtask,
   onDeleteSubtask,
   onChangeSubtaskDraft,
   onAddSubtask,
@@ -163,6 +165,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const [shouldFocusSubInput, setShouldFocusSubInput] = useState(false);
   const [isRenamingTitle, setIsRenamingTitle] = useState(false);
   const [renameDraft, setRenameDraft] = useState(task.title);
+  const [renameSavedFlash, setRenameSavedFlash] = useState(false);
+  const [renamingSubId, setRenamingSubId] = useState<string | null>(null);
+  const [renameSubDraft, setRenameSubDraft] = useState('');
   const cardRef = useRef<HTMLDivElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -191,8 +196,18 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     setIsRenamingTitle(false);
     if (trimmed && trimmed !== task.title) {
       await onRenameTitle(task.id, trimmed);
+      setRenameSavedFlash(true);
+      window.setTimeout(() => setRenameSavedFlash(false), 1600);
     } else {
       setRenameDraft(task.title);
+    }
+  };
+
+  const commitSubtaskRename = async (subId: string, originalTitle: string) => {
+    const trimmed = renameSubDraft.trim();
+    setRenamingSubId(null);
+    if (trimmed && trimmed !== originalTitle && onRenameSubtask) {
+      await onRenameSubtask(subId, trimmed);
     }
   };
 
@@ -438,32 +453,45 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         <div className="flex-1 min-w-0">
           <div className="flex items-start gap-1.5 pr-0.5">
             {isRenamingTitle ? (
-              <input
-                ref={renameInputRef}
-                type="text"
-                value={renameDraft}
-                onChange={(e) => setRenameDraft(e.target.value)}
-                onBlur={() => void commitTitleRename()}
-                onKeyDown={(e) => {
-                  if (isImeEvent(e)) return;
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    void commitTitleRename();
-                  } else if (e.key === 'Escape') {
-                    e.preventDefault();
-                    setRenameDraft(task.title);
-                    setIsRenamingTitle(false);
-                  }
-                }}
-                {...imeInputProps}
-                aria-label={isZh ? '重命名任务标题' : 'Rename task title'}
-                className="flex-1 min-w-0 rounded-lg px-1.5 py-0.5 text-[13px] font-medium focus:outline-none"
-                style={{
-                  backgroundColor: 'var(--fp-input-bg)',
-                  border: '1px solid var(--fp-accent-border)',
-                  color: 'var(--fp-text)',
-                }}
-              />
+              <div className="flex-1 min-w-0 flex items-center gap-1.5">
+                <input
+                  ref={renameInputRef}
+                  type="text"
+                  value={renameDraft}
+                  onChange={(e) => setRenameDraft(e.target.value)}
+                  onBlur={() => void commitTitleRename()}
+                  onKeyDown={(e) => {
+                    if (isImeEvent(e)) return;
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void commitTitleRename();
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setRenameDraft(task.title);
+                      setIsRenamingTitle(false);
+                    }
+                  }}
+                  {...imeInputProps}
+                  aria-label={isZh ? '重命名任务标题' : 'Rename task title'}
+                  className="flex-1 min-w-0 rounded-lg px-1.5 py-0.5 text-[13px] font-medium focus:outline-none"
+                  style={{
+                    backgroundColor: 'var(--fp-input-bg)',
+                    border: '1px solid var(--fp-accent-border)',
+                    color: 'var(--fp-text)',
+                  }}
+                />
+                <span
+                  className="shrink-0 rounded px-1 py-0.5 text-[9.5px] font-mono"
+                  style={{
+                    backgroundColor: renameDraft.trim() !== task.title ? 'var(--fp-amber-soft)' : 'var(--fp-card-subtle)',
+                    color: renameDraft.trim() !== task.title ? 'var(--fp-amber)' : 'var(--fp-text-3)',
+                  }}
+                >
+                  {renameDraft.trim() !== task.title
+                    ? isZh ? '↵ 保存' : '↵ Save'
+                    : isZh ? 'Esc 取消' : 'Esc'}
+                </span>
+              </div>
             ) : (
               <button
                 type="button"
@@ -486,6 +514,19 @@ Click to expand details · Double-click to edit · Right-click for more`
               >
                 {task.title}
               </button>
+            )}
+
+            {renameSavedFlash && !isRenamingTitle && (
+              <span
+                className="shrink-0 mt-[2px] inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9.5px] font-medium fp-surface-enter"
+                style={{
+                  backgroundColor: 'var(--fp-emerald-soft)',
+                  color: 'var(--fp-emerald-text, var(--fp-emerald))',
+                }}
+              >
+                <Check className="w-2.5 h-2.5" />
+                {isZh ? '已保存' : 'Saved'}
+              </span>
             )}
 
             {task.sourceApp === 'onboarding' && (
@@ -614,6 +655,39 @@ Click to expand details · Double-click to edit · Right-click for more`
                   </span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openSubtaskInput();
+                }}
+                className="inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[10.5px] transition-colors opacity-65 hover:opacity-100 hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]"
+                style={{ color: 'var(--fp-text-3)' }}
+                title={isZh ? '添加子步骤' : 'Add subtask'}
+                aria-label={isZh ? `为「${task.title}」添加子步骤` : `Add subtask to ${task.title}`}
+              >
+                <Plus className="w-2.5 h-2.5" />
+                <span>{isZh ? '子步骤' : 'Step'}</span>
+              </button>
+            </div>
+          )}
+
+          {!(startLabel || dueLabel || task.recurrence || totalSubs > 0) && !isSubtasksExpanded && (
+            <div className="mt-0.5 flex items-center">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openSubtaskInput();
+                }}
+                className="inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[10.5px] transition-colors opacity-55 hover:opacity-100 hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]"
+                style={{ color: 'var(--fp-text-3)' }}
+                title={isZh ? '添加子步骤' : 'Add subtask'}
+                aria-label={isZh ? `为「${task.title}」添加子步骤` : `Add subtask to ${task.title}`}
+              >
+                <Plus className="w-2.5 h-2.5" />
+                <span>{isZh ? '子步骤' : 'Step'}</span>
+              </button>
             </div>
           )}
 
@@ -829,7 +903,7 @@ Click to expand details · Double-click to edit · Right-click for more`
             style={{ color: 'var(--fp-text-2)' }}
           >
             <Copy className="w-3 h-3" />
-            <span>{isZh ? '复制任务' : 'Copy'}</span>
+            <span>{isZh ? '复制文本' : 'Copy text'}</span>
           </button>
           <button
             type="button"
@@ -1375,7 +1449,21 @@ Click to expand details · Double-click to edit · Right-click for more`
                     )}
                     <button
                       type="button"
-                      onClick={() => handleSubtaskClick(sub.id, sub.completed)}
+                      role="checkbox"
+                      aria-checked={sub.completed}
+                      aria-label={
+                        sub.completed
+                          ? isZh
+                            ? `取消完成步骤：${sub.title}`
+                            : `Mark step incomplete: ${sub.title}`
+                          : isZh
+                            ? `完成步骤：${sub.title}`
+                            : `Complete step: ${sub.title}`
+                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleSubtaskClick(sub.id, sub.completed);
+                      }}
                       className={`group/subchk fp-hit-target mt-[1px] w-4 h-4 rounded-[6px] border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,opacity,transform] active:scale-90 ${
                         poppedSubId === sub.id ? 'fp-check-pop' : ''
                       }`}
@@ -1397,7 +1485,7 @@ Click to expand details · Double-click to edit · Right-click for more`
                             ? '取消完成此步骤'
                             : 'Mark step incomplete'
                           : isZh
-                            ? '点亮此步骤'
+                            ? '完成此步骤'
                             : 'Complete this step'
                       }
                     >
@@ -1418,16 +1506,78 @@ Click to expand details · Double-click to edit · Right-click for more`
                       )}
                       <CompletionSparks active={isJustDone} />
                     </button>
-                    <span
-                      className={`break-words leading-snug select-text cursor-text transition-opacity ${
-                        sub.completed ? 'line-through opacity-50' : ''
-                      }`}
-                      style={{ color: 'var(--fp-text)' }}
-                    >
-                      {sub.title}
-                    </span>
+                    {renamingSubId === sub.id ? (
+                      <input
+                        type="text"
+                        autoFocus
+                        value={renameSubDraft}
+                        onChange={(e) => setRenameSubDraft(e.target.value)}
+                        onClick={(e) => e.stopPropagation()}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                        onBlur={() => void commitSubtaskRename(sub.id, sub.title)}
+                        onKeyDown={(e) => {
+                          if (isImeEvent(e)) return;
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            void commitSubtaskRename(sub.id, sub.title);
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setRenamingSubId(null);
+                          }
+                        }}
+                        {...imeInputProps}
+                        aria-label={isZh ? '重命名子步骤' : 'Rename subtask'}
+                        className="flex-1 min-w-0 rounded-md px-1.5 py-0.5 text-xs focus:outline-none"
+                        style={{
+                          backgroundColor: 'var(--fp-input-bg)',
+                          border: '1px solid var(--fp-accent-border)',
+                          color: 'var(--fp-text)',
+                        }}
+                      />
+                    ) : (
+                      <span
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          if (onRenameSubtask) {
+                            setRenameSubDraft(sub.title);
+                            setRenamingSubId(sub.id);
+                          }
+                        }}
+                        className={`break-words leading-snug select-text cursor-text transition-opacity ${
+                          sub.completed ? 'line-through opacity-50' : ''
+                        }`}
+                        style={{ color: 'var(--fp-text)' }}
+                        title={
+                          onRenameSubtask
+                            ? isZh
+                              ? '双击重命名此步骤'
+                              : 'Double-click to rename step'
+                            : sub.title
+                        }
+                      >
+                        {sub.title}
+                      </span>
+                    )}
                   </div>
-                  <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover/sub:opacity-100 focus-within:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-0.5 shrink-0 invisible opacity-0 group-hover/sub:visible group-hover/sub:opacity-100 focus-within:visible focus-within:opacity-100 transition-opacity">
+                    {onRenameSubtask && renamingSubId !== sub.id && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRenameSubDraft(sub.title);
+                          setRenamingSubId(sub.id);
+                        }}
+                        className="p-0.5 rounded hover:bg-[var(--fp-card)] transition-colors"
+                        style={{ color: 'var(--fp-text-3)' }}
+                        title={isZh ? '重命名步骤' : 'Rename step'}
+                        aria-label={isZh ? `重命名步骤：${sub.title}` : `Rename step: ${sub.title}`}
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                    )}
                     {canReorder && subIdx > 0 && (
                       <button
                         type="button"

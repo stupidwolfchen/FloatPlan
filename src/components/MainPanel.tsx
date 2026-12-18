@@ -61,6 +61,7 @@ import { isRemindersMuted } from '../lib/reminders';
 import { formatShortcutDisplay } from '../lib/shortcuts';
 import {
   formatDueTime,
+  formatMinutesCompact,
   formatMinutesToHoursInput,
   isTaskOverdue,
   isTaskUrgentSoon,
@@ -215,6 +216,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<'batchImport' | undefined>(undefined);
   const settingsBtnRef = useRef<HTMLButtonElement>(null);
   const [showQuickGuide, setShowQuickGuide] = useState(false);
   const [showExitRitual, setShowExitRitual] = useState(false);
@@ -1164,6 +1166,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               onSaveSettings={onSaveSettings}
               onClose={() => {
                 setShowSettings(false);
+                setSettingsInitialSection(undefined);
                 window.requestAnimationFrame(() => settingsBtnRef.current?.focus());
               }}
               onImported={onRefresh}
@@ -1172,6 +1175,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               onSimulateAiActivity={onSimulateAiActivity}
               onOpenQuickGuide={() => setShowQuickGuide(true)}
               activePreviewTaskTitle={focusedTasks[0]?.title ?? pendingTasks[0]?.title}
+              initialSection={settingsInitialSection}
             />
           </React.Suspense>
         ) : (
@@ -1990,6 +1994,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         onSaveEdit={(tk) => void handleSaveTaskEdit(tk)}
                         onToggleSubtaskDrawer={toggleSubtaskDrawer}
                         onToggleSubtask={(subId) => void onToggleSubtask(subId)}
+                        onRenameSubtask={async (subId, nextTitle) => {
+                          try {
+                            await api.renameSubtask(subId, nextTitle);
+                            await onRefresh();
+                          } catch (err) {
+                            onReportError?.(err);
+                          }
+                        }}
                         onReorderSubtasks={(taskId, orderedIds) => void onReorderSubtasks(taskId, orderedIds)}
                         onDeleteSubtask={(subId) => void handleDeleteSubtaskWithUndo(task, subId)}
                         onChangeSubtaskDraft={(id, val) =>
@@ -2058,48 +2070,61 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                     <div className="flex items-center gap-1.5 min-w-0 flex-1">
                                       <button
                                         type="button"
-                                        onClick={() => void onToggleCompleteWithUndo(ut)}
-                                        className="w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors hover:border-[var(--fp-emerald)]"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void onToggleCompleteWithUndo(ut);
+                                        }}
+                                        className="fp-hit-target w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 transition-colors hover:border-[var(--fp-emerald)]"
                                         style={{ borderColor: 'var(--fp-border-strong)' }}
                                         title={isZh ? '标记完成' : 'Complete'}
+                                        aria-label={isZh ? `完成任务：${ut.title}` : `Complete task: ${ut.title}`}
                                       >
                                         <Check className="w-2.5 h-2.5 opacity-0 group-hover/upcoming:opacity-40" />
                                       </button>
-                                      {(ut.priority === 'P0' || ut.priority === 'P1') && (
-                                        <span
-                                          className={`shrink-0 rounded px-1 py-0.5 text-[11px] font-semibold leading-none ${PRIORITY_BADGE[ut.priority]}`}
-                                        >
-                                          {ut.priority}
-                                        </span>
-                                      )}
                                       <button
                                         type="button"
                                         onClick={() => openFutureTaskEditor(ut)}
-                                        className="truncate text-left hover:underline hover:text-[var(--fp-accent)] transition-colors"
-                                        style={{ color: 'var(--fp-text)' }}
-                                        title={isZh ? `${ut.title}（点击编辑）` : `${ut.title} (click to edit)`}
+                                        className="flex items-center gap-1.5 min-w-0 flex-1 text-left rounded-md py-0.5 hover:text-[var(--fp-accent)] transition-colors"
+                                        title={isZh ? `${ut.title}（点击编辑时间与优先级）` : `${ut.title} (click to edit)`}
                                       >
-                                        {ut.title}
+                                        {(ut.priority === 'P0' || ut.priority === 'P1') && (
+                                          <span
+                                            className={`shrink-0 rounded px-1 py-0.5 text-[10.5px] font-mono font-semibold leading-none ${PRIORITY_BADGE[ut.priority]}`}
+                                          >
+                                            {ut.priority}
+                                          </span>
+                                        )}
+                                        <span className="truncate" style={{ color: 'var(--fp-text)' }}>
+                                          {ut.title}
+                                        </span>
+                                        {timeLabel && (
+                                          <span
+                                            className="shrink-0 text-[11px] font-mono tabular-nums"
+                                            style={{ color: 'var(--fp-text-3)' }}
+                                          >
+                                            {timeLabel}
+                                          </span>
+                                        )}
+                                        {ut.estimatedMin && ut.estimatedMin > 0 && (
+                                          <span
+                                            className="shrink-0 rounded px-1 py-0.5 text-[10px] font-mono tabular-nums"
+                                            style={{ backgroundColor: 'var(--fp-card)', color: 'var(--fp-text-3)' }}
+                                          >
+                                            {formatMinutesCompact(ut.estimatedMin)}
+                                          </span>
+                                        )}
+                                        {ut.recurrence && (
+                                          <span
+                                            className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[11px] shrink-0"
+                                            style={{
+                                              backgroundColor: 'var(--fp-amber-soft)',
+                                              color: 'var(--fp-amber)',
+                                            }}
+                                          >
+                                            <Repeat className="w-2.5 h-2.5" />
+                                          </span>
+                                        )}
                                       </button>
-                                      {timeLabel && (
-                                        <span
-                                          className="shrink-0 text-[11px] font-mono tabular-nums"
-                                          style={{ color: 'var(--fp-text-3)' }}
-                                        >
-                                          {timeLabel}
-                                        </span>
-                                      )}
-                                      {ut.recurrence && (
-                                        <span
-                                          className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[11px] shrink-0"
-                                          style={{
-                                            backgroundColor: 'var(--fp-amber-soft)',
-                                            color: 'var(--fp-amber)',
-                                          }}
-                                        >
-                                          <Repeat className="w-2.5 h-2.5" />
-                                        </span>
-                                      )}
                                     </div>
                                     <div className="flex items-center gap-1 shrink-0">
                                       <button
@@ -2218,7 +2243,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               <button
                                 type="button"
                                 onClick={() => void handleCompleteLinked(ct)}
-                                className="shrink-0 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] opacity-0 group-hover/done:opacity-100 focus:opacity-100 hover:bg-[var(--fp-card)] transition-[opacity,background-color]"
+                                className="shrink-0 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] invisible opacity-0 group-hover/done:visible group-hover/done:opacity-100 focus-visible:visible focus-visible:opacity-100 hover:bg-[var(--fp-card)] transition-[opacity,background-color]"
                                 style={{ color: 'var(--fp-text-2)' }}
                                 title={t.restorePendingTitle}
                               >
@@ -2618,6 +2643,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             shortcutLabel={settings.shortcutQuickCapture}
             prefillRequest={inlinePrefill}
             onClose={() => setQuickCaptureOpen(false)}
+            onOpenBatchImport={() => {
+              setSettingsInitialSection('batchImport');
+              setShowSettings(true);
+            }}
             onCapture={async (payload) => {
               const created = await api.createTask({
                 title: payload.title,
@@ -2631,6 +2660,19 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               });
               if (created.scheduledDate > logicalToday) {
                 setUpcomingListOpen(true);
+                const timePart = formatDueTime(created.startAt ?? created.dueAt);
+                const datePart = created.scheduledDate.slice(5);
+                onPushUndo?.(
+                  'action',
+                  created.title,
+                  isZh
+                    ? `已安排 ${datePart}${timePart ? ` ${timePart}` : ''}「${created.title}」`
+                    : `Scheduled ${datePart}${timePart ? ` ${timePart}` : ''}: ${created.title}`,
+                  async () => {
+                    await api.softDeleteTask(created.id);
+                    await onRefresh();
+                  },
+                );
               }
               await onRefresh();
               if (payload.focusImmediately && created.scheduledDate === logicalToday) {

@@ -74,6 +74,7 @@ interface SettingsDrawerProps {
   onSimulateAiActivity?: () => void;
   onOpenQuickGuide?: () => void;
   activePreviewTaskTitle?: string;
+  initialSection?: 'batchImport';
 }
 
 type SettingsTab = 'appearance' | 'capsule' | 'reminders' | 'ai' | 'general';
@@ -352,10 +353,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onSimulateAiActivity,
   onOpenQuickGuide,
   activePreviewTaskTitle,
+  initialSection,
 }) => {
   const s = getMessages(locale).settings;
   const isZh = locale === 'zh-CN';
-  const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() => (initialSection === 'batchImport' ? 'general' : 'appearance'));
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightedAnchor, setHighlightedAnchor] = useState<string | null>(null);
   const contentScrollRef = useRef<HTMLDivElement>(null);
@@ -387,7 +389,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [selectedMcpIde, setSelectedMcpIde] = useState<McpIdeTarget>('claude');
   const [aiFeedback, setAiFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [aiAdvancedOpen, setAiAdvancedOpen] = useState(false);
-  const [batchImportOpen, setBatchImportOpen] = useState(false);
+  const [batchImportOpen, setBatchImportOpen] = useState(() => initialSection === 'batchImport');
   const [batchImportText, setBatchImportText] = useState('');
   const [batchIncludeCompleted, setBatchIncludeCompleted] = useState(false);
   const [batchImporting, setBatchImporting] = useState(false);

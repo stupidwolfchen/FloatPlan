@@ -2,13 +2,19 @@ import type { Priority, RecurrenceRule } from '../types';
 import { formatRecurrenceLabel, formatRecurrenceWithWeekday, resolveDateForWeekday } from './recurrence';
 import type { ResolvedLocale } from './i18n';
 
-export type ParsedTokenKind = 'priority' | 'duration' | 'date' | 'timeRange' | 'recurrence';
+export type ParsedTokenKind = 'priority' | 'duration' | 'date' | 'timeRange' | 'recurrence' | 'tag';
 
 export interface ParsedToken {
   id: string;
   kind: ParsedTokenKind;
   raw: string;
   label: string;
+}
+
+export interface AmbiguousDateOption {
+  label: string;
+  date: string;
+  dayOffset: number;
 }
 
 export interface ParsedTaskDraft {
@@ -22,8 +28,13 @@ export interface ParsedTaskDraft {
   isPastDueTime: boolean;
   suggestedTomorrowStartAt: string | null;
   suggestedTomorrowDueAt: string | null;
+  suggestedPostponedDate: string | null;
+  suggestedPostponedLabel: string | null;
   startTimeLabel: string | null;
   timeLabel: string | null;
+  tags: string[];
+  unrecognizedHints: string[];
+  ambiguousDateOptions?: AmbiguousDateOption[];
   tokens: ParsedToken[];
 }
 
@@ -135,7 +146,7 @@ export function removeTimeTokensFromInput(raw: string): string {
     ' ',
   );
   cleaned = cleaned.replace(
-    /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(下班前|下班|午休前|午休)(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])/g,
+    /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(下班前|下班后|下班|午休前|午休后|午休|晚饭后|午饭后)(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])/g,
     ' ',
   );
   cleaned = cleaned.replace(
@@ -356,6 +367,243 @@ function parseDurationToken(
   return { estimatedMin, cleaned, token: matchedToken };
 }
 
+
+const ZH_WEEKDAY_SHORT = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const EN_WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function formatDateChipLabel(ymd: string, locale: ResolvedLocale): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+  const wd = dt.getDay();
+  const mmdd = `${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  return locale === 'en' ? `${mmdd} ${EN_WEEKDAY_SHORT[wd]}` : `${mmdd} ${ZH_WEEKDAY_SHORT[wd]}`;
+}
+
+function addDaysToYmd(ymd: string, offset: number): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, (d || 1) + offset, 12, 0, 0, 0);
+  return formatLocalDate(dt);
+}
+
+function computeNextPostponedOffset(baseDate: Date, recurrence: RecurrenceRule | null): number {
+  if (recurrence === 'weekdays') {
+    let offset = 1;
+    while (offset <= 7) {
+      const candidate = new Date(
+        baseDate.getFullYear(),
+        baseDate.getMonth(),
+        baseDate.getDate() + offset,
+        12,
+        0,
+        0,
+        0,
+      );
+      const day = candidate.getDay();
+      if (day >= 1 && day <= 5) return offset;
+      offset += 1;
+    }
+  }
+  return 1;
+}
+
+function formatPostponedLabel(targetDate: Date, offset: number, locale: ResolvedLocale): string {
+  const ymd = formatLocalDate(targetDate);
+  const mmdd = ymd.slice(5);
+  if (offset === 1) {
+    return locale === 'en' ? `Tomorrow (${mmdd})` : `明天 (${mmdd})`;
+  }
+  const wd = targetDate.getDay();
+  return locale === 'en'
+    ? `Next ${EN_WEEKDAY_SHORT[wd]} (${mmdd})`
+    : `下${ZH_WEEKDAY_SHORT[wd]} (${mmdd})`;
+}
+
+function parseTagTokens(
+  raw: string,
+  ignoredTokens?: ReadonlySet<string>,
+): { tags: string[]; cleaned: string; tokens: ParsedToken[] } {
+  const tags: string[] = [];
+  const tokens: ParsedToken[] = [];
+  const cleaned = raw.replace(
+    /(?:^|(?<=\s))(#[一-鿿A-Za-z0-9_-]{1,24})(?=\s|$|[，。、！？,.;!?])/g,
+    (full, tagRaw: string) => {
+      const tokenId = `tag:${tagRaw}`;
+      if (ignoredTokens?.has(tokenId)) {
+        return full;
+      }
+      if (!tags.includes(tagRaw)) {
+        tags.push(tagRaw);
+        tokens.push({
+          id: tokenId,
+          kind: 'tag',
+          raw: tagRaw,
+          label: tagRaw,
+        });
+      }
+      return ' ';
+    },
+  );
+  return { tags, cleaned, tokens };
+}
+
+function parseRelativeTimeToken(
+  raw: string,
+  now: Date,
+  logicalToday: string,
+  ignoredTokens?: ReadonlySet<string>,
+): {
+  cleaned: string;
+  dayOffset: number | null;
+  targetHours: number | null;
+  targetMinutes: number | null;
+  token: ParsedToken | null;
+} {
+  let dayOffset: number | null = null;
+  let targetHours: number | null = null;
+  let targetMinutes: number | null = null;
+  let token: ParsedToken | null = null;
+
+  const applyOffsetMinutes = (tokenRaw: string, mins: number) => {
+    const target = new Date(now.getTime() + mins * 60_000);
+    const targetYmd = formatLocalDate(target);
+    const [ly, lm, ld] = logicalToday.split('-').map(Number);
+    const [ty, tm, td] = targetYmd.split('-').map(Number);
+    const a = new Date(ly, (lm || 1) - 1, ld || 1, 12, 0, 0, 0);
+    const b = new Date(ty, (tm || 1) - 1, td || 1, 12, 0, 0, 0);
+    dayOffset = Math.round((b.getTime() - a.getTime()) / 86_400_000);
+    targetHours = target.getHours();
+    targetMinutes = target.getMinutes();
+    const hhStr = String(targetHours).padStart(2, '0');
+    const mmStr = String(targetMinutes).padStart(2, '0');
+    token = {
+      id: `timeRange:${tokenRaw}`,
+      kind: 'timeRange',
+      raw: tokenRaw,
+      label: dayOffset > 0 ? `${targetYmd.slice(5)} ${hhStr}:${mmStr}` : `${hhStr}:${mmStr}`,
+    };
+  };
+
+  let cleaned = raw.replace(
+    /(?:^|(?<=\s)|(?<=[一-鿿]))(半小时后|半个小时后|一刻钟后)(?=\s|$|[一-鿿，。、！？,.;!?])/g,
+    (full, kw: string) => {
+      if (ignoredTokens?.has(`timeRange:${kw}`)) return full;
+      const mins = kw === '一刻钟后' ? 15 : 30;
+      applyOffsetMinutes(kw, mins);
+      return ' ';
+    },
+  );
+
+  if (!token) {
+    cleaned = cleaned.replace(
+      /(?:^|(?<=\s)|(?<=[一-鿿]))((\d+(?:\.\d+)?)\s*(?:个小时后|小时后|分钟后|分后)|in\s+(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h|minutes?|mins?|m))(?=\s|$|[一-鿿，。、！？,.;!?])/gi,
+      (full, tokenRaw: string, zhNum: string | undefined, enNum: string | undefined) => {
+        if (ignoredTokens?.has(`timeRange:${tokenRaw}`)) return full;
+        const val = parseFloat(zhNum ?? enNum ?? '');
+        if (!Number.isFinite(val) || val <= 0 || val > 720) return full;
+        const isHour = /小时|hour|hr|h/i.test(tokenRaw);
+        const mins = Math.round(isHour ? val * 60 : val);
+        if (mins <= 0) return full;
+        applyOffsetMinutes(tokenRaw, mins);
+        return ' ';
+      },
+    );
+  }
+
+  return { cleaned, dayOffset, targetHours, targetMinutes, token };
+}
+
+function parseAbsoluteDateToken(
+  raw: string,
+  logicalToday: string,
+  locale: ResolvedLocale,
+  ignoredTokens?: ReadonlySet<string>,
+): { cleaned: string; dayOffset: number | null; token: ParsedToken | null } {
+  let dayOffset: number | null = null;
+  let token: ParsedToken | null = null;
+  const [ly, lm, ld] = logicalToday.split('-').map(Number);
+  const todayNoon = new Date(ly, (lm || 1) - 1, ld || 1, 12, 0, 0, 0);
+
+  const resolveMonthDay = (month: number, day: number): { ymd: string; offset: number } | null => {
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    let year = ly;
+    let candidate = new Date(year, month - 1, day, 12, 0, 0, 0);
+    // Validate real calendar date (reject e.g. Feb 30)
+    if (candidate.getMonth() !== month - 1 || candidate.getDate() !== day) {
+      return null;
+    }
+    if (candidate.getTime() < todayNoon.getTime()) {
+      year += 1;
+      candidate = new Date(year, month - 1, day, 12, 0, 0, 0);
+      if (candidate.getMonth() !== month - 1 || candidate.getDate() !== day) {
+        return null;
+      }
+    }
+    const offset = Math.round((candidate.getTime() - todayNoon.getTime()) / 86_400_000);
+    return { ymd: formatLocalDate(candidate), offset };
+  };
+
+  let cleaned = raw.replace(
+    /(?:^|(?<=\s)|(?<=[一-鿿]))((\d{1,2})月(\d{1,2})[日号](?:之前|前)?)(?=\s|$|[一-鿿，。、！？,.;!?])/g,
+    (full, tokenRaw: string, mStr: string, dStr: string) => {
+      const tokenId = `date:${tokenRaw}`;
+      if (ignoredTokens?.has(tokenId)) return full;
+      const resolved = resolveMonthDay(parseInt(mStr, 10), parseInt(dStr, 10));
+      if (!resolved) return full;
+      dayOffset = resolved.offset;
+      token = {
+        id: tokenId,
+        kind: 'date',
+        raw: tokenRaw,
+        label: formatDateChipLabel(resolved.ymd, locale),
+      };
+      return ' ';
+    },
+  );
+
+  if (!token) {
+    cleaned = cleaned.replace(
+      /(?:^|(?<=\s))(?<![\d:-])((\d{1,2})[-/](\d{1,2}))(?=\s|$|[一-鿿，。、！？,.;!?])(?![\d:-])/g,
+      (full, tokenRaw: string, mStr: string, dStr: string) => {
+        const tokenId = `date:${tokenRaw}`;
+        if (ignoredTokens?.has(tokenId)) return full;
+        const resolved = resolveMonthDay(parseInt(mStr, 10), parseInt(dStr, 10));
+        if (!resolved) return full;
+        dayOffset = resolved.offset;
+        token = {
+          id: tokenId,
+          kind: 'date',
+          raw: tokenRaw,
+          label: formatDateChipLabel(resolved.ymd, locale),
+        };
+        return ' ';
+      },
+    );
+  }
+
+  return { cleaned, dayOffset, token };
+}
+
+function detectUnrecognizedTimeHints(remainingText: string, ignoredTokens?: ReadonlySet<string>): string[] {
+  const hints: string[] = [];
+  const patterns = [
+    /\d{1,2}月\d{1,2}[日号]?/g,
+    /(?:本周末|下周末|周末|月底|月初|下个月|下月|年底|明年初|明年)/g,
+  ];
+  for (const pat of patterns) {
+    let m: RegExpExecArray | null;
+    while ((m = pat.exec(remainingText)) !== null) {
+      const phrase = m[0];
+      if (ignoredTokens?.has(`date:${phrase}`) || ignoredTokens?.has(`timeRange:${phrase}`)) {
+        continue;
+      }
+      if (!hints.includes(phrase)) {
+        hints.push(phrase);
+      }
+    }
+  }
+  return hints;
+}
+
 export function parseQuickCaptureInput(
   rawInput: string,
   now: Date = new Date(),
@@ -383,6 +631,13 @@ export function parseQuickCaptureInput(
   text = afterRecurrence;
   if (recToken) tokens.push(recToken);
 
+  const { tags, cleaned: afterTags, tokens: tagTokens } = parseTagTokens(text, ignoredTokens);
+  text = afterTags;
+  for (const tTok of tagTokens) tokens.push(tTok);
+
+  const relTime = parseRelativeTimeToken(text, now, logicalToday, ignoredTokens);
+  text = relTime.cleaned;
+
   const {
     estimatedMin: explicitEstimatedMin,
     cleaned: afterDuration,
@@ -391,9 +646,10 @@ export function parseQuickCaptureInput(
   text = afterDuration;
   if (durToken) tokens.push(durToken);
 
-  let dayOffset = 0;
+  let dayOffset = relTime.dayOffset ?? 0;
   let defaultPeriodHours: number | null = null;
   let dateToken: ParsedToken | null = null;
+  let ambiguousDateOptions: AmbiguousDateOption[] | undefined = undefined;
 
   text = text.replace(
     /(?:(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(?<![每上])((?:下周|下星期|本周|这周|周|星期)([一二三四五六日天])(?:之前|前)?)(?=\s|\d|$|[\u4e00-\u9fff，。、！？,.;!?])|(?:^|(?<=\s))(next\s+(mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?))(?=\s|\d|$|[.,!?;:]))/gi,
@@ -417,22 +673,48 @@ export function parseQuickCaptureInput(
           : undefined;
       if (wd === undefined) return full;
       const isNextWeek = kw.startsWith('下') || kw.toLowerCase().startsWith('next');
+      const isExplicitThisWeek = kw.startsWith('本') || kw.startsWith('这');
       dayOffset = isNextWeek
         ? computeNextWeekDayOffset(logicalToday, wd)
         : computeNearestWeekdayOffset(logicalToday, wd);
+      const resolvedYmd = addDaysToYmd(logicalToday, dayOffset);
+      if (!isNextWeek && !isExplicitThisWeek && dayOffset === 0) {
+        const nextWeekYmd = addDaysToYmd(logicalToday, 7);
+        ambiguousDateOptions = [
+          {
+            label: locale === 'en' ? `Today (${formatDateChipLabel(resolvedYmd, locale)})` : `今天 (${formatDateChipLabel(resolvedYmd, locale)})`,
+            date: resolvedYmd,
+            dayOffset: 0,
+          },
+          {
+            label: locale === 'en' ? `Next wk (${formatDateChipLabel(nextWeekYmd, locale)})` : `下${ZH_WEEKDAY_SHORT[wd]} (${nextWeekYmd.slice(5)})`,
+            date: nextWeekYmd,
+            dayOffset: 7,
+          },
+        ];
+      }
       dateToken = {
         id: tokenId,
         kind: 'date',
         raw: kw,
-        label: kw,
+        label: formatDateChipLabel(resolvedYmd, locale),
       };
       return ' ';
     },
   );
 
   if (!dateToken) {
+    const absDate = parseAbsoluteDateToken(text, logicalToday, locale, ignoredTokens);
+    if (absDate.token && absDate.dayOffset !== null) {
+      text = absDate.cleaned;
+      dayOffset = absDate.dayOffset;
+      dateToken = absDate.token;
+    }
+  }
+
+  if (!dateToken) {
     text = text.replace(
-      /(?:(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(明天早上|明天上午|明天下午(?!\d)|明天晚上(?!\d)|明早|明晚|今早|今晚|今天|今日|明天|明日|后天)(?=\s|\d|$|[\u4e00-\u9fff，。、！？,.;!?])|(?:^|(?<=\s))(today|tomorrow)(?=\s|$|[.,!?;:]))/gi,
+      /(?:(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(明天早上|明天上午|明天下午(?!\d)|明天晚上(?!\d)|明早|明晚|今早|今晚|今天|今日|明天|明日|大后天|后天)(?=\s|\d|$|[\u4e00-\u9fff，。、！？,.;!?])|(?:^|(?<=\s))(today|tomorrow)(?=\s|$|[.,!?;:]))/gi,
       (full, zhKw: string | undefined, enKw: string | undefined) => {
         const kw = zhKw ?? enKw;
         if (!kw) return full;
@@ -458,16 +740,19 @@ export function parseQuickCaptureInput(
           defaultPeriodHours = 21;
         } else if (lower === '明天' || lower === '明日' || lower === 'tomorrow') {
           dayOffset = 1;
+        } else if (lower === '大后天') {
+          dayOffset = 3;
         } else if (lower === '后天') {
           dayOffset = 2;
         } else {
           dayOffset = 0;
         }
+        const resolvedYmd = addDaysToYmd(logicalToday, dayOffset);
         dateToken = {
           id: tokenId,
           kind: 'date',
           raw: kw,
-          label: kw,
+          label: dayOffset > 0 ? formatDateChipLabel(resolvedYmd, locale) : kw,
         };
         return ' ';
       },
@@ -480,9 +765,9 @@ export function parseQuickCaptureInput(
 
   let startHours: number | null = null;
   let startMinutes: number | null = null;
-  let targetHours: number | null = null;
-  let targetMinutes: number | null = null;
-  let timeToken: ParsedToken | null = null;
+  let targetHours: number | null = relTime.targetHours;
+  let targetMinutes: number | null = relTime.targetMinutes;
+  let timeToken: ParsedToken | null = relTime.token;
 
   // Parse time ranges (e.g. 14:00-16:00, 14:00~16:00, 14:00至16:00) before single time tokens
   text = text.replace(
@@ -506,9 +791,9 @@ export function parseQuickCaptureInput(
     },
   );
 
-  if (startHours === null) {
+  if (startHours === null && relTime.token === null) {
     text = text.replace(
-      /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(下班前|下班|午休前|午休)(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])/g,
+      /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))(下班前|下班后|下班|午休前|午休后|午休|晚饭后|午饭后)(?=\s|$|[\u4e00-\u9fff，。、！？,.;!?])/g,
       (full, kw: string) => {
         const tokenId = `timeRange:${kw}`;
         if (ignoredTokens?.has(tokenId)) {
@@ -517,9 +802,21 @@ export function parseQuickCaptureInput(
         if (kw === '下班前' || kw === '下班') {
           targetHours = 18;
           targetMinutes = 0;
+        } else if (kw === '下班后') {
+          targetHours = 19;
+          targetMinutes = 0;
         } else if (kw === '午休前') {
           targetHours = 12;
           targetMinutes = 0;
+        } else if (kw === '午休后') {
+          targetHours = 13;
+          targetMinutes = 30;
+        } else if (kw === '午饭后') {
+          targetHours = 13;
+          targetMinutes = 0;
+        } else if (kw === '晚饭后') {
+          targetHours = 19;
+          targetMinutes = 30;
         } else if (kw === '午休') {
           targetHours = 12;
           targetMinutes = 30;
@@ -620,6 +917,8 @@ export function parseQuickCaptureInput(
   let isPastDueTime = false;
   let suggestedTomorrowStartAt: string | null = null;
   let suggestedTomorrowDueAt: string | null = null;
+  let suggestedPostponedDate: string | null = null;
+  let suggestedPostponedLabel: string | null = null;
   let startTimeLabel: string | null = null;
   let timeLabel: string | null = null;
 
@@ -668,13 +967,16 @@ export function parseQuickCaptureInput(
 
     if (dayOffset === 0 && end.getTime() < now.getTime()) {
       isPastDueTime = true;
-      const tomorrowStart = new Date(start.getTime());
-      tomorrowStart.setDate(tomorrowStart.getDate() + 1);
-      suggestedTomorrowStartAt = tomorrowStart.toISOString();
+      const postponeOffset = computeNextPostponedOffset(baseDate, recurrence);
+      const nextStart = new Date(start.getTime());
+      nextStart.setDate(nextStart.getDate() + postponeOffset);
+      suggestedTomorrowStartAt = nextStart.toISOString();
 
-      const tomorrowEnd = new Date(end.getTime());
-      tomorrowEnd.setDate(tomorrowEnd.getDate() + 1);
-      suggestedTomorrowDueAt = tomorrowEnd.toISOString();
+      const nextEnd = new Date(end.getTime());
+      nextEnd.setDate(nextEnd.getDate() + postponeOffset);
+      suggestedTomorrowDueAt = nextEnd.toISOString();
+      suggestedPostponedDate = formatLocalDate(nextStart);
+      suggestedPostponedLabel = formatPostponedLabel(nextStart, postponeOffset, locale);
     }
   } else if (targetHours !== null && targetMinutes !== null) {
     const due = new Date(
@@ -693,13 +995,17 @@ export function parseQuickCaptureInput(
 
     if (dayOffset === 0 && due.getTime() < now.getTime()) {
       isPastDueTime = true;
-      const tomorrow = new Date(due.getTime());
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      suggestedTomorrowDueAt = tomorrow.toISOString();
+      const postponeOffset = computeNextPostponedOffset(baseDate, recurrence);
+      const nextDue = new Date(due.getTime());
+      nextDue.setDate(nextDue.getDate() + postponeOffset);
+      suggestedTomorrowDueAt = nextDue.toISOString();
+      suggestedPostponedDate = formatLocalDate(nextDue);
+      suggestedPostponedLabel = formatPostponedLabel(nextDue, postponeOffset, locale);
     }
   }
 
   const title = text.replace(/\s+/g, ' ').trim();
+  const unrecognizedHints = detectUnrecognizedTimeHints(title, ignoredTokens);
 
   return {
     title,
@@ -712,8 +1018,13 @@ export function parseQuickCaptureInput(
     isPastDueTime,
     suggestedTomorrowStartAt,
     suggestedTomorrowDueAt,
+    suggestedPostponedDate,
+    suggestedPostponedLabel,
     startTimeLabel,
     timeLabel,
+    tags,
+    unrecognizedHints,
+    ambiguousDateOptions,
     tokens,
   };
 }

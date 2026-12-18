@@ -195,9 +195,49 @@ function looksLikeCsv(raw: string): boolean {
   return firstRow.some((cell) => CSV_TITLE_HEADERS.has(cell.trim().toLowerCase()));
 }
 
+function stripListPrefix(raw: string): { body: string; completed: boolean } {
+  let body = raw.trim();
+  let completed = false;
+
+  // Match Markdown / plain checkboxes with flexible spacing:
+  // "- [ ] foo", "- [] foo", "-[ ] foo", "- [ ]foo", "[ ] foo", "1. [x] foo"
+  const checkboxMatch = body.match(/^(?:(?:[-*+•·]|\d+[.)、])\s*)?\[\s*([xX✓✔])?\s*\]\s*(.*)$/);
+  if (checkboxMatch) {
+    completed = Boolean(checkboxMatch[1]);
+    body = checkboxMatch[2].trim();
+    return { body, completed };
+  }
+
+  // Match Unicode checkboxes: ☐ / ☑ / ✅ / ✓
+  const unicodeCheckMatch = body.match(/^([☐☑✅✓✔])\s*(.*)$/);
+  if (unicodeCheckMatch) {
+    completed = unicodeCheckMatch[1] !== '☐';
+    body = unicodeCheckMatch[2].trim();
+    return { body, completed };
+  }
+
+  // Match bullet or numbered list prefix: "- foo", "* foo", "1. foo", "1、foo"
+  const bulletMatch = body.match(/^(?:[-*+•·]|\d+[.)、])\s+(.*)$/);
+  if (bulletMatch) {
+    body = bulletMatch[1].trim();
+  }
+
+  return { body, completed };
+}
+
+function mergeTagsIntoNotes(notes: string | null, tags: string[]): string | null {
+  if (!tags.length) return notes;
+  const tagText = tags.join(' ');
+  if (!notes) return tagText;
+  return notes.includes(tagText) ? notes : `${notes}
+${tagText}`;
+}
+
 function looksLikeMarkdown(raw: string): boolean {
   const lines = raw.split(/\r?\n/);
-  return lines.some((l) => /^\s*(?:[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|#+\s+|\d+\.\s+)/.test(l));
+  return lines.some((l) =>
+    /^\s*(?:(?:[-*+]\s*)?\[\s*[xX✓✔]?\s*\]|[-*+]\s+|#+\s+|\d+[.)、]\s+|[☐☑✅])/.test(l),
+  );
 }
 
 function parseFromCsv(raw: string, opts: BatchImportOptions): BatchImportParseResult {
@@ -220,7 +260,8 @@ function parseFromCsv(raw: string, opts: BatchImportOptions): BatchImportParseRe
 
   for (let i = 1; i < rows.length; i += 1) {
     const r = rows[i];
-    const rawTitle = (r[effectiveTitleIdx] ?? '').trim();
+    const strippedCsv = stripListPrefix(r[effectiveTitleIdx] ?? '');
+    const rawTitle = strippedCsv.body;
     if (!rawTitle) continue;
 
     const completed = statusIdx >= 0 ? isCompletedValue(r[statusIdx]) : false;
@@ -248,7 +289,7 @@ function parseFromCsv(raw: string, opts: BatchImportOptions): BatchImportParseRe
       dueAt: parsed.dueAt,
       scheduledDate: csvDate ?? (parsed.scheduledDate || opts.logicalToday),
       recurrence: parsed.recurrence,
-      notes: csvNotes,
+      notes: mergeTagsIntoNotes(csvNotes, parsed.tags),
       subtasks: [],
       completed,
     });
@@ -283,19 +324,9 @@ function parseFromLines(
     const indentMatch = line.match(/^(\s*)/);
     const indentLen = indentMatch ? indentMatch[1].replace(/\t/g, '  ').length : 0;
 
-    let body = line.trim();
-    let completed = false;
-
-    const checkboxMatch = body.match(/^(?:[-*+]|\d+\.)\s+\[([ xX])\]\s+(.*)$/);
-    if (checkboxMatch) {
-      completed = checkboxMatch[1].toLowerCase() === 'x';
-      body = checkboxMatch[2].trim();
-    } else {
-      const bulletMatch = body.match(/^(?:[-*+•·]|\d+[.)、])\s+(.*)$/);
-      if (bulletMatch) {
-        body = bulletMatch[1].trim();
-      }
-    }
+    const stripped = stripListPrefix(line);
+    const body = stripped.body;
+    const completed = stripped.completed;
 
     if (!body) continue;
 
@@ -330,7 +361,7 @@ function parseFromLines(
       dueAt: parsed.dueAt,
       scheduledDate: parsed.scheduledDate || opts.logicalToday,
       recurrence: parsed.recurrence,
-      notes: null,
+      notes: mergeTagsIntoNotes(null, parsed.tags),
       subtasks: [],
       completed,
     });

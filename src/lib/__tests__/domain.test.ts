@@ -165,6 +165,57 @@ describe('NLP quick capture parser', () => {
     expect(removeTimeTokensFromInput('接口联调 14:00-16:00')).toBe('接口联调');
   });
 
+
+  it('handles #51 weekday past-due postponement skipping weekends and #52 absolute/relative dates, tags, suffixes & hints', () => {
+    // 2026-12-18 is Friday 14:00
+    const friday = new Date(2026, 11, 18, 14, 0, 0);
+
+    // #51: weekday recurrence past time skips Saturday/Sunday -> Monday 2026-12-21
+    const standup = parseQuickCaptureInput('工作日早上9点站会', friday, 4, 'zh-CN');
+    expect(standup.title).toBe('站会');
+    expect(standup.recurrence).toBe('weekdays');
+    expect(standup.isPastDueTime).toBe(true);
+    expect(standup.suggestedPostponedDate).toBe('2026-12-21');
+    expect(standup.suggestedPostponedLabel).toContain('12-21');
+
+    // #52: absolute date
+    const rent = parseQuickCaptureInput('12月25日交房租', friday, 4, 'zh-CN');
+    expect(rent.title).toBe('交房租');
+    expect(rent.scheduledDate).toBe('2026-12-25');
+    expect(rent.tokens.some((t) => t.kind === 'date' && t.label.includes('12-25'))).toBe(true);
+
+    // #52: relative time ("2小时后") should set dueAt +2h and NOT be misparsed as duration
+    const water = parseQuickCaptureInput('2小时后提醒我喝水', friday, 4, 'zh-CN');
+    expect(water.title).toBe('提醒我喝水');
+    expect(water.estimatedMin).toBeNull();
+    expect(water.timeLabel).toBe('16:00');
+    expect(new Date(water.dueAt!).getHours()).toBe(16);
+
+    // #52: #tag structured parsing + decimal hours
+    const proposal = parseQuickCaptureInput('写方案 1.5h #工作', friday, 4, 'zh-CN');
+    expect(proposal.title).toBe('写方案');
+    expect(proposal.estimatedMin).toBe(90);
+    expect(proposal.tags).toEqual(['#工作']);
+    expect(proposal.tokens.some((t) => t.kind === 'tag' && t.label === '#工作')).toBe(true);
+
+    // #52: clean stripping of 午休后
+    const lunchAfter = parseQuickCaptureInput('午休后开会 P2', friday, 4, 'zh-CN');
+    expect(lunchAfter.title).toBe('开会');
+    expect(lunchAfter.timeLabel).toBe('13:30');
+
+    // #52: ambiguous bare weekday on same day offers 2 choices
+    const ambigFri = parseQuickCaptureInput('周五开会', friday, 4, 'zh-CN');
+    expect(ambigFri.ambiguousDateOptions).toHaveLength(2);
+    expect(ambigFri.ambiguousDateOptions?.[0].date).toBe('2026-12-18');
+    expect(ambigFri.ambiguousDateOptions?.[1].date).toBe('2026-12-25');
+
+    // #52: unrecognized time expressions surface hints instead of silent drop
+    const unrec = parseQuickCaptureInput('月底整理发票', friday, 4, 'zh-CN');
+    expect(unrec.unrecognizedHints).toContain('月底');
+    const invalidDate = parseQuickCaptureInput('2月30日交房租', friday, 4, 'zh-CN');
+    expect(invalidDate.unrecognizedHints).toContain('2月30日');
+  });
+
   it('respects 04:00 logical rollover boundary', () => {
     const lateNight = new Date(2026, 11, 7, 2, 30, 0);
     expect(getLogicalDateString(lateNight, 4)).toBe('2026-12-06');

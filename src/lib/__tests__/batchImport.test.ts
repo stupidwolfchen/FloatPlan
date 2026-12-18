@@ -75,4 +75,21 @@ describe('parseBatchImportText', () => {
     expect(res.tasks[1].scheduledDate).toBe('2026-12-19');
     expect(res.tasks[1].estimatedMin).toBe(60);
   });
+
+  it('strips all checkbox/bullet variants consistently in both Markdown and CSV (#57)', () => {
+    const raw = [
+      '- [ ] 导入甲',
+      '- [] 导入乙',
+      '-[ ] 导入丙',
+      '[ ] 导入丁',
+      '☐ 导入戊 #工作',
+    ].join('\n');
+    const res = parseBatchImportText(raw, { logicalToday: '2026-12-17', now: FIXED_NOW });
+    expect(res.tasks.map((t) => t.title)).toEqual(['导入甲', '导入乙', '导入丙', '导入丁', '导入戊']);
+    expect(res.tasks[4].notes).toBe('#工作');
+
+    const csv = ['Title,Priority', '"- [ ] 导入己",P1'].join('\n');
+    const csvRes = parseBatchImportText(csv, { logicalToday: '2026-12-17', now: FIXED_NOW });
+    expect(csvRes.tasks[0].title).toBe('导入己');
+  });
 });

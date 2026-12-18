@@ -1945,6 +1945,20 @@ impl Database {
         Ok(sub)
     }
 
+    pub fn rename_subtask(&self, subtask_id: &str, title: &str) -> Result<(), String> {
+        let trimmed = title.trim();
+        if trimmed.is_empty() {
+            return Err("subtask title cannot be empty".to_string());
+        }
+        self.conn
+            .execute(
+                "UPDATE subtasks SET title = ?1 WHERE id = ?2",
+                params![trimmed, subtask_id],
+            )
+            .map_err(|e| format!("rename subtask: {e}"))?;
+        Ok(())
+    }
+
     pub fn delete_subtask(&self, subtask_id: &str) -> Result<(), String> {
         self.conn
             .execute("DELETE FROM subtasks WHERE id = ?1", params![subtask_id])
