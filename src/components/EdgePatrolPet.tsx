@@ -7,6 +7,7 @@ import {
   computePatrolStep,
   pickNextPetAction,
   resolvePauseDurationMs,
+  resolvePetBubblePlacement,
   type PetMicroAction,
 } from '../lib/petMotion';
 import { CompanionPetButton } from './CompanionPet';
@@ -106,6 +107,24 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
           setAction('ai_flag');
           timerId = window.setTimeout(runWalkCycle, 2400);
         }, step.durationMs + 80);
+        return;
+      }
+
+      // Paused / sleepy state: breathe, nap & occasionally yawn/stretch in place so it never looks frozen (#81)
+      if (curMood === 'paused' || curMood === 'sleepy') {
+        const nextRestAct = pickNextPetAction({
+          prevAction: actionRef.current,
+          mood: curMood,
+          activity,
+          focusedSec: focusedSecRef.current,
+        });
+        setAction(nextRestAct);
+        const restMs = resolvePauseDurationMs({
+          mood: curMood,
+          activity,
+          focusedSec: focusedSecRef.current,
+        });
+        timerId = window.setTimeout(runWalkCycle, restMs);
         return;
       }
 
@@ -239,6 +258,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
             focusedSec={focusedSec}
             showBubble
             bubbleAlign="right"
+            bubblePlacement={resolvePetBubblePlacement({ petPct: posPct, surface: 'viewport' })}
             quiet={quiet}
             onOpenSettings={onOpenSettings}
             onInteractChange={setInteracting}
@@ -253,7 +273,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
   return (
     <div
       data-pet-rail={surface}
-      className="pointer-events-none absolute left-4 right-4 bottom-full h-0 z-20 overflow-visible"
+      className="pointer-events-none absolute left-4 right-4 bottom-full h-0 z-30 overflow-visible"
     >
       {/* Subtle ripple trail along the capsule top border */}
       {surface === 'capsule' && (
@@ -269,7 +289,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
         />
       )}
       <div
-        className="pointer-events-auto absolute bottom-[-3px] -translate-x-1/2"
+        className="pointer-events-auto absolute bottom-[-1px] -translate-x-1/2"
         style={{
           left: `${posPct}%`,
           transition: interacting
@@ -288,7 +308,8 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
           petName={petName}
           focusedSec={focusedSec}
           showBubble
-          bubbleAlign={posPct > 55 ? 'right' : 'left'}
+          bubbleAlign={posPct > 52 ? 'right' : 'left'}
+          bubblePlacement={resolvePetBubblePlacement({ petPct: posPct, surface })}
           quiet={quiet}
           onOpenSettings={onOpenSettings}
           onInteractChange={setInteracting}

@@ -1034,7 +1034,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     <div
       className="relative h-full w-full min-w-[392px] min-h-[520px] p-1 bg-transparent flex flex-col"
       style={{
-        paddingTop: panelEdgePatrolActive ? `${Math.max(24, Math.round(panelPetSizePx * 0.88))}px` : undefined,
+        paddingTop: panelEdgePatrolActive ? `${panelPetSizePx + 8}px` : undefined,
       }}
     >
       <div className="relative flex-1 min-h-0 w-full overflow-visible">
@@ -1069,7 +1069,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         )}
         <div
           id="fp-main-panel-card"
-          className="relative h-full w-full rounded-[22px] glass-surface p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter"
+          className="relative z-10 h-full w-full rounded-[22px] glass-surface p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter"
         >
         {petMode !== 'off' && !presentationDnd && !reduceMotion && petActivity === 'roam' && (
           <EdgePatrolPet

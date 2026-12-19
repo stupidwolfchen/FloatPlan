@@ -1891,7 +1891,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         style={{
           marginTop:
             petMode === 'both' && !presentationDnd && !prefersReducedMotion && !reduceMotion && petActivity !== 'quiet'
-              ? `${Math.max(18, Math.round(resolvePetSizePx(petSize, 'capsule') * 0.85))}px`
+              ? `${resolvePetSizePx(petSize, 'capsule') + 6}px`
               : undefined,
         }}
       >
@@ -2651,7 +2651,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       style={{
         maxWidth: `${sizeSpec.width}px`,
         marginTop: capsuleEdgePatrolActive
-          ? `${Math.max(18, Math.round(resolvePetSizePx(petSize, 'capsule') * 0.85))}px`
+          ? `${resolvePetSizePx(petSize, 'capsule') + 6}px`
           : undefined,
       }}
     >

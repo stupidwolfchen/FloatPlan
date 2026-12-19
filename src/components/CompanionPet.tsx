@@ -16,6 +16,7 @@ import {
   PET_LONG_PRESS_MS,
   PET_MANUAL_FEED_COOLDOWN_MS,
   shouldCancelLongPressOnMove,
+  type PetBubblePlacement,
   type PetMicroAction,
 } from '../lib/petMotion';
 
@@ -933,12 +934,12 @@ export interface PetVisualProps {
 const MOOD_ANIM_CLASS: Record<PetMood, string> = {
   idle: 'fp-pet-float',
   focusing: 'fp-pet-focus',
-  paused: 'fp-pet-stretch',
+  paused: 'fp-pet-nap',
   overdue: 'fp-pet-float',
   ai_waiting: 'fp-pet-float',
-  celebrating: 'fp-pet-hop',
+  celebrating: 'fp-pet-celebrate-hop',
   reminder: 'fp-pet-wiggle',
-  sleepy: 'fp-pet-sleep',
+  sleepy: 'fp-pet-nap',
   petted: 'fp-pet-petted',
   feeding: 'fp-pet-feed',
 };
@@ -948,10 +949,73 @@ const ACTION_ANIM_CLASS: Partial<Record<PetMicroAction, string>> = {
   sit: 'fp-pet-sit',
   yawn: 'fp-pet-yawn',
   stretch: 'fp-pet-stretch',
-  hop: 'fp-pet-hop',
+  hop: 'fp-pet-celebrate-hop',
   peek: 'fp-pet-peek',
   spin: 'fp-pet-spin',
-  nap: 'fp-pet-sleep',
+  wave: 'fp-pet-wave',
+  nap: 'fp-pet-nap',
+};
+
+/** Visible ripple expansion + heart/star burst overlay on task completion (#81). */
+const CelebrationBurstOverlay: React.FC<{ active: boolean; quiet?: boolean }> = ({ active, quiet }) => {
+  if (!active || quiet) return null;
+  return (
+    <g pointerEvents="none" aria-hidden="true">
+      <circle
+        cx="50"
+        cy="54"
+        r="34"
+        fill="none"
+        stroke="#34D399"
+        strokeWidth="3.5"
+        className="fp-pet-celebrate-ring"
+      />
+      <circle
+        cx="50"
+        cy="54"
+        r="24"
+        fill="none"
+        stroke="#FBBF24"
+        strokeWidth="2.8"
+        className="fp-pet-celebrate-ring"
+        style={{ animationDelay: '0.24s' }}
+      />
+      <path
+        className="fp-pet-celebrate-particle"
+        style={{ ['--px' as string]: '-26px', ['--py' as string]: '-28px' } as React.CSSProperties}
+        d="M28 24 C28 20.5 23.8 19 22.3 22 C20.8 19 16.6 20.5 16.6 24 C16.6 28 22.3 31.8 22.3 31.8 C22.3 31.8 28 28 28 24 Z"
+        fill="#FB7185"
+      />
+      <path
+        className="fp-pet-celebrate-particle"
+        style={{ ['--px' as string]: '26px', ['--py' as string]: '-30px', animationDelay: '0.14s' } as React.CSSProperties}
+        d="M83 22 C83 18.5 78.8 17 77.3 20 C75.8 17 71.6 18.5 71.6 22 C71.6 26 77.3 29.8 77.3 29.8 C77.3 29.8 83 26 83 22 Z"
+        fill="#F43F5E"
+      />
+      <polygon
+        className="fp-pet-celebrate-particle"
+        style={{ ['--px' as string]: '0px', ['--py' as string]: '-34px', animationDelay: '0.08s' } as React.CSSProperties}
+        points="50,4 52.8,11 60,11.6 54.4,16.2 56.2,23.2 50,19.4 43.8,23.2 45.6,16.2 40,11.6 47.2,11"
+        fill="#FBBF24"
+      />
+      <circle
+        className="fp-pet-celebrate-particle"
+        style={{ ['--px' as string]: '-32px', ['--py' as string]: '-10px', animationDelay: '0.2s' } as React.CSSProperties}
+        cx="20"
+        cy="34"
+        r="4.2"
+        fill="#34D399"
+      />
+      <circle
+        className="fp-pet-celebrate-particle"
+        style={{ ['--px' as string]: '32px', ['--py' as string]: '-12px', animationDelay: '0.26s' } as React.CSSProperties}
+        cx="80"
+        cy="34"
+        r="4.2"
+        fill="#38BDF8"
+      />
+    </g>
+  );
 };
 
 const AccessoryOverlay: React.FC<{
@@ -1150,11 +1214,11 @@ const DewdropSvg: React.FC<{
           opacity=".92"
           transform={isArmsUp || isWaving ? 'rotate(-148 83 58)' : 'rotate(-24 83 70)'}
         />
-        <path d="M50 8 C50 8 14 42 14 63 a36 32 0 0 0 72 0 C86 42 50 8 50 8Z" fill={`url(#${gId})`} />
+        <path d="M50 8 C50 8 14 42 14 63 a36 32 0 0 0 72 0 C86 42 50 8 50 8Z" fill={`url(#${gId})`} stroke="#0f766e" strokeWidth="2.4" strokeOpacity=".48" />
         <g clipPath={`url(#${clipId})`} filter={`url(#${softId})`}>
-          <ellipse cx="34" cy="78" rx="26" ry="18" fill="#1a7fa8" opacity=".35" />
+          <ellipse cx="34" cy="78" rx="26" ry="18" fill="#166f96" opacity=".52" />
           <ellipse cx="68" cy="44" rx="20" ry="24" fill="#8fe3ee" opacity=".5" />
-          <ellipse cx="50" cy="90" rx="30" ry="12" fill="#0f6f96" opacity=".3" />
+          <ellipse cx="50" cy="90" rx="30" ry="12" fill="#0c5c7d" opacity=".46" />
           <circle cx="28" cy="56" r="7" fill="#ffffff" opacity=".35" />
           <circle cx="74" cy="70" r="5" fill="#bdeef7" opacity=".5" />
         </g>
@@ -1182,7 +1246,7 @@ const DewdropSvg: React.FC<{
           <path d="M31 61 q7 -8 14 0" stroke="#123a44" strokeWidth="3.6" fill="none" strokeLinecap="round" />
           <path d="M55 61 q7 -8 14 0" stroke="#123a44" strokeWidth="3.6" fill="none" strokeLinecap="round" />
         </g>
-        <ellipse className="mouth-o" cx="50" cy="72" rx="4.6" ry="5.8" fill="#123a44" style={{ display: isOpenMouth ? undefined : 'none' }} />
+        <ellipse className={!quiet && isYawn ? "mouth-o fp-pet-yawn-mouth" : "mouth-o"} cx="50" cy="72" rx="5.2" ry="6.5" fill="#123a44" style={{ display: isOpenMouth ? undefined : 'none' }} />
         <path
           className="mouth"
           d="M44 70 q6 6 12 0"
@@ -1198,9 +1262,13 @@ const DewdropSvg: React.FC<{
         <ellipse className={footRClass} cx={isSitting ? 65 : 63} cy="94" rx="8" ry="4.4" fill="#1787a8" />
       </g>
 
-      {isSleepy && (
-        <text x="77" y="28" fontSize="16" fontWeight="700" fill="#67E8F9">z</text>
+      {(isSleepy || mood === 'paused') && (
+        <g className={quiet ? undefined : 'fp-pet-zzz'}>
+          <text x="74" y="28" fontSize="15" fontWeight="700" fill="#0891B2">z</text>
+          <text x="84" y="16" fontSize="12" fontWeight="700" fill="#06B6D4" opacity=".82">Z</text>
+        </g>
       )}
+      <CelebrationBurstOverlay active={mood === 'celebrating'} quiet={quiet} />
       {mood === 'reminder' && (
         <g>
           <circle cx="84" cy="22" r="10.5" fill="#F59E0B" />
@@ -1317,11 +1385,11 @@ const MochiCatSvg: React.FC<{
           fill="#f59a4e"
           transform={isArmsUp || isWaving ? 'rotate(-148 84 58)' : 'rotate(-24 84 72)'}
         />
-        <ellipse cx="50" cy="60" rx="37" ry="34" fill={`url(#${furId})`} />
+        <ellipse cx="50" cy="60" rx="37" ry="34" fill={`url(#${furId})`} stroke="#b45309" strokeWidth="2.4" strokeOpacity=".46" />
         <g clipPath={`url(#${clipId})`} filter={`url(#${softId})`}>
-          <ellipse cx="32" cy="82" rx="24" ry="16" fill="#d96f1e" opacity=".3" />
+          <ellipse cx="32" cy="82" rx="24" ry="16" fill="#c75e12" opacity=".48" />
           <ellipse cx="70" cy="40" rx="18" ry="20" fill="#ffe3bd" opacity=".55" />
-          <ellipse cx="50" cy="92" rx="28" ry="11" fill="#c25e14" opacity=".28" />
+          <ellipse cx="50" cy="92" rx="28" ry="11" fill="#a84e0d" opacity=".44" />
         </g>
         <ellipse cx="50" cy="74" rx="20" ry="16" fill="#fff3e2" opacity=".95" />
         <path
@@ -1346,7 +1414,7 @@ const MochiCatSvg: React.FC<{
           <path d="M56 59 q7 -8 14 0" stroke="#3a2410" strokeWidth="3.6" fill="none" strokeLinecap="round" />
         </g>
         <path d="M47 66 h6 l-3 4Z" fill="#ff8fa3" />
-        <ellipse className="mouth-o" cx="50" cy="75" rx="4.4" ry="5.4" fill="#3a2410" style={{ display: isOpenMouth ? undefined : 'none' }} />
+        <ellipse className={!quiet && isYawn ? "mouth-o fp-pet-yawn-mouth" : "mouth-o"} cx="50" cy="75" rx="5.1" ry="6.3" fill="#3a2410" style={{ display: isOpenMouth ? undefined : 'none' }} />
         <path
           className="mouth"
           d="M50 70 q-2 5 -7 4 M50 70 q2 5 7 4"
@@ -1363,9 +1431,13 @@ const MochiCatSvg: React.FC<{
         <ellipse className={footRClass} cx={isSitting ? 65 : 63} cy="94" rx="8.5" ry="4.4" fill="#f59a4e" />
       </g>
 
-      {isSleepy && (
-        <text x="78" y="25" fontSize="16" fontWeight="700" fill="#D97706">z</text>
+      {(isSleepy || mood === 'paused') && (
+        <g className={quiet ? undefined : 'fp-pet-zzz'}>
+          <text x="75" y="26" fontSize="15" fontWeight="700" fill="#D97706">z</text>
+          <text x="85" y="14" fontSize="12" fontWeight="700" fill="#F59E0B" opacity=".82">Z</text>
+        </g>
       )}
+      <CelebrationBurstOverlay active={mood === 'celebrating'} quiet={quiet} />
       {mood === 'reminder' && (
         <g>
           <circle cx="84" cy="20" r="10.5" fill="#F59E0B" />
@@ -1481,11 +1553,11 @@ const PipOtterSvg: React.FC<{
           fill="#7a5a44"
           transform={isArmsUp || isWaving ? 'rotate(-148 84 58)' : 'rotate(-24 84 72)'}
         />
-        <ellipse cx="50" cy="60" rx="37" ry="35" fill={`url(#${furId})`} />
+        <ellipse cx="50" cy="60" rx="37" ry="35" fill={`url(#${furId})`} stroke="#5c3d24" strokeWidth="2.4" strokeOpacity=".48" />
         <g clipPath={`url(#${clipId})`} filter={`url(#${softId})`}>
-          <ellipse cx="32" cy="84" rx="24" ry="16" fill="#4e3826" opacity=".32" />
+          <ellipse cx="32" cy="84" rx="24" ry="16" fill="#3f2b1b" opacity=".5" />
           <ellipse cx="70" cy="38" rx="18" ry="20" fill="#e0c8a8" opacity=".5" />
-          <ellipse cx="50" cy="93" rx="28" ry="11" fill="#3f2d1e" opacity=".3" />
+          <ellipse cx="50" cy="93" rx="28" ry="11" fill="#2f2014" opacity=".46" />
         </g>
         <ellipse cx="50" cy="66" rx="26" ry="24" fill="#e8d5c0" opacity=".96" />
         <ellipse cx="50" cy="76" rx="17" ry="13" fill="#f7ecdd" />
@@ -1503,7 +1575,7 @@ const PipOtterSvg: React.FC<{
           <path d="M56 55 q7 -8 14 0" stroke="#2b1c10" strokeWidth="3.6" fill="none" strokeLinecap="round" />
         </g>
         <ellipse cx="50" cy="63" rx="6" ry="4.4" fill="#2b1c10" />
-        <ellipse className="mouth-o" cx="50" cy="74" rx="4.4" ry="5.4" fill="#2b1c10" style={{ display: isOpenMouth ? undefined : 'none' }} />
+        <ellipse className={!quiet && isYawn ? "mouth-o fp-pet-yawn-mouth" : "mouth-o"} cx="50" cy="74" rx="5.1" ry="6.3" fill="#2b1c10" style={{ display: isOpenMouth ? undefined : 'none' }} />
         <path
           className="mouth"
           d="M50 67 q-1 5 -7 5 M50 67 q1 5 7 5"
@@ -1527,9 +1599,13 @@ const PipOtterSvg: React.FC<{
         )}
       </g>
 
-      {isSleepy && (
-        <text x="78" y="25" fontSize="16" fontWeight="700" fill="#93C5FD">z</text>
+      {(isSleepy || mood === 'paused') && (
+        <g className={quiet ? undefined : 'fp-pet-zzz'}>
+          <text x="75" y="26" fontSize="15" fontWeight="700" fill="#60A5FA">z</text>
+          <text x="85" y="14" fontSize="12" fontWeight="700" fill="#93C5FD" opacity=".82">Z</text>
+        </g>
       )}
+      <CelebrationBurstOverlay active={mood === 'celebrating'} quiet={quiet} />
       {mood === 'reminder' && (
         <g>
           <circle cx="84" cy="20" r="10.5" fill="#F59E0B" />
@@ -1607,6 +1683,8 @@ export interface CompanionPetButtonProps {
   showBubble?: boolean;
   /** Align speech bubble left or right */
   bubbleAlign?: 'left' | 'right';
+  /** Smart pet-anchored bubble placement near top rail with auto-flip (#82) */
+  bubblePlacement?: PetBubblePlacement;
   /** Quiet mode (DND / screen-share): suppresses unsolicited bubbles & animations (#63) */
   quiet?: boolean;
   /** Callback to jump straight to pet settings from right-click menu (#61) */
@@ -1628,6 +1706,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
   focusedSec = 0,
   showBubble = false,
   bubbleAlign = 'right',
+  bubblePlacement,
   quiet = false,
   onOpenSettings,
   onInteractChange,
@@ -1940,10 +2019,17 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
     setMenuPos(null);
   };
 
+  const resolvedPlacement: PetBubblePlacement = bubblePlacement ?? {
+    side: bubbleAlign === 'left' ? 'right' : 'left',
+    tail: bubbleAlign === 'left' ? 'left' : 'right',
+  };
+  const holdFoodIcon = variant === 'cat' ? '🐟' : variant === 'otter' ? '🐚' : '💧';
+
   return (
     <span className={`relative inline-flex items-center shrink-0 ${className}`}>
       <button
         type="button"
+        data-tauri-drag-region="false"
         onClick={handlePat}
         onDoubleClick={handleDoubleClick}
         onContextMenu={handleContextMenu}
@@ -1964,9 +2050,48 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
         title={tooltip}
         aria-label={isZh ? `互动陪伴宠物：${displayName}（长按投喂，右键更多选项）` : `Companion pet: ${displayName} (hold to feed, right-click for options)`}
         className={`relative inline-flex items-center justify-center rounded-full p-0.5 transition-transform focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--fp-accent)] cursor-pointer select-none ${
-          isHoldingPress ? 'scale-105 ring-2 ring-[var(--fp-accent)] bg-[var(--fp-accent-soft)]' : 'hover:scale-105 active:scale-95'
+          isHoldingPress ? 'scale-105' : 'hover:scale-105 active:scale-95'
         }`}
       >
+        {/* Circular hold-to-feed progress ring + rising treat indicator (#82) */}
+        {isHoldingPress && (
+          <>
+            <svg
+              viewBox="0 0 48 48"
+              className="pointer-events-none absolute -inset-1.5 w-[calc(100%+12px)] h-[calc(100%+12px)] -rotate-90 z-20"
+              aria-hidden="true"
+            >
+              <circle
+                cx="24"
+                cy="24"
+                r="22"
+                fill="none"
+                stroke="var(--fp-border-strong)"
+                strokeWidth="2.8"
+                opacity="0.45"
+              />
+              <circle
+                cx="24"
+                cy="24"
+                r="22"
+                fill="none"
+                stroke="var(--fp-emerald)"
+                strokeWidth="3.2"
+                strokeLinecap="round"
+                className="fp-pet-hold-ring-progress"
+                style={{ ['--fp-hold-ms' as string]: `${PET_LONG_PRESS_MS}ms` } as React.CSSProperties}
+              />
+            </svg>
+            <span
+              className="pointer-events-none absolute left-1/2 -top-2 z-30 text-[13px] leading-none fp-pet-hold-food"
+              style={{ ['--fp-hold-ms' as string]: `${PET_LONG_PRESS_MS}ms` } as React.CSSProperties}
+              aria-hidden="true"
+            >
+              {holdFoodIcon}
+            </span>
+          </>
+        )}
+
         <CompanionPetVisual
           variant={variant}
           mood={effectiveMood}
@@ -1979,44 +2104,56 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
         />
       </button>
 
-      {/* Non-occluding floating toast pill docked cleanly at bottom of panel (never covers tabs or Settings header, #70) */}
-      {showBubble &&
-        bubbleText &&
-        (() => {
-          const panelHost =
-            typeof document !== 'undefined' ? document.getElementById('fp-main-panel-card') : null;
-          const bubbleNode = (
-            <div
-              role="status"
-              className={
-                panelHost
-                  ? 'pointer-events-none absolute bottom-[52px] left-1/2 -translate-x-1/2 z-20 w-max max-w-[312px] rounded-2xl px-3 py-1.5 text-[11px] leading-snug shadow-lg fp-surface-enter'
-                  : `pointer-events-none absolute top-full mt-1.5 z-20 w-max max-w-[224px] rounded-xl px-2.5 py-1.5 text-[10.5px] leading-snug shadow-lg fp-surface-enter ${
-                      bubbleAlign === 'left' ? 'left-0' : 'right-0'
-                    }`
-              }
-              style={{
-                backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
-                border: '1px solid var(--fp-accent-border)',
-                color: 'var(--fp-text)',
-                backdropFilter: 'blur(10px)',
-              }}
-            >
-              <div>
-                <span className="font-semibold mr-1" style={{ color: 'var(--fp-accent)' }}>
-                  {displayName}
-                </span>
-                {bubbleText}
-              </div>
-              {bubbleHint && (
-                <div className="text-[9.5px] mt-0.5 opacity-70" style={{ color: 'var(--fp-text-3)' }}>
-                  {bubbleHint}
-                </div>
-              )}
+      {/* Pet-following speech-tail bubble anchored near the top edge, never overlapping task cards (#82) */}
+      {showBubble && bubbleText && (
+        <div
+          role="status"
+          data-pet-bubble-side={resolvedPlacement.side}
+          className={
+            resolvedPlacement.side === 'above'
+              ? 'pointer-events-none absolute bottom-[calc(100%+8px)] left-1/2 -translate-x-1/2 z-40 w-max max-w-[232px] rounded-2xl px-2.5 py-1.5 text-[11px] leading-snug shadow-lg fp-surface-enter'
+              : resolvedPlacement.side === 'left'
+                ? 'pointer-events-none absolute right-[calc(100%+8px)] top-1/2 -translate-y-1/2 z-40 w-max max-w-[210px] rounded-2xl px-2.5 py-1.5 text-[11px] leading-snug shadow-lg fp-surface-enter'
+                : 'pointer-events-none absolute left-[calc(100%+8px)] top-1/2 -translate-y-1/2 z-40 w-max max-w-[210px] rounded-2xl px-2.5 py-1.5 text-[11px] leading-snug shadow-lg fp-surface-enter'
+          }
+          style={{
+            backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
+            border: '1px solid var(--fp-accent-border)',
+            color: 'var(--fp-text)',
+            backdropFilter: 'blur(10px)',
+          }}
+        >
+          {/* Speech bubble tail pointing directly at the pet */}
+          <span
+            aria-hidden="true"
+            className={
+              resolvedPlacement.tail === 'bottom'
+                ? 'absolute left-1/2 -bottom-[5px] -translate-x-1/2 w-2.5 h-2.5 rotate-45'
+                : resolvedPlacement.tail === 'right'
+                  ? 'absolute -right-[5px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rotate-45'
+                  : 'absolute -left-[5px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rotate-45'
+            }
+            style={{
+              backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
+              borderRight: resolvedPlacement.tail === 'right' || resolvedPlacement.tail === 'bottom' ? '1px solid var(--fp-accent-border)' : undefined,
+              borderBottom: resolvedPlacement.tail === 'bottom' || resolvedPlacement.tail === 'left' ? '1px solid var(--fp-accent-border)' : undefined,
+              borderTop: resolvedPlacement.tail === 'right' ? '1px solid var(--fp-accent-border)' : undefined,
+              borderLeft: resolvedPlacement.tail === 'left' ? '1px solid var(--fp-accent-border)' : undefined,
+            }}
+          />
+          <div className="relative z-10">
+            <span className="font-semibold mr-1" style={{ color: 'var(--fp-accent)' }}>
+              {displayName}
+            </span>
+            {bubbleText}
+          </div>
+          {bubbleHint && (
+            <div className="relative z-10 text-[9.5px] mt-0.5 opacity-75" style={{ color: 'var(--fp-text-3)' }}>
+              {bubbleHint}
             </div>
-          );
-          return panelHost ? createPortal(bubbleNode, panelHost) : bubbleNode;
-        })()}
+          )}
+        </div>
+      )}
 
       {/* Right-click quick context menu (#61) */}
       {menuPos &&

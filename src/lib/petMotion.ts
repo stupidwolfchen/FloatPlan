@@ -27,10 +27,32 @@ export const PANEL_HEADER_AVOID_ZONES: PatrolAvoidZone[] = [
   { startPct: 58, endPct: 100 },
 ];
 
-/** Default hold duration (ms) & pointer drift tolerance (px) for reliable long-press feeding (#78). */
-export const PET_LONG_PRESS_MS = 450;
-export const PET_LONG_PRESS_MOVE_TOLERANCE_PX = 14;
+/** Default hold duration (ms) & pointer drift tolerance (px) for reliable long-press feeding (#78, #82). */
+export const PET_LONG_PRESS_MS = 850;
+export const PET_LONG_PRESS_MOVE_TOLERANCE_PX = 18;
 export const PET_MANUAL_FEED_COOLDOWN_MS = 5000;
+
+export interface PetBubblePlacement {
+  side: 'left' | 'right' | 'above';
+  tail: 'left' | 'right' | 'bottom';
+}
+
+/**
+ * Anchor speech bubble directly beside/above the pet near the top rail so it never drops
+ * onto task cards or overlaps completion toasts, flipping horizontally when space is tight (#82).
+ */
+export function resolvePetBubblePlacement(params: {
+  petPct: number;
+  surface: 'panel' | 'capsule' | 'viewport';
+}): PetBubblePlacement {
+  if (params.surface === 'viewport') {
+    return { side: 'above', tail: 'bottom' };
+  }
+  if (params.petPct > 52) {
+    return { side: 'left', tail: 'right' };
+  }
+  return { side: 'right', tail: 'left' };
+}
 
 export function shouldCancelLongPressOnMove(
   start: { x: number; y: number },
@@ -160,7 +182,10 @@ export function pickNextPetAction(params: {
   const { prevAction, mood, activity, focusedSec = 0, rand = Math.random } = params;
 
   if (mood === 'ai_waiting') return 'ai_flag';
-  if (mood === 'paused' || mood === 'sleepy') return prevAction === 'nap' ? 'stretch' : 'nap';
+  if (mood === 'paused' || mood === 'sleepy') {
+    if (prevAction === 'nap') return rand() < 0.5 ? 'yawn' : 'stretch';
+    return 'nap';
+  }
   if (mood === 'celebrating') return prevAction === 'hop' ? 'spin' : 'hop';
   if (activity === 'quiet') return 'sit';
 
@@ -258,13 +283,14 @@ export function resolvePauseDurationMs(params: {
   if (mood === 'ai_waiting') return 2600;
   if (activity === 'quiet') return 6000;
 
-  // Base 1300..3000ms (#73)
-  let base = 1300 + Math.round(r * 1700);
+  // Base 2000..3800ms so exaggerated micro-actions play clearly for 2+ cycles (#73, #81)
+  let base = 2000 + Math.round(r * 1800);
   if (mood === 'focusing') {
     const calmBonus = focusedSec >= 45 * 60 ? 2800 : focusedSec >= 20 * 60 ? 1600 : 900;
     base += calmBonus;
   } else if (mood === 'paused' || mood === 'sleepy') {
-    base += 1800;
+    // Gentle nap -> yawn/stretch rhythm every 3.6s..5.2s so paused state never looks frozen (#81)
+    return 3600 + Math.round(r * 1600);
   }
   return base;
 }

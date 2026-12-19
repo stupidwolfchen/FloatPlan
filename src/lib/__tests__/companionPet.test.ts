@@ -27,6 +27,7 @@ import {
   PET_LONG_PRESS_MS,
   pickNextPetAction,
   resolvePauseDurationMs,
+  resolvePetBubblePlacement,
   resolveSafePatrolTarget,
   shouldCancelLongPressOnMove,
 } from '../petMotion';
@@ -56,20 +57,20 @@ describe('CompanionPet appearance & mood logic', () => {
     ).toBe('otter');
   });
 
-  it('maps 3-tier petSize to clearly distinct full-body desktop sizes (#61, #76)', () => {
+  it('maps 3-tier petSize to enlarged full-body desktop sizes with 52px default (#61, #76, #80)', () => {
     const pSm = resolvePetSizePx('sm', 'panel');
     const pMd = resolvePetSizePx('md', 'panel');
     const pLg = resolvePetSizePx('lg', 'panel');
-    expect([pSm, pMd, pLg]).toEqual([28, 40, 52]);
+    expect([pSm, pMd, pLg]).toEqual([36, 52, 64]);
     expect(pMd - pSm).toBeGreaterThanOrEqual(12);
     expect(pLg - pMd).toBeGreaterThanOrEqual(12);
 
     const cSm = resolvePetSizePx('sm', 'capsule');
     const cMd = resolvePetSizePx('md', 'capsule');
     const cLg = resolvePetSizePx('lg', 'capsule');
-    expect([cSm, cMd, cLg]).toEqual([22, 30, 38]);
-    expect(cMd - cSm).toBeGreaterThanOrEqual(8);
-    expect(cLg - cMd).toBeGreaterThanOrEqual(8);
+    expect([cSm, cMd, cLg]).toEqual([28, 38, 48]);
+    expect(cMd - cSm).toBeGreaterThanOrEqual(10);
+    expect(cLg - cMd).toBeGreaterThanOrEqual(10);
   });
 
   it('prioritizes celebrating > feeding > reminder > ai_waiting > focusing > paused > overdue > sleepy > idle (#69)', () => {
@@ -285,9 +286,17 @@ describe('CompanionPet appearance & mood logic', () => {
       focusedSec: 50 * 60,
       rand: () => 0.5,
     });
-    expect(idlePause).toBeGreaterThanOrEqual(1300);
-    expect(idlePause).toBeLessThanOrEqual(3000);
+    expect(idlePause).toBeGreaterThanOrEqual(2000);
+    expect(idlePause).toBeLessThanOrEqual(3800);
     expect(deepPause).toBeGreaterThan(idlePause);
+
+    // Paused state cycles gently (3.6s..5.2s) instead of freezing for 20s (#81)
+    const pausedMs = resolvePauseDurationMs({ mood: 'paused', activity: 'lively', rand: () => 0.5 });
+    expect(pausedMs).toBeGreaterThanOrEqual(3600);
+    expect(pausedMs).toBeLessThanOrEqual(5200);
+    expect(['yawn', 'stretch']).toContain(
+      pickNextPetAction({ prevAction: 'nap', mood: 'paused', activity: 'lively', rand: () => 0.2 }),
+    );
   });
 
   it('keeps patrol targets outside header button avoid zones (#77)', () => {
@@ -342,17 +351,22 @@ describe('CompanionPet appearance & mood logic', () => {
     ).toBe('Dewdrop · Paused');
   });
 
-  it('tolerates small pointer jitter during long-press feeding while cancelling real drags (#78)', () => {
-    expect(PET_LONG_PRESS_MS).toBeGreaterThanOrEqual(400);
-    expect(PET_LONG_PRESS_MS).toBeLessThanOrEqual(550);
-    expect(PET_LONG_PRESS_MOVE_TOLERANCE_PX).toBeGreaterThanOrEqual(12);
+  it('uses stable ~0.85s hold threshold, tolerates drift & auto-flips pet-anchored bubble (#78, #82)', () => {
+    expect(PET_LONG_PRESS_MS).toBeGreaterThanOrEqual(800);
+    expect(PET_LONG_PRESS_MS).toBeLessThanOrEqual(1000);
+    expect(PET_LONG_PRESS_MOVE_TOLERANCE_PX).toBeGreaterThanOrEqual(16);
 
     // Small breathing/walk jitter does not cancel long press
-    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 106, y: 105 })).toBe(false);
-    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 114, y: 100 })).toBe(false);
+    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 108, y: 106 })).toBe(false);
+    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 118, y: 100 })).toBe(false);
 
     // Real pointer drag beyond tolerance cancels long press
-    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 120, y: 100 })).toBe(true);
-    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 112, y: 112 })).toBe(true);
+    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 124, y: 100 })).toBe(true);
+    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 116, y: 116 })).toBe(true);
+
+    // Pet-following bubble flips horizontally near right edge and opens above on viewport
+    expect(resolvePetBubblePlacement({ petPct: 36, surface: 'panel' })).toEqual({ side: 'right', tail: 'left' });
+    expect(resolvePetBubblePlacement({ petPct: 68, surface: 'panel' })).toEqual({ side: 'left', tail: 'right' });
+    expect(resolvePetBubblePlacement({ petPct: 45, surface: 'viewport' })).toEqual({ side: 'above', tail: 'bottom' });
   });
 });
