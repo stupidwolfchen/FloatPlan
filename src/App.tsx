@@ -1800,7 +1800,7 @@ const MainAppView: React.FC = () => {
       )}
       </div>
 
-      {/* Error Toast positioned above bottom-right '+' FAB with copy & retry (#22, #29) */}
+      {/* Error Toast positioned above bottom capture dock with copy & retry (#22, #29, #101) */}
       {errorToast && snapshot.settings.windowMode === 'panel' && (
         <div
           role="alert"
@@ -1808,7 +1808,7 @@ const MainAppView: React.FC = () => {
           onMouseLeave={() => setErrorPaused(false)}
           onFocus={() => setErrorPaused(true)}
           onBlur={() => setErrorPaused(false)}
-          className="absolute bottom-[70px] left-3 right-3 z-40 rounded-2xl glass-surface px-3 py-2 flex items-start justify-between gap-2 text-xs shadow-xl fp-spring-enter"
+          className="absolute bottom-[76px] left-3 right-3 z-40 rounded-2xl glass-surface px-3 py-2 flex items-start justify-between gap-2 text-xs shadow-xl fp-spring-enter"
           style={{
             borderColor: 'var(--fp-rose-border)',
             color: 'var(--fp-rose)',
@@ -1866,7 +1866,7 @@ const MainAppView: React.FC = () => {
         </div>
       )}
 
-      {/* Undo Toast positioned above bottom-right '+' FAB, showing full label incl. recurring next date (#22, #28) */}
+      {/* Undo Toast positioned above bottom capture dock, showing full label incl. recurring next date (#22, #28, #101) */}
       {undoToast && !errorToast && snapshot.settings.windowMode === 'panel' && (
         <div
           key={undoToast.id}
@@ -1876,7 +1876,7 @@ const MainAppView: React.FC = () => {
           onMouseLeave={() => setUndoPaused(false)}
           onFocus={() => setUndoPaused(true)}
           onBlur={() => setUndoPaused(false)}
-          className="absolute bottom-[70px] left-3 right-3 z-40 overflow-hidden rounded-2xl glass-surface px-3 py-2 flex items-center justify-between gap-2 text-xs shadow-xl fp-celebrate-pill"
+          className="absolute bottom-[76px] left-3 right-3 z-40 overflow-hidden rounded-2xl glass-surface px-3 py-2 flex items-center justify-between gap-2 text-xs shadow-xl fp-celebrate-pill"
           style={{
             borderColor:
               undoToast.kind === 'complete' ? 'var(--fp-emerald-border)' : 'var(--fp-border-strong)',

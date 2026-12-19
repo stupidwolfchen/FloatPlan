@@ -60,6 +60,7 @@ export interface TaskCaptureBarProps {
   existingTasks?: Task[];
   dailyCapacityMin?: number;
   collapsibleControls?: boolean;
+  expandDirection?: 'down' | 'up';
   variant?: 'inline' | 'modal' | 'window' | 'compact';
   autoFocus?: boolean;
   inputRef?: React.RefObject<HTMLInputElement | null>;
@@ -123,6 +124,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
   existingTasks = [],
   dailyCapacityMin = 480,
   collapsibleControls = false,
+  expandDirection = 'down',
   variant = 'inline',
   autoFocus = false,
   inputRef: externalInputRef,
@@ -1095,16 +1097,12 @@ ${tagLine}`
     </div>
   );
 
-  return (
-    <form
-      ref={containerRef}
-      onSubmit={handleFormSubmit}
-      onFocusCapture={() => setFocused(true)}
-      onBlurCapture={handleBlurCapture}
-      className={`shrink-0 ${isOverlay ? 'space-y-2' : 'space-y-0'} ${blooming ? 'fp-card-bloom' : ''}`}
-    >
-      {/* Primary Input Row */}
-      <div className="flex items-center gap-1.5">
+  const isExpandUp = expandDirection === 'up' && !isOverlay;
+  const showPlacementPreview =
+    (isOverlay || isExpandUp) && capturePlacementPreview && raw.trim().length > 0 && controlsOpen;
+
+  const primaryInputRow = (
+    <div className="flex items-center gap-1.5">
         <div
           className={`flex-1 min-w-0 flex items-center transition-[border-color,box-shadow,background-color] ${
             isOverlay
@@ -1215,14 +1213,22 @@ ${tagLine}`
           <button
             type="submit"
             disabled={!parsed.title.trim() || submitting}
-            className={`shrink-0 rounded-xl disabled:opacity-40 transition-opacity ${
-              submitLabel ? 'px-2.5 py-1 text-[11px] font-medium' : 'p-2'
+            className={`shrink-0 rounded-xl disabled:opacity-40 transition-[opacity,background-color,transform] active:scale-[0.97] ${
+              submitLabel ? 'px-3.5 py-2 text-[12px] font-semibold' : 'p-2'
             }`}
-            style={{
-              backgroundColor: focusImmediately ? 'var(--fp-emerald-soft)' : 'var(--fp-accent-soft)',
-              border: `1px solid ${focusImmediately ? 'var(--fp-emerald-border)' : 'var(--fp-accent-border)'}`,
-              color: focusImmediately ? 'var(--fp-emerald)' : 'var(--fp-accent)',
-            }}
+            style={
+              submitLabel
+                ? {
+                    backgroundColor: focusImmediately ? 'var(--fp-emerald)' : 'var(--fp-ink-btn)',
+                    color: focusImmediately ? 'var(--fp-on-emerald)' : 'var(--fp-ink-btn-text)',
+                    border: '1px solid transparent',
+                  }
+                : {
+                    backgroundColor: focusImmediately ? 'var(--fp-emerald-soft)' : 'var(--fp-accent-soft)',
+                    border: `1px solid ${focusImmediately ? 'var(--fp-emerald-border)' : 'var(--fp-accent-border)'}`,
+                    color: focusImmediately ? 'var(--fp-emerald)' : 'var(--fp-accent)',
+                  }
+            }
             title={
               submitLabel ||
               (focusImmediately
@@ -1238,7 +1244,10 @@ ${tagLine}`
           </button>
         )}
       </div>
+  );
 
+  const semanticAndPreviewNodes = (
+    <>
       {/* Instant Live NLP Semantic Pills (always visible the moment tokens are typed) */}
       {visibleTokens.length > 0 && (
         <div
@@ -1310,8 +1319,8 @@ ${tagLine}`
         </div>
       )}
 
-      {/* #58 Live One-Sentence Placement Preview Card (overlay modals/windows only) */}
-      {isOverlay && capturePlacementPreview && raw.trim().length > 0 && (
+      {/* #58 Live One-Sentence Placement Preview Card (overlay modals/windows & docked upward bar) */}
+      {showPlacementPreview && (
         <div
           className="rounded-xl border px-2.5 py-2 space-y-1.5 text-[11px] fp-surface-enter"
           style={{
@@ -1550,6 +1559,32 @@ ${tagLine}`
         </div>
       ) : (
         controlsBody
+      )}
+    </>
+  );
+
+  return (
+    <form
+      ref={containerRef}
+      onSubmit={handleFormSubmit}
+      onFocusCapture={() => setFocused(true)}
+      onBlurCapture={handleBlurCapture}
+      className={`shrink-0 ${isOverlay ? 'space-y-2' : 'space-y-0'} ${blooming ? 'fp-card-bloom' : ''}`}
+    >
+      {isExpandUp ? (
+        <>
+          {controlsOpen && (
+            <div className="pb-2 space-y-1 max-h-[240px] overflow-y-auto fp-scroll">
+              {semanticAndPreviewNodes}
+            </div>
+          )}
+          {primaryInputRow}
+        </>
+      ) : (
+        <>
+          {primaryInputRow}
+          {semanticAndPreviewNodes}
+        </>
       )}
     </form>
   );

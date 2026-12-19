@@ -152,7 +152,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
           ) : (
             <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
           )}
-          <span>{isZh ? '专注中' : 'Focus'}</span>
+          <span className="fp-section-label">{isZh ? '专注中' : 'Focus'}</span>
           {collapsed && orderedFocused[0] && (
             <span className="truncate font-normal opacity-75" style={{ color: 'var(--fp-text-3)' }}>
               · {orderedFocused[0].title}
@@ -175,7 +175,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
 
       {/* Unified Pure-White Grouped Focus List (no outer gray box, no Hero Card) */}
       {!collapsed && (
-        <div className="fp-list-group overflow-hidden divide-y divide-[var(--fp-border)] max-h-[320px] overflow-y-auto fp-scroll">
+        <div className="fp-list-group !rounded-[16px] overflow-hidden divide-y divide-[var(--fp-border)] max-h-[320px] overflow-y-auto fp-scroll">
           {orderedFocused.map((ft) => {
             const running = ft.focusStartedAt !== null;
             const fState: FocusState = ft.focusState ?? 'focusing';
