@@ -216,6 +216,12 @@ export function formatEdgeCapsuleStatusLabel(params: {
   const { status, locale, petName, showPetName = false, focusedMin = 0 } = params;
   const isZh = locale === 'zh-CN';
   const safeMin = Math.max(0, Math.round(focusedMin));
+  const durText =
+    safeMin >= 60
+      ? safeMin % 60 === 0
+        ? `${Math.floor(safeMin / 60)}h`
+        : `${Math.floor(safeMin / 60)}h ${safeMin % 60}m`
+      : `${safeMin}m`;
   const prefix = showPetName && petName ? `${petName} · ` : '';
 
   if (status === 'ai_waiting') {
@@ -232,12 +238,12 @@ export function formatEdgeCapsuleStatusLabel(params: {
   }
   if (isZh) {
     return showPetName && petName
-      ? `${petName} · 专注中 ${safeMin}m`
-      : `正在专注 · ${safeMin}m`;
+      ? `${petName} · 专注中 ${durText}`
+      : `正在专注 · ${durText}`;
   }
   return showPetName && petName
-    ? `${petName} · Focusing ${safeMin}m`
-    : `Focusing · ${safeMin}m`;
+    ? `${petName} · Focusing ${durText}`
+    : `Focusing · ${durText}`;
 }
 
 export const IDLE_MICRO_ACTIONS: PetMicroAction[] = [

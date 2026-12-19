@@ -172,3 +172,109 @@ describe('analyzeScheduleConflictAndLoad (#58)', () => {
     expect(res.freeSlotSuggestion?.startTime).toBe('11:00');
   });
 });
+
+describe('issues #95-#96 regressions: weekday disambiguation, conflict adjacency, summary dedupe, time-word stripping', () => {
+  it('offers two disambiguation chips for bare weekday "周五开会" even when today is not Friday (#95)', () => {
+    const now = new Date(2026, 11, 19, 10, 0, 0);
+    const parsed = parseQuickCaptureInput('周五开会', now, 4, 'zh-CN');
+    expect(parsed.ambiguousDateOptions).toBeDefined();
+    expect(parsed.ambiguousDateOptions?.length).toBe(2);
+    expect(parsed.ambiguousDateOptions?.[0].date).toBe('2026-12-25');
+    expect(parsed.ambiguousDateOptions?.[1].date).toBe('2027-01-01');
+  });
+
+  it('does NOT flag adjacent 16:30 task against existing dueAt 16:30 (45m) deadline task (#96)', () => {
+    const existing = makeTask({
+      id: 't-deadline',
+      title: '准备周报',
+      scheduledDate: '2026-12-19',
+      startAt: null,
+      dueAt: new Date(2026, 11, 19, 16, 30, 0).toISOString(),
+      estimatedMin: 45,
+    });
+    const res = analyzeScheduleConflictAndLoad({
+      targetDate: '2026-12-19',
+      dueTime: '16:30',
+      estimatedMin: 30,
+      existingTasks: [existing],
+      dailyCapacityMin: 480,
+      logicalToday: '2026-12-19',
+      now: new Date(2026, 11, 19, 10, 0, 0),
+      locale: 'zh-CN',
+    });
+    expect(res.conflict).toBeNull();
+  });
+
+  it('never suggests the original requested time when a conflict occurs (#96)', () => {
+    const existing = makeTask({
+      id: 't-overlap',
+      title: '评审会',
+      scheduledDate: '2026-12-19',
+      startAt: new Date(2026, 11, 19, 15, 45, 0).toISOString(),
+      dueAt: new Date(2026, 11, 19, 16, 30, 0).toISOString(),
+      estimatedMin: 45,
+    });
+    const res = analyzeScheduleConflictAndLoad({
+      targetDate: '2026-12-19',
+      dueTime: '16:00',
+      estimatedMin: 30,
+      existingTasks: [existing],
+      dailyCapacityMin: 480,
+      logicalToday: '2026-12-19',
+      now: new Date(2026, 11, 19, 10, 0, 0),
+      locale: 'zh-CN',
+    });
+    expect(res.conflict).not.toBeNull();
+    expect(res.conflict?.suggestedSlotStart).not.toBe('16:00');
+  });
+
+  it('deduplicates repeated "明天" in buildPlacementSummary (#96)', () => {
+    const draft = parseQuickCaptureInput('明天 15:00 开会', new Date(2026, 11, 19, 10, 0, 0), 4, 'zh-CN');
+    const summary = buildPlacementSummary(
+      draft,
+      {
+        title: '开会',
+        scheduledDate: '2026-12-20',
+        hasExplicitDate: true,
+        hasExplicitTime: true,
+        timeDisplay: '明天 15:00',
+        estimatedMin: 30,
+        priority: 'P2',
+        hasExplicitPriority: false,
+        recurrence: null,
+      },
+      '2026-12-19',
+      'zh-CN',
+    );
+    expect(summary).not.toContain('明天周日 · 明天');
+    expect(summary).toContain('15:00');
+  });
+
+  it('strips "晚上" from title and restricts free-slot suggestion to evening window (#96)', () => {
+    const now = new Date(2026, 11, 19, 15, 0, 0);
+    const parsed = parseQuickCaptureInput('晚上写周报', now, 4, 'zh-CN');
+    expect(parsed.title).toBe('写周报');
+    expect(parsed.ambiguousTimeRaw).toBe('晚上');
+
+    const existing = makeTask({
+      id: 't-day',
+      title: '下午任务',
+      scheduledDate: '2026-12-19',
+      startAt: new Date(2026, 11, 19, 15, 0, 0).toISOString(),
+      dueAt: new Date(2026, 11, 19, 16, 0, 0).toISOString(),
+      estimatedMin: 60,
+    });
+    const res = analyzeScheduleConflictAndLoad({
+      targetDate: '2026-12-19',
+      ambiguousTimeRaw: parsed.ambiguousTimeRaw,
+      estimatedMin: 30,
+      existingTasks: [existing],
+      dailyCapacityMin: 480,
+      logicalToday: '2026-12-19',
+      now,
+      locale: 'zh-CN',
+    });
+    expect(res.freeSlotSuggestion).not.toBeNull();
+    expect(res.freeSlotSuggestion!.startTime >= '19:00').toBe(true);
+  });
+});

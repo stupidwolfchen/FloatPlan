@@ -449,4 +449,13 @@ describe('CompanionPet appearance & mood logic', () => {
       }
     }
   });
+
+  it('formats long durations >= 60m as Xh Ym instead of raw minutes (#97)', () => {
+    expect(
+      formatEdgeCapsuleStatusLabel({ status: 'focusing', petName: '澜仔', showPetName: true, focusedMin: 1128, locale: 'zh-CN' }),
+    ).toBe('澜仔 · 专注中 18h 48m');
+    expect(
+      formatEdgeCapsuleStatusLabel({ status: 'focusing', showPetName: false, focusedMin: 120, locale: 'en-US' }),
+    ).toBe('Focusing · 2h');
+  });
 });

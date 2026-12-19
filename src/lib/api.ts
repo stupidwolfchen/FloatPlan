@@ -297,7 +297,24 @@ const rawApi = {
     if (isTauriEnv()) {
       return invokeTauri<AppSnapshot>('get_snapshot', { logicalToday });
     }
-    const all = loadDevTasks().filter((t) => !t.deletedAt);
+    let rawAll = loadDevTasks();
+    let sanitizedCrossDay = false;
+    const devRollover = loadDevSettings().rolloverHour;
+    rawAll = rawAll.map((t) => {
+      if (t.focusStartedAt) {
+        const startedMs = Date.parse(t.focusStartedAt);
+        const startedDay = Number.isFinite(startedMs) ? getLogicalDateString(new Date(startedMs), devRollover) : null;
+        if (startedDay && startedDay < logicalToday) {
+          sanitizedCrossDay = true;
+          return { ...t, focusStartedAt: null };
+        }
+      }
+      return t;
+    });
+    if (sanitizedCrossDay) {
+      saveDevTasks(rawAll);
+    }
+    const all = rawAll.filter((t) => !t.deletedAt);
     const upcomingEnd = addDaysYmd(logicalToday, 7);
     const dailyFocus = loadDevDailyFocus();
     return {

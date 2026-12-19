@@ -483,6 +483,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
       startTime: effectiveStartHHmm,
       dueTime: effectiveDueHHmm,
       estimatedMin: parsed.estimatedMin,
+      ambiguousTimeRaw: selectedAmbiguousTime ? null : parsed.ambiguousTimeRaw,
       existingTasks,
       dailyCapacityMin,
       logicalToday,
@@ -496,6 +497,8 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     effectiveStartHHmm,
     effectiveDueHHmm,
     parsed.estimatedMin,
+    parsed.ambiguousTimeRaw,
+    selectedAmbiguousTime,
     dailyCapacityMin,
     logicalToday,
     locale,
@@ -1148,6 +1151,10 @@ ${tagLine}`
               setSelectedAmbiguousTime(null);
             }}
             onKeyDown={handleKeyDown}
+            onBlur={(e) => {
+              e.currentTarget.scrollLeft = 0;
+            }}
+            title={raw || undefined}
             {...imeInputProps}
             aria-label={isZh ? '输入任务标题与时间' : 'Enter task title and schedule'}
             placeholder={placeholder ?? defaultPlaceholder}

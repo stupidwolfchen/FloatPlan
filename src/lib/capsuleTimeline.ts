@@ -28,6 +28,9 @@ export interface DayTimelineModel {
   startMin: number;
   endMin: number;
   nowMin: number;
+  startLabel: string;
+  endLabel: string;
+  nowLabel: string;
   nowPct: number;
   petTimelinePct: number;
   ticks: TimelineTick[];
@@ -157,12 +160,12 @@ export function computeDayTimeline(
   const miniSchedule: MiniScheduleItem[] = uniqueTasks
     .map((task) => {
       const minute = resolveTaskAnchorMinuteOnDate(task, logicalToday);
-      const isCompleted = task.status === 'completed';
-      // Order: focused first? Keep chronological when timed, grouped gently:
-      // focused items keep their anchor time (or just after timed items); completed at top or bottom?
-      // Sort naturally: completed -> focused -> pending, and within each group by time then priority.
-      const groupBase = isCompleted ? 0 : task.isFocused ? 10000 : 20000;
-      const timeRank = minute !== null ? minute : 3000 + PRIORITY_ORDER[task.priority] * 100;
+      // Chronological order (#97): timed tasks ascending by start/due minute first,
+      // then untimed tasks below ordered by focus state and priority.
+      const hasTime = minute !== null;
+      const sortKey = hasTime
+        ? minute * 10 + PRIORITY_ORDER[task.priority]
+        : 20000 + (task.isFocused ? 0 : 1000) + PRIORITY_ORDER[task.priority] * 10 + (task.status === 'completed' ? 500 : 0);
       return {
         taskId: task.id,
         title: task.title,
@@ -171,7 +174,7 @@ export function computeDayTimeline(
         isFocused: task.isFocused,
         timeLabel: minute !== null ? formatHHmm(minute) : null,
         estimatedMin: task.estimatedMin ?? null,
-        sortKey: groupBase + timeRank + PRIORITY_ORDER[task.priority],
+        sortKey,
       };
     })
     .sort((a, b) => a.sortKey - b.sortKey);
@@ -180,6 +183,9 @@ export function computeDayTimeline(
     startMin,
     endMin,
     nowMin,
+    startLabel: formatHHmm(startMin),
+    endLabel: formatHHmm(endMin),
+    nowLabel: formatHHmm(nowMin),
     nowPct,
     petTimelinePct,
     ticks,

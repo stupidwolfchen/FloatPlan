@@ -1296,7 +1296,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     <button
                       type="button"
                       onClick={handleResetSize}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2.5 py-1.5 text-[11px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors shrink-0"
+                      className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2.5 py-1.5 text-[11px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors shrink-0"
                     >
                       <RotateCcw className="w-3 h-3" />
                       {s.resetSizeBtn}
