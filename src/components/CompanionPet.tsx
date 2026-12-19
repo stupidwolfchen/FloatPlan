@@ -1829,6 +1829,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
   const prevVariantRef = useRef<PetVariantId>(variant);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
+  const longPressTriggeredAtRef = useRef<number>(0);
   const pressStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const lastManualFeedRef = useRef(0);
   const [isHoldingPress, setIsHoldingPress] = useState(false);
@@ -1889,7 +1890,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
   useEffect(() => {
     return subscribePetEvent((ev) => {
       if (ev.kind === 'task_done') {
-        triggerTransientMood('celebrating', 2200);
+        triggerTransientMood('feeding', 1800);
         const title = ev.taskTitle ? ev.taskTitle.slice(0, 14) : '';
         const gain = ev.rippleGain ?? 2;
         const text = isZh
@@ -2004,6 +2005,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
         holdRafRef.current = null;
       }
       longPressTriggeredRef.current = true;
+      longPressTriggeredAtRef.current = Date.now();
       setIsHoldingPress(false);
       setHoldProgress(0);
       setJustFedRing(true);
@@ -2063,7 +2065,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
 
   const handlePat = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (longPressTriggeredRef.current) {
+    if (longPressTriggeredRef.current || Date.now() - longPressTriggeredAtRef.current < 450) {
       longPressTriggeredRef.current = false;
       return;
     }

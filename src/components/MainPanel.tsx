@@ -451,8 +451,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   }, [isAnyFocusRunning, focusedTasks.length]);
 
   const queuedTasks = useMemo(
-    () => pendingTasks.filter((tk) => !tk.isFocused),
-    [pendingTasks],
+    () => pendingTasks.filter((tk) => !tk.isFocused && tk.scheduledDate <= logicalToday),
+    [pendingTasks, logicalToday],
   );
 
   useEffect(() => {
@@ -998,8 +998,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   // Sync live focus/paused/AI status to any host demo edge-capsule (single source of truth, #77)
   const panelPetSizePx = resolvePetSizePx(petSize, 'panel');
-  const panelEdgePatrolActive =
-    petMode !== 'off' && !presentationDnd && !showSettings && !reduceMotion && petActivity !== 'quiet';
+  const panelPetTopReserved =
+    petMode !== 'off' && !presentationDnd && !reduceMotion && petActivity !== 'quiet';
+  const panelEdgePatrolActive = panelPetTopReserved && !showSettings;
   const hasFocusingTask = focusedTasks.some((t) => t.focusStartedAt !== null);
   const hasPausedTask =
     focusedTasks.length > 0 && focusedTasks.every((t) => t.focusStartedAt === null);
@@ -1040,7 +1041,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         isTauriEnv() ? 'px-2 pb-2 pt-1' : 'p-1'
       }`}
       style={{
-        paddingTop: panelEdgePatrolActive ? `${panelPetSizePx + 20}px` : undefined,
+        paddingTop: panelPetTopReserved ? `${panelPetSizePx + 20}px` : undefined,
       }}
     >
       <div className="relative flex-1 min-h-0 w-full overflow-visible">
@@ -1957,7 +1958,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 {/* Scrollable Queued Task List (Next — zero duplication with FocusedStrip) + Collapsible Completed */}
                 <div
                   ref={taskListScrollRef}
-                  className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden fp-scroll space-y-1.5 pr-0.5 pb-16"
+                  className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden fp-scroll space-y-1.5 pr-0.5 pb-24"
                 >
                   {queuedTasks.length > 0 && (
                     <div

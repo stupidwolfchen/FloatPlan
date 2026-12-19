@@ -253,6 +253,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       window.clearTimeout(subtasksCloseTimerRef.current);
       subtasksCloseTimerRef.current = null;
     }
+    setQuickSwitchOpen(false);
+    setContextMenuOpen(false);
+    setAiHudCardOpen(false);
     setSubtasksClosing(false);
     setSubtasksOpen(true);
   };
@@ -603,6 +606,16 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   useEffect(() => {
     setDockEdge(settings.capsuleDockEdge ?? 'none');
   }, [settings.capsuleDockEdge]);
+
+  // Close any open popovers/menus when toggling DND barrier so no stale overlay lingers (#97)
+  useEffect(() => {
+    setQuickSwitchOpen(false);
+    setContextMenuOpen(false);
+    setAiHudCardOpen(false);
+    setIdleDrawerMode('none');
+    closeSubtasks(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presentationDnd]);
 
   useEffect(() => {
     if (!isTauriEnv()) return;
@@ -1554,13 +1567,13 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               onTogglePresentationDnd?.();
             }
           }}
-          className="h-[9px] w-full rounded-full glass-capsule fp-dnd-barrier-bar flex items-center justify-between gap-1.5 px-2 cursor-pointer transition-opacity opacity-95 hover:opacity-100"
+          className="h-[18px] w-full rounded-full glass-capsule fp-dnd-barrier-bar flex items-center justify-between gap-2 px-2.5 cursor-pointer transition-opacity opacity-95 hover:opacity-100"
           style={{
             borderColor: hasNeedsApproval
-              ? 'var(--fp-amber-border, rgba(217,119,6,0.6))'
+              ? 'var(--fp-amber-border, rgba(217,119,6,0.68))'
               : hasAlert
-                ? 'var(--fp-rose-border, rgba(225,29,72,0.52))'
-                : 'rgba(100, 116, 139, 0.42)',
+                ? 'var(--fp-rose-border, rgba(225,29,72,0.6))'
+                : 'var(--fp-border-strong)',
             backgroundColor: hasNeedsApproval
               ? 'rgba(245, 158, 11, 0.22)'
               : hasAlert
@@ -1574,17 +1587,25 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           }
           aria-label={isZh ? '勿扰结界灯条，点击退出' : 'DND barrier light bar, click to exit'}
         >
-          <span
-            className="w-8 h-[3px] rounded-full shrink-0 opacity-75"
-            style={{
-              backgroundColor: hasNeedsApproval
-                ? '#d97706'
-                : hasAlert
-                  ? '#e11d48'
-                  : 'var(--fp-accent)',
-            }}
-            aria-hidden="true"
-          />
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{
+                backgroundColor: hasNeedsApproval
+                  ? '#d97706'
+                  : hasAlert
+                    ? '#e11d48'
+                    : 'var(--fp-accent)',
+              }}
+              aria-hidden="true"
+            />
+            <span
+              className="text-[9.5px] font-medium truncate leading-none"
+              style={{ color: 'var(--fp-text-2)' }}
+            >
+              {isZh ? '勿扰中' : 'DND'}
+            </span>
+          </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {alertDots.slice(0, 4).map((sess) => {
               const isWait = sess.status === 'needs_approval';
@@ -1614,13 +1635,21 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 />
               );
             })}
-            {!hasAlert && (
-              <span
-                className="w-[5px] h-[5px] rounded-full shrink-0 opacity-65"
-                style={{ backgroundColor: 'var(--fp-emerald)' }}
-                aria-hidden="true"
-              />
-            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePresentationDnd?.();
+              }}
+              className="inline-flex items-center rounded-full px-1.5 py-[1px] text-[9px] font-semibold leading-none transition-colors hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--fp-accent-soft)',
+                color: 'var(--fp-accent)',
+              }}
+              aria-label={isZh ? '退出勿扰结界' : 'Exit DND barrier'}
+            >
+              {isZh ? '退出' : 'Exit'}
+            </button>
           </div>
         </div>
       </div>
@@ -1882,6 +1911,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           setHoveredAiSessionId(null);
         }}
         role="group"
+        title={
+          isZh
+            ? 'AI 状态灯阵：蓝/工具色=运行中 · 琥珀呼吸=待确认 · 绿=已完成 · 红=异常'
+            : 'AI light array: Tool color=Running · Amber=Approval · Green=Done · Red=Failed'
+        }
         aria-label={isZh ? 'AI 小队状态灯阵' : 'AI Squad light array'}
       >
         {displaySessions.map((sess) => {
@@ -3349,52 +3383,75 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               setQuickSwitchOpen((v) => !v);
             }
           }}
-          className="absolute inset-x-0 bottom-0 h-[7px] flex items-end cursor-pointer group/timeline z-20"
+          className="absolute inset-x-0 bottom-0 h-[9px] flex items-end cursor-pointer group/timeline z-20"
           title={
             isZh
-              ? '今日时间轴：点击展开迷你日程'
-              : 'Today timeline: click to toggle mini schedule'
+              ? `今日时间轴 (${dayTimeline.startLabel}–${dayTimeline.endLabel}) · 当前 ${dayTimeline.nowLabel} (${Math.round(dayTimeline.nowPct)}%) · 点击展开迷你日程`
+              : `Today timeline (${dayTimeline.startLabel}–${dayTimeline.endLabel}) · Now ${dayTimeline.nowLabel} (${Math.round(dayTimeline.nowPct)}%) · Click for schedule`
           }
           aria-label={isZh ? '展开今日迷你日程' : 'Toggle today mini schedule'}
         >
           <div
-            className="relative w-full h-[3px] rounded-b-full overflow-visible transition-[height] group-hover/timeline:h-[4px]"
-            style={{ backgroundColor: 'rgba(148, 163, 184, 0.22)' }}
+            className="relative w-full h-[3.5px] rounded-b-full overflow-visible transition-[height] group-hover/timeline:h-[5px]"
+            style={{ backgroundColor: 'rgba(148, 163, 184, 0.24)' }}
           >
             <div
               className="absolute left-0 top-0 bottom-0 rounded-bl-full"
               style={{
                 width: `${dayTimeline.nowPct}%`,
                 backgroundColor: capsuleAccentColor,
-                opacity: 0.58,
+                opacity: 0.65,
               }}
             />
-            {dayTimeline.ticks
-              .filter((t) => t.isFuture)
-              .map((tick) => (
-                <span
-                  key={tick.taskId}
-                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[2px] h-[5px] rounded-full opacity-75"
-                  style={{
-                    left: `${tick.pct}%`,
-                    backgroundColor:
-                      tick.priority === 'P0'
+            {[25, 50, 75].map((pct) => (
+              <span
+                key={`grid-${pct}`}
+                className="pointer-events-none absolute top-0 bottom-0 w-[1px] opacity-35"
+                style={{ left: `${pct}%`, backgroundColor: 'var(--fp-text-3)' }}
+                aria-hidden="true"
+              />
+            ))}
+            {dayTimeline.ticks.map((tick) => (
+              <span
+                key={tick.taskId}
+                className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full transition-transform group-hover/timeline:scale-125 ${
+                  tick.isFocused ? 'w-[3px] h-[7px] opacity-100' : 'w-[2.5px] h-[5.5px] opacity-85'
+                }`}
+                style={{
+                  left: `${tick.pct}%`,
+                  backgroundColor:
+                    tick.status === 'completed'
+                      ? 'var(--fp-emerald)'
+                      : tick.priority === 'P0'
                         ? 'var(--fp-rose)'
                         : tick.priority === 'P1'
                           ? 'var(--fp-amber)'
-                          : 'var(--fp-text-2)',
-                  }}
-                  title={`${tick.timeLabel} · ${tick.title}`}
-                />
-              ))}
+                          : 'var(--fp-accent)',
+                }}
+                title={`${tick.timeLabel} · ${tick.title}`}
+              />
+            ))}
             <span
-              className="absolute bottom-[0px] -translate-x-1/2 w-[6px] h-[6px] rounded-full border shadow-sm"
+              className="absolute bottom-[-0.5px] -translate-x-1/2 w-[7px] h-[7px] rounded-full border-[1.5px] shadow-sm"
               style={{
-                left: `calc(max(3px, min(100% - 3px, ${dayTimeline.nowPct}%)))`,
+                left: `calc(max(4px, min(100% - 4px, ${dayTimeline.nowPct}%)))`,
                 backgroundColor: '#ffffff',
                 borderColor: capsuleAccentColor,
               }}
+              title={isZh ? `当前时间 ${dayTimeline.nowLabel}` : `Now ${dayTimeline.nowLabel}`}
             />
+            <span
+              className="pointer-events-none opacity-0 group-hover/timeline:opacity-95 transition-opacity absolute left-1.5 bottom-[6px] text-[8.5px] font-mono tabular-nums px-1 rounded"
+              style={{ backgroundColor: 'var(--fp-panel-solid)', color: 'var(--fp-text-2)' }}
+            >
+              {dayTimeline.startLabel}
+            </span>
+            <span
+              className="pointer-events-none opacity-0 group-hover/timeline:opacity-95 transition-opacity absolute right-1.5 bottom-[6px] text-[8.5px] font-mono tabular-nums px-1 rounded"
+              style={{ backgroundColor: 'var(--fp-panel-solid)', color: 'var(--fp-text-2)' }}
+            >
+              {dayTimeline.endLabel}
+            </span>
           </div>
         </div>
       ) : (
@@ -3714,7 +3771,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 className="flex items-center justify-between text-[10.5px] px-1 shrink-0"
                 style={{ color: 'var(--fp-text-3)' }}
               >
-                <span>{isZh ? '今日迷你日程' : "Today's Schedule"}</span>
+                <span>
+                  {isZh
+                    ? `今日迷你日程 (${dayTimeline.startLabel}–${dayTimeline.endLabel})`
+                    : `Today's Schedule (${dayTimeline.startLabel}–${dayTimeline.endLabel})`}
+                </span>
                 <span className="font-mono tabular-nums">
                   {dayTimeline.miniSchedule.filter((i) => i.status === 'completed').length}/
                   {dayTimeline.miniSchedule.length}
@@ -3750,7 +3811,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                           className="shrink-0 font-mono text-[9.5px] tabular-nums w-[32px]"
                           style={{ color: item.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
                         >
-                          {item.timeLabel ?? '--:--'}
+                          {item.timeLabel ?? (isZh ? '未定时' : 'Flex')}
                         </span>
                         <span
                           className={`truncate ${isDone ? 'line-through' : item.isFocused ? 'font-semibold' : ''}`}

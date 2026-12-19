@@ -493,6 +493,15 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 </span>
               </div>
             ) : (
+              <>
+                {task.priority === 'P0' && (
+                  <span
+                    className={`mt-[2px] shrink-0 rounded-md border px-1.5 py-[1px] text-[9.5px] font-mono font-semibold leading-tight ${PRIORITY_BADGE.P0}`}
+                    title={formatPriorityBadge('P0', 'code', locale)}
+                  >
+                    P0
+                  </span>
+                )}
               <button
                 type="button"
                 onClick={(e) => {
@@ -514,6 +523,7 @@ Click to expand details · Double-click to edit · Right-click for more`
               >
                 {task.title}
               </button>
+              </>
             )}
 
             {renameSavedFlash && !isRenamingTitle && (
@@ -1450,6 +1460,9 @@ Click to expand details · Double-click to edit · Right-click for more`
                     <button
                       type="button"
                       role="checkbox"
+                      draggable={false}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => e.stopPropagation()}
                       aria-checked={sub.completed}
                       aria-label={
                         sub.completed

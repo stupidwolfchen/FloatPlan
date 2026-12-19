@@ -685,18 +685,29 @@ export function parseQuickCaptureInput(
         ? computeNextWeekDayOffset(logicalToday, wd)
         : computeNearestWeekdayOffset(logicalToday, wd);
       const resolvedYmd = addDaysToYmd(logicalToday, dayOffset);
-      if (!isNextWeek && !isExplicitThisWeek && dayOffset === 0) {
-        const nextWeekYmd = addDaysToYmd(logicalToday, 7);
+      if (!isNextWeek && !isExplicitThisWeek) {
+        const nextWeekOffset = dayOffset + 7;
+        const nextWeekYmd = addDaysToYmd(logicalToday, nextWeekOffset);
         ambiguousDateOptions = [
           {
-            label: locale === 'en' ? `Today (${formatDateChipLabel(resolvedYmd, locale)})` : `今天 (${formatDateChipLabel(resolvedYmd, locale)})`,
+            label:
+              dayOffset === 0
+                ? locale === 'en'
+                  ? `Today (${formatDateChipLabel(resolvedYmd, locale)})`
+                  : `今天 (${formatDateChipLabel(resolvedYmd, locale)})`
+                : locale === 'en'
+                  ? `This wk (${formatDateChipLabel(resolvedYmd, locale)})`
+                  : `本${ZH_WEEKDAY_SHORT[wd]} (${resolvedYmd.slice(5)})`,
             date: resolvedYmd,
-            dayOffset: 0,
+            dayOffset,
           },
           {
-            label: locale === 'en' ? `Next wk (${formatDateChipLabel(nextWeekYmd, locale)})` : `下${ZH_WEEKDAY_SHORT[wd]} (${nextWeekYmd.slice(5)})`,
+            label:
+              locale === 'en'
+                ? `Next wk (${formatDateChipLabel(nextWeekYmd, locale)})`
+                : `下${ZH_WEEKDAY_SHORT[wd]} (${nextWeekYmd.slice(5)})`,
             date: nextWeekYmd,
-            dayOffset: 7,
+            dayOffset: nextWeekOffset,
           },
         ];
       }
@@ -1011,7 +1022,7 @@ export function parseQuickCaptureInput(
     }
   }
 
-  const title = text.replace(/\s+/g, ' ').trim();
+  let title = text.replace(/\s+/g, ' ').trim();
   const unrecognizedHints = detectUnrecognizedTimeHints(title, ignoredTokens);
 
   // Detect standalone fuzzy time-of-day expressions ONLY when no explicit clock time was parsed (#58)
@@ -1021,12 +1032,14 @@ export function parseQuickCaptureInput(
     (startHours !== null && startMinutes !== null) ||
     (targetHours !== null && targetMinutes !== null);
   if (!hasExplicitTime) {
-    const zhMatch = title.match(/(?:^|[\s，。、])(早上|上午|中午|下午|晚上)(?=[\s，。、]|$|[\u4e00-\u9fff])/);
+    const zhMatch = title.match(/(?:^|[\s，。、])(早上|上午|中午|下午|傍晚|晚上)(?=[\s，。、]|$|[\u4e00-\u9fff])/);
     const enMatch = !zhMatch
       ? title.match(/\b(morning|afternoon|evening|tonight)\b/i)
       : null;
-    const kw = (zhMatch?.[1] ?? enMatch?.[1] ?? '').toLowerCase();
-    if (kw) {
+    const rawKw = zhMatch?.[1] ?? enMatch?.[1] ?? '';
+    const kw = rawKw.toLowerCase();
+    const fuzzyTokenId = kw ? `timeRange:${rawKw}` : '';
+    if (kw && !ignoredTokens?.has(fuzzyTokenId)) {
       const optionMap: Record<string, string[]> = {
         早上: ['08:00', '09:00', '10:00'],
         morning: ['08:00', '09:00', '10:00'],
@@ -1034,14 +1047,30 @@ export function parseQuickCaptureInput(
         中午: ['12:00', '13:00'],
         下午: ['14:00', '15:00', '16:00'],
         afternoon: ['14:00', '15:00', '16:00'],
+        傍晚: ['18:00', '19:00', '20:00'],
         晚上: ['19:00', '20:00', '21:00'],
         evening: ['19:00', '20:00', '21:00'],
         tonight: ['19:00', '20:00', '21:00'],
       };
       const times = optionMap[kw];
       if (times) {
-        ambiguousTimeRaw = zhMatch?.[1] ?? enMatch?.[1];
+        ambiguousTimeRaw = rawKw;
         ambiguousTimeOptions = times.map((t) => ({ label: t, time: t }));
+        const stripped = (zhMatch
+          ? title.replace(new RegExp(`(?:^|[\\s，。、])${rawKw}(?=[\\s，。、]|$|[\\u4e00-\\u9fff])`), ' ')
+          : title.replace(new RegExp(`\\b${rawKw}\\b`, 'i'), ' ')
+        )
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (stripped) {
+          title = stripped;
+        }
+        tokens.push({
+          id: fuzzyTokenId,
+          kind: 'timeRange',
+          raw: rawKw,
+          label: `${times[0]}–${times[times.length - 1]}`,
+        });
       }
     }
   }

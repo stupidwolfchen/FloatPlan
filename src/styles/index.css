@@ -132,8 +132,9 @@
   --fp-card: rgba(var(--fp-card-rgb), calc(var(--panel-opacity) * 0.94));
   --fp-card-hover: rgba(var(--fp-card-hover-rgb), calc(min(1, var(--panel-opacity) * 0.99)));
   --fp-text: #111114;
-  --fp-text-2: #52525b;
-  --fp-text-3: #8e8e93;
+  --fp-text-2: #475569;
+  --fp-text-3: #64748b;
+  --fp-panel-solid: rgba(var(--fp-surface-rgb), 0.99);
   --fp-card-subtle: rgba(15, 23, 42, 0.032);
   --fp-input-bg: rgba(255, 255, 255, 0.92);
   --fp-border: rgba(15, 23, 42, 0.06);
@@ -273,11 +274,22 @@ body,
   box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
-/* DND 9px barrier bar contrast boost on light themes */
+/* Light theme surface contrast floor (#95): prevent dark workspace bleed-through */
+:root[data-theme-mode='light'] .glass-surface {
+  background-color: rgba(var(--fp-surface-rgb), max(0.95, var(--panel-opacity)));
+  color: var(--fp-text);
+}
+:root[data-theme-mode='light'] .glass-capsule {
+  background-color: rgba(var(--fp-capsule-rgb), max(0.95, var(--capsule-opacity)));
+  color: var(--fp-text);
+}
+
+/* DND barrier bar high-contrast boost on light themes (#97) */
 :root[data-theme-mode='light'] .fp-dnd-barrier-bar {
-  background-color: rgba(248, 250, 252, 0.94);
-  border-color: rgba(15, 23, 42, 0.24);
-  box-shadow: 0 2px 6px -2px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  background-color: rgba(241, 245, 249, 0.97);
+  border-color: rgba(15, 23, 42, 0.32);
+  color: #0f172a;
+  box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 
 /* macOS transparent WKWebView optimization: backdrop-filter cannot blur behind OS windows;
@@ -1369,10 +1381,10 @@ svg.lucide {
 
 /* ==================== KEYBOARD FOCUS-VISIBLE & INTERRUPTIBLE DISCLOSURE ==================== */
 :root {
-  --fp-focus-ring: #d97706;
+  --fp-focus-ring: var(--fp-accent);
 }
 [data-theme-mode="dark"] {
-  --fp-focus-ring: #f59e0b;
+  --fp-focus-ring: var(--fp-accent);
 }
 
 button:focus-visible,
@@ -1391,6 +1403,11 @@ input:focus-visible {
 
 .fp-input-shell:focus-within {
   box-shadow: 0 0 0 2px var(--fp-accent-soft);
+  border-color: var(--fp-accent-border);
+}
+.fp-input-shell input:focus-visible,
+.fp-input-shell textarea:focus-visible {
+  outline: none;
 }
 
 .fp-disclosure {
@@ -1771,7 +1788,7 @@ input:focus-visible {
   outline: none;
 }
 .fp-capsule-focusable:focus-visible .glass-capsule {
-  outline: 2px solid var(--fp-focus-ring, #f59e0b);
+  outline: 2px solid var(--fp-focus-ring, var(--fp-accent));
   outline-offset: 2px;
 }
 
@@ -2035,14 +2052,14 @@ input:focus-visible {
 /* #46 Restrained AI squad micro-dot breathing (only for needs_approval) */
 @keyframes fp-ai-dot-breathe {
   0%, 100% {
-    opacity: 0.55;
     transform: scale(0.92);
-    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.35);
+    opacity: 0.72;
+    box-shadow: 0 0 0 0 currentColor;
   }
   50% {
+    transform: scale(1.22);
     opacity: 1;
-    transform: scale(1.08);
-    box-shadow: 0 0 0 3.5px rgba(217, 119, 6, 0);
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.34);
   }
 }
 

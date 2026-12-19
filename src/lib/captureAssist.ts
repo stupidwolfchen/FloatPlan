@@ -107,7 +107,12 @@ export function buildPlacementSummary(
   const parts: string[] = [];
   parts.push(formatFriendlyDate(effective.scheduledDate, logicalToday, locale));
   if (effective.timeDisplay) {
-    parts.push(effective.timeDisplay);
+    const cleanedTimeDisplay = effective.timeDisplay
+      .replace(/^(?:今天|今日|明天|明日|后天|大后天|today|tomorrow)\s+/i, '')
+      .trim();
+    if (cleanedTimeDisplay) {
+      parts.push(cleanedTimeDisplay);
+    }
   }
   if (effective.recurrence) {
     parts.push(formatRecurrenceLabel(effective.recurrence, locale));
@@ -205,11 +210,26 @@ function findNextFreeSlot(
  * - When no time is provided: only suggests a free slot when the day already has
  *   scheduled tasks or meets the load threshold.
  */
+function resolveSemanticPeriodWindow(
+  ambiguousTimeRaw?: string | null,
+): { start: number; end: number } | null {
+  const kw = (ambiguousTimeRaw ?? '').trim().toLowerCase();
+  if (!kw) return null;
+  if (kw === '早上' || kw === 'morning') return { start: 8 * 60, end: 11 * 60 + 30 };
+  if (kw === '上午') return { start: 9 * 60, end: 12 * 60 };
+  if (kw === '中午') return { start: 12 * 60, end: 14 * 60 };
+  if (kw === '下午' || kw === 'afternoon') return { start: 14 * 60, end: 17 * 60 + 30 };
+  if (kw === '傍晚') return { start: 18 * 60, end: 20 * 60 + 30 };
+  if (kw === '晚上' || kw === 'evening' || kw === 'tonight') return { start: 19 * 60, end: 22 * 60 + 30 };
+  return null;
+}
+
 export function analyzeScheduleConflictAndLoad(params: {
   targetDate: string;
   startTime?: string | null;
   dueTime?: string | null;
   estimatedMin?: number | null;
+  ambiguousTimeRaw?: string | null;
   existingTasks: Task[];
   dailyCapacityMin: number;
   logicalToday: string;
@@ -221,6 +241,7 @@ export function analyzeScheduleConflictAndLoad(params: {
     startTime,
     dueTime,
     estimatedMin,
+    ambiguousTimeRaw,
     existingTasks,
     dailyCapacityMin,
     logicalToday,
@@ -255,13 +276,13 @@ export function analyzeScheduleConflictAndLoad(params: {
 
   const hasRequestedTime = sMin !== null || dMin !== null;
   if (hasRequestedTime) {
-    const reqStart = sMin !== null ? sMin : Math.max(0, (dMin ?? 0) - reqDuration);
+    // Use half-open [start, start + dur) for single-time entries so adjacent tasks
+    // (e.g. existing deadline 16:30 [15:45, 16:30) vs new task 16:30 [16:30, 17:00)) never collide (#96).
+    const reqStart = sMin !== null ? sMin : (dMin ?? 0);
     const reqEnd =
       sMin !== null && dMin !== null && dMin > sMin
         ? dMin
-        : sMin !== null
-          ? sMin + reqDuration
-          : dMin ?? reqStart + reqDuration;
+        : Math.min(24 * 60, reqStart + reqDuration);
 
     const overlapping = busyIntervals.find(
       (iv) => reqStart < iv.end && reqEnd > iv.start,
@@ -275,8 +296,14 @@ export function analyzeScheduleConflictAndLoad(params: {
       };
     }
 
-    const slot = findNextFreeSlot(busyIntervals, Math.max(510, overlapping.end), 22 * 60, reqDuration) ??
-      findNextFreeSlot(busyIntervals, 9 * 60, 22 * 60, reqDuration);
+    // Strictly exclude the originally requested interval from alternative slot suggestions (#96)
+    const busyPlusRequested: TimeInterval[] = [
+      ...busyIntervals,
+      { start: reqStart, end: reqEnd, task: overlapping.task },
+    ];
+    const slot =
+      findNextFreeSlot(busyPlusRequested, Math.max(510, overlapping.end, reqEnd), 22 * 60, reqDuration) ??
+      findNextFreeSlot(busyPlusRequested, 9 * 60, 22 * 60, reqDuration);
 
     const taskTimeLabel = formatMinutesToHHmm(overlapping.start);
     const suggestedStart = slot ? formatMinutesToHHmm(slot.start) : formatMinutesToHHmm(Math.min(22 * 60 - reqDuration, overlapping.end));
@@ -315,10 +342,15 @@ export function analyzeScheduleConflictAndLoad(params: {
   }
 
   const isToday = targetDate === logicalToday;
-  const earliest = isToday
-    ? Math.max(9 * 60, now.getHours() * 60 + now.getMinutes() + 15)
-    : 9 * 60;
-  const freeSlot = findNextFreeSlot(busyIntervals, earliest, 21 * 60, reqDuration);
+  const periodWin = resolveSemanticPeriodWindow(ambiguousTimeRaw);
+  const nowFloor = now.getHours() * 60 + now.getMinutes() + 15;
+  const earliest = periodWin
+    ? Math.max(periodWin.start, isToday ? nowFloor : periodWin.start)
+    : isToday
+      ? Math.max(9 * 60, nowFloor)
+      : 9 * 60;
+  const latest = periodWin ? periodWin.end : 21 * 60;
+  const freeSlot = findNextFreeSlot(busyIntervals, earliest, latest, reqDuration);
   if (!freeSlot) {
     return {
       dayScheduledMin,
