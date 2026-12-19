@@ -56,9 +56,9 @@ const MODE_OPTIONS: Array<{
 ];
 
 const SIZE_OPTIONS: Array<{ id: PetSize; labelZh: string; labelEn: string }> = [
-  { id: 'sm', labelZh: '小巧', labelEn: 'Small' },
-  { id: 'md', labelZh: '标准', labelEn: 'Medium' },
-  { id: 'lg', labelZh: '舒展', labelEn: 'Large' },
+  { id: 'sm', labelZh: '小巧 36', labelEn: 'Small 36' },
+  { id: 'md', labelZh: '标准 52', labelEn: 'Std 52' },
+  { id: 'lg', labelZh: '舒展 64', labelEn: 'Large 64' },
 ];
 
 const ACTIVITY_OPTIONS: Array<{
@@ -523,40 +523,124 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
             </div>
           </div>
 
-          {/* Micro-action library preview chips (#73) */}
-          <div className="flex items-center flex-wrap gap-1">
-            <span className="text-[10px] text-[var(--fp-text-3)] mr-0.5">
-              {isZh ? '小动作预览：' : 'Actions:'}
-            </span>
-            {ACTION_PREVIEW_CHIPS.map((chip) => {
-              const active = previewAction === chip.id;
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  onClick={() => {
-                    setPreviewAction(active ? undefined : chip.id);
-                    setPreviewMood(chip.id === 'ai_flag' ? 'ai_waiting' : 'idle');
-                  }}
-                  className="rounded-md px-1.5 py-0.5 text-[9.5px] border transition-colors"
-                  style={
-                    active
-                      ? {
-                          backgroundColor: 'var(--fp-accent-soft)',
-                          borderColor: 'var(--fp-accent-border)',
-                          color: 'var(--fp-accent)',
+          {/* Same-screen live micro-action & celebration preview stage (#73, #81) */}
+          <div
+            className="rounded-xl p-2.5 space-y-2"
+            style={{
+              backgroundColor: 'var(--fp-card-subtle)',
+              border: '1px solid var(--fp-border)',
+            }}
+          >
+            <div className="flex items-center gap-3">
+              <div
+                className="relative flex items-end justify-center w-[76px] h-[74px] rounded-xl shrink-0 overflow-visible"
+                style={{
+                  backgroundColor: 'var(--fp-card)',
+                  border: '1px solid var(--fp-border)',
+                }}
+              >
+                <div
+                  className="absolute bottom-2 left-2 right-2 h-[2px] rounded-full opacity-55"
+                  style={{ backgroundColor: 'var(--fp-accent)' }}
+                />
+                <div className="relative z-10 pb-[6px]">
+                  <CompanionPetVisual
+                    variant={activeVariant}
+                    mood={previewMood}
+                    accessory={activeAccessory}
+                    action={previewMood === 'celebrating' ? undefined : previewAction}
+                    size={Math.min(64, Math.max(52, previewSize))}
+                  />
+                </div>
+              </div>
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10.5px] font-medium text-[var(--fp-text)]">
+                    {isZh ? '同屏小动作与庆祝预览' : 'Live Action & Celebration Stage'}
+                  </span>
+                  <span className="text-[9.5px] text-[var(--fp-text-3)]">
+                    {isZh ? `${resolvePetSizePx(prefs.petSize, 'panel')}px` : `${resolvePetSizePx(prefs.petSize, 'panel')}px`}
+                  </span>
+                </div>
+                <div className="flex items-center flex-wrap gap-1">
+                  {ACTION_PREVIEW_CHIPS.map((chip) => {
+                    const active = previewAction === chip.id && previewMood !== 'celebrating';
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => {
+                          setPreviewAction(active ? undefined : chip.id);
+                          setPreviewMood(chip.id === 'ai_flag' ? 'ai_waiting' : 'idle');
+                        }}
+                        className="rounded-md px-1.5 py-0.5 text-[9.5px] border transition-colors cursor-pointer"
+                        style={
+                          active
+                            ? {
+                                backgroundColor: 'var(--fp-accent-soft)',
+                                borderColor: 'var(--fp-accent-border)',
+                                color: 'var(--fp-accent)',
+                              }
+                            : {
+                                backgroundColor: 'var(--fp-card)',
+                                borderColor: 'var(--fp-border)',
+                                color: 'var(--fp-text-2)',
+                              }
                         }
-                      : {
-                          backgroundColor: 'var(--fp-card-subtle)',
-                          borderColor: 'var(--fp-border)',
-                          color: 'var(--fp-text-3)',
-                        }
-                  }
-                >
-                  {isZh ? chip.zh : chip.en}
-                </button>
-              );
-            })}
+                      >
+                        {isZh ? chip.zh : chip.en}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewAction(undefined);
+                      setPreviewMood((m) => (m === 'celebrating' ? 'idle' : 'celebrating'));
+                    }}
+                    className="rounded-md px-1.5 py-0.5 text-[9.5px] border transition-colors cursor-pointer"
+                    style={
+                      previewMood === 'celebrating'
+                        ? {
+                            backgroundColor: 'var(--fp-emerald-soft)',
+                            borderColor: 'var(--fp-emerald-border)',
+                            color: 'var(--fp-emerald)',
+                          }
+                        : {
+                            backgroundColor: 'var(--fp-card)',
+                            borderColor: 'var(--fp-border)',
+                            color: 'var(--fp-text-2)',
+                          }
+                    }
+                  >
+                    {isZh ? '🎉 庆祝' : '🎉 Celebrate'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewAction('nap');
+                      setPreviewMood('paused');
+                    }}
+                    className="rounded-md px-1.5 py-0.5 text-[9.5px] border transition-colors cursor-pointer"
+                    style={
+                      previewMood === 'paused'
+                        ? {
+                            backgroundColor: 'var(--fp-amber-soft)',
+                            borderColor: 'var(--fp-amber-border)',
+                            color: 'var(--fp-amber)',
+                          }
+                        : {
+                            backgroundColor: 'var(--fp-card)',
+                            borderColor: 'var(--fp-border)',
+                            color: 'var(--fp-text-2)',
+                          }
+                    }
+                  >
+                    {isZh ? '💤 打盹' : '💤 Nap'}
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
