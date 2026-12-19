@@ -992,34 +992,69 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     void onSaveSettings({ ...settings, sortMode: nextMode });
   };
 
+  // Sync live focus/paused/AI status to any host demo edge-capsule (single source of truth, #77)
+  const panelPetSizePx = resolvePetSizePx(petSize, 'panel');
+  const panelEdgePatrolActive =
+    petMode !== 'off' && !presentationDnd && !showSettings && !reduceMotion && petActivity !== 'quiet';
+  const hasFocusingTask = focusedTasks.some((t) => t.focusStartedAt !== null);
+  const hasPausedTask =
+    focusedTasks.length > 0 && focusedTasks.every((t) => t.focusStartedAt === null);
+  const hasAiWaitingTask =
+    demoAiWaiting ||
+    Boolean(activeAiRibbon) ||
+    focusedTasks.some((t) => t.focusState === 'needs_attention');
+  const activeFocusedMin = Math.max(
+    1,
+    Math.round(
+      (focusedTasks[0]?.actualSec ?? todayFocusedSec ?? 0) / 60,
+    ),
+  );
+
+  useEffect(() => {
+    const status = hasAiWaitingTask
+      ? 'ai_waiting'
+      : hasFocusingTask
+        ? 'focusing'
+        : hasPausedTask
+          ? 'paused'
+          : 'idle';
+    window.dispatchEvent(
+      new CustomEvent('floatplan-focus-status-updated', {
+        detail: {
+          status,
+          focusedMin: activeFocusedMin,
+          taskTitle: focusedTasks[0]?.title ?? '',
+        },
+      }),
+    );
+  }, [hasAiWaitingTask, hasFocusingTask, hasPausedTask, activeFocusedMin, focusedTasks]);
+
 
   return (
-    <div className="relative h-full w-full min-w-[392px] min-h-[520px] p-1 bg-transparent">
-      <div
-        id="fp-main-panel-card"
-        className="relative h-full w-full rounded-[22px] glass-surface p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter"
-      >
-        {petMode !== 'off' && !presentationDnd && !showSettings && !reduceMotion && petActivity !== 'quiet' && (
+    <div
+      className="relative h-full w-full min-w-[392px] min-h-[520px] p-1 bg-transparent flex flex-col"
+      style={{
+        paddingTop: panelEdgePatrolActive ? `${Math.max(24, Math.round(panelPetSizePx * 0.88))}px` : undefined,
+      }}
+    >
+      <div className="relative flex-1 min-h-0 w-full overflow-visible">
+        {panelEdgePatrolActive && (
           <EdgePatrolPet
             variant={petVariant}
             mood={resolveAutoPetMood({
-              isFocusing: focusedTasks.some((t) => t.focusStartedAt !== null),
-              isPaused:
-                focusedTasks.length > 0 && focusedTasks.every((t) => t.focusStartedAt === null),
+              isFocusing: hasFocusingTask,
+              isPaused: hasPausedTask,
               hasOverdue: focusedTasks.some(
                 (t) =>
                   (t.estimatedMin && t.actualSec > t.estimatedMin * 60) ||
                   (t.dueAt ? Date.parse(t.dueAt) < Date.now() : false),
               ),
-              hasAiWaiting:
-                demoAiWaiting ||
-                Boolean(activeAiRibbon) ||
-                focusedTasks.some((t) => t.focusState === 'needs_attention'),
+              hasAiWaiting: hasAiWaitingTask,
               hasReminder: Boolean(activePeriodicReminder || activeTaskAlert),
               allDoneToday: pendingTasks.length === 0 && completedTasks.length > 0,
             })}
             locale={locale}
-            size={resolvePetSizePx(petSize, 'panel')}
+            size={panelPetSizePx}
             accessory={petAccessory}
             petName={petName}
             focusedSec={todayFocusedSec}
@@ -1032,6 +1067,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             }}
           />
         )}
+        <div
+          id="fp-main-panel-card"
+          className="relative h-full w-full rounded-[22px] glass-surface p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter"
+        >
         {petMode !== 'off' && !presentationDnd && !reduceMotion && petActivity === 'roam' && (
           <EdgePatrolPet
             variant={petVariant}
@@ -1097,7 +1136,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   allDoneToday: pendingTasks.length === 0 && completedTasks.length > 0,
                 })}
                 locale={locale}
-                size={resolvePetSizePx(petSize, 'panel')}
+                size={Math.min(34, resolvePetSizePx(petSize, 'panel'))}
                 accessory={petAccessory}
                 petName={petName}
                 focusedSec={todayFocusedSec}
@@ -2477,6 +2516,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             )}
           </>
         )}
+        </div>
       </div>
 
       <AmbientSoundPopover

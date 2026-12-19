@@ -646,16 +646,16 @@ export function resolveActivePetVariant(
   return 'dewdrop';
 }
 
-/** Map 3-tier petSize setting to pixel dimensions for panel or capsule (#61). */
+/** Map 3-tier petSize setting to clearly distinct full-body pixel heights (#61, #76). */
 export function resolvePetSizePx(size: PetSize | undefined, surface: 'panel' | 'capsule'): number {
   if (surface === 'capsule') {
-    if (size === 'sm') return 17;
-    if (size === 'lg') return 24;
-    return 20;
+    if (size === 'sm') return 22;
+    if (size === 'lg') return 38;
+    return 30;
   }
-  if (size === 'sm') return 20;
-  if (size === 'lg') return 32;
-  return 25;
+  if (size === 'sm') return 28;
+  if (size === 'lg') return 52;
+  return 40;
 }
 
 /** Return unlocked accessories based on monotonic Ripple Energy (#64). */

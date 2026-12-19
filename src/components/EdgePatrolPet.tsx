@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { PetAccessoryId, PetActivityLevel, PetMood, PetVariantId } from '../lib/appearance';
 import type { ResolvedLocale } from '../lib/i18n';
 import {
+  PANEL_HEADER_AVOID_ZONES,
+  PET_LONG_PRESS_MOVE_TOLERANCE_PX,
   computePatrolStep,
   pickNextPetAction,
   resolvePauseDurationMs,
@@ -24,8 +26,9 @@ interface EdgePatrolPetProps {
 }
 
 /**
- * Edge-resident patrolling pet (#72, #73, #74).
- * Walks ONLY along the top/bottom border edge — never enters content area or blocks clicks.
+ * Edge-resident patrolling pet (#72, #73, #74, #76, #77, #78).
+ * Stands with feet flush on the panel/capsule top border, avoids header buttons,
+ * and pauses cleanly when hovered or long-pressed for reliable feeding.
  */
 export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
   variant,
@@ -40,11 +43,13 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
   quiet = false,
   onOpenSettings,
 }) => {
-  const [posPct, setPosPct] = useState<number>(surface === 'capsule' ? 22 : 68);
+  const initialPct = surface === 'panel' ? 42 : surface === 'capsule' ? 24 : 68;
+  const [posPct, setPosPct] = useState<number>(initialPct);
   const [facing, setFacing] = useState<'left' | 'right'>('right');
   const [action, setAction] = useState<PetMicroAction>('sit');
   const [walkDurationMs, setWalkDurationMs] = useState<number>(900);
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null);
+  const [interacting, setInteracting] = useState(false);
 
   const posRef = useRef(posPct);
   posRef.current = posPct;
@@ -56,10 +61,20 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
   const focusedSecRef = useRef(focusedSec);
   focusedSecRef.current = focusedSec;
 
-  // Stop-and-go edge patrol state machine (#72, #73)
+  const avoidZones = surface === 'panel' ? PANEL_HEADER_AVOID_ZONES : undefined;
+  const minPct = surface === 'capsule' ? 14 : 8;
+  const maxPct = surface === 'capsule' ? 86 : 90;
+
+  // Stop-and-go edge patrol state machine (#72, #73, #77, #78)
   useEffect(() => {
     if (quiet || activity === 'quiet') {
       setAction(mood === 'ai_waiting' ? 'ai_flag' : 'sit');
+      return;
+    }
+
+    // Freeze patrol while pointer is hovering or holding so long-press feeding never slips away (#78)
+    if (interacting) {
+      setAction((prev) => (prev === 'walk' ? 'sit' : prev));
       return;
     }
 
@@ -70,13 +85,16 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
       if (cancelled) return;
       const curMood = moodRef.current;
 
-      // Immediately sprint to right edge and raise AI flag when AI is waiting
+      // Sprint to safe right-side spot and raise AI flag when AI is waiting
       if (curMood === 'ai_waiting') {
         const step = computePatrolStep({
           currentPct: posRef.current,
           direction: dirRef.current,
           mood: curMood,
           activity,
+          minPct,
+          maxPct,
+          avoidZones,
         });
         dirRef.current = step.nextDirection;
         setFacing(step.nextDirection === 1 ? 'right' : 'left');
@@ -97,6 +115,9 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
         direction: dirRef.current,
         mood: curMood,
         activity,
+        minPct,
+        maxPct,
+        avoidZones,
       });
       dirRef.current = step.nextDirection;
       setFacing(step.nextDirection === 1 ? 'right' : 'left');
@@ -123,16 +144,16 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
       }, step.durationMs + 60);
     };
 
-    timerId = window.setTimeout(runWalkCycle, 1200);
+    timerId = window.setTimeout(runWalkCycle, 1100);
     return () => {
       cancelled = true;
       if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [activity, quiet, mood]);
+  }, [activity, quiet, mood, interacting, minPct, maxPct, avoidZones]);
 
   // Viewport roaming cursor curiosity & gentle startle (#74)
   useEffect(() => {
-    if (surface !== 'viewport' || quiet || activity !== 'roam') return;
+    if (surface !== 'viewport' || quiet || activity !== 'roam' || interacting) return;
     let lastX = 0;
     let lastT = 0;
     const onMove = (e: MouseEvent) => {
@@ -147,16 +168,14 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
       const petX = (posRef.current / 100) * window.innerWidth;
       const dist = Math.abs(e.clientX - petX);
       if (dist < 120 && speed > 1.8) {
-        // Startled little hop when cursor zips past
         setAction('hop');
       } else if (dist < 180 && dist > 36 && speed < 0.5) {
-        // Curiously face toward slow cursor
         setFacing(e.clientX >= petX ? 'right' : 'left');
       }
     };
     window.addEventListener('mousemove', onMove, { passive: true });
     return () => window.removeEventListener('mousemove', onMove);
-  }, [surface, quiet, activity]);
+  }, [surface, quiet, activity, interacting]);
 
   if (quiet) return null;
 
@@ -164,7 +183,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
   if (surface === 'viewport') {
     return (
       <div
-        className="pointer-events-none fixed left-0 right-0 bottom-1 z-30 h-9"
+        className="pointer-events-none fixed left-0 right-0 bottom-1 z-30 h-14 overflow-visible"
         aria-hidden="false"
       >
         <div
@@ -172,7 +191,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
           style={{
             left: dragOffset ? `${dragOffset.x}px` : `${posPct}%`,
             bottom: dragOffset ? `${dragOffset.y}px` : '0px',
-            transition: dragOffset
+            transition: dragOffset || interacting
               ? 'none'
               : `left ${walkDurationMs}ms cubic-bezier(0.37, 0, 0.63, 1)`,
           }}
@@ -182,13 +201,13 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
             const startY = e.clientY;
             let dragging = false;
             const onMove = (ev: PointerEvent) => {
-              if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 8) {
+              if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) > PET_LONG_PRESS_MOVE_TOLERANCE_PX) {
                 dragging = true;
               }
               if (dragging) {
                 setDragOffset({
                   x: Math.max(24, Math.min(window.innerWidth - 24, ev.clientX)),
-                  y: Math.max(0, Math.min(window.innerHeight - 48, window.innerHeight - ev.clientY - 16)),
+                  y: Math.max(0, Math.min(window.innerHeight - 56, window.innerHeight - ev.clientY - 16)),
                 });
               }
             };
@@ -212,7 +231,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
             variant={variant}
             mood={mood}
             locale={locale}
-            size={Math.max(28, size + 4)}
+            size={Math.max(36, size + 4)}
             accessory={accessory}
             action={action}
             facing={facing}
@@ -222,34 +241,40 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
             bubbleAlign="right"
             quiet={quiet}
             onOpenSettings={onOpenSettings}
+            onInteractChange={setInteracting}
           />
         </div>
       </div>
     );
   }
 
-  // MainPanel or FocusCapsule top-border patrol rail (#72)
-  const railHeight = surface === 'capsule' ? 'h-4 -top-2.5' : 'h-6 top-0';
+  // MainPanel or FocusCapsule top-border patrol rail (#72, #76, #77)
+  // Feet sit flush on the card/pill top border without overlapping header buttons
   return (
     <div
-      className={`pointer-events-none absolute left-4 right-4 ${railHeight} z-20 overflow-visible`}
+      data-pet-rail={surface}
+      className="pointer-events-none absolute left-4 right-4 bottom-full h-0 z-20 overflow-visible"
     >
-      {/* Subtle ripple progress trail walked by the pet on capsule */}
+      {/* Subtle ripple trail along the capsule top border */}
       {surface === 'capsule' && (
         <div
-          className="absolute bottom-[3px] left-0 h-[1.5px] rounded-full opacity-55"
+          className="absolute bottom-[-1px] left-0 h-[1.5px] rounded-full opacity-60"
           style={{
             width: `${posPct}%`,
             background: 'linear-gradient(90deg, transparent, var(--fp-accent))',
-            transition: `width ${walkDurationMs}ms cubic-bezier(0.37, 0, 0.63, 1)`,
+            transition: interacting
+              ? 'none'
+              : `width ${walkDurationMs}ms cubic-bezier(0.37, 0, 0.63, 1)`,
           }}
         />
       )}
       <div
-        className="pointer-events-auto absolute top-0 -translate-x-1/2"
+        className="pointer-events-auto absolute bottom-[-3px] -translate-x-1/2"
         style={{
           left: `${posPct}%`,
-          transition: `left ${walkDurationMs}ms cubic-bezier(0.37, 0, 0.63, 1)`,
+          transition: interacting
+            ? 'none'
+            : `left ${walkDurationMs}ms cubic-bezier(0.37, 0, 0.63, 1)`,
         }}
       >
         <CompanionPetButton
@@ -262,10 +287,11 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
           facing={facing}
           petName={petName}
           focusedSec={focusedSec}
-          showBubble={surface === 'panel'}
+          showBubble
           bubbleAlign={posPct > 55 ? 'right' : 'left'}
           quiet={quiet}
           onOpenSettings={onOpenSettings}
+          onInteractChange={setInteracting}
         />
       </div>
     </div>

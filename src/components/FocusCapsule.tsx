@@ -1887,6 +1887,42 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
     const idlePill = (
       <div
+        className="relative shrink-0 w-full overflow-visible"
+        style={{
+          marginTop:
+            petMode === 'both' && !presentationDnd && !prefersReducedMotion && !reduceMotion && petActivity !== 'quiet'
+              ? `${Math.max(18, Math.round(resolvePetSizePx(petSize, 'capsule') * 0.85))}px`
+              : undefined,
+        }}
+      >
+        {petMode === 'both' &&
+          !presentationDnd &&
+          !prefersReducedMotion &&
+          !reduceMotion &&
+          petActivity !== 'quiet' && (
+            <EdgePatrolPet
+              variant={petVariant}
+              mood={
+                allDoneToday
+                  ? 'celebrating'
+                  : (aiSquadArb.moodOverride ??
+                    resolveAutoPetMood({
+                      isFocusing: false,
+                      hasAiWaiting: aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0,
+                      allDoneToday: false,
+                    }))
+              }
+              locale={locale}
+              size={resolvePetSizePx(petSize, 'capsule')}
+              accessory={petAccessory}
+              petName={petName}
+              focusedSec={todayFocusedSec}
+              activity={petActivity}
+              surface="capsule"
+              quiet={presentationDnd || prefersReducedMotion || reduceMotion}
+            />
+          )}
+      <div
         data-dock-edge={dockEdge}
         onPointerDown={handlePillPointerDown}
         onPointerMove={handlePillPointerMove}
@@ -1944,7 +1980,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         >
           {hasPending ? (
             <>
-              {petMode === 'both' && !presentationDnd ? (
+              {petMode === 'both' && !presentationDnd && (petActivity === 'quiet' || prefersReducedMotion || reduceMotion) ? (
                 <CompanionPetButton
                   variant={petVariant}
                   mood={
@@ -1956,7 +1992,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                     })
                   }
                   locale={locale}
-                  size={resolvePetSizePx(petSize, 'capsule')}
+                  size={Math.min(26, resolvePetSizePx(petSize, 'capsule'))}
                   accessory={petAccessory}
                   petName={petName}
                   focusedSec={todayFocusedSec}
@@ -1982,12 +2018,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             </>
           ) : allDoneToday ? (
             <>
-              {petMode === 'both' && !presentationDnd ? (
+              {petMode === 'both' && !presentationDnd && (petActivity === 'quiet' || prefersReducedMotion || reduceMotion) ? (
                 <CompanionPetButton
                   variant={petVariant}
                   mood="celebrating"
                   locale={locale}
-                  size={resolvePetSizePx(petSize, 'capsule')}
+                  size={Math.min(26, resolvePetSizePx(petSize, 'capsule'))}
                   accessory={petAccessory}
                   petName={petName}
                   focusedSec={todayFocusedSec}
@@ -2037,6 +2073,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             {sortedPending.length}
           </span>
         )}
+      </div>
       </div>
     );
 
@@ -2601,7 +2638,52 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         : 'var(--glass-border)';
 
   // ==================== RESTING PURE-VISUAL CAPSULE PILL ====================
+  const capsuleEdgePatrolActive =
+    petMode === 'both' &&
+    !presentationDnd &&
+    !prefersReducedMotion &&
+    !reduceMotion &&
+    petActivity !== 'quiet';
+
   const pillBar = (
+    <div
+      className="relative shrink-0 w-full overflow-visible"
+      style={{
+        maxWidth: `${sizeSpec.width}px`,
+        marginTop: capsuleEdgePatrolActive
+          ? `${Math.max(18, Math.round(resolvePetSizePx(petSize, 'capsule') * 0.85))}px`
+          : undefined,
+      }}
+    >
+      {capsuleEdgePatrolActive && (
+        <EdgePatrolPet
+          variant={petVariant}
+          mood={
+            passivePeeking
+              ? 'reminder'
+              : (aiSquadArb.moodOverride ??
+                resolveAutoPetMood({
+                  isFocusing: isRunning,
+                  isPaused: !isRunning,
+                  hasOverdue: Boolean(
+                    (primaryTask.estimatedMin && primaryTask.actualSec > primaryTask.estimatedMin * 60) ||
+                      (primaryTask.dueAt && Date.parse(primaryTask.dueAt) < Date.now()),
+                  ),
+                  hasAiWaiting:
+                    fState === 'needs_attention' ||
+                    (aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0),
+                }))
+          }
+          locale={locale}
+          size={resolvePetSizePx(petSize, 'capsule')}
+          accessory={petAccessory}
+          petName={petName}
+          focusedSec={todayFocusedSec}
+          activity={petActivity}
+          surface="capsule"
+          quiet={presentationDnd || prefersReducedMotion || reduceMotion}
+        />
+      )}
     <div
       data-dock-edge={dockEdge}
       onPointerDown={handlePillPointerDown}
@@ -2642,7 +2724,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             }`
       }`}
       style={{
-        maxWidth: `${sizeSpec.width}px`,
         borderColor: passivePeeking
           ? 'var(--fp-amber-border)'
           : !isRunning
@@ -2654,39 +2735,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           : 'none',
       }}
     >
-      {petMode === 'both' &&
-        !presentationDnd &&
-        !prefersReducedMotion &&
-        !reduceMotion &&
-        petActivity !== 'quiet' && (
-          <EdgePatrolPet
-            variant={petVariant}
-            mood={
-              passivePeeking
-                ? 'reminder'
-                : (aiSquadArb.moodOverride ??
-                  resolveAutoPetMood({
-                    isFocusing: isRunning,
-                    isPaused: !isRunning,
-                    hasOverdue: Boolean(
-                      (primaryTask.estimatedMin && primaryTask.actualSec > primaryTask.estimatedMin * 60) ||
-                        (primaryTask.dueAt && Date.parse(primaryTask.dueAt) < Date.now()),
-                    ),
-                    hasAiWaiting:
-                      fState === 'needs_attention' ||
-                      (aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0),
-                  }))
-            }
-            locale={locale}
-            size={resolvePetSizePx(petSize, 'capsule')}
-            accessory={petAccessory}
-            petName={petName}
-            focusedSec={todayFocusedSec}
-            activity={petActivity}
-            surface="capsule"
-            quiet={presentationDnd || prefersReducedMotion || reduceMotion}
-          />
-        )}
       <div
         key={primaryTask.id}
         onClick={handlePillTitleClick}
@@ -2696,7 +2744,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         }`}
         title={primaryTask.attentionMessage ?? primaryTask.title}
       >
-        {petMode === 'both' && !presentationDnd ? (
+        {petMode === 'both' && !presentationDnd && !capsuleEdgePatrolActive ? (
           <CompanionPetButton
             variant={petVariant}
             mood={
@@ -2715,7 +2763,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                   }))
             }
             locale={locale}
-            size={resolvePetSizePx(petSize, 'capsule')}
+            size={Math.min(26, resolvePetSizePx(petSize, 'capsule'))}
             accessory={petAccessory}
             petName={petName}
             focusedSec={todayFocusedSec}
@@ -2859,6 +2907,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         accentColor={capsuleAccentColor}
         suppressAmbientShimmer={petMode === 'both'}
       />
+    </div>
     </div>
   );
 
