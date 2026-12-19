@@ -73,6 +73,57 @@ const TIME_WINDOWS: TimeWindowSpec[] = [
   { id: 'wee', labelZh: '凌晨', labelEn: 'Wee hours', range: '02:00–06:00', match: (h) => h >= 2 && h < 6 },
 ];
 
+export interface TrajectoryP0Stats {
+  p0Total: number;
+  p0Done: number;
+  p0CompletionRate: number | null;
+  sproutCount: number;
+}
+
+/**
+ * Pure helper computing P0 completion rate & total sprout count
+ * (completed tasks + completed subtasks) across the selected date window (#101).
+ */
+export function computeTrajectoryMetrics(
+  tasks: Task[],
+  dateSet: Set<string>,
+  rolloverHour = 4,
+): TrajectoryP0Stats {
+  let completedCount = 0;
+  let subtasksDone = 0;
+  let p0Total = 0;
+  let p0Done = 0;
+
+  for (const tk of tasks) {
+    if (tk.deletedAt || tk.status === 'abandoned') continue;
+    let bucketDate = tk.scheduledDate;
+    if (tk.status === 'completed' && tk.completedAt) {
+      const compDate = new Date(tk.completedAt);
+      if (!Number.isNaN(compDate.getTime())) {
+        bucketDate = getLogicalDateString(compDate, rolloverHour);
+      }
+    }
+    if (!dateSet.has(bucketDate)) continue;
+
+    if (tk.priority === 'P0' && tk.sourceApp !== 'onboarding') {
+      p0Total += 1;
+      if (tk.status === 'completed') p0Done += 1;
+    }
+
+    if (tk.status === 'completed') {
+      completedCount += 1;
+      subtasksDone += tk.subtasks.filter((s) => s.completed).length;
+    }
+  }
+
+  return {
+    p0Total,
+    p0Done,
+    p0CompletionRate: p0Total > 0 ? Math.round((p0Done / p0Total) * 100) : null,
+    sproutCount: completedCount + subtasksDone,
+  };
+}
+
 export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
   tasks,
   logicalToday,
@@ -94,6 +145,10 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
     totalFocusedSec,
     totalCompleted,
     totalSubtasksDone,
+    sproutCount,
+    p0Total,
+    p0Done,
+    p0CompletionRate,
     highPriorityDone,
     activeDays,
     streakDays,
@@ -239,11 +294,17 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
         ? aiActivities.filter((ev) => !ev.taskId || !countedAiTaskIds.has(ev.taskId)).length
         : Math.max(0, aiActivityCount - aiTasks);
 
+    const p0Stats = computeTrajectoryMetrics(tasks, dateSet, rolloverHour);
+
     return {
       buckets: builtBuckets,
       totalFocusedSec: sumSec,
       totalCompleted: sumDone,
       totalSubtasksDone: sumSubs,
+      sproutCount: p0Stats.sproutCount,
+      p0Total: p0Stats.p0Total,
+      p0Done: p0Stats.p0Done,
+      p0CompletionRate: p0Stats.p0CompletionRate,
       highPriorityDone: sumHp,
       activeDays: active,
       streakDays: streak,
@@ -373,7 +434,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
   );
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto fp-scroll space-y-2.5 pr-0.5 pb-16 fp-surface-enter">
+    <div className="flex-1 min-h-0 overflow-y-auto fp-scroll space-y-2.5 pr-0.5 pb-3 fp-surface-enter">
       {/* Top Controls: 7d / 30d Range + One-Click Copy Digest */}
       <div className="flex items-center justify-between gap-2 px-0.5">
         <div
@@ -438,51 +499,82 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
           </div>
           <RippleEchoIllustration />
         </div>
-        <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-xl px-2 py-1.5" style={{ backgroundColor: 'var(--fp-card-subtle)' }}>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-xl px-3 py-2" style={{ backgroundColor: 'var(--fp-card-subtle)' }}>
             <div className="text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
-              {isZh ? '累计专注' : 'Focused'}
+              {isZh ? '真实专注' : 'Focused'}
             </div>
             <div
-              className="mt-0.5 text-[13px] font-mono font-semibold tabular-nums"
+              className="mt-0.5 text-[15px] font-mono font-semibold tabular-nums"
               style={{ color: 'var(--fp-accent)' }}
             >
               {formatFocusedDuration(totalFocusedSec, locale)}
             </div>
+            <div className="mt-0.5 text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
+              {streakDays >= 2 ? (
+                <span className="inline-flex items-center gap-0.5">
+                  <Flame className="w-2.5 h-2.5" style={{ color: 'var(--fp-amber)' }} />
+                  {isZh ? `连 ${streakDays} 天活跃` : `${streakDays}d streak`}
+                </span>
+              ) : isZh ? (
+                `活跃 ${activeDays} 天`
+              ) : (
+                `${activeDays} active d`
+              )}
+            </div>
           </div>
 
-          <div className="rounded-xl px-2 py-1.5" style={{ backgroundColor: 'var(--fp-card-subtle)' }}>
+          <div className="rounded-xl px-3 py-2" style={{ backgroundColor: 'var(--fp-card-subtle)' }}>
             <div className="text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
-              {isZh ? '点亮嫩芽' : 'Completed'}
+              {isZh ? '完成数' : 'Completed'}
             </div>
             <div
-              className="mt-0.5 text-[13px] font-mono font-semibold tabular-nums flex items-center gap-1"
+              className="mt-0.5 text-[15px] font-mono font-semibold tabular-nums"
               style={{ color: 'var(--fp-emerald)' }}
             >
-              <span>{isZh ? `${totalCompleted} 项` : totalCompleted}</span>
+              {isZh ? `${totalCompleted} 项` : totalCompleted}
+            </div>
+            <div className="mt-0.5 text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
+              {isZh ? `近 ${rangeDays} 天` : `Last ${rangeDays}d`}
             </div>
           </div>
 
-          <div className="rounded-xl px-2 py-1.5" style={{ backgroundColor: 'var(--fp-card-subtle)' }}>
+          <div className="rounded-xl px-3 py-2" style={{ backgroundColor: 'var(--fp-card-subtle)' }}>
             <div className="text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
-              {isZh ? '微澜节律' : 'Rhythm'}
+              {isZh ? '嫩芽' : 'Sprouts'}
             </div>
             <div
-              className="mt-0.5 text-[13px] font-mono font-semibold tabular-nums flex items-center gap-1"
-              style={{ color: 'var(--fp-text)' }}
+              className="mt-0.5 text-[15px] font-mono font-semibold tabular-nums flex items-center gap-1"
+              style={{ color: 'var(--fp-emerald)' }}
             >
-              {streakDays >= 2 && (
-                <Flame className="w-3 h-3 shrink-0" style={{ color: 'var(--fp-amber)' }} />
-              )}
-              <span>
-                {streakDays >= 2
-                  ? isZh
-                    ? `连 ${streakDays} 天`
-                    : `${streakDays}d`
-                  : isZh
-                    ? `${activeDays} 天`
-                    : `${activeDays}d`}
-              </span>
+              <SproutBadge size={14} />
+              <span>{sproutCount}</span>
+            </div>
+            <div className="mt-0.5 text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
+              {isZh
+                ? `含 ${totalSubtasksDone} 个子步骤`
+                : `incl. ${totalSubtasksDone} steps`}
+            </div>
+          </div>
+
+          <div className="rounded-xl px-3 py-2" style={{ backgroundColor: 'var(--fp-card-subtle)' }}>
+            <div className="text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
+              {isZh ? 'P0 完成率' : 'P0 Rate'}
+            </div>
+            <div
+              className="mt-0.5 text-[15px] font-mono font-semibold tabular-nums"
+              style={{ color: p0CompletionRate !== null ? 'var(--fp-rose)' : 'var(--fp-text-3)' }}
+            >
+              {p0CompletionRate !== null ? `${p0CompletionRate}%` : '—'}
+            </div>
+            <div className="mt-0.5 text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
+              {p0Total > 0
+                ? isZh
+                  ? `${p0Done} / ${p0Total} 项核心`
+                  : `${p0Done} / ${p0Total} core`
+                : isZh
+                  ? '暂无 P0 任务'
+                  : 'No P0 tasks'}
             </div>
           </div>
         </div>
@@ -743,6 +835,22 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Prominent Watercolor Review Card CTA (#101) */}
+      <button
+        type="button"
+        onClick={() => setShareOpen(true)}
+        className="w-full rounded-[16px] px-4 py-3 flex items-center justify-center gap-2 text-[12.5px] font-semibold transition-[transform,opacity] hover:opacity-95 active:scale-[0.99]"
+        style={{
+          backgroundImage:
+            'linear-gradient(125deg, var(--fp-accent-soft) 0%, var(--fp-emerald-soft) 52%, var(--fp-wc-3) 100%)',
+          border: '1px solid var(--fp-accent-border)',
+          color: 'var(--fp-text)',
+        }}
+      >
+        <Share2 className="w-4 h-4" style={{ color: 'var(--fp-accent)' }} />
+        <span>{isZh ? '生成水彩复盘卡' : 'Generate Watercolor Recap Card'}</span>
+      </button>
 
       {sharePresence.mounted && (
         <TrajectoryShareModal

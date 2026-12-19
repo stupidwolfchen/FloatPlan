@@ -961,3 +961,139 @@ export function shouldAutoRevealAiSquadControls(params: {
 }): boolean {
   return params.installedBuiltinCount > 0 || params.customToolCount > 0 || params.userExpanded;
 }
+
+export interface AiSquadBarDot {
+  id: string;
+  color: string;
+  breathing: boolean;
+  label: string;
+}
+
+export interface AiSquadBarSummary {
+  dots: AiSquadBarDot[];
+  overflowCount: number;
+  summaryText: string;
+  tone: 'amber' | 'rose' | 'emerald' | 'accent' | 'muted';
+  actionKind: 'inspect' | 'configure' | 'enable';
+  actionLabel: string;
+  hasItems: boolean;
+}
+
+/**
+ * Pure summary helper for the always-visible MainPanel AI Squad status bar (#101).
+ * Priority: needs_approval > failed > running > completed > idle standby > disabled.
+ */
+export function summarizeAiSquadBar(
+  sessions: AiSquadSession[],
+  enabled: boolean,
+  attentionTaskCount: number,
+  locale: 'zh-CN' | 'en' = 'zh-CN',
+): AiSquadBarSummary {
+  const isZh = locale === 'zh-CN';
+  if (!enabled) {
+    return {
+      dots: [],
+      overflowCount: 0,
+      summaryText: isZh ? 'AI 监工已暂停' : 'AI monitor paused',
+      tone: 'muted',
+      actionKind: 'enable',
+      actionLabel: isZh ? '开启' : 'Enable',
+      hasItems: false,
+    };
+  }
+
+  const ordered = sortAiSquadSessions(sessions);
+  const approvalCount =
+    ordered.filter((s) => s.status === 'needs_approval').length + Math.max(0, attentionTaskCount);
+  const failedCount = ordered.filter((s) => s.status === 'failed').length;
+  const runningCount = ordered.filter((s) => s.status === 'running').length;
+  const completedCount = ordered.filter((s) => s.status === 'completed').length;
+  const hasItems = ordered.length > 0 || attentionTaskCount > 0;
+
+  if (!hasItems) {
+    return {
+      dots: [],
+      overflowCount: 0,
+      summaryText: isZh ? 'AI 小队待命中' : 'AI squad standing by',
+      tone: 'muted',
+      actionKind: 'configure',
+      actionLabel: isZh ? '配置' : 'Setup',
+      hasItems: false,
+    };
+  }
+
+  const dots: AiSquadBarDot[] = ordered.slice(0, 4).map((sess) => {
+    const isWait = sess.status === 'needs_approval';
+    const isFailed = sess.status === 'failed';
+    const isDone = sess.status === 'completed';
+    const isIdle = sess.status === 'idle';
+    const color = isWait
+      ? '#d97706'
+      : isFailed
+        ? '#e11d48'
+        : isDone
+          ? '#10b981'
+          : isIdle
+            ? 'var(--fp-text-3)'
+            : getAiToolColor(sess.tool);
+    return {
+      id: sess.sessionId,
+      color,
+      breathing: isWait,
+      label: `${getAiToolLabel(sess.tool)} · ${buildAiStatusMeta(sess.status, locale).label}`,
+    };
+  });
+
+  // Include virtual amber dots for task-level needs_attention items if room remains
+  const extraAttentionDots = Math.min(Math.max(0, attentionTaskCount), Math.max(0, 4 - dots.length));
+  for (let i = 0; i < extraAttentionDots; i += 1) {
+    dots.push({
+      id: `task-attention-${i}`,
+      color: '#d97706',
+      breathing: true,
+      label: isZh ? '任务等待确认' : 'Task needs review',
+    });
+  }
+
+  const totalCount = ordered.length + Math.max(0, attentionTaskCount);
+  const overflowCount = Math.max(0, totalCount - dots.length);
+
+  let summaryText: string;
+  let tone: AiSquadBarSummary['tone'];
+  if (approvalCount > 0) {
+    summaryText = isZh
+      ? `${approvalCount} 个等待确认`
+      : `${approvalCount} awaiting review`;
+    tone = 'amber';
+  } else if (failedCount > 0) {
+    summaryText = isZh
+      ? `${failedCount} 个执行异常`
+      : `${failedCount} failed`;
+    tone = 'rose';
+  } else if (runningCount > 0) {
+    summaryText = isZh
+      ? `${runningCount} 个 AI 运行中`
+      : `${runningCount} running`;
+    tone = 'accent';
+  } else if (completedCount > 0) {
+    summaryText = isZh
+      ? `${completedCount} 个已完成`
+      : `${completedCount} completed`;
+    tone = 'emerald';
+  } else {
+    summaryText = isZh
+      ? `${ordered.length} 个会话在线`
+      : `${ordered.length} online`;
+    tone = 'muted';
+  }
+
+  return {
+    dots,
+    overflowCount,
+    summaryText,
+    tone,
+    actionKind: 'inspect',
+    actionLabel: isZh ? '查看' : 'View',
+    hasItems: true,
+  };
+}

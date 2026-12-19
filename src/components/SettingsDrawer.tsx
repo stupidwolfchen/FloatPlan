@@ -69,17 +69,19 @@ interface SettingsDrawerProps {
   presentationDnd?: boolean;
   onTogglePresentationDnd?: () => void;
   onSaveSettings: (next: Settings) => Promise<void>;
-  onClose: () => void;
+  onClose?: () => void;
+  embedded?: boolean;
   onImported: () => Promise<void>;
   onPreviewPeriodic: () => void;
   onPreviewTaskAlert: () => void;
   onSimulateAiActivity?: () => void;
   onOpenQuickGuide?: () => void;
   activePreviewTaskTitle?: string;
-  initialSection?: 'batchImport' | 'pet';
+  initialSection?: 'batchImport' | 'pet' | 'ai';
+  initialSectionNonce?: number;
 }
 
-type SettingsTab = 'appearance' | 'capsule' | 'reminders' | 'ai' | 'general';
+type SettingsTab = 'appearance' | 'capsule' | 'reminders_ai' | 'general';
 type ShortcutSlot = 'quickCapture' | 'clickThrough' | 'toggleMode';
 
 interface SettingSearchEntry {
@@ -201,7 +203,7 @@ const SETTING_SEARCH_INDEX: SettingSearchEntry[] = [
   },
   {
     id: 'sound-dnd',
-    tab: 'reminders',
+    tab: 'reminders_ai',
     anchor: 'sec-alert-persistent',
     titleZh: '提示音与投屏免打扰',
     titleEn: 'Alert Sound & Presentation DND',
@@ -211,7 +213,7 @@ const SETTING_SEARCH_INDEX: SettingSearchEntry[] = [
   },
   {
     id: 'temp-mute',
-    tab: 'reminders',
+    tab: 'reminders_ai',
     anchor: 'sec-temp-mute',
     titleZh: '临时静音（1h / 2h / 今日 / 持续）',
     titleEn: 'Temporary Mute (1h / 2h / Today / Always)',
@@ -221,7 +223,7 @@ const SETTING_SEARCH_INDEX: SettingSearchEntry[] = [
   },
   {
     id: 'periodic',
-    tab: 'reminders',
+    tab: 'reminders_ai',
     anchor: 'sec-periodic',
     titleZh: '定期休息提醒',
     titleEn: 'Periodic Break Rules',
@@ -231,7 +233,7 @@ const SETTING_SEARCH_INDEX: SettingSearchEntry[] = [
   },
   {
     id: 'ai-master',
-    tab: 'ai',
+    tab: 'reminders_ai',
     anchor: 'sec-ai-master',
     titleZh: 'AI 小队监工（协作监听）',
     titleEn: 'AI Squad Monitor (Collab Watch)',
@@ -241,7 +243,7 @@ const SETTING_SEARCH_INDEX: SettingSearchEntry[] = [
   },
   {
     id: 'ai-advanced',
-    tab: 'ai',
+    tab: 'reminders_ai',
     anchor: 'sec-ai-advanced',
     titleZh: 'AI 高级配置（MCP / HTTP / CLI / Token）',
     titleEn: 'AI Advanced (MCP / HTTP / CLI / Token)',
@@ -389,6 +391,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onTogglePresentationDnd,
   onSaveSettings,
   onClose,
+  embedded = false,
   onImported,
   onPreviewPeriodic,
   onPreviewTaskAlert,
@@ -396,6 +399,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onOpenQuickGuide,
   activePreviewTaskTitle,
   initialSection,
+  initialSectionNonce = 0,
 }) => {
   const s = getMessages(locale).settings;
   const isZh = locale === 'zh-CN';
@@ -413,19 +417,35 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       {isZh ? '桌面端效果' : 'Desktop Only'}
     </span>
   ) : null;
-  const [activeTab, setActiveTab] = useState<SettingsTab>(() => (initialSection === 'batchImport' ? 'general' : 'appearance'));
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() =>
+    initialSection === 'batchImport'
+      ? 'general'
+      : initialSection === 'ai'
+        ? 'reminders_ai'
+        : 'appearance',
+  );
 
   useEffect(() => {
-    if (initialSection !== 'pet') return;
-    setActiveTab('appearance');
+    if (!initialSection) return;
+    let targetTab: SettingsTab = 'appearance';
+    let targetAnchor = 'sec-pet';
+    if (initialSection === 'ai') {
+      targetTab = 'reminders_ai';
+      targetAnchor = 'sec-ai-master';
+    } else if (initialSection === 'batchImport') {
+      targetTab = 'general';
+      targetAnchor = 'sec-batch-import';
+      setBatchImportOpen(true);
+    }
+    setActiveTab(targetTab);
     const t = window.setTimeout(() => {
-      const el = document.querySelector('[data-setting-id="sec-pet"]');
+      const el = document.querySelector(`[data-setting-id="${targetAnchor}"]`);
       if (el && typeof el.scrollIntoView === 'function') {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     }, 80);
     return () => window.clearTimeout(t);
-  }, [initialSection]);
+  }, [initialSection, initialSectionNonce]);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightedAnchor, setHighlightedAnchor] = useState<string | null>(null);
   const contentScrollRef = useRef<HTMLDivElement>(null);
@@ -509,15 +529,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     });
   }, []);
 
-  // Keep mute remaining countdown live while on Reminders tab
+  // Keep mute remaining countdown live while on Reminders & AI tab
   useEffect(() => {
-    if (activeTab !== 'reminders') return;
+    if (activeTab !== 'reminders_ai') return;
     setNowTick(Date.now());
     const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
     return () => window.clearInterval(id);
   }, [activeTab]);
 
-  // Esc closes SettingsDrawer (unless recording a shortcut or clearing active search)
+  // Esc closes SettingsDrawer when not embedded (otherwise only clears active search)
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -527,12 +547,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         setSearchQuery('');
         return;
       }
+      if (embedded || !onClose) return;
       e.preventDefault();
       onClose();
     };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
-  }, [recordingSlot, searchQuery, onClose]);
+  }, [recordingSlot, searchQuery, onClose, embedded]);
 
   const triggerRealCapsulePreview = (kind: 'size' | 'edge_peek', overrideSize?: CapsuleSize) => {
     const targetSize = overrideSize ?? settings.capsuleSize;
@@ -603,16 +624,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
     { id: 'appearance', label: isZh ? '外观' : 'Theme', icon: <Sparkles className="w-3 h-3" /> },
     { id: 'capsule', label: isZh ? '胶囊' : 'Capsule', icon: <Layers className="w-3 h-3" /> },
-    { id: 'reminders', label: isZh ? '提醒' : 'Alerts', icon: <Bell className="w-3 h-3" /> },
-    { id: 'ai', label: 'AI', icon: <Cpu className="w-3 h-3" /> },
+    { id: 'reminders_ai', label: isZh ? '提醒与AI' : 'Alerts & AI', icon: <Bell className="w-3 h-3" /> },
     { id: 'general', label: isZh ? '通用' : 'General', icon: <Sliders className="w-3 h-3" /> },
   ];
 
   const tabLabelMap: Record<SettingsTab, string> = {
     appearance: isZh ? '外观' : 'Theme',
     capsule: isZh ? '胶囊' : 'Capsule',
-    reminders: isZh ? '提醒' : 'Alerts',
-    ai: 'AI',
+    reminders_ai: isZh ? '提醒与 AI' : 'Alerts & AI',
     general: isZh ? '通用与数据' : 'General & Data',
   };
 
@@ -825,7 +844,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   }, []);
 
   useEffect(() => {
-    if (activeTab !== 'ai') return;
+    if (activeTab !== 'reminders_ai') return;
     let cancelled = false;
     api
       .getAiIntegrationInfo()
@@ -1014,53 +1033,57 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
   return (
     <div className="flex-1 flex flex-col min-h-0 fp-surface-enter">
-      {/* Header + Search + 5-Tab Bar */}
+      {/* Header + Search + 4-Tab Bar */}
       <div className="space-y-2 pb-2.5 border-b border-[var(--fp-border)] shrink-0">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-[var(--fp-card-subtle)] text-[var(--fp-text)] transition-colors shrink-0"
-              title={`${s.backTitle} (Esc)`}
-              aria-label={s.backTitle}
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <h2 className="font-display text-sm font-semibold text-[var(--fp-text)] shrink-0">
-              {s.title}
-            </h2>
-            <span
-              className="rounded-md px-1.5 py-0.5 font-mono text-[10px] font-medium shrink-0"
-              style={{
-                backgroundColor: 'var(--fp-card-subtle)',
-                border: '1px solid var(--fp-border)',
-                color: 'var(--fp-text-2)',
-              }}
-            >
-              {BUILD_INFO.label}
-            </span>
-            {onOpenQuickGuide && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenQuickGuide();
-                }}
-                className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-85 shrink-0"
+        {!embedded && (
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              {onClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="p-1.5 rounded-lg hover:bg-[var(--fp-card-subtle)] text-[var(--fp-text)] transition-colors shrink-0"
+                  title={`${s.backTitle} (Esc)`}
+                  aria-label={s.backTitle}
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+              )}
+              <h2 className="font-display text-sm font-semibold text-[var(--fp-text)] shrink-0">
+                {s.title}
+              </h2>
+              <span
+                className="rounded-md px-1.5 py-0.5 font-mono text-[10px] font-medium shrink-0"
                 style={{
-                  backgroundColor: 'var(--fp-accent-soft)',
-                  color: 'var(--fp-accent)',
+                  backgroundColor: 'var(--fp-card-subtle)',
+                  border: '1px solid var(--fp-border)',
+                  color: 'var(--fp-text-2)',
                 }}
               >
-                {isZh ? '30 秒速查卡' : 'Quick Guide'}
-              </button>
-            )}
+                {BUILD_INFO.label}
+              </span>
+              {onOpenQuickGuide && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose?.();
+                    onOpenQuickGuide();
+                  }}
+                  className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-85 shrink-0"
+                  style={{
+                    backgroundColor: 'var(--fp-accent-soft)',
+                    color: 'var(--fp-accent)',
+                  }}
+                >
+                  {isZh ? '30 秒速查卡' : 'Quick Guide'}
+                </button>
+              )}
+            </div>
+            <span className="text-[10.5px] font-mono text-[var(--fp-text-3)] shrink-0">
+              {backupStatus.dbOk ? s.dbOk : s.dbErr}
+            </span>
           </div>
-          <span className="text-[10.5px] font-mono text-[var(--fp-text-3)] shrink-0">
-            {backupStatus.dbOk ? s.dbOk : s.dbErr}
-          </span>
-        </div>
+        )}
 
         {/* Settings Search */}
         <div className="relative">
@@ -1093,11 +1116,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
           )}
         </div>
 
-        {/* 5-Tab Bar */}
+        {/* 4-Tab Bar */}
         <div
           role="tablist"
           aria-label={s.title}
-          className="grid grid-cols-5 gap-1 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-1"
+          className="grid grid-cols-4 gap-1 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-1"
         >
           {tabs.map((tab, tabIdx) => {
             const active = activeTab === tab.id && !searchQuery.trim();
@@ -1754,9 +1777,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </>
             )}
 
-            {/* 3. 提醒：持久设置（提示音/投屏免打扰/预览）+ 临时静音 + 定期休息 */}
-            {activeTab === 'reminders' && (
+            {/* 3. 提醒与 AI：提醒偏好/临时静音/定期休息 + AI 小队监工与 MCP 配置 */}
+            {activeTab === 'reminders_ai' && (
               <>
+                <div className="px-1 fp-section-label">
+                  {isZh ? '提醒与免打扰' : 'REMINDERS & DND'}
+                </div>
                 {/* Persistent Alert Preferences */}
                 <section
                   data-setting-id="sec-alert-persistent"
@@ -2098,12 +2124,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     </div>
                   )}
                 </section>
-              </>
-            )}
-
-            {/* 4. AI：默认仅露总开关 + 降噪规则，高级 MCP/Token/CLI/curl 统一折叠且去重 (#36/#38) */}
-            {activeTab === 'ai' && (
-              <>
+                <div className="pt-2 px-1 fp-section-label">
+                  {isZh ? 'AI 小队监工' : 'AI SQUAD MONITOR'}
+                </div>
                 <section
                   data-setting-id="sec-ai-master"
                   className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-ai-master')}`}
@@ -2404,7 +2427,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                             type="button"
                             onClick={() => {
                               onSimulateAiActivity();
-                              onClose();
+                              onClose?.();
                             }}
                             className="w-full inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] py-1.5 text-[11px] font-medium text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] hover:border-[var(--fp-accent-border)] transition-colors"
                           >
@@ -2855,20 +2878,40 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 </section>
 
                 <section className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] px-2.5 py-2 flex items-center justify-between gap-2 text-[11.5px]">
-                  <span className="font-medium text-[var(--fp-text)]">
-                    {isZh ? '微澜待办 Floating Todo' : 'Floating Todo'}
-                  </span>
-                  <span
-                    data-testid="settings-build-info"
-                    className="font-mono font-medium rounded-md px-1.5 py-0.5 shrink-0"
-                    style={{
-                      backgroundColor: 'var(--fp-accent-soft)',
-                      color: 'var(--fp-accent)',
-                    }}
-                    title={isZh ? '当前构建版本与 commit 短哈希（与 Web 演示页对齐）' : 'Build version & short commit hash'}
-                  >
-                    {BUILD_INFO.label}
-                  </span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-medium text-[var(--fp-text)] truncate">
+                      {isZh ? '微澜待办 Floating Todo' : 'Floating Todo'}
+                    </span>
+                    <span className="text-[10.5px] font-mono text-[var(--fp-text-3)] shrink-0">
+                      {backupStatus.dbOk ? s.dbOk : s.dbErr}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {embedded && onOpenQuickGuide && (
+                      <button
+                        type="button"
+                        onClick={onOpenQuickGuide}
+                        className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-85"
+                        style={{
+                          backgroundColor: 'var(--fp-accent-soft)',
+                          color: 'var(--fp-accent)',
+                        }}
+                      >
+                        {isZh ? '速查卡' : 'Guide'}
+                      </button>
+                    )}
+                    <span
+                      data-testid="settings-build-info"
+                      className="font-mono font-medium rounded-md px-1.5 py-0.5 shrink-0"
+                      style={{
+                        backgroundColor: 'var(--fp-accent-soft)',
+                        color: 'var(--fp-accent)',
+                      }}
+                      title={isZh ? '当前构建版本与 commit 短哈希（与 Web 演示页对齐）' : 'Build version & short commit hash'}
+                    >
+                      {BUILD_INFO.label}
+                    </span>
+                  </div>
                 </section>
               </>
             )}

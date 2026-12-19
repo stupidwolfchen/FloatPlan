@@ -488,9 +488,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   );
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto fp-scroll pr-0.5 pb-16 fp-surface-enter">
+    <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-y-auto fp-scroll pr-0.5 pb-3 fp-surface-enter">
       {/* Month Grid Bento Tile */}
-      <div className="fp-bento-card rounded-2xl p-2.5 shrink-0">
+      <div className="fp-bento-card rounded-[16px] p-3 shrink-0">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-semibold" style={{ color: 'var(--fp-text)' }}>

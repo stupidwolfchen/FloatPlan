@@ -38,6 +38,7 @@ import type { ResolvedLocale } from '../../lib/i18n';
 import { getMessages } from '../../lib/i18n';
 import {
   formatDateTimeShort,
+  formatMinutesCompact,
   formatMinutesToHoursInput,
   isTaskOverdue,
 } from '../../lib/sorting';
@@ -220,8 +221,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const subRatio = totalSubs > 0 ? doneSubs / totalSubs : 0;
   const isRunning = task.isFocused && task.focusStartedAt !== null;
   const fState = task.focusState ?? 'focusing';
+  const estLabel =
+    task.estimatedMin && task.estimatedMin > 0
+      ? formatMinutesCompact(task.estimatedMin)
+      : null;
+  const hasMetaRow = Boolean(startLabel || dueLabel || estLabel || task.recurrence || totalSubs > 0);
   const isCompactSingleRow =
-    !(startLabel || dueLabel || task.recurrence || totalSubs > 0) &&
+    !hasMetaRow &&
     !task.notes &&
     !isSubtasksExpanded &&
     !isRenamingTitle;
@@ -376,8 +382,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         else openMenuAtCard();
       }}
       id={`task-card-${task.id}`}
-      className={`group relative w-full max-w-full min-w-0 overflow-visible rounded-[14px] fp-bento-card pl-3.5 pr-2.5 ${
-        isCompactSingleRow ? 'py-2' : 'py-2.5'
+      className={`group relative w-full max-w-full min-w-0 overflow-visible rounded-[16px] fp-bento-card pl-3.5 pr-3 ${
+        isCompactSingleRow ? 'py-2.5' : 'py-3'
       } ${
         cardBlooming ? 'fp-card-bloom' : ''
       } ${aiHighlighted || landingHighlighted ? 'fp-ai-ripple' : ''}`}
@@ -493,7 +499,28 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                 </span>
               </div>
             ) : (
-              <>
+              <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleSubtaskDrawer(task.id);
+                  }}
+                  aria-expanded={isSubtasksExpanded}
+                  className={`text-left text-[13px] font-medium ${
+                    isSubtasksExpanded ? 'line-clamp-none' : 'line-clamp-2'
+                  } break-words leading-snug cursor-pointer transition-colors hover:text-[var(--fp-accent)] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fp-accent)]`}
+                  style={{ color: 'var(--fp-text)' }}
+                  title={
+                    isZh
+                      ? `${task.title}
+点击展开详情与子步骤 · 双击编辑 · 右键更多操作`
+                      : `${task.title}
+Click to expand details · Double-click to edit · Right-click for more`
+                  }
+                >
+                  {task.title}
+                </button>
                 {task.priority === 'P0' && (
                   <span
                     className={`mt-[2px] shrink-0 rounded-md border px-1.5 py-[1px] text-[9.5px] font-mono font-semibold leading-tight ${PRIORITY_BADGE.P0}`}
@@ -502,28 +529,15 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                     P0
                   </span>
                 )}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleSubtaskDrawer(task.id);
-                }}
-                aria-expanded={isSubtasksExpanded}
-                className={`text-left text-[13px] font-medium ${
-                  isSubtasksExpanded ? 'line-clamp-none' : 'line-clamp-2'
-                } break-words leading-snug cursor-pointer transition-colors hover:text-[var(--fp-accent)] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fp-accent)]`}
-                style={{ color: 'var(--fp-text)' }}
-                title={
-                  isZh
-                    ? `${task.title}
-点击展开详情与子步骤 · 双击编辑 · 右键更多操作`
-                    : `${task.title}
-Click to expand details · Double-click to edit · Right-click for more`
-                }
-              >
-                {task.title}
-              </button>
-              </>
+                {task.priority === 'P1' && (
+                  <span
+                    className={`mt-[2px] shrink-0 rounded-md border px-1.5 py-[1px] text-[9.5px] font-mono font-medium leading-tight opacity-80 ${PRIORITY_BADGE.P1}`}
+                    title={formatPriorityBadge('P1', 'code', locale)}
+                  >
+                    P1
+                  </span>
+                )}
+              </div>
             )}
 
             {renameSavedFlash && !isRenamingTitle && (
@@ -572,8 +586,8 @@ Click to expand details · Double-click to edit · Right-click for more`
             )}
           </div>
 
-          {/* Calm Metadata Row: Start / Due / Subtasks (Zero Duration/Timer Text; Subtask badge only when totalSubs > 0) */}
-          {(startLabel || dueLabel || task.recurrence || totalSubs > 0) && (
+          {/* Calm Metadata Row: Start / Due / Estimated Duration / Recurrence / Subtasks */}
+          {hasMetaRow && (
             <div
               className="mt-1 flex items-center gap-2 flex-wrap text-[11px] font-mono tabular-nums"
               style={{ color: 'var(--fp-text-3)' }}
@@ -583,7 +597,7 @@ Click to expand details · Double-click to edit · Right-click for more`
                   type="button"
                   onClick={() => onOpenEditor(task)}
                   className="whitespace-nowrap hover:underline"
-                  style={{ color: 'var(--fp-text-2)' }}
+                  style={{ color: 'var(--fp-text-3)' }}
                   title={t.editStartTitle}
                 >
                   {t.startPrefix}
@@ -595,13 +609,22 @@ Click to expand details · Double-click to edit · Right-click for more`
                   type="button"
                   onClick={() => onOpenEditor(task)}
                   className="whitespace-nowrap hover:underline"
-                  style={{ color: overdue ? 'var(--fp-rose)' : 'var(--fp-text-2)' }}
+                  style={{ color: overdue ? 'var(--fp-rose)' : 'var(--fp-text-3)' }}
                   title={t.editDueTitle}
                 >
                   {t.duePrefix}
                   {dueLabel}
                   {overdue ? t.overdueSuffix : ''}
                 </button>
+              )}
+              {estLabel && (
+                <span
+                  className="whitespace-nowrap opacity-80"
+                  style={{ color: 'var(--fp-text-3)' }}
+                  title={isZh ? `预估时长 ${estLabel}` : `Estimated ${estLabel}`}
+                >
+                  · {estLabel}
+                </span>
               )}
               {task.recurrence && (
                 <button
@@ -665,39 +688,6 @@ Click to expand details · Double-click to edit · Right-click for more`
                   </span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openSubtaskInput();
-                }}
-                className="inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[10.5px] transition-colors opacity-65 hover:opacity-100 hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]"
-                style={{ color: 'var(--fp-text-3)' }}
-                title={isZh ? '添加子步骤' : 'Add subtask'}
-                aria-label={isZh ? `为「${task.title}」添加子步骤` : `Add subtask to ${task.title}`}
-              >
-                <Plus className="w-2.5 h-2.5" />
-                <span>{isZh ? '子步骤' : 'Step'}</span>
-              </button>
-            </div>
-          )}
-
-          {!(startLabel || dueLabel || task.recurrence || totalSubs > 0) && !isSubtasksExpanded && (
-            <div className="mt-0.5 flex items-center">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openSubtaskInput();
-                }}
-                className="inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[10.5px] transition-colors opacity-55 hover:opacity-100 hover:bg-[var(--fp-accent-soft)] hover:text-[var(--fp-accent)]"
-                style={{ color: 'var(--fp-text-3)' }}
-                title={isZh ? '添加子步骤' : 'Add subtask'}
-                aria-label={isZh ? `为「${task.title}」添加子步骤` : `Add subtask to ${task.title}`}
-              >
-                <Plus className="w-2.5 h-2.5" />
-                <span>{isZh ? '子步骤' : 'Step'}</span>
-              </button>
             </div>
           )}
 
@@ -732,70 +722,88 @@ Click to expand details · Double-click to edit · Right-click for more`
           )}
         </div>
 
-        {/* Reserved Non-Overlapping Right Action Cluster (#21) */}
-        <div className="shrink-0 flex items-center gap-0.5">
-          {!task.isFocused && (
+        {/* Hover-Revealed Action Tray (#101): zero title squeeze, zero height jump */}
+        {!isRenamingTitle && (
+          <div
+            className={`fp-task-hover-tray absolute right-2 top-2 z-20 flex items-center gap-0.5 rounded-xl pl-4 pr-0.5 py-0.5 transition-opacity duration-150 ${
+              contextMenuOpen || isEditing
+                ? 'opacity-100 pointer-events-auto'
+                : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto'
+            }`}
+          >
             <button
               type="button"
-              onClick={() => onAddToFocusQueue(task.id)}
-              className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-hover-accent opacity-45 group-hover:opacity-100 group-focus-within:opacity-100"
-              title={
-                isZh
-                  ? '加入上方专注列表（待命，不打断当前计时）'
-                  : 'Add to Focus list (standby, keeps current timer)'
-              }
-              aria-label={isZh ? `加入专注待命：${task.title}` : `Queue for focus: ${task.title}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                openSubtaskInput();
+              }}
+              className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-hover-accent"
+              title={isZh ? '添加子步骤' : 'Add subtask'}
+              aria-label={isZh ? `为「${task.title}」添加子步骤` : `Add subtask to ${task.title}`}
             >
-              <ArrowUpToLine className="w-3.5 h-3.5" />
+              <ListPlus className="w-3.5 h-3.5" />
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => onToggleFocus(task.id)}
-            className={`fp-hit-target ${
-              task.isFocused
-                ? 'fp-btn-icon-soft fp-btn-icon-accent opacity-100'
-                : 'fp-btn-icon-ghost fp-btn-icon-hover-accent opacity-65 group-hover:opacity-100 group-focus-within:opacity-100'
-            }`}
-            title={isRunning ? t.pauseFocusTitle : t.startFocusTitle}
-            aria-label={
-              isRunning
-                ? isZh
-                  ? `暂停专注：${task.title}`
-                  : `Pause focus: ${task.title}`
-                : isZh
-                  ? `开始专注：${task.title}`
-                  : `Start focus: ${task.title}`
-            }
-          >
-            {task.isFocused ? (
-              <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
-            ) : (
-              <Play className="w-3.5 h-3.5" />
+            {!task.isFocused && (
+              <button
+                type="button"
+                onClick={() => onAddToFocusQueue(task.id)}
+                className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-hover-accent"
+                title={
+                  isZh
+                    ? '加入上方专注列表（待命，不打断当前计时）'
+                    : 'Add to Focus list (standby, keeps current timer)'
+                }
+                aria-label={isZh ? `加入专注待命：${task.title}` : `Queue for focus: ${task.title}`}
+              >
+                <ArrowUpToLine className="w-3.5 h-3.5" />
+              </button>
             )}
-          </button>
-          <button
-            ref={moreBtnRef}
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (contextMenuOpen) setContextMenuOpen(false);
-              else openMenuAtCard();
-            }}
-            className={`fp-hit-target fp-btn-icon-ghost ${
-              contextMenuOpen || isEditing
-                ? 'opacity-100 bg-[var(--fp-card-subtle)]'
-                : 'opacity-55 group-hover:opacity-100 group-focus-within:opacity-100'
-            }`}
-            style={{ color: contextMenuOpen || isEditing ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
-            title={isZh ? '更多操作（编辑 / 重命名 / 删除）' : 'More actions (edit / rename / delete)'}
-            aria-label={isZh ? `更多操作：${task.title}` : `More actions: ${task.title}`}
-            aria-haspopup="menu"
-            aria-expanded={contextMenuOpen}
-          >
-            <MoreHorizontal className="w-3.5 h-3.5" />
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => onToggleFocus(task.id)}
+              className={`fp-hit-target ${
+                task.isFocused
+                  ? 'fp-btn-icon-soft fp-btn-icon-accent'
+                  : 'fp-btn-icon-ghost fp-btn-icon-hover-accent'
+              }`}
+              title={isRunning ? t.pauseFocusTitle : t.startFocusTitle}
+              aria-label={
+                isRunning
+                  ? isZh
+                    ? `暂停专注：${task.title}`
+                    : `Pause focus: ${task.title}`
+                  : isZh
+                    ? `开始专注：${task.title}`
+                    : `Start focus: ${task.title}`
+              }
+            >
+              {task.isFocused ? (
+                <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
+              ) : (
+                <Play className="w-3.5 h-3.5" />
+              )}
+            </button>
+            <button
+              ref={moreBtnRef}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (contextMenuOpen) setContextMenuOpen(false);
+                else openMenuAtCard();
+              }}
+              className={`fp-hit-target fp-btn-icon-ghost ${
+                contextMenuOpen || isEditing ? 'bg-[var(--fp-card-subtle)]' : ''
+              }`}
+              style={{ color: contextMenuOpen || isEditing ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
+              title={isZh ? '更多操作（编辑 / 重命名 / 删除）' : 'More actions (edit / rename / delete)'}
+              aria-label={isZh ? `更多操作：${task.title}` : `More actions: ${task.title}`}
+              aria-haspopup="menu"
+              aria-expanded={contextMenuOpen}
+            >
+              <MoreHorizontal className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Viewport-Aware Accessible More / Context Menu (#21, #23, #25) */}

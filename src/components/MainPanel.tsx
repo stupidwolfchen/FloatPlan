@@ -18,7 +18,6 @@ import {
   Pencil,
   Repeat,
   Play,
-  Plus,
   Power,
   RotateCcw,
   Settings as SettingsIcon,
@@ -49,8 +48,15 @@ import {
   type PetSize,
   type PetVariantId,
 } from '../lib/appearance';
-import { CompanionPetButton, resolveAutoPetMood } from './CompanionPet';
+import { CompanionPetButton, CompanionPetVisual, resolveAutoPetMood } from './CompanionPet';
 import { EdgePatrolPet } from './EdgePatrolPet';
+import {
+  dismissAiSquadSession,
+  listAiSquadSessions,
+  type AiSquadSession,
+} from '../lib/aiSquad';
+import { AiSquadStatusBar } from './panel/AiSquadStatusBar';
+import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import {
   formatRecurrenceLabel,
@@ -228,9 +234,23 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   void activeAiRibbon; void onDismissAiRibbon; void onPauseAiRibbon; void onUndoAiActivity;
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
-  const [showSettings, setShowSettings] = useState(false);
-  const [settingsInitialSection, setSettingsInitialSection] = useState<'batchImport' | 'pet' | undefined>(undefined);
-  const settingsBtnRef = useRef<HTMLButtonElement>(null);
+  const [activeTab, setActiveTab] = useState<'tasks' | 'calendar' | 'trajectory' | 'settings'>('tasks');
+  const [settingsJump, setSettingsJump] = useState<{
+    section?: 'batchImport' | 'pet' | 'ai';
+    nonce: number;
+  }>({ section: undefined, nonce: 0 });
+  const openSettingsSection = (section?: 'batchImport' | 'pet' | 'ai') => {
+    setSettingsJump((prev) => ({ section, nonce: prev.nonce + 1 }));
+    setActiveTab('settings');
+  };
+  const [aiSquadEnabled, setAiSquadEnabled] = useState<boolean>(
+    () => loadAppearancePrefs().aiSquadEnabled !== false,
+  );
+  const [aiSquadQuietFilter, setAiSquadQuietFilter] = useState<boolean>(
+    () => loadAppearancePrefs().aiSquadQuietFilter !== false,
+  );
+  const [aiSquadSessions, setAiSquadSessions] = useState<AiSquadSession[]>([]);
+  const captureInputRef = useRef<HTMLInputElement | null>(null);
   const [showQuickGuide, setShowQuickGuide] = useState(false);
   const [showExitRitual, setShowExitRitual] = useState(false);
   const [showWorkbench, setShowWorkbench] = useState(false);
@@ -283,7 +303,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     return unlocked.includes(p0.petAccessory) ? p0.petAccessory : 'none';
   });
   const [showMuteMenu, setShowMuteMenu] = useState(false);
-  const [activeView, setActiveView] = useState<'today' | 'calendar' | 'trajectory'>('today');
   const [historyTasks, setHistoryTasks] = useState<Task[]>([]);
   const [rhythmOpen, setRhythmOpen] = useState(false);
   const [inspectedCompletedId, setInspectedCompletedId] = useState<string | null>(null);
@@ -356,10 +375,34 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setPetName(resolvePetCustomName(prefs, resolveActivePetVariant(prefs)));
       setReduceMotion(Boolean(prefs.reduceMotion));
       setPetActivity(prefs.petActivity ?? 'lively');
+      setAiSquadEnabled(prefs.aiSquadEnabled !== false);
+      setAiSquadQuietFilter(prefs.aiSquadQuietFilter !== false);
       const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
       setPetAccessory(unlocked.includes(prefs.petAccessory) ? prefs.petAccessory : 'none');
     });
   }, []);
+
+  // Poll live AI Squad sessions for the always-visible status bar (#101)
+  useEffect(() => {
+    if (!aiSquadEnabled || !isTauriEnv()) {
+      setAiSquadSessions([]);
+      return;
+    }
+    let cancelled = false;
+    const loadSessions = () => {
+      void listAiSquadSessions(aiSquadQuietFilter)
+        .then((snap) => {
+          if (!cancelled) setAiSquadSessions(snap.sessions);
+        })
+        .catch(() => {});
+    };
+    loadSessions();
+    const id = window.setInterval(loadSessions, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [aiSquadEnabled, aiSquadQuietFilter, dataVersion]);
 
   useEffect(() => {
     const onDemoAi = (ev: Event) => {
@@ -374,23 +417,45 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     saveAppearancePrefs({ mode: isDarkTheme ? 'light' : 'dark' });
   };
 
-  const openUnifiedCapture = (opts?: {
-    defaultScheduledDate?: string;
-    prefillText?: string;
-  }) => {
-    const defaultScheduledDate =
-      opts?.defaultScheduledDate ?? (activeView === 'calendar' ? calendarSelectedDate : undefined);
-    if (isTauriEnv()) {
-      void api.openQuickCapture({
-        defaultScheduledDate,
-        prefillText: opts?.prefillText,
-      });
-      return;
+  const handleUnifiedCapture = async (
+    payload: Omit<UnifiedCapturePayload, 'recurrence'> & {
+      recurrence?: UnifiedCapturePayload['recurrence'];
+    },
+  ) => {
+    const created = await api.createTask({
+      title: payload.title,
+      priority: payload.priority,
+      estimatedMin: payload.estimatedMin,
+      startAt: payload.startAt,
+      dueAt: payload.dueAt,
+      scheduledDate: payload.scheduledDate,
+      recurrence: payload.recurrence ?? null,
+      notes: payload.note ?? null,
+    });
+    const showPlacementToast = loadAppearancePrefs().capturePlacementPreview !== false;
+    if (created.scheduledDate > logicalToday) {
+      setUpcomingListOpen(true);
     }
-    if (opts?.prefillText) {
-      setInlinePrefill({ text: opts.prefillText, nonce: Date.now() });
+    if (showPlacementToast || created.scheduledDate > logicalToday) {
+      const timePart = formatDueTime(created.startAt ?? created.dueAt);
+      const datePart = created.scheduledDate.slice(5);
+      const fallbackSummary = isZh
+        ? `已安排 ${datePart}${timePart ? ` ${timePart}` : ''}「${created.title}」`
+        : `Scheduled ${datePart}${timePart ? ` ${timePart}` : ''}: ${created.title}`;
+      onPushUndo?.(
+        'action',
+        created.title,
+        payload.placementSummary || fallbackSummary,
+        async () => {
+          await api.softDeleteTask(created.id);
+          await onRefresh();
+        },
+      );
     }
-    setQuickCaptureOpen(true);
+    await onRefresh();
+    if (payload.focusImmediately && created.scheduledDate === logicalToday) {
+      await onToggleFocus(created.id);
+    }
   };
 
   // Cmd+K / Ctrl+K opens unified Spotlight Quick Capture
@@ -400,7 +465,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         e.preventDefault();
         if (isTauriEnv()) {
           void api.openQuickCapture({
-            defaultScheduledDate: activeView === 'calendar' ? calendarSelectedDate : undefined,
+            defaultScheduledDate: activeTab === 'calendar' ? calendarSelectedDate : undefined,
           });
         } else {
           setQuickCaptureOpen((open) => !open);
@@ -409,7 +474,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [activeView, calendarSelectedDate]);
+  }, [activeTab, calendarSelectedDate]);
 
   // Close top-bar popovers (AI activity log & mute menu) on outside click or Escape
   useEffect(() => {
@@ -469,7 +534,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   );
 
   useEffect(() => {
-    if (activeView !== 'trajectory' && activeView !== 'calendar' && !showWorkbench) return;
+    if (activeTab !== 'trajectory' && activeTab !== 'calendar' && !showWorkbench) return;
     let cancelled = false;
     void api.getHistoryTasks(30).then((items) => {
       if (cancelled) return;
@@ -478,7 +543,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeView, showWorkbench, dataVersion, todayTasks, rolloverTasks, upcomingTasks]);
+  }, [activeTab, showWorkbench, dataVersion, todayTasks, rolloverTasks, upcomingTasks]);
 
   const trajectoryTasks = useMemo(() => {
     const byId = new Map<string, Task>();
@@ -1013,14 +1078,43 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const panelPetSizePx = resolvePetSizePx(petSize, 'panel');
   const panelPetTopReserved =
     petMode !== 'off' && !presentationDnd && !reduceMotion && petActivity !== 'quiet';
-  const panelEdgePatrolActive = panelPetTopReserved && !showSettings;
+  // Keep top-edge patrol pet active across all 4 tabs so switching tabs has zero jump (#101)
+  const panelEdgePatrolActive = panelPetTopReserved;
   const hasFocusingTask = focusedTasks.some((t) => t.focusStartedAt !== null);
   const hasPausedTask =
     focusedTasks.length > 0 && focusedTasks.every((t) => t.focusStartedAt === null);
+  const attentionFocusedTasks = useMemo(
+    () => focusedTasks.filter((t) => t.focusState === 'needs_attention'),
+    [focusedTasks],
+  );
   const hasAiWaitingTask =
     demoAiWaiting ||
     Boolean(activeAiRibbon) ||
-    focusedTasks.some((t) => t.focusState === 'needs_attention');
+    attentionFocusedTasks.length > 0 ||
+    aiSquadSessions.some((s) => s.status === 'needs_approval' || s.status === 'failed');
+
+  const panelPetMood = resolveAutoPetMood({
+    isFocusing: hasFocusingTask,
+    isPaused: hasPausedTask,
+    hasOverdue: focusedTasks.some(
+      (t) =>
+        (t.estimatedMin && t.actualSec > t.estimatedMin * 60) ||
+        (t.dueAt ? Date.parse(t.dueAt) < Date.now() : false),
+    ),
+    hasAiWaiting: hasAiWaitingTask,
+    hasReminder: Boolean(activePeriodicReminder || activeTaskAlert),
+    allDoneToday: pendingTasks.length === 0 && completedTasks.length > 0,
+  });
+
+  const headerDateLabel = useMemo(() => {
+    const [y, m, d] = logicalToday.split('-').map(Number);
+    const dt = y && m && d ? new Date(y, m - 1, d, 12, 0, 0) : new Date();
+    if (isZh) {
+      const wd = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][dt.getDay()];
+      return `${dt.getMonth() + 1}月${dt.getDate()}日 ${wd}`;
+    }
+    return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  }, [logicalToday, isZh]);
   const activeFocusedMin = Math.max(
     1,
     Math.round(
@@ -1080,16 +1174,13 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             focusedSec={todayFocusedSec}
             activity={petActivity}
             surface="panel"
-            quiet={presentationDnd || showSettings || reduceMotion}
-            onOpenSettings={() => {
-              setSettingsInitialSection('pet');
-              setShowSettings(true);
-            }}
+            quiet={presentationDnd || reduceMotion}
+            onOpenSettings={() => openSettingsSection('pet')}
           />
         )}
         <div
           id="fp-main-panel-card"
-          className="relative z-10 h-full w-full rounded-[22px] glass-surface p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter"
+          className="relative z-10 h-full w-full rounded-[24px] glass-surface fp-panel-watercolor p-3.5 flex flex-col gap-2.5 overflow-hidden fp-surface-enter"
         >
         {petMode !== 'off' && !presentationDnd && !reduceMotion && petActivity === 'roam' && (
           <EdgePatrolPet
@@ -1112,64 +1203,119 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             activity="roam"
             surface="viewport"
             quiet={presentationDnd || reduceMotion}
-            onOpenSettings={() => {
-              setSettingsInitialSection('pet');
-              setShowSettings(true);
-            }}
+            onOpenSettings={() => openSettingsSection('pet')}
           />
         )}
-        {/* Draggable Header */}
+        {/* Draggable Companion Stats Header (#101) */}
         <header
           onPointerDown={handleHeaderDrag}
           onDoubleClick={(e) => {
             if ((e.target as HTMLElement).closest('button')) return;
             onCollapseCapsule();
           }}
-          className="flex items-center justify-between gap-1.5 cursor-grab active:cursor-grabbing shrink-0 select-none"
+          className="flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing shrink-0 select-none"
           title={t.headerTitleTooltip}
         >
-          <div className="flex items-center gap-1 min-w-0">
-            <FloatPlanLogo size={20} />
-            <h1
-              className="font-display text-[14.5px] font-semibold tracking-tight whitespace-nowrap truncate"
-              style={{ color: 'var(--fp-text)' }}
-            >
-              {isZh ? '微澜待办' : 'Floating Todo'}
-            </h1>
-            {petMode !== 'off' && !presentationDnd && (petActivity === 'quiet' || reduceMotion) && (
-              <CompanionPetButton
-                variant={petVariant}
-                mood={resolveAutoPetMood({
-                  isFocusing: focusedTasks.some((t) => t.focusStartedAt !== null),
-                  isPaused:
-                    focusedTasks.length > 0 && focusedTasks.every((t) => t.focusStartedAt === null),
-                  hasOverdue: focusedTasks.some(
-                    (t) =>
-                      (t.estimatedMin && t.actualSec > t.estimatedMin * 60) ||
-                      (t.dueAt ? Date.parse(t.dueAt) < Date.now() : false),
-                  ),
-                  hasAiWaiting:
-                    demoAiWaiting ||
-                    Boolean(activeAiRibbon) ||
-                    focusedTasks.some((t) => t.focusState === 'needs_attention'),
-                  hasReminder: Boolean(activePeriodicReminder || activeTaskAlert),
-                  allDoneToday: pendingTasks.length === 0 && completedTasks.length > 0,
-                })}
-                locale={locale}
-                size={Math.min(34, resolvePetSizePx(petSize, 'panel'))}
-                accessory={petAccessory}
-                petName={petName}
-                focusedSec={todayFocusedSec}
-                showBubble
-                bubbleAlign="left"
-                quiet={presentationDnd || showSettings || reduceMotion}
-                onOpenSettings={() => {
-                  setSettingsInitialSection('pet');
-                  setShowSettings(true);
+          <div className="flex items-center gap-2 min-w-0">
+            {petMode === 'off' ? (
+              <button
+                type="button"
+                onClick={() => openSettingsSection('pet')}
+                className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 transition-transform hover:scale-105"
+                style={{
+                  backgroundColor: 'var(--fp-card-subtle)',
+                  border: '1px solid var(--fp-border)',
                 }}
-              />
+                title={isZh ? '打开萌宠与外观设置' : 'Open companion & appearance settings'}
+                aria-label={isZh ? '打开萌宠与外观设置' : 'Open companion & appearance settings'}
+              >
+                <FloatPlanLogo size={20} />
+              </button>
+            ) : petActivity === 'quiet' || reduceMotion ? (
+              <div
+                className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  border: '1px solid var(--fp-accent-border)',
+                }}
+              >
+                <CompanionPetButton
+                  variant={petVariant}
+                  mood={panelPetMood}
+                  locale={locale}
+                  size={30}
+                  accessory={petAccessory}
+                  petName={petName}
+                  focusedSec={todayFocusedSec}
+                  showBubble
+                  bubbleAlign="left"
+                  quiet={presentationDnd || reduceMotion}
+                  onOpenSettings={() => openSettingsSection('pet')}
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openSettingsSection('pet')}
+                className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 transition-transform hover:scale-105 active:scale-95"
+                style={{
+                  backgroundColor: 'var(--fp-accent-soft)',
+                  border: '1px solid var(--fp-accent-border)',
+                }}
+                title={isZh ? `点击切换萌宠（当前：${petName}）` : `Switch companion (${petName})`}
+                aria-label={isZh ? `点击切换萌宠（当前：${petName}）` : `Switch companion (${petName})`}
+              >
+                <CompanionPetVisual
+                  variant={petVariant}
+                  mood={panelPetMood}
+                  accessory={petAccessory}
+                  size={28}
+                />
+              </button>
             )}
 
+            <div className="min-w-0 flex flex-col">
+              <span
+                className="font-display text-[13.5px] font-semibold tracking-tight leading-tight whitespace-nowrap truncate"
+                style={{ color: 'var(--fp-text)' }}
+              >
+                {headerDateLabel}
+              </span>
+              <button
+                type="button"
+                onClick={() => setRhythmOpen((o) => !o)}
+                aria-expanded={rhythmOpen}
+                className="-ml-1 mt-0.5 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[11px] font-mono tabular-nums transition-colors hover:bg-[var(--fp-card-subtle)] w-fit"
+                style={{
+                  backgroundColor: rhythmOpen ? 'var(--fp-card-subtle)' : 'transparent',
+                  color:
+                    completedTasks.length > 0 && completedTasks.length === todayTasks.length
+                      ? 'var(--fp-emerald)'
+                      : 'var(--fp-text-2)',
+                }}
+                title={
+                  dailyCapacity.overloadMin > 0
+                    ? isZh
+                      ? `今日已完成 ${completedTasks.length}/${todayTasks.length} · 已专注 ${formatFocusedDuration(todayFocusedSec, locale)}（工时超负荷，点击展开看板）`
+                      : `Done ${completedTasks.length}/${todayTasks.length} · Focused ${formatFocusedDuration(todayFocusedSec, locale)} (Overload)`
+                    : isZh
+                      ? `今日已完成 ${completedTasks.length}/${todayTasks.length} · 已专注 ${formatFocusedDuration(todayFocusedSec, locale)}（点击展开看板）`
+                      : `Done ${completedTasks.length}/${todayTasks.length} · Focused ${formatFocusedDuration(todayFocusedSec, locale)}`
+                }
+              >
+                <span>
+                  {completedTasks.length}/{todayTasks.length}
+                </span>
+                <span style={{ color: 'var(--fp-text-3)' }}>·</span>
+                <span style={{ color: 'var(--fp-text-3)' }}>
+                  {formatFocusedDuration(todayFocusedSec, locale)}
+                </span>
+                <ChevronDown
+                  className={`w-3 h-3 transition-transform duration-200 ${rhythmOpen ? 'rotate-180' : ''}`}
+                  style={{ color: rhythmOpen ? 'var(--fp-text)' : 'var(--fp-text-3)' }}
+                />
+              </button>
+            </div>
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
@@ -1271,17 +1417,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               <LayoutGrid className="w-3.5 h-3.5" />
             </button>
             <button
-              ref={settingsBtnRef}
-              type="button"
-              onClick={() => setShowSettings((s) => !s)}
-              className={`fp-btn-icon ${showSettings ? 'fp-btn-icon-accent' : ''}`}
-              title={t.settingsTitle}
-              aria-label={t.settingsTitle}
-              aria-expanded={showSettings}
-            >
-              <SettingsIcon className="w-3.5 h-3.5" />
-            </button>
-            <button
               type="button"
               onClick={onCollapseCapsule}
               className="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[11.5px] font-medium transition-colors hover:bg-[var(--fp-card-subtle)] shrink-0"
@@ -1349,165 +1484,103 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           </div>
         )}
 
-        {showSettings ? (
-          <React.Suspense fallback={null}>
-            <SettingsDrawer
-              locale={locale}
-              settings={settings}
-              backupStatus={backupStatus}
-              logicalToday={logicalToday}
-              clickThrough={clickThrough}
-              onToggleClickThrough={() => void api.setClickThrough(!clickThrough)}
-              presentationDnd={presentationDnd}
-              onTogglePresentationDnd={onTogglePresentationDnd}
-              onSaveSettings={onSaveSettings}
-              onClose={() => {
-                setShowSettings(false);
-                setSettingsInitialSection(undefined);
-                window.requestAnimationFrame(() => settingsBtnRef.current?.focus());
-              }}
-              onImported={onRefresh}
-              onPreviewPeriodic={onPreviewPeriodic}
-              onPreviewTaskAlert={onPreviewTaskAlert}
-              onSimulateAiActivity={onSimulateAiActivity}
-              onOpenQuickGuide={() => setShowQuickGuide(true)}
-              activePreviewTaskTitle={focusedTasks[0]?.title ?? pendingTasks[0]?.title}
-              initialSection={settingsInitialSection}
-            />
-          </React.Suspense>
-        ) : (
-          <>
-            {/* Navigation & Borderless Focus Rhythm Trigger Row */}
-            <div className="flex items-center justify-between gap-2 shrink-0 px-0.5 pb-0.5">
-              <div className="flex items-center gap-4 min-w-0">
-                {(
-                  [
-                    { id: 'today', label: isZh ? '今日' : 'Today', icon: ListTodo },
-                    { id: 'calendar', label: isZh ? '日历' : 'Calendar', icon: Calendar },
-                    { id: 'trajectory', label: isZh ? '轨迹' : 'Journey', icon: Compass },
-                  ] as const
-                ).map((tab) => {
-                  const active = activeView === tab.id;
-                  const Icon = tab.icon;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setActiveView(tab.id)}
-                      className={`relative inline-flex items-center gap-1.5 py-1.5 text-[12px] transition-colors ${
-                        active ? 'font-semibold' : 'font-medium hover:opacity-85'
-                      }`}
-                      style={{
-                        color: active ? 'var(--fp-text)' : 'var(--fp-text-3)',
-                      }}
-                      title={
-                        tab.id === 'trajectory'
-                          ? isZh
-                            ? '查看你的专注节律、高光时刻与复盘'
-                            : 'View focus trajectory & insights'
-                          : undefined
-                      }
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                      <span>{tab.label}</span>
-                      {active && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-x-0 bottom-0 h-[2px] rounded-full"
-                          style={{ backgroundColor: 'var(--fp-text)' }}
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+        {/* Always-visible AI Squad Status Bar (#101) */}
+        <AiSquadStatusBar
+          sessions={aiSquadSessions}
+          attentionTasks={attentionFocusedTasks}
+          enabled={aiSquadEnabled}
+          reduceMotion={reduceMotion}
+          locale={locale}
+          onJumpToSource={(taskId) => void onJumpToSource(taskId)}
+          onDismissSession={(sessionId) => {
+            setAiSquadSessions((prev) => prev.filter((s) => s.sessionId !== sessionId));
+            void dismissAiSquadSession(sessionId).catch(() => {});
+          }}
+          onFocusTask={(taskId) => {
+            setActiveTab('tasks');
+            flashMovedTask(taskId);
+          }}
+          onOpenAiSettings={() => openSettingsSection('ai')}
+        />
 
-              {/* Borderless Progress Ring + Focused Duration Trigger */}
+        {/* Constant 4-Tab Primary Navigation: 任务 / 日历 / 轨迹 / 设置 (#101) */}
+        <div
+          role="tablist"
+          aria-label={isZh ? '主导航' : 'Primary navigation'}
+          className="grid grid-cols-4 gap-1 rounded-2xl p-1 shrink-0"
+          style={{
+            backgroundColor: 'var(--fp-card-subtle)',
+            border: '1px solid var(--fp-border)',
+          }}
+        >
+          {(
+            [
+              { id: 'tasks', label: isZh ? '任务' : 'Tasks', icon: ListTodo },
+              { id: 'calendar', label: isZh ? '日历' : 'Calendar', icon: Calendar },
+              { id: 'trajectory', label: isZh ? '轨迹' : 'Journey', icon: Compass },
+              { id: 'settings', label: isZh ? '设置' : 'Settings', icon: SettingsIcon },
+            ] as const
+          ).map((tab, tabIdx, allTabs) => {
+            const active = activeTab === tab.id;
+            const Icon = tab.icon;
+            return (
               <button
+                key={tab.id}
                 type="button"
-                onClick={() => setRhythmOpen((o) => !o)}
-                className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-[var(--fp-card-subtle)]"
-                style={{
-                  backgroundColor: rhythmOpen ? 'var(--fp-card-subtle)' : 'transparent',
+                role="tab"
+                aria-selected={active}
+                tabIndex={active ? 0 : -1}
+                onKeyDown={(e) => {
+                  const nextIdx =
+                    e.key === 'ArrowRight'
+                      ? (tabIdx + 1) % allTabs.length
+                      : e.key === 'ArrowLeft'
+                        ? (tabIdx - 1 + allTabs.length) % allTabs.length
+                        : e.key === 'Home'
+                          ? 0
+                          : e.key === 'End'
+                            ? allTabs.length - 1
+                            : -1;
+                  if (nextIdx !== -1) {
+                    e.preventDefault();
+                    setActiveTab(allTabs[nextIdx].id);
+                    const btns = e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                    btns?.[nextIdx]?.focus();
+                  }
                 }}
-                aria-expanded={rhythmOpen}
-                title={
-                  dailyCapacity.overloadMin > 0
-                    ? isZh
-                      ? `今日已完成 ${completedTasks.length}/${todayTasks.length} · 已专注 ${formatFocusedDuration(todayFocusedSec, locale)}（工时超负荷，点击展开看板）`
-                      : `Done ${completedTasks.length}/${todayTasks.length} · Focused ${formatFocusedDuration(todayFocusedSec, locale)} (Overload)`
-                    : isZh
-                      ? `今日已完成 ${completedTasks.length}/${todayTasks.length} · 已专注 ${formatFocusedDuration(todayFocusedSec, locale)}（点击展开看板）`
-                      : `Done ${completedTasks.length}/${todayTasks.length} · Focused ${formatFocusedDuration(todayFocusedSec, locale)}`
+                onClick={() => setActiveTab(tab.id)}
+                className="inline-flex items-center justify-center gap-1 rounded-xl py-1.5 text-[12px] transition-[background-color,color,box-shadow] whitespace-nowrap"
+                style={
+                  active
+                    ? {
+                        backgroundColor: 'var(--fp-card)',
+                        color: 'var(--fp-text)',
+                        fontWeight: 600,
+                        boxShadow: '0 1px 3px rgba(15, 23, 42, 0.08)',
+                      }
+                    : {
+                        backgroundColor: 'transparent',
+                        color: 'var(--fp-text-3)',
+                        fontWeight: 500,
+                      }
                 }
               >
-                {(() => {
-                  const totalCount = todayTasks.length;
-                  const doneCount = completedTasks.length;
-                  const completionRatio = totalCount > 0 ? doneCount / totalCount : 0;
-                  const ringStroke = doneCount > 0 && doneCount === totalCount ? 'var(--fp-emerald)' : 'var(--fp-text)';
-                  return (
-                    <>
-                      <span className="relative inline-flex items-center justify-center w-4 h-4 shrink-0">
-                        <svg width="16" height="16" viewBox="0 0 20 20" className="-rotate-90">
-                          <circle
-                            cx="10"
-                            cy="10"
-                            r="7.5"
-                            fill="none"
-                            stroke="var(--fp-border-strong)"
-                            strokeWidth="2.2"
-                          />
-                          <circle
-                            cx="10"
-                            cy="10"
-                            r="7.5"
-                            fill="none"
-                            stroke={ringStroke}
-                            strokeWidth="2.4"
-                            strokeLinecap="round"
-                            strokeDasharray={2 * Math.PI * 7.5}
-                            strokeDashoffset={2 * Math.PI * 7.5 * (1 - Math.max(completionRatio > 0 ? 0.08 : 0, completionRatio))}
-                            className="transition-[stroke-dashoffset] duration-300"
-                          />
-                        </svg>
-                      </span>
-                      <span
-                        className="text-[11.5px] font-mono font-medium tabular-nums"
-                        style={{ color: doneCount > 0 && doneCount === totalCount ? 'var(--fp-emerald)' : 'var(--fp-text-2)' }}
-                      >
-                        {doneCount}/{totalCount}
-                      </span>
-                    </>
-                  );
-                })()}
-
-                <span className="text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
-                  ·
-                </span>
-
-                <span
-                  className="text-[11.5px] font-mono tabular-nums"
-                  style={{ color: 'var(--fp-text-3)' }}
-                >
-                  {formatFocusedDuration(todayFocusedSec, locale)}
-                </span>
-                <ChevronDown
-                  className={`w-3 h-3 transition-transform duration-200 ${rhythmOpen ? 'rotate-180' : ''}`}
-                  style={{ color: rhythmOpen ? 'var(--fp-text)' : 'var(--fp-text-3)' }}
-                />
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{tab.label}</span>
               </button>
-            </div>
+            );
+          })}
+        </div>
 
-            {/* Expandable 2-Tile Bento Rhythm Drawer (Daily Focused Duration + Completed Constellation + Capacity Guard) (#24) */}
-            <div
-              className="fp-accordion shrink-0"
-              data-open={rhythmOpen ? 'true' : 'false'}
-              inert={!rhythmOpen}
-              aria-hidden={!rhythmOpen}
-            >
-              <div className="space-y-1.5">
-                <CapacityBar capacity={dailyCapacity} locale={locale} />
+        {/* Expandable 2-Tile Bento Rhythm Drawer (toggled from Header stats) */}
+        <div
+          className="fp-accordion shrink-0"
+          data-open={rhythmOpen ? 'true' : 'false'}
+          inert={!rhythmOpen}
+          aria-hidden={!rhythmOpen}
+        >
+          <div className="space-y-1.5">
+            <CapacityBar capacity={dailyCapacity} locale={locale} />
                 <div className="grid grid-cols-2 gap-2 pb-0.5">
                   {/* Left Tile: Daily Focused Duration Ring + Rhythm Bars */}
                   <div
@@ -1745,7 +1818,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </div>
             )}
 
-            {activeView === 'today' && hasPendingOnboardingTasks(todayTasks) && (
+            {activeTab === 'tasks' && hasPendingOnboardingTasks(todayTasks) && (
               <div
                 className="rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0"
                 style={{
@@ -1782,7 +1855,32 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </div>
             )}
 
-            {activeView === 'calendar' ? (
+            {activeTab === 'settings' ? (
+              <div key="view-settings" className="flex-1 min-h-0 flex flex-col fp-view-switch">
+                <React.Suspense fallback={null}>
+                  <SettingsDrawer
+                    embedded
+                    locale={locale}
+                    settings={settings}
+                    backupStatus={backupStatus}
+                    logicalToday={logicalToday}
+                    clickThrough={clickThrough}
+                    onToggleClickThrough={() => void api.setClickThrough(!clickThrough)}
+                    presentationDnd={presentationDnd}
+                    onTogglePresentationDnd={onTogglePresentationDnd}
+                    onSaveSettings={onSaveSettings}
+                    onImported={onRefresh}
+                    onPreviewPeriodic={onPreviewPeriodic}
+                    onPreviewTaskAlert={onPreviewTaskAlert}
+                    onSimulateAiActivity={onSimulateAiActivity}
+                    onOpenQuickGuide={() => setShowQuickGuide(true)}
+                    activePreviewTaskTitle={focusedTasks[0]?.title ?? pendingTasks[0]?.title}
+                    initialSection={settingsJump.section}
+                    initialSectionNonce={settingsJump.nonce}
+                  />
+                </React.Suspense>
+              </div>
+            ) : activeTab === 'calendar' ? (
               <div key="view-calendar" className="flex-1 min-h-0 flex flex-col fp-view-switch">
                 <React.Suspense fallback={null}>
                   <CalendarView
@@ -1802,7 +1900,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   />
                 </React.Suspense>
               </div>
-            ) : activeView === 'trajectory' ? (
+            ) : activeTab === 'trajectory' ? (
               <div key="view-trajectory" className="flex-1 min-h-0 flex flex-col fp-view-switch">
                 <React.Suspense fallback={null}>
                   <TrajectoryView
@@ -1981,14 +2079,13 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 {/* Scrollable Queued Task List (Next — zero duplication with FocusedStrip) + Collapsible Completed */}
                 <div
                   ref={taskListScrollRef}
-                  className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden fp-scroll space-y-1.5 pr-0.5 pb-24"
+                  className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden fp-scroll space-y-2 pr-0.5 pb-3"
                 >
                   {queuedTasks.length > 0 && (
                     <div
-                      className="flex items-center justify-between px-1 pt-1 pb-0.5 text-[11px] font-medium"
-                      style={{ color: 'var(--fp-text-3)' }}
+                      className="flex items-center justify-between px-1 pt-1 pb-0.5"
                     >
-                      <span>
+                      <span className="fp-section-label">
                         {focusedTasks.length > 0
                           ? isZh
                             ? `接下来 · ${queuedTasks.length}`
@@ -2056,7 +2153,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           </span>
                           <button
                             type="button"
-                            onClick={() => setActiveView('trajectory')}
+                            onClick={() => setActiveTab('trajectory')}
                             className="text-[11px] px-2.5 py-1 rounded-lg transition-opacity hover:opacity-85"
                             style={{
                               backgroundColor: 'var(--fp-accent-soft)',
@@ -2095,7 +2192,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                               <button
                                 key={sample}
                                 type="button"
-                                onClick={() => openUnifiedCapture({ prefillText: sample })}
+                                onClick={() => {
+                                  setInlinePrefill({ text: sample, nonce: Date.now() });
+                                  window.setTimeout(() => captureInputRef.current?.focus(), 20);
+                                }}
                                 className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[11px] transition-colors hover:bg-[var(--fp-card-hover)]"
                                 style={{
                                   backgroundColor: 'var(--fp-card-subtle)',
@@ -2229,10 +2329,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                             <ChevronRight className="w-3.5 h-3.5" />
                           )}
                           <CalendarClock className="w-3.5 h-3.5" style={{ color: 'var(--fp-accent)' }} />
-                          <span className="font-medium">
+                          <span className="fp-section-label">
                             {isZh
-                              ? `未来 7 天规划 (${totalUpcomingCount})`
-                              : `Upcoming 7 Days (${totalUpcomingCount})`}
+                              ? `未来 7 天 · ${totalUpcomingCount}`
+                              : `Upcoming 7d · ${totalUpcomingCount}`}
                           </span>
                         </span>
                       </button>
@@ -2415,10 +2515,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                             <ChevronRight className="w-3.5 h-3.5" />
                           )}
                           <SproutBadge size={14} />
-                          <span>
+                          <span className="fp-section-label">
                             {isZh
-                              ? `今日已完成 (${completedTasks.length})`
-                              : `Completed Today (${completedTasks.length})`}
+                              ? `今日已完成 · ${completedTasks.length}`
+                              : `Completed · ${completedTasks.length}`}
                           </span>
                         </span>
                       </button>
@@ -2544,7 +2644,32 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
               </div>
             )}
-          </>
+
+        {/* Persistent Docked Quick-Capture Bar (replaces floating '+' FAB, zero card overlap) (#101) */}
+        {activeTab !== 'settings' && (
+          <div className="fp-capture-dock shrink-0 -mx-3.5 -mb-3.5 mt-0.5 px-3.5 pt-2 pb-3">
+            <TaskCaptureBar
+              variant="inline"
+              expandDirection="up"
+              collapsibleControls
+              inputRef={captureInputRef}
+              locale={locale}
+              rolloverHour={settings.rolloverHour}
+              logicalToday={logicalToday}
+              defaultScheduledDate={activeTab === 'calendar' ? calendarSelectedDate : undefined}
+              existingTasks={[...todayTasks, ...upcomingTasks]}
+              dailyCapacityMin={settings.dailyCapacityMin}
+              submitLabel={isZh ? '记下' : 'Save'}
+              placeholder={
+                isZh
+                  ? '记下一件事…（P0 / 18:00 / 30m）'
+                  : 'Jot a task… (P0 / 18:00 / 30m)'
+              }
+              draftKey="main-panel-dock"
+              prefillRequest={inlinePrefill}
+              onCapture={handleUnifiedCapture}
+            />
+          </div>
         )}
         </div>
       </div>
@@ -2621,18 +2746,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         </React.Suspense>
       )}
 
-      {/* Fixed Bottom-Right Floating '+' Capture Entry — unified across Today, Calendar & Trajectory */}
-      {!showSettings && !quickCaptureOpen && (
-        <button
-          type="button"
-          onClick={() => openUnifiedCapture()}
-          className="fp-fab absolute right-4 bottom-4 z-30"
-          title={isZh ? '新建任务（支持自然语言时间与优先级 · ⌘K）' : 'New task (smart NLP · ⌘K)'}
-          aria-label={isZh ? '新建任务' : 'New task'}
-        >
-          <Plus className="w-5 h-5" strokeWidth={2.2} />
-        </button>
-      )}
+      {/* Floating '+' FAB removed in #101 in favor of docked quick-capture bar */}
 
       {/* Unified Task Property Editor Modal for Future & Calendar Tasks (#30) */}
       {modalEditingTask && (
@@ -2849,52 +2963,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             locale={locale}
             rolloverHour={settings.rolloverHour}
             logicalToday={logicalToday}
-            defaultScheduledDate={activeView === 'calendar' ? calendarSelectedDate : undefined}
+            defaultScheduledDate={activeTab === 'calendar' ? calendarSelectedDate : undefined}
             existingTasks={[...todayTasks, ...upcomingTasks]}
             dailyCapacityMin={settings.dailyCapacityMin}
             shortcutLabel={settings.shortcutQuickCapture}
             prefillRequest={inlinePrefill}
             onClose={() => setQuickCaptureOpen(false)}
-            onOpenBatchImport={() => {
-              setSettingsInitialSection('batchImport');
-              setShowSettings(true);
-            }}
-            onCapture={async (payload) => {
-              const created = await api.createTask({
-                title: payload.title,
-                priority: payload.priority,
-                estimatedMin: payload.estimatedMin,
-                startAt: payload.startAt,
-                dueAt: payload.dueAt,
-                scheduledDate: payload.scheduledDate,
-                recurrence: payload.recurrence ?? null,
-                notes: payload.note ?? null,
-              });
-              const showPlacementToast = loadAppearancePrefs().capturePlacementPreview !== false;
-              if (created.scheduledDate > logicalToday) {
-                setUpcomingListOpen(true);
-              }
-              if (showPlacementToast || created.scheduledDate > logicalToday) {
-                const timePart = formatDueTime(created.startAt ?? created.dueAt);
-                const datePart = created.scheduledDate.slice(5);
-                const fallbackSummary = isZh
-                  ? `已安排 ${datePart}${timePart ? ` ${timePart}` : ''}「${created.title}」`
-                  : `Scheduled ${datePart}${timePart ? ` ${timePart}` : ''}: ${created.title}`;
-                onPushUndo?.(
-                  'action',
-                  created.title,
-                  payload.placementSummary || fallbackSummary,
-                  async () => {
-                    await api.softDeleteTask(created.id);
-                    await onRefresh();
-                  },
-                );
-              }
-              await onRefresh();
-              if (payload.focusImmediately && created.scheduledDate === logicalToday) {
-                await onToggleFocus(created.id);
-              }
-            }}
+            onOpenBatchImport={() => openSettingsSection('batchImport')}
+            onCapture={handleUnifiedCapture}
           />
         </React.Suspense>
       )}

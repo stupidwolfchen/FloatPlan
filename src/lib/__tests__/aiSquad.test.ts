@@ -24,6 +24,7 @@ import {
   buildAiStatusMeta,
   buildIdeMcpConfig,
   shouldAutoRevealAiSquadControls,
+  summarizeAiSquadBar,
   extractAiSessionPreviewLines,
   formatAiElapsed,
 } from '../aiSquad';
@@ -376,5 +377,43 @@ describe('AI Supervisor HUD peek helpers & IDE MCP config builder', () => {
         userExpanded: true,
       }),
     ).toBe(true);
+  });
+
+  it('summarizes AI squad status bar states with clear priority and zero-shift actions', () => {
+    expect(summarizeAiSquadBar([], false, 0, 'zh-CN')).toMatchObject({
+      summaryText: 'AI 监工已暂停',
+      actionKind: 'enable',
+      actionLabel: '开启',
+      hasItems: false,
+      dots: [],
+    });
+
+    expect(summarizeAiSquadBar([], true, 0, 'zh-CN')).toMatchObject({
+      summaryText: 'AI 小队待命中',
+      actionKind: 'configure',
+      actionLabel: '配置',
+      hasItems: false,
+      dots: [],
+    });
+
+    const waitBar = summarizeAiSquadBar(
+      [
+        makeSession({ sessionId: 'r1', tool: 'cursor', status: 'running' }),
+        makeSession({ sessionId: 'a1', tool: 'claude', status: 'needs_approval' }),
+      ],
+      true,
+      0,
+      'zh-CN',
+    );
+    expect(waitBar.summaryText).toBe('1 个等待确认');
+    expect(waitBar.tone).toBe('amber');
+    expect(waitBar.actionKind).toBe('inspect');
+    expect(waitBar.hasItems).toBe(true);
+    expect(waitBar.dots.some((d) => d.breathing)).toBe(true);
+
+    const taskAttentionBar = summarizeAiSquadBar([], true, 2, 'en');
+    expect(taskAttentionBar.summaryText).toBe('2 awaiting review');
+    expect(taskAttentionBar.actionKind).toBe('inspect');
+    expect(taskAttentionBar.dots).toHaveLength(2);
   });
 });
