@@ -1780,9 +1780,19 @@ input:focus-visible {
 }
 
 @keyframes fp-pet-stretch-anim {
-  0%, 100% { transform: translateY(0) scale(1, 1); }
-  32%, 62% { transform: translateY(-4px) scale(0.84, 1.28); }
-  84% { transform: translateY(1px) scale(1.07, 0.93); }
+  0%, 100% { transform: translateY(-1px) scale(0.92, 1.12); }
+  25%, 70% { transform: translateY(-6px) scale(0.82, 1.30); }
+  88% { transform: translateY(1px) scale(1.06, 0.94); }
+}
+
+@keyframes fp-pet-arm-stretch-l {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  30%, 70% { transform: rotate(-14deg) translateY(-4px) scaleY(1.12); }
+}
+
+@keyframes fp-pet-arm-stretch-r {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  30%, 70% { transform: rotate(14deg) translateY(-4px) scaleY(1.12); }
 }
 
 .fp-pet-spin {
@@ -1894,10 +1904,10 @@ input:focus-visible {
 }
 
 @keyframes fp-pet-wave-hand {
-  0%, 100% { transform: rotate(-18deg) scale(1.12); }
-  25% { transform: rotate(-68deg) scale(1.16); }
-  55% { transform: rotate(-8deg) scale(1.12); }
-  80% { transform: rotate(-64deg) scale(1.16); }
+  0%, 100% { transform: rotate(-28deg); }
+  25% { transform: rotate(24deg); }
+  50% { transform: rotate(-28deg); }
+  75% { transform: rotate(24deg); }
 }
 
 @keyframes fp-pet-wave-body {
@@ -1934,8 +1944,8 @@ input:focus-visible {
 }
 
 @keyframes fp-pet-nap-breathe {
-  0%, 100% { transform: scale(1, 0.98) rotate(-3deg); }
-  48% { transform: scale(1.14, 0.84) rotate(4deg); }
+  0%, 100% { transform: scale(0.97, 1.03) translateY(-0.5px) rotate(-2.5deg); }
+  50% { transform: scale(1.15, 0.84) translateY(2.5px) rotate(3.5deg); }
 }
 
 @keyframes fp-pet-yawn-mouth {
@@ -2016,9 +2026,15 @@ input:focus-visible {
 }
 
 .fp-pet-arm-wave {
-  transform-box: fill-box;
-  transform-origin: left bottom;
-  animation: fp-pet-wave-hand 0.54s ease-in-out infinite;
+  animation: fp-pet-wave-hand 0.48s ease-in-out infinite;
+}
+
+.fp-pet-arm-stretch-l {
+  animation: fp-pet-arm-stretch-l 2.2s ease-in-out infinite;
+}
+
+.fp-pet-arm-stretch-r {
+  animation: fp-pet-arm-stretch-r 2.2s ease-in-out infinite;
 }
 
 .fp-pet-wave {
@@ -2103,6 +2119,8 @@ input:focus-visible {
   .fp-pet-arm-walk-l,
   .fp-pet-arm-walk-r,
   .fp-pet-arm-wave,
+  .fp-pet-arm-stretch-l,
+  .fp-pet-arm-stretch-r,
   .fp-pet-wave,
   .fp-pet-sprout,
   .fp-pet-lantern,
@@ -2127,6 +2145,8 @@ input:focus-visible {
 [data-reduce-motion="true"] .fp-pet-arm-walk-l,
 [data-reduce-motion="true"] .fp-pet-arm-walk-r,
 [data-reduce-motion="true"] .fp-pet-arm-wave,
+[data-reduce-motion="true"] .fp-pet-arm-stretch-l,
+[data-reduce-motion="true"] .fp-pet-arm-stretch-r,
 [data-reduce-motion="true"] .fp-pet-wave,
 [data-reduce-motion="true"] .fp-pet-sprout,
 [data-reduce-motion="true"] .fp-pet-lantern,

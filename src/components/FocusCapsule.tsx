@@ -635,6 +635,29 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     selectTaskForPreview(visibleFocused[nextIdx]);
   };
 
+  // Close open capsule menu/popover/drawer on Escape before host fullscreen exits (#89)
+  useEffect(() => {
+    const hasOpenOverlay =
+      contextMenuOpen ||
+      idleDrawerMode !== 'none' ||
+      subtasksOpen ||
+      quickSwitchOpen ||
+      aiHudCardOpen;
+    if (!hasOpenOverlay) return;
+    const onCaptureEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (contextMenuOpen) setContextMenuOpen(false);
+      if (idleDrawerMode !== 'none') setIdleDrawerMode('none');
+      if (subtasksOpen) closeSubtasks(false);
+      if (quickSwitchOpen) setQuickSwitchOpen(false);
+      if (aiHudCardOpen) setAiHudCardOpen(false);
+    };
+    window.addEventListener('keydown', onCaptureEscape, true);
+    return () => window.removeEventListener('keydown', onCaptureEscape, true);
+  }, [contextMenuOpen, idleDrawerMode, subtasksOpen, quickSwitchOpen, aiHudCardOpen]);
+
   // Multi-task 6-second auto-carousel (pauses on hover, keyboard focus, reduced-motion, subtasksOpen, collapsed, celebrating)
   useEffect(() => {
     if (
@@ -1432,6 +1455,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
   // ==================== CAPSULE COMPLETION CELEBRATION PILL ====================
   if (celebrating) {
+    const celebrateEdgePatrolActive =
+      petMode === 'both' &&
+      !presentationDnd &&
+      !prefersReducedMotion &&
+      !reduceMotion &&
+      petActivity !== 'quiet';
     return (
       <div
         tabIndex={0}
@@ -1441,6 +1470,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         onMouseLeave={handleMouseLeave}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
             setCelebrating(null);
             setContextMenuOpen(false);
             (e.currentTarget as HTMLElement).blur();
@@ -1453,6 +1484,28 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         }}
         className="h-full w-full p-[1px] bg-transparent flex flex-col justify-center select-none fp-capsule-focusable"
       >
+        <div
+          className="relative shrink-0 w-full overflow-visible"
+          style={{
+            marginTop: celebrateEdgePatrolActive
+              ? `${resolvePetSizePx(petSize, 'capsule') + 14}px`
+              : undefined,
+          }}
+        >
+          {celebrateEdgePatrolActive && (
+            <EdgePatrolPet
+              variant={petVariant}
+              mood="celebrating"
+              locale={locale}
+              size={resolvePetSizePx(petSize, 'capsule')}
+              accessory={petAccessory}
+              petName={petName}
+              focusedSec={todayFocusedSec}
+              activity={petActivity}
+              surface="capsule"
+              quiet={presentationDnd || prefersReducedMotion || reduceMotion}
+            />
+          )}
         <div
           className={`relative overflow-hidden shrink-0 ${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${sizeSpec.pxClass} flex items-center justify-between gap-2 fp-celebrate-pill`}
           style={{
@@ -1511,6 +1564,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               } as React.CSSProperties
             }
           />
+        </div>
         </div>
       </div>
     );
@@ -2099,6 +2153,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           const tag = (e.target as HTMLElement)?.tagName;
           if (tag === 'INPUT' || tag === 'TEXTAREA') return;
           if (e.key === 'Escape') {
+            if (idleDrawerMode !== 'none' || contextMenuOpen || aiHudCardOpen) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
             setIdleDrawerMode('none');
             setContextMenuOpen(false);
             setAiHudCardOpen(false);
@@ -2939,6 +2997,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         const tag = (e.target as HTMLElement)?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
         if (e.key === 'Escape') {
+          if (subtasksOpen || quickSwitchOpen || contextMenuOpen || aiHudCardOpen) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
           if (subtasksOpen) closeSubtasks(false);
           setQuickSwitchOpen(false);
           setContextMenuOpen(false);

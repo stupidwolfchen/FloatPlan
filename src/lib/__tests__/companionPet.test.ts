@@ -243,7 +243,14 @@ describe('CompanionPet appearance & mood logic', () => {
     expect(dewEvening).not.toContain('清晨');
 
     const night11pm = new Date(2026, 3, 18, 23, 0);
-    expect(getPetShiftGreeting('otter', 'zh-CN', night11pm)).toContain('夜深');
+    const otterNight = getPetShiftGreeting('otter', 'zh-CN', night11pm);
+    expect(otterNight).toContain('夜深');
+
+    // Unify Chinese shift greeting to natural first person ("我") without awkward "我（名字）" (#89)
+    for (const line of [catEvening, dewEvening, otterNight]) {
+      expect(line).toContain('我');
+      expect(line).not.toMatch(/我（[^）]+）/);
+    }
   });
 
   it('runs non-repeating micro-actions and slows down in deep focus (#72, #73)', () => {

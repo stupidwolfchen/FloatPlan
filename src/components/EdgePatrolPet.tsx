@@ -69,9 +69,15 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
         const walkerCenterX = walkerRect.left + walkerRect.width / 2;
         const visualPct = ((walkerCenterX - railRect.left) / railRect.width) * 100;
         const clampedPct = Math.max(minPct, Math.min(maxPct, Number(visualPct.toFixed(2))));
+        // Freeze transition & left synchronously on the DOM node so mid-walk long-press never drifts (#89)
+        walkerRef.current.style.transition = 'none';
+        walkerRef.current.style.left = `${clampedPct}%`;
         posRef.current = clampedPct;
         setPosPct(clampedPct);
       }
+    }
+    if (nextInteracting) {
+      setAction((prev) => (prev === 'walk' ? 'sit' : prev));
     }
     setInteracting(nextInteracting);
   };
@@ -87,16 +93,22 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
   const minPct = surface === 'capsule' ? 14 : 8;
   const maxPct = surface === 'capsule' ? 86 : 90;
 
-  // Stop-and-go edge patrol state machine (#72, #73, #77, #78)
+  // Stop-and-go edge patrol state machine (#72, #73, #77, #78, #88)
   useEffect(() => {
     if (quiet || activity === 'quiet') {
-      setAction(mood === 'ai_waiting' ? 'ai_flag' : 'sit');
+      setAction(mood === 'ai_waiting' ? 'ai_flag' : mood === 'paused' || mood === 'sleepy' ? 'nap' : 'sit');
       return;
     }
 
-    // Freeze patrol while pointer is hovering or holding so long-press feeding never slips away (#78)
+    // Freeze patrol while pointer is hovering or holding so long-press feeding never slips away (#78, #89)
     if (interacting) {
       setAction((prev) => (prev === 'walk' ? 'sit' : prev));
+      return;
+    }
+
+    // Paused / sleepy: stay in continuous nap breathing loop + Zzz until resumed (#88)
+    if (mood === 'paused' || mood === 'sleepy') {
+      setAction('nap');
       return;
     }
 
@@ -131,21 +143,11 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
         return;
       }
 
-      // Paused / sleepy state: breathe, nap & occasionally yawn/stretch in place so it never looks frozen (#81)
+      // Paused / sleepy state: keep continuous rhythmic nap breathing + Zzz until resumed (#88)
       if (curMood === 'paused' || curMood === 'sleepy') {
-        const nextRestAct = pickNextPetAction({
-          prevAction: actionRef.current,
-          mood: curMood,
-          activity,
-          focusedSec: focusedSecRef.current,
-        });
-        setAction(nextRestAct);
-        const restMs = resolvePauseDurationMs({
-          mood: curMood,
-          activity,
-          focusedSec: focusedSecRef.current,
-        });
-        timerId = window.setTimeout(runWalkCycle, restMs);
+        if (actionRef.current !== 'nap') {
+          setAction('nap');
+        }
         return;
       }
 
@@ -312,6 +314,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
       )}
       <div
         ref={walkerRef}
+        onPointerDownCapture={() => handleInteractChange(true)}
         className="pointer-events-auto absolute bottom-[-1px] -translate-x-1/2"
         style={{
           left: `${posPct}%`,

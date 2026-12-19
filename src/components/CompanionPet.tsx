@@ -97,16 +97,16 @@ export function getPetShiftGreeting(
 
   if (variant === 'otter') {
     return isZh
-      ? `${phaseZh[phase]}，我（${name}）拎着小灯来接班啦`
+      ? `${phaseZh[phase]}，我拎着小灯来接班啦`
       : `${phaseEn[phase]} — ${name} checking in with the warm lantern`;
   }
   if (variant === 'cat') {
     return isZh
-      ? `${phaseZh[phase]}，我（${name}）伸个懒腰来陪你啦喵`
+      ? `${phaseZh[phase]}，我伸个懒腰来陪你啦喵`
       : `${phaseEn[phase]} — ${name} stretched in to cheer you on~`;
   }
   return isZh
-    ? `${phaseZh[phase]}，我（${name}）来为你守着安静水面啦`
+    ? `${phaseZh[phase]}，我来为你守着安静水面啦`
     : `${phaseEn[phase]} — ${name} keeping the water calm beside you`;
 }
 
@@ -1196,30 +1196,63 @@ const DewdropSvg: React.FC<{
       </defs>
 
       <g filter={`url(#${wcId})`}>
-        <ellipse
-          className={armLClass}
-          cx={isArmsUp ? 19 : 17}
-          cy={isArmsUp ? 42 : 70}
-          rx={isArmsUp ? 8 : 7}
-          ry={isArmsUp ? 12 : 10}
-          fill="#2aa8c4"
-          opacity=".95"
-          transform={isArmsUp ? 'rotate(154 19 42)' : 'rotate(24 17 70)'}
-        />
-        <ellipse
-          className={armRClass}
-          cx={isArmsUp || isWaving ? 84 : 83}
-          cy={isArmsUp || isWaving ? 42 : 70}
-          rx={isArmsUp || isWaving ? 8 : 7}
-          ry={isArmsUp || isWaving ? 12 : 10}
-          fill="#2aa8c4"
-          opacity=".95"
-          transform={isArmsUp ? 'rotate(-154 84 42)' : isWaving ? 'rotate(-36 84 42)' : 'rotate(-24 83 70)'}
-        />
+        {!isArmsUp && (
+          <ellipse
+            className={armLClass}
+            cx={17}
+            cy={70}
+            rx={7}
+            ry={10}
+            fill="#2aa8c4"
+            opacity=".95"
+            transform="rotate(24 17 70)"
+          />
+        )}
+        {!isArmsUp && !isWaving && (
+          <ellipse
+            className={armRClass}
+            cx={83}
+            cy={70}
+            rx={7}
+            ry={10}
+            fill="#2aa8c4"
+            opacity=".95"
+            transform="rotate(-24 83 70)"
+          />
+        )}
+        {isArmsUp && (
+          <>
+            <g
+              className={!quiet && action === 'stretch' ? 'arm arm-l fp-pet-arm-stretch-l' : 'arm arm-l'}
+              style={{ transformOrigin: '24px 48px' }}
+            >
+              <ellipse cx="13" cy="24" rx="7.5" ry="16" fill="#2aa8c4" stroke="#0f766e" strokeWidth="2.2" transform="rotate(-24 13 24)" />
+              <circle cx="9" cy="14" r="3" fill="#b8eef6" opacity=".85" />
+            </g>
+            <g
+              className={!quiet && action === 'stretch' ? 'arm arm-r fp-pet-arm-stretch-r' : 'arm arm-r'}
+              style={{ transformOrigin: '76px 48px' }}
+            >
+              <ellipse cx="87" cy="24" rx="7.5" ry="16" fill="#2aa8c4" stroke="#0f766e" strokeWidth="2.2" transform="rotate(24 87 24)" />
+              <circle cx="91" cy="14" r="3" fill="#b8eef6" opacity=".85" />
+            </g>
+            {action === 'stretch' && (
+              <g stroke="#0891B2" strokeWidth="2.4" strokeLinecap="round" opacity=".78">
+                <path d="M36 4 L33 -3" />
+                <path d="M50 0 L50 -7" />
+                <path d="M64 4 L67 -3" />
+              </g>
+            )}
+          </>
+        )}
         {isWaving && (
-          <g stroke="#0891B2" strokeWidth="2.6" strokeLinecap="round" fill="none" opacity=".82">
-            <path d="M93 29 q5 6 1 13" />
-            <path d="M97 25 q6 9 1 19" opacity=".55" />
+          <g className={quiet ? 'arm arm-r' : 'arm arm-r fp-pet-arm-wave'} style={{ transformOrigin: '78px 46px' }}>
+            <ellipse cx="90" cy="23" rx="8" ry="16.5" fill="#2aa8c4" stroke="#0f766e" strokeWidth="2.2" transform="rotate(22 90 23)" />
+            <circle cx="95" cy="12" r="3.2" fill="#b8eef6" opacity=".88" />
+            <g stroke="#0891B2" strokeWidth="2.8" strokeLinecap="round" fill="none" opacity=".9">
+              <path d="M101 8 q8 8 2 18" />
+              <path d="M107 4 q9 11 2 24" opacity=".62" />
+            </g>
           </g>
         )}
         <path d="M50 8 C50 8 14 42 14 63 a36 32 0 0 0 72 0 C86 42 50 8 50 8Z" fill={`url(#${gId})`} stroke="#0f766e" strokeWidth="2.4" strokeOpacity=".48" />
@@ -1375,28 +1408,61 @@ const MochiCatSvg: React.FC<{
         <path d="M76 34 L82 12 L60 24Z" fill="#f7a856" />
         <path d="M26 30 L22 18 L36 25Z" fill="#ffc4c4" />
         <path d="M74 30 L78 18 L64 25Z" fill="#ffc4c4" />
-        <ellipse
-          className={armLClass}
-          cx={isArmsUp ? 18 : 16}
-          cy={isArmsUp ? 42 : 72}
-          rx={isArmsUp ? 8 : 7}
-          ry={isArmsUp ? 12 : 10}
-          fill="#f59a4e"
-          transform={isArmsUp ? 'rotate(154 18 42)' : 'rotate(24 16 72)'}
-        />
-        <ellipse
-          className={armRClass}
-          cx={isArmsUp || isWaving ? 85 : 84}
-          cy={isArmsUp || isWaving ? 42 : 72}
-          rx={isArmsUp || isWaving ? 8 : 7}
-          ry={isArmsUp || isWaving ? 12 : 10}
-          fill="#f59a4e"
-          transform={isArmsUp ? 'rotate(-154 85 42)' : isWaving ? 'rotate(-36 85 42)' : 'rotate(-24 84 72)'}
-        />
+        {!isArmsUp && (
+          <ellipse
+            className={armLClass}
+            cx={16}
+            cy={72}
+            rx={7}
+            ry={10}
+            fill="#f59a4e"
+            transform="rotate(24 16 72)"
+          />
+        )}
+        {!isArmsUp && !isWaving && (
+          <ellipse
+            className={armRClass}
+            cx={84}
+            cy={72}
+            rx={7}
+            ry={10}
+            fill="#f59a4e"
+            transform="rotate(-24 84 72)"
+          />
+        )}
+        {isArmsUp && (
+          <>
+            <g
+              className={!quiet && action === 'stretch' ? 'arm arm-l fp-pet-arm-stretch-l' : 'arm arm-l'}
+              style={{ transformOrigin: '24px 48px' }}
+            >
+              <ellipse cx="12" cy="23" rx="7.5" ry="16" fill="#f59a4e" stroke="#b45309" strokeWidth="2.2" transform="rotate(-24 12 23)" />
+              <circle cx="8" cy="13" r="3" fill="#fff3e2" opacity=".9" />
+            </g>
+            <g
+              className={!quiet && action === 'stretch' ? 'arm arm-r fp-pet-arm-stretch-r' : 'arm arm-r'}
+              style={{ transformOrigin: '76px 48px' }}
+            >
+              <ellipse cx="88" cy="23" rx="7.5" ry="16" fill="#f59a4e" stroke="#b45309" strokeWidth="2.2" transform="rotate(24 88 23)" />
+              <circle cx="92" cy="13" r="3" fill="#fff3e2" opacity=".9" />
+            </g>
+            {action === 'stretch' && (
+              <g stroke="#D97706" strokeWidth="2.4" strokeLinecap="round" opacity=".8">
+                <path d="M36 4 L33 -3" />
+                <path d="M50 0 L50 -7" />
+                <path d="M64 4 L67 -3" />
+              </g>
+            )}
+          </>
+        )}
         {isWaving && (
-          <g stroke="#D97706" strokeWidth="2.6" strokeLinecap="round" fill="none" opacity=".82">
-            <path d="M94 29 q5 6 1 13" />
-            <path d="M98 25 q6 9 1 19" opacity=".55" />
+          <g className={quiet ? 'arm arm-r' : 'arm arm-r fp-pet-arm-wave'} style={{ transformOrigin: '78px 46px' }}>
+            <ellipse cx="90" cy="23" rx="8" ry="16.5" fill="#f59a4e" stroke="#b45309" strokeWidth="2.2" transform="rotate(22 90 23)" />
+            <circle cx="95" cy="12" r="3.2" fill="#fff3e2" opacity=".92" />
+            <g stroke="#D97706" strokeWidth="2.8" strokeLinecap="round" fill="none" opacity=".9">
+              <path d="M101 8 q8 8 2 18" />
+              <path d="M107 4 q9 11 2 24" opacity=".62" />
+            </g>
           </g>
         )}
         <ellipse cx="50" cy="60" rx="37" ry="34" fill={`url(#${furId})`} stroke="#b45309" strokeWidth="2.4" strokeOpacity=".46" />
@@ -1549,28 +1615,61 @@ const PipOtterSvg: React.FC<{
         <circle cx="74" cy="30" r="10" fill="#8a6a52" />
         <circle cx="26" cy="30" r="5" fill="#d9bfa8" />
         <circle cx="74" cy="30" r="5" fill="#d9bfa8" />
-        <ellipse
-          className={armLClass}
-          cx={isArmsUp ? 18 : 16}
-          cy={isArmsUp ? 42 : 72}
-          rx={isArmsUp ? 8 : 7}
-          ry={isArmsUp ? 12 : 10}
-          fill="#7a5a44"
-          transform={isArmsUp ? 'rotate(154 18 42)' : 'rotate(24 16 72)'}
-        />
-        <ellipse
-          className={armRClass}
-          cx={isArmsUp || isWaving ? 85 : 84}
-          cy={isArmsUp || isWaving ? 42 : 72}
-          rx={isArmsUp || isWaving ? 8 : 7}
-          ry={isArmsUp || isWaving ? 12 : 10}
-          fill="#7a5a44"
-          transform={isArmsUp ? 'rotate(-154 85 42)' : isWaving ? 'rotate(-36 85 42)' : 'rotate(-24 84 72)'}
-        />
+        {!isArmsUp && (
+          <ellipse
+            className={armLClass}
+            cx={16}
+            cy={72}
+            rx={7}
+            ry={10}
+            fill="#7a5a44"
+            transform="rotate(24 16 72)"
+          />
+        )}
+        {!isArmsUp && !isWaving && (
+          <ellipse
+            className={armRClass}
+            cx={84}
+            cy={72}
+            rx={7}
+            ry={10}
+            fill="#7a5a44"
+            transform="rotate(-24 84 72)"
+          />
+        )}
+        {isArmsUp && (
+          <>
+            <g
+              className={!quiet && action === 'stretch' ? 'arm arm-l fp-pet-arm-stretch-l' : 'arm arm-l'}
+              style={{ transformOrigin: '24px 48px' }}
+            >
+              <ellipse cx="12" cy="23" rx="7.5" ry="16" fill="#7a5a44" stroke="#4a3222" strokeWidth="2.2" transform="rotate(-24 12 23)" />
+              <circle cx="8" cy="13" r="3" fill="#e8d5c0" opacity=".9" />
+            </g>
+            <g
+              className={!quiet && action === 'stretch' ? 'arm arm-r fp-pet-arm-stretch-r' : 'arm arm-r'}
+              style={{ transformOrigin: '76px 48px' }}
+            >
+              <ellipse cx="88" cy="23" rx="7.5" ry="16" fill="#7a5a44" stroke="#4a3222" strokeWidth="2.2" transform="rotate(24 88 23)" />
+              <circle cx="92" cy="13" r="3" fill="#e8d5c0" opacity=".9" />
+            </g>
+            {action === 'stretch' && (
+              <g stroke="#7a5a44" strokeWidth="2.4" strokeLinecap="round" opacity=".82">
+                <path d="M36 4 L33 -3" />
+                <path d="M50 0 L50 -7" />
+                <path d="M64 4 L67 -3" />
+              </g>
+            )}
+          </>
+        )}
         {isWaving && (
-          <g stroke="#7a5a44" strokeWidth="2.6" strokeLinecap="round" fill="none" opacity=".85">
-            <path d="M94 29 q5 6 1 13" />
-            <path d="M98 25 q6 9 1 19" opacity=".55" />
+          <g className={quiet ? 'arm arm-r' : 'arm arm-r fp-pet-arm-wave'} style={{ transformOrigin: '78px 46px' }}>
+            <ellipse cx="90" cy="23" rx="8" ry="16.5" fill="#7a5a44" stroke="#4a3222" strokeWidth="2.2" transform="rotate(22 90 23)" />
+            <circle cx="95" cy="12" r="3.2" fill="#e8d5c0" opacity=".92" />
+            <g stroke="#7a5a44" strokeWidth="2.8" strokeLinecap="round" fill="none" opacity=".9">
+              <path d="M101 8 q8 8 2 18" />
+              <path d="M107 4 q9 11 2 24" opacity=".62" />
+            </g>
           </g>
         )}
         <ellipse cx="50" cy="60" rx="37" ry="35" fill={`url(#${furId})`} stroke="#5c3d24" strokeWidth="2.4" strokeOpacity=".48" />
@@ -1669,7 +1768,11 @@ export const CompanionPetVisual: React.FC<PetVisualProps> = ({
       ? 'fp-pet-spin'
       : easterEgg === 'yawn'
         ? 'fp-pet-yawn'
-        : (action && ACTION_ANIM_CLASS[action]) || MOOD_ANIM_CLASS[mood];
+        : mood === 'celebrating'
+          ? 'fp-pet-celebrate-hop'
+          : (mood === 'paused' || mood === 'sleepy') && action !== 'yawn'
+            ? 'fp-pet-nap'
+            : (action && ACTION_ANIM_CLASS[action]) || MOOD_ANIM_CLASS[mood];
 
   return (
     <span
@@ -1756,6 +1859,8 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
   const pressStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const lastManualFeedRef = useRef(0);
   const [isHoldingPress, setIsHoldingPress] = useState(false);
+  const [holdProgress, setHoldProgress] = useState(0);
+  const holdRafRef = useRef<number | null>(null);
   const [justFedRing, setJustFedRing] = useState(false);
   const [bubbleHint, setBubbleHint] = useState<string | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -1811,7 +1916,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
   useEffect(() => {
     return subscribePetEvent((ev) => {
       if (ev.kind === 'task_done') {
-        triggerTransientMood('celebrating', 1800);
+        triggerTransientMood('celebrating', 2200);
         const title = ev.taskTitle ? ev.taskTitle.slice(0, 14) : '';
         const gain = ev.rippleGain ?? 2;
         const text = isZh
@@ -1823,7 +1928,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
             : `Task landed! Ripple +${gain}`;
         showTransientBubble(text, 3400);
       } else if (ev.kind === 'all_done') {
-        triggerTransientMood('celebrating', 2400);
+        triggerTransientMood('celebrating', 2600);
         showTransientBubble(getPetLine(variant, 'celebrating', locale, Date.now()), 4000);
       } else if (ev.kind === 'paused') {
         triggerTransientMood('paused', 2200);
@@ -1851,6 +1956,8 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
     const close = () => setMenuPos(null);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         close();
         clearLongPressTimer();
         onInteractChange?.(false);
@@ -1860,10 +1967,10 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
       }
     };
     window.addEventListener('pointerdown', close);
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('pointerdown', close);
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
     };
   }, [menuPos]);
 
@@ -1880,7 +1987,12 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
+    if (holdRafRef.current !== null) {
+      window.cancelAnimationFrame(holdRafRef.current);
+      holdRafRef.current = null;
+    }
     setIsHoldingPress(false);
+    setHoldProgress(0);
     pressStartRef.current = null;
   };
 
@@ -1895,12 +2007,32 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
       // Ignore synthetic events without active pointerId
     }
     setIsHoldingPress(true);
+    setHoldProgress(0.08);
+    if (holdRafRef.current !== null) {
+      window.cancelAnimationFrame(holdRafRef.current);
+    }
+    const holdStartAt = performance.now();
+    const tickHold = (now: number) => {
+      const ratio = Math.min(1, Math.max(0.08, (now - holdStartAt) / PET_LONG_PRESS_MS));
+      setHoldProgress(ratio);
+      if (ratio < 1 && longPressTimerRef.current !== null) {
+        holdRafRef.current = window.requestAnimationFrame(tickHold);
+      } else {
+        holdRafRef.current = null;
+      }
+    };
+    holdRafRef.current = window.requestAnimationFrame(tickHold);
     onInteractChange?.(true);
     if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTimerRef.current = null;
+      if (holdRafRef.current !== null) {
+        window.cancelAnimationFrame(holdRafRef.current);
+        holdRafRef.current = null;
+      }
       longPressTriggeredRef.current = true;
       setIsHoldingPress(false);
+      setHoldProgress(0);
       setJustFedRing(true);
       if (fedRingTimerRef.current) window.clearTimeout(fedRingTimerRef.current);
       fedRingTimerRef.current = window.setTimeout(() => setJustFedRing(false), 380);
@@ -2130,34 +2262,35 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
           isHoldingPress ? 'scale-105' : 'hover:scale-105 active:scale-95'
         }`}
       >
-        {/* Circular hold-to-feed progress ring + rising treat indicator (#82, #86) */}
+        {/* Circular hold-to-feed progress ring + rising treat indicator (#82, #86, #89) */}
         {isHoldingPress && (
           <>
             <svg
-              viewBox="0 0 48 48"
-              className="pointer-events-none absolute -inset-1 w-[calc(100%+8px)] h-[calc(100%+8px)] -rotate-90 z-20"
-              style={{ filter: 'drop-shadow(0 0 4px rgba(52, 211, 153, 0.55))' }}
+              viewBox="0 0 56 56"
+              data-hold-ring="true"
+              data-hold-progress={holdProgress.toFixed(2)}
+              className="pointer-events-none absolute -inset-2 w-[calc(100%+16px)] h-[calc(100%+16px)] -rotate-90 z-30 overflow-visible"
+              style={{ filter: 'drop-shadow(0 0 6px rgba(16, 185, 129, 0.7))' }}
               aria-hidden="true"
             >
               <circle
-                cx="24"
-                cy="24"
-                r="22"
-                fill="none"
-                stroke="var(--fp-border-strong)"
-                strokeWidth="3.4"
-                opacity="0.55"
+                cx="28"
+                cy="28"
+                r="24"
+                fill="rgba(16, 185, 129, 0.08)"
+                stroke="rgba(16, 185, 129, 0.28)"
+                strokeWidth="4.4"
               />
               <circle
-                cx="24"
-                cy="24"
-                r="22"
+                cx="28"
+                cy="28"
+                r="24"
                 fill="none"
-                stroke="var(--fp-emerald)"
-                strokeWidth="3.8"
+                stroke="var(--fp-emerald, #10b981)"
+                strokeWidth="4.8"
                 strokeLinecap="round"
-                className="fp-pet-hold-ring-progress"
-                style={{ ['--fp-hold-ms' as string]: `${PET_LONG_PRESS_MS}ms` } as React.CSSProperties}
+                strokeDasharray="150.8"
+                strokeDashoffset={String(Number((150.8 * (1 - holdProgress)).toFixed(2)))}
               />
             </svg>
             <span
