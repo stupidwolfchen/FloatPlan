@@ -295,6 +295,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   });
   const [toolbarPlacement, setToolbarPlacement] = useState<'top' | 'bottom'>('top');
+  const [measuredBottomExtra, setMeasuredBottomExtra] = useState(0);
+  const [toolbarCloseBuffered, setToolbarCloseBuffered] = useState(false);
+  const bottomTrayRef = useRef<HTMLDivElement>(null);
+  const toolbarBufferTimerRef = useRef<number | null>(null);
+  const dndBarPointerDownRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [passivePeeking, setPassivePeeking] = useState(false);
@@ -1041,14 +1046,100 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     : celebrating
       ? resolvePetSizePx(petSize, 'capsule') + 14
       : resolvePetSizePx(petSize, 'capsule') + 6;
-  const showHoverToolbar =
+  const rawShowHoverToolbar =
     (pillOrToolbarHovered || keyboardFocused) &&
     !celebrating &&
     !activeTaskAlert &&
     idleDrawerMode !== 'capture' &&
     !subtasksOpen;
+
+  useEffect(() => {
+    if (toolbarBufferTimerRef.current) {
+      window.clearTimeout(toolbarBufferTimerRef.current);
+      toolbarBufferTimerRef.current = null;
+    }
+    if (rawShowHoverToolbar) {
+      setToolbarCloseBuffered(true);
+      return;
+    }
+    if (edgePetMarginTop === 0 && !collapsed && !presentationDnd && !draggingRef.current) {
+      toolbarBufferTimerRef.current = window.setTimeout(() => {
+        toolbarBufferTimerRef.current = null;
+        setToolbarCloseBuffered(false);
+      }, 280);
+    } else {
+      setToolbarCloseBuffered(false);
+    }
+    return () => {
+      if (toolbarBufferTimerRef.current) {
+        window.clearTimeout(toolbarBufferTimerRef.current);
+        toolbarBufferTimerRef.current = null;
+      }
+    };
+  }, [rawShowHoverToolbar, edgePetMarginTop, collapsed, presentationDnd]);
+
+  const showHoverToolbar =
+    rawShowHoverToolbar || (edgePetMarginTop === 0 && toolbarCloseBuffered && !collapsed && !presentationDnd);
   // Pet and hover toolbar share ONE top headroom slot so the toolbar sits tightly 6px above the pill.
   const topSlotHeight = Math.max(edgePetMarginTop, showHoverToolbar ? 38 : 0);
+
+  const hasBottomPopover = Boolean(
+    contextMenuOpen ||
+      showAiPeekCard ||
+      dndExitSummary ||
+      showFirstHint ||
+      (!primaryTask && idleDrawerMode !== 'none') ||
+      (primaryTask && (quickSwitchOpen || showSwitcherList || subtasksOpen || passivePeeking)),
+  );
+
+  // Measure real bottom drawer/popover height to eliminate OS window hard-clipping
+  useEffect(() => {
+    const el = bottomTrayRef.current;
+    if (!el || !hasBottomPopover) {
+      setMeasuredBottomExtra(0);
+      return;
+    }
+    let rafId = 0;
+    const measure = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      const next = h > 0 ? Math.min(420, h + 8) : 0;
+      setMeasuredBottomExtra((prev) => (Math.abs(prev - next) <= 2 ? prev : next));
+    };
+    const schedule = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        measure();
+      });
+    };
+    schedule();
+    if (typeof ResizeObserver === 'undefined') {
+      return () => {
+        if (rafId) cancelAnimationFrame(rafId);
+      };
+    }
+    const ro = new ResizeObserver(schedule);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [
+    hasBottomPopover,
+    primaryTask?.id,
+    primaryTask?.subtasks.length,
+    quickSwitchOpen,
+    showSwitcherList,
+    subtasksOpen,
+    contextMenuOpen,
+    idleDrawerMode,
+    showAiPeekCard,
+    dndExitSummary,
+    showFirstHint,
+    passivePeeking,
+    collapsed,
+    presentationDnd,
+  ]);
 
   useEffect(() => {
     if (collapsed || presentationDnd) {
@@ -1058,13 +1149,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
   useEffect(() => {
     if (presentationDnd && capsuleDndBarrierEnabled) {
-      void api.setCapsuleLayout(0, 0, sizeSpec.width).then(setToolbarPlacement);
+      void api.setCapsuleLayout(0, 0, sizeSpec.width, 14).then(setToolbarPlacement);
       return;
     }
     if (collapsed || dockingOut || expandingToPanelRef.current || draggingRef.current) return;
     if (passivePeeking) {
+      const passiveBottom = Math.max(showAiPeekCard ? 108 : 66, measuredBottomExtra);
       void api
-        .setCapsuleLayout(edgePetMarginTop, showAiPeekCard ? 108 : 66, sizeSpec.width)
+        .setCapsuleLayout(edgePetMarginTop, passiveBottom, sizeSpec.width)
         .then(setToolbarPlacement);
       return;
     }
@@ -1110,6 +1202,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       bottomExtra = 6;
     }
 
+    if (hasBottomPopover && measuredBottomExtra > 0) {
+      bottomExtra = Math.min(420, Math.max(bottomExtra, measuredBottomExtra));
+    }
+
     void api
       .setCapsuleLayout(topExtra, bottomExtra, sizeSpec.width)
       .then(setToolbarPlacement);
@@ -1121,6 +1217,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     pillOrToolbarHovered,
     showHoverToolbar,
     topSlotHeight,
+    hasBottomPopover,
+    measuredBottomExtra,
     petMode,
     petSize,
     petActivity,
@@ -1424,61 +1522,106 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     const alertDots = visibleAiSessions.filter(
       (s) => s.status === 'needs_approval' || s.status === 'failed',
     );
+    const hasNeedsApproval = alertDots.some((d) => d.status === 'needs_approval');
+    const hasAlert = alertDots.length > 0;
     return (
       <div className="h-full w-full flex items-center justify-center bg-transparent select-none px-1">
         <div
           role="button"
           tabIndex={0}
-          onClick={() => onTogglePresentationDnd?.()}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            if ((e.target as HTMLElement).closest('button')) return;
+            dndBarPointerDownRef.current = { x: e.clientX, y: e.clientY, dragged: false };
+            handleDragStart(e);
+          }}
+          onPointerMove={(e) => {
+            const st = dndBarPointerDownRef.current;
+            if (!st) return;
+            if (Math.hypot(e.clientX - st.x, e.clientY - st.y) >= 4) {
+              st.dragged = true;
+            }
+          }}
+          onClick={() => {
+            const wasDragged = Boolean(dndBarPointerDownRef.current?.dragged);
+            dndBarPointerDownRef.current = null;
+            if (wasDragged) return;
+            onTogglePresentationDnd?.();
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               onTogglePresentationDnd?.();
             }
           }}
-          className="h-[9px] w-full rounded-full glass-capsule flex items-center justify-end gap-1.5 px-2 cursor-pointer transition-opacity opacity-80 hover:opacity-100"
+          className="h-[9px] w-full rounded-full glass-capsule fp-dnd-barrier-bar flex items-center justify-between gap-1.5 px-2 cursor-pointer transition-opacity opacity-95 hover:opacity-100"
           style={{
-            borderColor: alertDots.some((d) => d.status === 'needs_approval')
-              ? 'var(--fp-amber-border, rgba(217,119,6,0.48))'
-              : alertDots.length > 0
-                ? 'var(--fp-rose-border, rgba(225,29,72,0.42))'
-                : 'var(--fp-border-strong)',
+            borderColor: hasNeedsApproval
+              ? 'var(--fp-amber-border, rgba(217,119,6,0.6))'
+              : hasAlert
+                ? 'var(--fp-rose-border, rgba(225,29,72,0.52))'
+                : 'rgba(100, 116, 139, 0.42)',
+            backgroundColor: hasNeedsApproval
+              ? 'rgba(245, 158, 11, 0.22)'
+              : hasAlert
+                ? 'rgba(244, 63, 94, 0.2)'
+                : undefined,
           }}
           title={
             isZh
-              ? '勿扰结界中：点击退出勿扰结界'
-              : 'DND barrier active: click to exit'
+              ? '勿扰结界中：点击退出勿扰结界，拖拽可调整位置'
+              : 'DND barrier active: click to exit, drag to reposition'
           }
           aria-label={isZh ? '勿扰结界灯条，点击退出' : 'DND barrier light bar, click to exit'}
         >
-          {alertDots.slice(0, 4).map((sess) => {
-            const isWait = sess.status === 'needs_approval';
-            const label = `${getAiToolLabel(sess.tool)} · ${buildAiStatusMeta(sess.status, locale).label}`;
-            return (
-              <button
-                key={sess.sessionId}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (sess.boundTaskId) {
-                    onJumpToSource(sess.boundTaskId);
-                  } else {
-                    setSelectedAiSessionId(sess.sessionId);
-                    setAiHudCardOpen(true);
-                    onTogglePresentationDnd?.();
-                  }
-                }}
-                className={`w-[6px] h-[6px] rounded-full shrink-0 ${
-                  isWait && !prefersReducedMotion && !reduceMotion ? 'fp-ai-dot-breathe' : ''
-                }`}
-                style={{
-                  backgroundColor: isWait ? '#f59e0b' : '#f43f5e',
-                }}
-                title={label}
-                aria-label={label}
+          <span
+            className="w-8 h-[3px] rounded-full shrink-0 opacity-75"
+            style={{
+              backgroundColor: hasNeedsApproval
+                ? '#d97706'
+                : hasAlert
+                  ? '#e11d48'
+                  : 'var(--fp-accent)',
+            }}
+            aria-hidden="true"
+          />
+          <div className="flex items-center gap-1.5 shrink-0">
+            {alertDots.slice(0, 4).map((sess) => {
+              const isWait = sess.status === 'needs_approval';
+              const label = `${getAiToolLabel(sess.tool)} · ${buildAiStatusMeta(sess.status, locale).label}`;
+              return (
+                <button
+                  key={sess.sessionId}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (sess.boundTaskId) {
+                      onJumpToSource(sess.boundTaskId);
+                    } else {
+                      setSelectedAiSessionId(sess.sessionId);
+                      setAiHudCardOpen(true);
+                      onTogglePresentationDnd?.();
+                    }
+                  }}
+                  className={`w-[6px] h-[6px] rounded-full shrink-0 ${
+                    isWait && !prefersReducedMotion && !reduceMotion ? 'fp-ai-dot-breathe' : ''
+                  }`}
+                  style={{
+                    backgroundColor: isWait ? '#f59e0b' : '#f43f5e',
+                  }}
+                  title={label}
+                  aria-label={label}
+                />
+              );
+            })}
+            {!hasAlert && (
+              <span
+                className="w-[5px] h-[5px] rounded-full shrink-0 opacity-65"
+                style={{ backgroundColor: 'var(--fp-emerald)' }}
+                aria-hidden="true"
               />
-            );
-          })}
+            )}
+          </div>
         </div>
       </div>
     );
@@ -2365,7 +2508,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           </div>
         )}
 
-        {aiSupervisorPeekCard}
+        <div ref={bottomTrayRef} className="w-full shrink-0 flex flex-col">
+      {aiSupervisorPeekCard}
 
       {dndExitSummary && !showAiPeekCard && (
         <div
@@ -2600,6 +2744,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             />
           </div>
         )}
+        </div>
       </div>
     );
   }
@@ -3339,6 +3484,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         </div>
       )}
 
+      <div ref={bottomTrayRef} className="w-full shrink-0 flex flex-col">
       {aiSupervisorPeekCard}
 
       {dndExitSummary && !showAiPeekCard && (
@@ -4037,6 +4183,7 @@ Click to preview · Use ▶/⏸ to start/pause timer`
           )}
         </div>
       )}
+      </div>
     </div>
   );
 };

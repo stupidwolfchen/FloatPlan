@@ -27,7 +27,19 @@ export const QuickCaptureWindow: React.FC = () => {
   const [launchNonce, setLaunchNonce] = useState(0);
   const [prefillRequest, setPrefillRequest] = useState<{ text: string; nonce: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const lastHeightRef = useRef<number>(0);
   const lastSubmitRef = useRef<{ title: string; at: number } | null>(null);
+
+  const measureAndSyncHeight = () => {
+    const el = cardRef.current;
+    if (!el) return;
+    // Outer wrapper has p-2.5 (10px top + 10px bottom = 20px) for soft shadow headroom.
+    const nextHeight = Math.ceil(el.getBoundingClientRect().height) + 20;
+    if (Math.abs(nextHeight - lastHeightRef.current) <= 1) return;
+    lastHeightRef.current = nextHeight;
+    void api.setQuickCaptureHeight(nextHeight);
+  };
 
   const syncLaunchContext = () => {
     const ctx = consumeQuickCaptureLaunchContext();
@@ -46,6 +58,31 @@ export const QuickCaptureWindow: React.FC = () => {
 
   useEffect(() => {
     return subscribeAppearance(() => {});
+  }, []);
+
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    let rafId = 0;
+    const scheduleMeasure = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        measureAndSyncHeight();
+      });
+    };
+    scheduleMeasure();
+    if (typeof ResizeObserver === 'undefined') {
+      return () => {
+        if (rafId) cancelAnimationFrame(rafId);
+      };
+    }
+    const ro = new ResizeObserver(scheduleMeasure);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, []);
 
   const inspectClipboard = () => {
@@ -86,10 +123,11 @@ export const QuickCaptureWindow: React.FC = () => {
         listen('quick-capture-opened', () => {
           setStatusMsg(null);
           setClipboardSnippet(null);
-          void api.setQuickCaptureExpanded(false);
+          lastHeightRef.current = 0;
           syncLaunchContext();
           loadSettings();
           inspectClipboard();
+          requestAnimationFrame(() => measureAndSyncHeight());
           setTimeout(() => inputRef.current?.focus(), 20);
         }).then((fn) => unlisteners.push(fn));
         listen('settings-updated', loadSettings).then((fn) => unlisteners.push(fn));
@@ -176,21 +214,20 @@ export const QuickCaptureWindow: React.FC = () => {
 
     setClipboardSnippet(null);
     setLastCreatedTaskId(null);
-    await api.setQuickCaptureExpanded(false);
     await api.hideQuickCapture();
   };
 
   const handleEscape = () => {
     setStatusMsg(null);
     setClipboardSnippet(null);
-    void api.setQuickCaptureExpanded(false);
     void api.hideQuickCapture();
   };
 
   return (
-    <div className="h-full w-full p-1.5 bg-transparent">
+    <div className="w-full p-2.5 bg-transparent">
       <div
-        className="h-full w-full rounded-[20px] glass-surface px-4 py-3 flex flex-col justify-between gap-1 fp-surface-enter"
+        ref={cardRef}
+        className="w-full max-h-[496px] overflow-y-auto fp-scroll rounded-[20px] glass-surface fp-window-shell px-4 py-3 flex flex-col gap-1.5 fp-surface-enter"
         style={{ borderColor: 'var(--fp-border-strong)' }}
       >
         {defaultScheduledDate && defaultScheduledDate !== logicalToday && (
@@ -229,8 +266,8 @@ export const QuickCaptureWindow: React.FC = () => {
           leadingSlot={
             <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
           }
-          onRangeOpenChange={(open) => {
-            void api.setQuickCaptureExpanded(open);
+          onRangeOpenChange={() => {
+            requestAnimationFrame(() => measureAndSyncHeight());
           }}
           onEscape={handleEscape}
           onCapture={handleCapture}

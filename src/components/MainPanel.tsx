@@ -1036,7 +1036,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
   return (
     <div
-      className="relative h-full w-full min-w-[392px] min-h-[520px] p-1 bg-transparent flex flex-col"
+      className={`relative h-full w-full min-w-[392px] min-h-[520px] bg-transparent flex flex-col ${
+        isTauriEnv() ? 'px-2 pb-2 pt-1' : 'p-1'
+      }`}
       style={{
         paddingTop: panelEdgePatrolActive ? `${panelPetSizePx + 20}px` : undefined,
       }}
