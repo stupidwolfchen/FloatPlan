@@ -5,7 +5,10 @@ import {
   PET_ACCESSORIES,
   PET_VARIANTS,
   resolveActivePetVariant,
+  resolvePetCustomName,
   resolvePetSizePx,
+  saveAppearancePrefs,
+  savePetCustomName,
 } from '../appearance';
 import {
   getPetDisplayName,
@@ -18,6 +21,7 @@ import {
   resolvePetTimePhase,
 } from '../../components/CompanionPet';
 import {
+  clampPetBubbleCoords,
   computePatrolStep,
   formatEdgeCapsuleStatusLabel,
   IDLE_MICRO_ACTIONS,
@@ -351,22 +355,91 @@ describe('CompanionPet appearance & mood logic', () => {
     ).toBe('Dewdrop · Paused');
   });
 
-  it('uses stable ~0.85s hold threshold, tolerates drift & auto-flips pet-anchored bubble (#78, #82)', () => {
-    expect(PET_LONG_PRESS_MS).toBeGreaterThanOrEqual(800);
-    expect(PET_LONG_PRESS_MS).toBeLessThanOrEqual(1000);
-    expect(PET_LONG_PRESS_MOVE_TOLERANCE_PX).toBeGreaterThanOrEqual(16);
+  it('uses ~680ms hold threshold, clamps pet bubble within viewport edges & isolates per-pet nicknames (#78, #82, #84, #86)', () => {
+    expect(PET_LONG_PRESS_MS).toBeGreaterThanOrEqual(600);
+    expect(PET_LONG_PRESS_MS).toBeLessThanOrEqual(800);
+    expect(PET_LONG_PRESS_MOVE_TOLERANCE_PX).toBeGreaterThanOrEqual(20);
 
     // Small breathing/walk jitter does not cancel long press
-    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 108, y: 106 })).toBe(false);
-    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 118, y: 100 })).toBe(false);
+    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 112, y: 110 })).toBe(false);
+    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 124, y: 100 })).toBe(false);
 
     // Real pointer drag beyond tolerance cancels long press
-    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 124, y: 100 })).toBe(true);
-    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 116, y: 116 })).toBe(true);
+    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 132, y: 100 })).toBe(true);
+    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 120, y: 120 })).toBe(true);
 
     // Pet-following bubble flips horizontally near right edge and opens above on viewport
     expect(resolvePetBubblePlacement({ petPct: 36, surface: 'panel' })).toEqual({ side: 'right', tail: 'left' });
     expect(resolvePetBubblePlacement({ petPct: 68, surface: 'panel' })).toEqual({ side: 'left', tail: 'right' });
     expect(resolvePetBubblePlacement({ petPct: 45, surface: 'viewport' })).toEqual({ side: 'above', tail: 'bottom' });
+
+    // Viewport-clamped bubble never clips on left or right edges even when pet is near left/center (#84)
+    const leftEdgeBubble = clampPetBubbleCoords({
+      petLeft: 42,
+      petRight: 94,
+      petTop: 10,
+      petBottom: 62,
+      bubbleWidth: 200,
+      bubbleHeight: 40,
+      viewportWidth: 392,
+      viewportHeight: 600,
+      preferredSide: 'left',
+    });
+    expect(leftEdgeBubble.side).toBe('right');
+    expect(leftEdgeBubble.left).toBeGreaterThanOrEqual(8);
+    expect(leftEdgeBubble.left + Math.min(200, leftEdgeBubble.maxWidth)).toBeLessThanOrEqual(384);
+
+    const centerBubble = clampPetBubbleCoords({
+      petLeft: 170,
+      petRight: 222,
+      petTop: 10,
+      petBottom: 62,
+      bubbleWidth: 210,
+      bubbleHeight: 40,
+      viewportWidth: 392,
+      viewportHeight: 600,
+      preferredSide: 'left',
+    });
+    expect(centerBubble.left).toBeGreaterThanOrEqual(8);
+    expect(centerBubble.left + Math.min(210, centerBubble.maxWidth)).toBeLessThanOrEqual(384);
+
+    // Per-pet independent nicknames never leak across variants (#86)
+    const store = new Map<string, string>();
+    const origLocalStorage = globalThis.localStorage;
+    const origWindow = globalThis.window;
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => { store.set(k, v); },
+        removeItem: (k: string) => { store.delete(k); },
+      },
+      configurable: true,
+    });
+    if (typeof globalThis.window === 'undefined') {
+      Object.defineProperty(globalThis, 'window', {
+        value: { dispatchEvent: () => true },
+        configurable: true,
+      });
+    }
+    try {
+      saveAppearancePrefs({ petVariant: 'cat', petAutoRotate: false });
+      const afterCat = savePetCustomName('cat', '小团团');
+      expect(resolvePetCustomName(afterCat, 'cat')).toBe('小团团');
+      expect(resolvePetCustomName(afterCat, 'otter')).toBe('');
+
+      const afterSwitchOtter = saveAppearancePrefs({ petVariant: 'otter', petAutoRotate: false });
+      expect(resolvePetCustomName(afterSwitchOtter, 'otter')).toBe('');
+      expect(afterSwitchOtter.petName).toBe('');
+      expect(getPetDisplayName('otter', 'zh-CN', resolvePetCustomName(afterSwitchOtter, 'otter'))).toBe('阿獭');
+
+      const afterSwitchBackCat = saveAppearancePrefs({ petVariant: 'cat', petAutoRotate: false });
+      expect(resolvePetCustomName(afterSwitchBackCat, 'cat')).toBe('小团团');
+      expect(afterSwitchBackCat.petName).toBe('小团团');
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { value: origLocalStorage, configurable: true });
+      if (origWindow === undefined) {
+        Object.defineProperty(globalThis, 'window', { value: undefined, configurable: true });
+      }
+    }
   });
 });

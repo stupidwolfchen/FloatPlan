@@ -6,8 +6,10 @@ import {
   PET_ACCESSORIES,
   PET_VARIANTS,
   resolveActivePetVariant,
+  resolvePetCustomName,
   resolvePetSizePx,
   saveAppearancePrefs,
+  savePetCustomName,
   subscribeAppearance,
   type AppearancePrefs,
   type PetAccessoryId,
@@ -98,6 +100,7 @@ const ACTION_PREVIEW_CHIPS: Array<{ id: PetMicroAction; zh: string; en: string }
   { id: 'yawn', zh: '打哈欠', en: 'Yawn' },
   { id: 'peek', zh: '探头', en: 'Peek' },
   { id: 'wave', zh: '挥手', en: 'Wave' },
+  { id: 'spin', zh: '转圈', en: 'Spin' },
   { id: 'ai_flag', zh: 'AI举旗', en: 'AI Flag' },
 ];
 
@@ -117,7 +120,8 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
   const unlockedSet = new Set(getUnlockedPetAccessories(rippleEnergy));
   const nextLocked = PET_ACCESSORIES.find((a) => !unlockedSet.has(a.id));
   const activeAccessory: PetAccessoryId = unlockedSet.has(prefs.petAccessory) ? prefs.petAccessory : 'none';
-  const displayName = getPetDisplayName(activeVariant, locale, prefs.petName);
+  const activePetCustomName = resolvePetCustomName(prefs, activeVariant);
+  const displayName = getPetDisplayName(activeVariant, locale, activePetCustomName);
   const previewSize = resolvePetSizePx(prefs.petSize, 'panel') + 4;
 
   const handleMode = (petMode: PetDisplayMode) => {
@@ -400,9 +404,9 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
                 id="fp-pet-nickname"
                 type="text"
                 maxLength={12}
-                value={prefs.petName ?? ''}
-                onChange={(e) => setPrefs(saveAppearancePrefs({ petName: e.target.value }))}
-                placeholder={displayName}
+                value={activePetCustomName}
+                onChange={(e) => setPrefs(savePetCustomName(activeVariant, e.target.value))}
+                placeholder={getPetDisplayName(activeVariant, locale)}
                 className="w-full rounded-md px-2 py-1 text-[11px] bg-[var(--fp-card-subtle)] border border-[var(--fp-border)] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:outline-none focus:border-[var(--fp-accent)]"
               />
             </div>
@@ -487,7 +491,7 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
           >
             <span className="truncate">
               <strong style={{ color: 'var(--fp-accent)' }}>{displayName}</strong>：
-              {getPetLine(activeVariant, previewMood, locale, patSeed, { petName: prefs.petName })}
+              {getPetLine(activeVariant, previewMood, locale, patSeed, { petName: activePetCustomName })}
             </span>
             <div className="flex items-center gap-1 shrink-0">
               {(['focusing', 'ai_waiting', 'overdue', 'celebrating'] as PetMood[]).map((m) => (
