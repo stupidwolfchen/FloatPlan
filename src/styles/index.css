@@ -1859,19 +1859,49 @@ input:focus-visible {
 
 @keyframes fp-pet-foot-left {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-1.8px); }
+  50% { transform: translateY(-5px); }
 }
 
 @keyframes fp-pet-foot-right {
-  0%, 100% { transform: translateY(-1.8px); }
+  0%, 100% { transform: translateY(-5px); }
   50% { transform: translateY(0); }
 }
 
+@keyframes fp-pet-foot-sit-left {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-3.5px) rotate(-14deg); }
+}
+
+@keyframes fp-pet-foot-sit-right {
+  0%, 100% { transform: translateY(-3.5px) rotate(14deg); }
+  50% { transform: translateY(0) rotate(0deg); }
+}
+
+@keyframes fp-pet-arm-walk-left {
+  0%, 100% { transform: rotate(16deg); }
+  50% { transform: rotate(-16deg); }
+}
+
+@keyframes fp-pet-arm-walk-right {
+  0%, 100% { transform: rotate(-16deg); }
+  50% { transform: rotate(16deg); }
+}
+
 @keyframes fp-pet-wave-hand {
-  0%, 100% { transform: rotate(0deg); }
-  25% { transform: rotate(-28deg); }
-  55% { transform: rotate(16deg); }
-  80% { transform: rotate(-20deg); }
+  0%, 100% { transform: rotate(-148deg); }
+  25% { transform: rotate(-168deg); }
+  55% { transform: rotate(-124deg); }
+  80% { transform: rotate(-162deg); }
+}
+
+@keyframes fp-pet-sprout-sway {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(8deg); }
+}
+
+@keyframes fp-pet-lantern-glow {
+  0%, 100% { transform: rotate(-4deg); opacity: 0.94; }
+  50% { transform: rotate(5deg); opacity: 1; }
 }
 
 @keyframes fp-pet-peek-anim {
@@ -1887,8 +1917,8 @@ input:focus-visible {
 
 @keyframes fp-pet-look-anim {
   0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-1.3px); }
-  70% { transform: translateX(1.3px); }
+  25% { transform: translateX(-3.2px); }
+  70% { transform: translateX(3.2px); }
 }
 
 .fp-pet-walk-bob {
@@ -1903,10 +1933,47 @@ input:focus-visible {
   animation: fp-pet-foot-right 0.36s ease-in-out infinite;
 }
 
+.fp-pet-foot-sit-l {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: fp-pet-foot-sit-left 0.86s ease-in-out infinite;
+}
+
+.fp-pet-foot-sit-r {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: fp-pet-foot-sit-right 0.86s ease-in-out infinite;
+}
+
+.fp-pet-arm-walk-l {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: fp-pet-arm-walk-left 0.36s ease-in-out infinite;
+}
+
+.fp-pet-arm-walk-r {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: fp-pet-arm-walk-right 0.36s ease-in-out infinite;
+}
+
+.fp-pet-arm-wave,
 .fp-pet-wave {
   transform-box: fill-box;
-  transform-origin: left center;
+  transform-origin: center center;
   animation: fp-pet-wave-hand 0.72s ease-in-out infinite;
+}
+
+.fp-pet-sprout {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: fp-pet-sprout-sway 2.8s ease-in-out infinite;
+}
+
+.fp-pet-lantern {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: fp-pet-lantern-glow 2.4s ease-in-out infinite;
 }
 
 .fp-pet-peek {
@@ -1925,7 +1992,14 @@ input:focus-visible {
   .fp-pet-walk-bob,
   .fp-pet-foot-l,
   .fp-pet-foot-r,
+  .fp-pet-foot-sit-l,
+  .fp-pet-foot-sit-r,
+  .fp-pet-arm-walk-l,
+  .fp-pet-arm-walk-r,
+  .fp-pet-arm-wave,
   .fp-pet-wave,
+  .fp-pet-sprout,
+  .fp-pet-lantern,
   .fp-pet-peek,
   .fp-pet-sit,
   .fp-pet-look {
@@ -1936,7 +2010,14 @@ input:focus-visible {
 [data-reduce-motion="true"] .fp-pet-walk-bob,
 [data-reduce-motion="true"] .fp-pet-foot-l,
 [data-reduce-motion="true"] .fp-pet-foot-r,
+[data-reduce-motion="true"] .fp-pet-foot-sit-l,
+[data-reduce-motion="true"] .fp-pet-foot-sit-r,
+[data-reduce-motion="true"] .fp-pet-arm-walk-l,
+[data-reduce-motion="true"] .fp-pet-arm-walk-r,
+[data-reduce-motion="true"] .fp-pet-arm-wave,
 [data-reduce-motion="true"] .fp-pet-wave,
+[data-reduce-motion="true"] .fp-pet-sprout,
+[data-reduce-motion="true"] .fp-pet-lantern,
 [data-reduce-motion="true"] .fp-pet-peek,
 [data-reduce-motion="true"] .fp-pet-sit,
 [data-reduce-motion="true"] .fp-pet-look {

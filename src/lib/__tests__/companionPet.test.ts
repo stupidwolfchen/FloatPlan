@@ -19,9 +19,16 @@ import {
 } from '../../components/CompanionPet';
 import {
   computePatrolStep,
+  formatEdgeCapsuleStatusLabel,
   IDLE_MICRO_ACTIONS,
+  isInsideAvoidZone,
+  PANEL_HEADER_AVOID_ZONES,
+  PET_LONG_PRESS_MOVE_TOLERANCE_PX,
+  PET_LONG_PRESS_MS,
   pickNextPetAction,
   resolvePauseDurationMs,
+  resolveSafePatrolTarget,
+  shouldCancelLongPressOnMove,
 } from '../petMotion';
 
 describe('CompanionPet appearance & mood logic', () => {
@@ -49,10 +56,20 @@ describe('CompanionPet appearance & mood logic', () => {
     ).toBe('otter');
   });
 
-  it('maps 3-tier petSize cleanly for panel and capsule (#61)', () => {
-    expect(resolvePetSizePx('sm', 'panel')).toBeLessThan(resolvePetSizePx('md', 'panel'));
-    expect(resolvePetSizePx('md', 'panel')).toBeLessThan(resolvePetSizePx('lg', 'panel'));
-    expect(resolvePetSizePx('sm', 'capsule')).toBeLessThan(resolvePetSizePx('lg', 'capsule'));
+  it('maps 3-tier petSize to clearly distinct full-body desktop sizes (#61, #76)', () => {
+    const pSm = resolvePetSizePx('sm', 'panel');
+    const pMd = resolvePetSizePx('md', 'panel');
+    const pLg = resolvePetSizePx('lg', 'panel');
+    expect([pSm, pMd, pLg]).toEqual([28, 40, 52]);
+    expect(pMd - pSm).toBeGreaterThanOrEqual(12);
+    expect(pLg - pMd).toBeGreaterThanOrEqual(12);
+
+    const cSm = resolvePetSizePx('sm', 'capsule');
+    const cMd = resolvePetSizePx('md', 'capsule');
+    const cLg = resolvePetSizePx('lg', 'capsule');
+    expect([cSm, cMd, cLg]).toEqual([22, 30, 38]);
+    expect(cMd - cSm).toBeGreaterThanOrEqual(8);
+    expect(cLg - cMd).toBeGreaterThanOrEqual(8);
   });
 
   it('prioritizes celebrating > feeding > reminder > ai_waiting > focusing > paused > overdue > sleepy > idle (#69)', () => {
@@ -271,5 +288,71 @@ describe('CompanionPet appearance & mood logic', () => {
     expect(idlePause).toBeGreaterThanOrEqual(1300);
     expect(idlePause).toBeLessThanOrEqual(3000);
     expect(deepPause).toBeGreaterThan(idlePause);
+  });
+
+  it('keeps patrol targets outside header button avoid zones (#77)', () => {
+    expect(isInsideAvoidZone(10, PANEL_HEADER_AVOID_ZONES)).toBe(true);
+    expect(isInsideAvoidZone(75, PANEL_HEADER_AVOID_ZONES)).toBe(true);
+    expect(isInsideAvoidZone(42, PANEL_HEADER_AVOID_ZONES)).toBe(false);
+
+    // Clamping raw targets from either side lands inside the safe middle corridor
+    const clampedLeft = resolveSafePatrolTarget(8, 25, 58, PANEL_HEADER_AVOID_ZONES);
+    const clampedRight = resolveSafePatrolTarget(88, 25, 58, PANEL_HEADER_AVOID_ZONES);
+    expect(isInsideAvoidZone(clampedLeft, PANEL_HEADER_AVOID_ZONES)).toBe(false);
+    expect(isInsideAvoidZone(clampedRight, PANEL_HEADER_AVOID_ZONES)).toBe(false);
+
+    // Repeated patrol steps (including ai_waiting) never land inside PANEL_HEADER_AVOID_ZONES
+    let cur = 42;
+    let dir: 1 | -1 = 1;
+    for (let i = 0; i < 20; i += 1) {
+      const step = computePatrolStep({
+        currentPct: cur,
+        direction: dir,
+        mood: i === 10 ? 'ai_waiting' : 'idle',
+        activity: 'lively',
+        minPct: 12,
+        maxPct: 88,
+        avoidZones: PANEL_HEADER_AVOID_ZONES,
+        rand: () => (i % 5) / 5,
+      });
+      expect(isInsideAvoidZone(step.targetPct, PANEL_HEADER_AVOID_ZONES)).toBe(false);
+      cur = step.targetPct;
+      dir = step.nextDirection;
+    }
+  });
+
+  it('formats edge capsule status copy consistently for focusing, paused, ai_waiting, and idle (#77)', () => {
+    expect(
+      formatEdgeCapsuleStatusLabel({ status: 'paused', petName: '小水滴', showPetName: true, focusedMin: 18, locale: 'zh-CN' }),
+    ).toBe('小水滴 · 已暂停');
+    expect(
+      formatEdgeCapsuleStatusLabel({ status: 'paused', showPetName: false, focusedMin: 18, locale: 'zh-CN' }),
+    ).toBe('已暂停');
+    expect(
+      formatEdgeCapsuleStatusLabel({ status: 'focusing', petName: '小水滴', showPetName: true, focusedMin: 18, locale: 'zh-CN' }),
+    ).toBe('小水滴 · 专注中 18m');
+    expect(
+      formatEdgeCapsuleStatusLabel({ status: 'ai_waiting', petName: '小水滴', showPetName: true, locale: 'zh-CN' }),
+    ).toBe('小水滴 · AI 待确认');
+    expect(
+      formatEdgeCapsuleStatusLabel({ status: 'idle', petName: '小水滴', showPetName: true, locale: 'zh-CN' }),
+    ).toBe('小水滴 · 待开始');
+    expect(
+      formatEdgeCapsuleStatusLabel({ status: 'paused', petName: 'Dewdrop', showPetName: true, locale: 'en-US' }),
+    ).toBe('Dewdrop · Paused');
+  });
+
+  it('tolerates small pointer jitter during long-press feeding while cancelling real drags (#78)', () => {
+    expect(PET_LONG_PRESS_MS).toBeGreaterThanOrEqual(400);
+    expect(PET_LONG_PRESS_MS).toBeLessThanOrEqual(550);
+    expect(PET_LONG_PRESS_MOVE_TOLERANCE_PX).toBeGreaterThanOrEqual(12);
+
+    // Small breathing/walk jitter does not cancel long press
+    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 106, y: 105 })).toBe(false);
+    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 114, y: 100 })).toBe(false);
+
+    // Real pointer drag beyond tolerance cancels long press
+    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 120, y: 100 })).toBe(true);
+    expect(shouldCancelLongPressOnMove({ x: 100, y: 100 }, { x: 112, y: 112 })).toBe(true);
   });
 });

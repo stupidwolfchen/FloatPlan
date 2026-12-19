@@ -13,6 +13,126 @@ export type PetMicroAction =
   | 'nap'
   | 'ai_flag';
 
+export interface PatrolAvoidZone {
+  startPct: number;
+  endPct: number;
+}
+
+/**
+ * Header control zones on MainPanel top border where the pet should avoid resting
+ * so logo/title (left) and Headphones/Theme/Settings/Capsule/Power buttons (right) are never blocked (#77).
+ */
+export const PANEL_HEADER_AVOID_ZONES: PatrolAvoidZone[] = [
+  { startPct: 0, endPct: 25 },
+  { startPct: 58, endPct: 100 },
+];
+
+/** Default hold duration (ms) & pointer drift tolerance (px) for reliable long-press feeding (#78). */
+export const PET_LONG_PRESS_MS = 450;
+export const PET_LONG_PRESS_MOVE_TOLERANCE_PX = 14;
+export const PET_MANUAL_FEED_COOLDOWN_MS = 5000;
+
+export function shouldCancelLongPressOnMove(
+  start: { x: number; y: number },
+  current: { x: number; y: number },
+  tolerancePx: number = PET_LONG_PRESS_MOVE_TOLERANCE_PX,
+): boolean {
+  return Math.hypot(current.x - start.x, current.y - start.y) > tolerancePx;
+}
+
+export function isInsideAvoidZone(pct: number, avoidZones?: PatrolAvoidZone[]): boolean {
+  if (!avoidZones || avoidZones.length === 0) return false;
+  return avoidZones.some((z) => pct >= z.startPct && pct <= z.endPct);
+}
+
+/** Clamp a target percentage into the nearest safe gap outside avoidZones (#77). */
+export function resolveSafePatrolTarget(
+  targetPct: number,
+  minPct: number,
+  maxPct: number,
+  avoidZones?: PatrolAvoidZone[],
+): number {
+  const clamped = Math.round(Math.max(minPct, Math.min(maxPct, targetPct)));
+  if (!avoidZones || avoidZones.length === 0 || !isInsideAvoidZone(clamped, avoidZones)) {
+    return clamped;
+  }
+
+  // Build sorted safe intervals inside [minPct, maxPct]
+  const sorted = [...avoidZones]
+    .map((z) => ({
+      start: Math.max(minPct, z.startPct),
+      end: Math.min(maxPct, z.endPct),
+    }))
+    .filter((z) => z.end >= z.start)
+    .sort((a, b) => a.start - b.start);
+
+  const safeIntervals: Array<{ start: number; end: number }> = [];
+  let cursor = minPct;
+  for (const zone of sorted) {
+    if (zone.start > cursor) {
+      safeIntervals.push({ start: cursor, end: zone.start - 1 });
+    }
+    cursor = Math.max(cursor, zone.end + 1);
+  }
+  if (cursor <= maxPct) {
+    safeIntervals.push({ start: cursor, end: maxPct });
+  }
+
+  if (safeIntervals.length === 0) return clamped;
+
+  let best = clamped;
+  let bestDist = Infinity;
+  for (const seg of safeIntervals) {
+    if (seg.end < seg.start) continue;
+    const candidate = Math.max(seg.start, Math.min(seg.end, clamped));
+    const dist = Math.abs(candidate - clamped);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = Math.round(candidate);
+    }
+  }
+  return best;
+}
+
+export type EdgeCapsuleStatusKind = 'focusing' | 'paused' | 'ai_waiting' | 'idle';
+
+/**
+ * Single source of truth for edge-capsule status copy across focusing / paused / AI-waiting / idle states (#77).
+ */
+export function formatEdgeCapsuleStatusLabel(params: {
+  status: EdgeCapsuleStatusKind;
+  locale: 'zh-CN' | 'en-US';
+  petName?: string;
+  showPetName?: boolean;
+  focusedMin?: number;
+}): string {
+  const { status, locale, petName, showPetName = false, focusedMin = 0 } = params;
+  const isZh = locale === 'zh-CN';
+  const safeMin = Math.max(0, Math.round(focusedMin));
+  const prefix = showPetName && petName ? `${petName} · ` : '';
+
+  if (status === 'ai_waiting') {
+    if (isZh) return showPetName && petName ? `${petName} · AI 待确认` : '⚡ AI 等待确认';
+    return showPetName && petName ? `${petName} · AI Waiting` : '⚡ AI Waiting';
+  }
+  if (status === 'paused') {
+    if (isZh) return `${prefix}已暂停`;
+    return `${prefix}Paused`;
+  }
+  if (status === 'idle') {
+    if (isZh) return `${prefix}待开始`;
+    return `${prefix}Ready`;
+  }
+  if (isZh) {
+    return showPetName && petName
+      ? `${petName} · 专注中 ${safeMin}m`
+      : `正在专注 · ${safeMin}m`;
+  }
+  return showPetName && petName
+    ? `${petName} · Focusing ${safeMin}m`
+    : `Focusing · ${safeMin}m`;
+}
+
 export const IDLE_MICRO_ACTIONS: PetMicroAction[] = [
   'sit',
   'look_around',
@@ -53,24 +173,37 @@ export function pickNextPetAction(params: {
 }
 
 /**
- * Compute the next patrol destination along an edge rail (percentage 8..90) (#72).
- * Flips direction cleanly at the ends; sprints to the right edge (88%) when AI is waiting.
+ * Compute the next patrol destination along an edge rail (percentage minPct..maxPct) (#72, #77).
+ * Flips direction cleanly at the ends; respects button avoidZones so controls are never covered.
  */
 export function computePatrolStep(params: {
   currentPct: number;
   direction: 1 | -1;
   mood: PetMood;
   activity: PetActivityLevel;
+  minPct?: number;
+  maxPct?: number;
+  avoidZones?: PatrolAvoidZone[];
   rand?: () => number;
 }): {
   targetPct: number;
   nextDirection: 1 | -1;
   durationMs: number;
 } {
-  const { currentPct, direction, mood, activity, rand = Math.random } = params;
+  const {
+    currentPct,
+    direction,
+    mood,
+    activity,
+    minPct = 8,
+    maxPct = 90,
+    avoidZones,
+    rand = Math.random,
+  } = params;
 
   if (mood === 'ai_waiting') {
-    const targetPct = 88;
+    const desired = Math.min(maxPct, 88);
+    const targetPct = resolveSafePatrolTarget(desired, minPct, maxPct, avoidZones);
     const dist = Math.abs(targetPct - currentPct);
     return {
       targetPct,
@@ -84,18 +217,24 @@ export function computePatrolStep(params: {
   }
 
   const r = Math.max(0, Math.min(0.9999, rand()));
-  // Occasionally flip direction mid-patrol for organic curiosity
+  // Determine effective bounds when avoidZones bracket the ends
+  const safeMin = resolveSafePatrolTarget(minPct, minPct, maxPct, avoidZones);
+  const safeMax = resolveSafePatrolTarget(maxPct, minPct, maxPct, avoidZones);
+  const span = Math.max(6, safeMax - safeMin);
+
   let nextDir: 1 | -1 = direction;
-  if (currentPct <= 12) nextDir = 1;
-  else if (currentPct >= 86) nextDir = -1;
+  if (currentPct <= safeMin + 4) nextDir = 1;
+  else if (currentPct >= safeMax - 4) nextDir = -1;
   else if (r < 0.22) nextDir = (direction * -1) as 1 | -1;
 
-  // Step size: slower & shorter when focusing, livelier when idle
-  const minStep = mood === 'focusing' ? 10 : 16;
-  const maxStep = mood === 'focusing' ? 22 : 34;
+  // Step size scales gracefully to rail span so even panel center gap walks visibly
+  const rawMinStep = mood === 'focusing' ? 10 : 16;
+  const rawMaxStep = mood === 'focusing' ? 22 : 34;
+  const minStep = Math.min(rawMinStep, Math.max(6, Math.round(span * 0.35)));
+  const maxStep = Math.min(rawMaxStep, Math.max(minStep + 4, Math.round(span * 0.8)));
   const step = minStep + r * (maxStep - minStep);
   const rawTarget = currentPct + nextDir * step;
-  const targetPct = Math.round(Math.max(8, Math.min(90, rawTarget)));
+  const targetPct = resolveSafePatrolTarget(rawTarget, minPct, maxPct, avoidZones);
   const actualDist = Math.abs(targetPct - currentPct);
 
   // Speed: calm steady stroll in focus, bouncy stroll in idle

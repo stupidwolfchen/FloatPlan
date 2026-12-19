@@ -118,7 +118,7 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
   const nextLocked = PET_ACCESSORIES.find((a) => !unlockedSet.has(a.id));
   const activeAccessory: PetAccessoryId = unlockedSet.has(prefs.petAccessory) ? prefs.petAccessory : 'none';
   const displayName = getPetDisplayName(activeVariant, locale, prefs.petName);
-  const previewSize = resolvePetSizePx(prefs.petSize, 'panel') + 10;
+  const previewSize = resolvePetSizePx(prefs.petSize, 'panel') + 4;
 
   const handleMode = (petMode: PetDisplayMode) => {
     setPrefs(saveAppearancePrefs({ petMode }));

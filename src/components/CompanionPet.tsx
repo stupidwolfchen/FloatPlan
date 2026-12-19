@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   PET_ACCESSORIES,
   PET_VARIANTS,
   earnPetRippleEnergy,
+  loadAppearancePrefs,
   saveAppearancePrefs,
   subscribePetEvent,
   type PetAccessoryId,
@@ -11,7 +12,12 @@ import {
   type PetVariantId,
 } from '../lib/appearance';
 import type { ResolvedLocale } from '../lib/i18n';
-import type { PetMicroAction } from '../lib/petMotion';
+import {
+  PET_LONG_PRESS_MS,
+  PET_MANUAL_FEED_COOLDOWN_MS,
+  shouldCancelLongPressOnMove,
+  type PetMicroAction,
+} from '../lib/petMotion';
 
 export type PetTimePhase = 'morning' | 'day' | 'noon' | 'afternoon' | 'evening' | 'night';
 export type PetMilestone = 'none' | 'flow45' | 'deep90';
@@ -955,37 +961,36 @@ const AccessoryOverlay: React.FC<{
   if (!accessory || accessory === 'none') return null;
 
   if (accessory === 'leaf_hat') {
-    const yOff = variant === 'dewdrop' ? 0.5 : variant === 'cat' ? 2.5 : 2;
+    const yOff = variant === 'dewdrop' ? 4 : variant === 'cat' ? 14 : 13;
     return (
       <g transform={`translate(0, ${yOff})`}>
-        <ellipse cx="18" cy="7.5" rx="6.2" ry="2.2" fill="#22C55E" opacity="0.92" />
-        <path d="M18 5.8 C18 2.8, 22.5 1.8, 24.5 4.2 C22.5 5.4, 20 6, 18 5.8 Z" fill="#4ADE80" />
-        <path d="M18 6 C17 3.2, 13.2 2.4, 11.8 4.6 C13.8 5.6, 16 6.1, 18 6 Z" fill="#16A34A" />
+        <ellipse cx="50" cy="14" rx="17" ry="5.5" fill="#22C55E" opacity="0.94" />
+        <path d="M50 10 C50 2, 62 0, 67 6.5 C61.5 10, 55 11.5, 50 10 Z" fill="#4ADE80" />
+        <path d="M50 11 C47.5 3.5, 37.5 1.5, 33.5 7.5 C39 10.5, 44.5 11.8, 50 11 Z" fill="#16A34A" />
       </g>
     );
   }
 
   if (accessory === 'scarf') {
-    const yOff = variant === 'dewdrop' ? 25.5 : variant === 'cat' ? 24.8 : 24.5;
+    const yOff = variant === 'dewdrop' ? 76 : variant === 'cat' ? 74 : 74;
     return (
       <g>
         <path
-          d={`M10.5 ${yOff} Q18 ${yOff + 3.2} 25.5 ${yOff} L24.5 ${yOff + 3.2} Q18 ${yOff + 5.6} 11.5 ${yOff + 3.2} Z`}
+          d={`M26 ${yOff} Q50 ${yOff + 9} 74 ${yOff} L71 ${yOff + 9} Q50 ${yOff + 16} 29 ${yOff + 9} Z`}
           fill="#FB7185"
         />
-        <path d={`M21 ${yOff + 2.4} L24 ${yOff + 7.2} L21.2 ${yOff + 7.6} L19.2 ${yOff + 3} Z`} fill="#F43F5E" />
-        <line x1="13" y1={yOff + 1.5} x2="23" y2={yOff + 1.5} stroke="#FFE4E6" strokeWidth="0.9" strokeDasharray="2 2" />
+        <path d={`M59 ${yOff + 6} L67 ${yOff + 20} L59 ${yOff + 21} L54 ${yOff + 8} Z`} fill="#F43F5E" />
+        <line x1="33" y1={yOff + 4.5} x2="67" y2={yOff + 4.5} stroke="#FFE4E6" strokeWidth="2.4" strokeDasharray="5 5" />
       </g>
     );
   }
 
   if (accessory === 'night_lamp') {
     return (
-      <g>
-        <circle cx="30.5" cy="21" r="4.6" fill="#FDE68A" opacity="0.28" />
-        <path d="M27.5 19.5 Q30.5 16 30.5 18.5" stroke="#B45309" strokeWidth="1.1" fill="none" strokeLinecap="round" />
-        <rect x="28.3" y="18.6" width="4.4" height="5.2" rx="1.6" fill="#FEF3C7" stroke="#D97706" strokeWidth="1" />
-        <circle cx="30.5" cy="21.2" r="1.2" fill="#F59E0B" />
+      <g className="lantern">
+        <circle cx="88.5" cy="74" r="11" fill="#ffdf8a" opacity="0.45" />
+        <rect x="82" y="66" width="13" height="16" rx="4" fill="#ffe9a8" stroke="#8a6d3b" strokeWidth="2" />
+        <circle cx="88.5" cy="74" r="3.4" fill="#ffb84d" />
       </g>
     );
   }
@@ -1001,22 +1006,22 @@ const MoodPropOverlay: React.FC<{ mood: PetMood; action?: PetMicroAction; quiet?
   if (mood === 'ai_waiting' || action === 'ai_flag') {
     return (
       <g className={quiet ? undefined : 'fp-pet-sign-bob'}>
-        <line x1="29.5" y1="25" x2="29.5" y2="9.5" stroke="var(--fp-accent)" strokeWidth="1.4" strokeLinecap="round" />
+        <line x1="84" y1="68" x2="84" y2="24" stroke="var(--fp-accent)" strokeWidth="3.6" strokeLinecap="round" />
         <rect
-          x="24.2"
-          y="4.2"
-          width="10.4"
-          height="6.4"
-          rx="2.4"
+          x="68"
+          y="9"
+          width="29"
+          height="17"
+          rx="6"
           fill="var(--fp-accent)"
           stroke="#FFFFFF"
-          strokeWidth="0.8"
+          strokeWidth="2.2"
         />
         <text
-          x="29.4"
-          y="8.7"
+          x="82.5"
+          y="21.5"
           textAnchor="middle"
-          fontSize="4.6"
+          fontSize="12"
           fontWeight="700"
           fill="#FFFFFF"
           fontFamily="ui-sans-serif, system-ui, sans-serif"
@@ -1030,17 +1035,17 @@ const MoodPropOverlay: React.FC<{ mood: PetMood; action?: PetMicroAction; quiet?
   if (mood === 'overdue') {
     return (
       <g>
-        <circle cx="29.5" cy="10" r="4.3" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.1" />
-        <path d="M29.5 7.7 V10 L31.2 11" stroke="#B45309" strokeWidth="1.1" strokeLinecap="round" fill="none" />
+        <circle cx="83" cy="23" r="11" fill="#FEF3C7" stroke="#D97706" strokeWidth="2.6" />
+        <path d="M83 17 V23 L87.5 25.8" stroke="#B45309" strokeWidth="2.6" strokeLinecap="round" fill="none" />
       </g>
     );
   }
 
   if (mood === 'paused' && action !== 'nap') {
     return (
-      <g opacity="0.85">
-        <path d="M27.5 11.5 Q28.8 9.5 27.5 7.8" stroke="var(--fp-text-3)" strokeWidth="1.1" strokeLinecap="round" fill="none" />
-        <path d="M30.5 12.2 Q31.8 10.2 30.5 8.5" stroke="var(--fp-text-3)" strokeWidth="1.1" strokeLinecap="round" fill="none" />
+      <g opacity="0.88">
+        <path d="M78 27 Q81.5 21 78 16.5" stroke="var(--fp-text-3)" strokeWidth="2.8" strokeLinecap="round" fill="none" />
+        <path d="M86 29 Q89.5 23 86 18.5" stroke="var(--fp-text-3)" strokeWidth="2.8" strokeLinecap="round" fill="none" />
       </g>
     );
   }
@@ -1049,12 +1054,12 @@ const MoodPropOverlay: React.FC<{ mood: PetMood; action?: PetMicroAction; quiet?
     return (
       <g className={quiet ? undefined : 'fp-pet-drop'}>
         <path
-          d="M18 1.5 C18 1.5 14.8 5.2 14.8 7.3 C14.8 9.1 16.2 10.4 18 10.4 C19.8 10.4 21.2 9.1 21.2 7.3 C21.2 5.2 18 1.5 18 1.5 Z"
+          d="M50 2 C50 2 41 12 41 18 C41 23 45 26.5 50 26.5 C55 26.5 59 23 59 18 C59 12 50 2 50 2 Z"
           fill="#38BDF8"
           stroke="#0284C7"
-          strokeWidth="0.7"
+          strokeWidth="2"
         />
-        <ellipse cx="16.9" cy="6.6" rx="0.7" ry="1.1" fill="#FFFFFF" opacity="0.85" />
+        <ellipse cx="46.8" cy="16" rx="2" ry="3.2" fill="#FFFFFF" opacity="0.88" />
       </g>
     );
   }
@@ -1063,7 +1068,7 @@ const MoodPropOverlay: React.FC<{ mood: PetMood; action?: PetMicroAction; quiet?
 };
 
 /**
- * 1. Dewdrop (澜仔) — Plump starry-eyed waterdrop spirit with tiny hands, alternating feet & swaying sprout (#73)
+ * 1. Dewdrop (澜仔) — Official watercolor SVG asset (viewBox 0 0 100 100, feet y=94) (#73, #76)
  */
 const DewdropSvg: React.FC<{
   mood: PetMood;
@@ -1071,150 +1076,148 @@ const DewdropSvg: React.FC<{
   action?: PetMicroAction;
   quiet?: boolean;
 }> = ({ mood, accessory, action, quiet }) => {
+  const uid = useId().replace(/:/g, '');
+  const gId = `lz-g-${uid}`;
+  const bellyId = `lz-belly-${uid}`;
+  const wcId = `lz-wc-${uid}`;
+  const softId = `lz-soft-${uid}`;
+  const clipId = `lz-clip-${uid}`;
+
   const isSleepy = mood === 'sleepy' || action === 'nap';
   const isYawn = action === 'yawn';
-  const isHappy = mood === 'celebrating' || mood === 'petted' || mood === 'feeding' || action === 'hop' || action === 'spin';
-  const isFocus = mood === 'focusing';
+  const isHappy =
+    mood === 'celebrating' ||
+    mood === 'petted' ||
+    mood === 'feeding' ||
+    mood === 'paused' ||
+    isSleepy ||
+    isYawn ||
+    action === 'hop' ||
+    action === 'spin';
+  const isOpenMouth = isYawn || mood === 'feeding';
   const isWalking = action === 'walk';
   const isSitting = action === 'sit';
-  const isHandsUp = isHappy || action === 'stretch';
+  const isArmsUp = mood === 'celebrating' || mood === 'petted' || mood === 'feeding' || action === 'stretch' || action === 'hop';
   const isWaving = action === 'wave';
 
+  const footLClass = !quiet ? (isWalking ? 'foot foot-l fp-pet-foot-l' : isSitting ? 'foot foot-l fp-pet-foot-sit-l' : 'foot foot-l') : 'foot foot-l';
+  const footRClass = !quiet ? (isWalking ? 'foot foot-r fp-pet-foot-r' : isSitting ? 'foot foot-r fp-pet-foot-sit-r' : 'foot foot-r') : 'foot foot-r';
+  const armLClass = !quiet && isWalking ? 'arm arm-l fp-pet-arm-walk-l' : 'arm arm-l';
+  const armRClass = !quiet ? (isWaving ? 'arm arm-r fp-pet-arm-wave' : isWalking ? 'arm arm-r fp-pet-arm-walk-r' : 'arm arm-r') : 'arm arm-r';
+
   return (
-    <svg viewBox="0 0 36 36" className="w-full h-full overflow-visible" aria-hidden="true">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" className="w-full h-full overflow-visible" aria-hidden="true">
       <defs>
-        <radialGradient id="fp-dew-grad" cx="38%" cy="28%" r="72%">
-          <stop offset="0%" stopColor="#A7F3D0" />
-          <stop offset="50%" stopColor="#2DD4BF" />
-          <stop offset="100%" stopColor="#0D9488" />
+        <linearGradient id={gId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#b8eef6" />
+          <stop offset=".45" stopColor="#5fc9dd" />
+          <stop offset="1" stopColor="#1f9bbd" />
+        </linearGradient>
+        <radialGradient id={bellyId} cx=".5" cy=".45" r=".55">
+          <stop offset="0" stopColor="#ffffff" stopOpacity=".9" />
+          <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
         </radialGradient>
-        <radialGradient id="fp-dew-glow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#5EEAD4" stopOpacity="0.45" />
-          <stop offset="100%" stopColor="#5EEAD4" stopOpacity="0" />
-        </radialGradient>
+        <filter id={wcId} x="-10%" y="-10%" width="120%" height="120%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" seed="7" result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="3.4" />
+        </filter>
+        <filter id={softId} x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="1.6" />
+        </filter>
+        <clipPath id={clipId}>
+          <path d="M50 8 C50 8 14 42 14 63 a36 32 0 0 0 72 0 C86 42 50 8 50 8Z" />
+        </clipPath>
       </defs>
 
-      {isFocus && <circle cx="18" cy="20" r="16" fill="url(#fp-dew-glow)" />}
-
-      {/* Tiny feet (alternating when walking, dangling when sitting) */}
-      <ellipse
-        cx={isSitting ? '13.5' : '14'}
-        cy={isSitting ? '33.4' : '32.8'}
-        rx="2.3"
-        ry="1.4"
-        fill="#0F766E"
-        className={!quiet && (isWalking || isSitting) ? 'fp-pet-foot-l' : undefined}
-      />
-      <ellipse
-        cx={isSitting ? '22.5' : '22'}
-        cy={isSitting ? '33.4' : '32.8'}
-        rx="2.3"
-        ry="1.4"
-        fill="#0F766E"
-        className={!quiet && (isWalking || isSitting) ? 'fp-pet-foot-r' : undefined}
-      />
-
-      {/* Sprout on crown */}
-      {accessory !== 'leaf_hat' && (
-        <g>
-          <path d="M18 7.5 C18 4.2, 22.2 3, 23.4 5.7 C21.4 6.8, 19.3 7.2, 18 7.5 Z" fill="#34D399" />
-          <path d="M18 8 C17.4 5.4, 14.3 4.6, 13.5 6.8 C15.1 7.4, 16.8 7.8, 18 8 Z" fill="#10B981" />
+      <g filter={`url(#${wcId})`}>
+        <ellipse
+          className={armLClass}
+          cx="17"
+          cy={isArmsUp ? 60 : 70}
+          rx="7"
+          ry="10"
+          fill="#2aa8c4"
+          opacity=".92"
+          transform={isArmsUp ? 'rotate(148 17 60)' : 'rotate(24 17 70)'}
+        />
+        <ellipse
+          className={armRClass}
+          cx="83"
+          cy={isArmsUp || isWaving ? 58 : 70}
+          rx="7"
+          ry="10"
+          fill="#2aa8c4"
+          opacity=".92"
+          transform={isArmsUp || isWaving ? 'rotate(-148 83 58)' : 'rotate(-24 83 70)'}
+        />
+        <path d="M50 8 C50 8 14 42 14 63 a36 32 0 0 0 72 0 C86 42 50 8 50 8Z" fill={`url(#${gId})`} />
+        <g clipPath={`url(#${clipId})`} filter={`url(#${softId})`}>
+          <ellipse cx="34" cy="78" rx="26" ry="18" fill="#1a7fa8" opacity=".35" />
+          <ellipse cx="68" cy="44" rx="20" ry="24" fill="#8fe3ee" opacity=".5" />
+          <ellipse cx="50" cy="90" rx="30" ry="12" fill="#0f6f96" opacity=".3" />
+          <circle cx="28" cy="56" r="7" fill="#ffffff" opacity=".35" />
+          <circle cx="74" cy="70" r="5" fill="#bdeef7" opacity=".5" />
         </g>
+        <ellipse cx="50" cy="72" rx="21" ry="17" fill={`url(#${bellyId})`} />
+        <ellipse cx="35" cy="38" rx="9" ry="14" fill="#fff" opacity=".5" transform="rotate(-18 35 38)" />
+        {accessory !== 'leaf_hat' && (
+          <g className={quiet ? 'sprout' : 'sprout fp-pet-sprout'}>
+            <path d="M50 12 q1 -6 4 -9" stroke="#43a047" strokeWidth="3" fill="none" strokeLinecap="round" />
+            <path d="M54 4 q10 -5 13 3 q-8 6 -13 -3Z" fill="#66bb6a" opacity=".92" />
+            <path d="M50 8 q-9 -6 -13 1 q7 7 13 -1Z" fill="#81c784" opacity=".92" />
+          </g>
+        )}
+        <g
+          className={quiet ? 'eyes-open' : action === 'look_around' ? 'eyes-open fp-pet-look' : 'eyes-open fp-pet-blink'}
+          style={{ display: isHappy ? 'none' : undefined }}
+        >
+          <ellipse cx="38" cy="60" rx="5.6" ry="7" fill="#123a44" />
+          <ellipse cx="62" cy="60" rx="5.6" ry="7" fill="#123a44" />
+          <circle cx="40" cy="57" r="2.1" fill="#fff" />
+          <circle cx="64" cy="57" r="2.1" fill="#fff" />
+          <circle cx="36.4" cy="63" r="1.1" fill="#bdeef7" />
+          <circle cx="60.4" cy="63" r="1.1" fill="#bdeef7" />
+        </g>
+        <g className="eyes-happy" style={{ display: isHappy ? undefined : 'none' }}>
+          <path d="M31 61 q7 -8 14 0" stroke="#123a44" strokeWidth="3.6" fill="none" strokeLinecap="round" />
+          <path d="M55 61 q7 -8 14 0" stroke="#123a44" strokeWidth="3.6" fill="none" strokeLinecap="round" />
+        </g>
+        <ellipse className="mouth-o" cx="50" cy="72" rx="4.6" ry="5.8" fill="#123a44" style={{ display: isOpenMouth ? undefined : 'none' }} />
+        <path
+          className="mouth"
+          d="M44 70 q6 6 12 0"
+          stroke="#123a44"
+          strokeWidth="3.4"
+          fill="none"
+          strokeLinecap="round"
+          style={{ display: isOpenMouth ? 'none' : undefined }}
+        />
+        <ellipse cx="27" cy="69" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} filter={`url(#${softId})`} />
+        <ellipse cx="73" cy="69" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} filter={`url(#${softId})`} />
+        <ellipse className={footLClass} cx={isSitting ? 35 : 37} cy="94" rx="8" ry="4.4" fill="#1787a8" />
+        <ellipse className={footRClass} cx={isSitting ? 65 : 63} cy="94" rx="8" ry="4.4" fill="#1787a8" />
+      </g>
+
+      {isSleepy && (
+        <text x="77" y="28" fontSize="16" fontWeight="700" fill="#67E8F9">z</text>
       )}
-
-      {/* Plump waterdrop body */}
-      <path
-        d="M18 6.8 C18 6.8, 7.2 16.5, 7.2 22.8 C7.2 28.8, 12 32.6, 18 32.6 C24 32.6, 28.8 28.8, 28.8 22.8 C28.8 16.5, 18 6.8, 18 6.8 Z"
-        fill="url(#fp-dew-grad)"
-        stroke="#0F766E"
-        strokeWidth="1.2"
-      />
-
-      {/* Specular & belly highlight */}
-      <ellipse cx="13.2" cy="17.2" rx="2.1" ry="3.4" transform="rotate(-22 13.2 17.2)" fill="#FFFFFF" opacity="0.58" />
-      <ellipse cx="18" cy="28.2" rx="5.2" ry="2.2" fill="#CCFBF1" opacity="0.45" />
-
-      {/* Tiny hands */}
-      <ellipse
-        cx="8.2"
-        cy={isHandsUp ? '19.5' : '24.2'}
-        rx="1.7"
-        ry="1.2"
-        transform={isHandsUp ? 'rotate(-32 8.2 19.5)' : 'rotate(18 8.2 24.2)'}
-        fill="#5EEAD4"
-        stroke="#0F766E"
-        strokeWidth="0.9"
-      />
-      <ellipse
-        cx="27.8"
-        cy={isHandsUp || isWaving ? '19.2' : '24.2'}
-        rx="1.7"
-        ry="1.2"
-        transform={isHandsUp || isWaving ? 'rotate(32 27.8 19.2)' : 'rotate(-18 27.8 24.2)'}
-        fill="#5EEAD4"
-        stroke="#0F766E"
-        strokeWidth="0.9"
-        className={!quiet && isWaving ? 'fp-pet-wave' : undefined}
-      />
-
-      {/* Rosy cheeks */}
-      <ellipse cx="11.4" cy="24" rx="2.2" ry="1.2" fill="#FDA4AF" opacity={isHappy ? 0.82 : 0.48} />
-      <ellipse cx="24.6" cy="24" rx="2.2" ry="1.2" fill="#FDA4AF" opacity={isHappy ? 0.82 : 0.48} />
-
-      {/* Starry eyes & expressive mouth */}
-      {isSleepy ? (
-        <g stroke="#083344" strokeWidth="1.6" strokeLinecap="round" fill="none">
-          <path d="M12.2 21.6 Q14 23 15.8 21.6" />
-          <path d="M20.2 21.6 Q22 23 23.8 21.6" />
-          <circle cx="18" cy="25.2" r="1.1" fill="#083344" stroke="none" opacity="0.65" />
-          <text x="26.5" y="13" fontSize="6.5" fontWeight="700" fill="#67E8F9" stroke="none">z</text>
-        </g>
-      ) : isYawn ? (
-        <g>
-          <path d="M12.2 21.4 Q14 20 15.8 21.4" stroke="#083344" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-          <path d="M20.2 21.4 Q22 20 23.8 21.4" stroke="#083344" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-          <ellipse cx="18" cy="25.2" rx="1.8" ry="2.2" fill="#083344" />
-          <ellipse cx="18" cy="26" rx="1" ry="0.8" fill="#FB7185" />
-        </g>
-      ) : isHappy ? (
-        <g stroke="#083344" strokeWidth="1.7" strokeLinecap="round" fill="none">
-          <path d="M12 21.8 Q14 19.4 16 21.8" />
-          <path d="M20 21.8 Q22 19.4 24 21.8" />
-          <path d="M15.8 24.6 Q18 27 20.2 24.6" />
-        </g>
-      ) : (
-        <g className={quiet ? undefined : action === 'look_around' ? 'fp-pet-look' : 'fp-pet-blink'}>
-          <circle cx="14" cy="21.4" r="2.1" fill="#083344" />
-          <circle cx="22" cy="21.4" r="2.1" fill="#083344" />
-          <circle cx="14.7" cy="20.6" r="0.72" fill="#FFFFFF" />
-          <circle cx="22.7" cy="20.6" r="0.72" fill="#FFFFFF" />
-          <circle cx="13.4" cy="22.1" r="0.38" fill="#FFFFFF" opacity="0.8" />
-          <circle cx="21.4" cy="22.1" r="0.38" fill="#FFFFFF" opacity="0.8" />
-          {isFocus ? (
-            <line x1="16.5" y1="25" x2="19.5" y2="25" stroke="#083344" strokeWidth="1.5" strokeLinecap="round" />
-          ) : (
-            <path d="M16.2 24.6 Q18 26.2 19.8 24.6" stroke="#083344" strokeWidth="1.4" strokeLinecap="round" fill="none" />
-          )}
-        </g>
-      )}
-
       {mood === 'reminder' && (
         <g>
-          <circle cx="29" cy="9.5" r="4" fill="#F59E0B" />
-          <text x="29" y="12" textAnchor="middle" fontSize="6.5" fontWeight="800" fill="#FFFFFF">!</text>
+          <circle cx="84" cy="22" r="10.5" fill="#F59E0B" />
+          <text x="84" y="27.5" textAnchor="middle" fontSize="16" fontWeight="800" fill="#FFFFFF">!</text>
         </g>
       )}
       {mood === 'celebrating' && (
         <g fill="#FBBF24">
-          <circle cx="6" cy="11" r="1.4" />
-          <circle cx="30" cy="10" r="1.6" />
-          <circle cx="28" cy="5.5" r="1" fill="#34D399" />
+          <circle cx="15" cy="24" r="3.6" />
+          <circle cx="85" cy="22" r="4" />
+          <circle cx="79" cy="11" r="2.8" fill="#34D399" />
         </g>
       )}
       {mood === 'petted' && (
         <path
           className={quiet ? undefined : 'fp-pet-heart'}
-          d="M28.5 11.5 C28.5 10.2, 26.8 9.6, 26.2 10.7 C25.6 9.6, 23.9 10.2, 23.9 11.5 C23.9 13.1, 26.2 14.6, 26.2 14.6 C26.2 14.6, 28.5 13.1, 28.5 11.5 Z"
+          d="M84 26 C84 22.2, 79.2 20.5, 77.5 23.8 C75.8 20.5, 71 22.2, 71 26 C71 30.5, 77.5 34.8, 77.5 34.8 C77.5 34.8, 84 30.5, 84 26 Z"
           fill="#FB7185"
         />
       )}
@@ -1226,7 +1229,7 @@ const DewdropSvg: React.FC<{
 };
 
 /**
- * 2. Mochi Cat (团子) — Plump starry-eyed orange tabby with wagging tail, paws & micro-actions (#73)
+ * 2. Mochi Cat (团子) — Official watercolor SVG asset (viewBox 0 0 100 100, feet y=94) (#73, #76)
  */
 const MochiCatSvg: React.FC<{
   mood: PetMood;
@@ -1234,153 +1237,151 @@ const MochiCatSvg: React.FC<{
   action?: PetMicroAction;
   quiet?: boolean;
 }> = ({ mood, accessory, action, quiet }) => {
+  const uid = useId().replace(/:/g, '');
+  const furId = `tz-fur-${uid}`;
+  const wcId = `tz-wc-${uid}`;
+  const softId = `tz-soft-${uid}`;
+  const clipId = `tz-clip-${uid}`;
+
   const isSleepy = mood === 'sleepy' || action === 'nap';
   const isYawn = action === 'yawn';
-  const isHappy = mood === 'celebrating' || mood === 'petted' || mood === 'feeding' || action === 'hop' || action === 'spin';
-  const isFocus = mood === 'focusing';
+  const isHappy =
+    mood === 'celebrating' ||
+    mood === 'petted' ||
+    mood === 'feeding' ||
+    mood === 'paused' ||
+    isSleepy ||
+    isYawn ||
+    action === 'hop' ||
+    action === 'spin';
+  const isOpenMouth = isYawn || mood === 'feeding';
   const isWalking = action === 'walk';
   const isSitting = action === 'sit';
-  const isHandsUp = isHappy || action === 'stretch';
+  const isArmsUp = mood === 'celebrating' || mood === 'petted' || mood === 'feeding' || action === 'stretch' || action === 'hop';
   const isWaving = action === 'wave';
 
+  const footLClass = !quiet ? (isWalking ? 'foot foot-l fp-pet-foot-l' : isSitting ? 'foot foot-l fp-pet-foot-sit-l' : 'foot foot-l') : 'foot foot-l';
+  const footRClass = !quiet ? (isWalking ? 'foot foot-r fp-pet-foot-r' : isSitting ? 'foot foot-r fp-pet-foot-sit-r' : 'foot foot-r') : 'foot foot-r';
+  const armLClass = !quiet && isWalking ? 'arm arm-l fp-pet-arm-walk-l' : 'arm arm-l';
+  const armRClass = !quiet ? (isWaving ? 'arm arm-r fp-pet-arm-wave' : isWalking ? 'arm arm-r fp-pet-arm-walk-r' : 'arm arm-r') : 'arm arm-r';
+
   return (
-    <svg viewBox="0 0 36 36" className="w-full h-full overflow-visible" aria-hidden="true">
-      {/* Wagging Tail */}
-      <path
-        className={quiet ? undefined : 'fp-pet-tail'}
-        d="M27.5 27.5 C32.5 26.5, 34 21.5, 31 19"
-        fill="none"
-        stroke="#F59E0B"
-        strokeWidth="3.2"
-        strokeLinecap="round"
-      />
+    <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" className="w-full h-full overflow-visible" aria-hidden="true">
+      <defs>
+        <radialGradient id={furId} cx=".42" cy=".36" r=".85">
+          <stop offset="0" stopColor="#ffd9a8" />
+          <stop offset=".55" stopColor="#ffb26b" />
+          <stop offset="1" stopColor="#f08c3e" />
+        </radialGradient>
+        <filter id={wcId} x="-10%" y="-10%" width="120%" height="120%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" seed="13" result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="3.4" />
+        </filter>
+        <filter id={softId} x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="1.6" />
+        </filter>
+        <clipPath id={clipId}>
+          <ellipse cx="50" cy="60" rx="37" ry="34" />
+        </clipPath>
+      </defs>
 
-      {/* Ears */}
-      <path d="M9.5 15 L8.2 7.5 L14.8 11.5 Z" fill="#FBBF24" stroke="#B45309" strokeWidth="1.2" strokeLinejoin="round" />
-      <path d="M26.5 15 L27.8 7.5 L21.2 11.5 Z" fill="#FBBF24" stroke="#B45309" strokeWidth="1.2" strokeLinejoin="round" />
-      <path d="M10.4 13.6 L9.8 9.6 L13.4 11.8 Z" fill="#FDA4AF" opacity="0.85" />
-      <path d="M25.6 13.6 L26.2 9.6 L22.6 11.8 Z" fill="#FDA4AF" opacity="0.85" />
-
-      {/* Plump body */}
-      <rect x="7" y="11.2" width="22" height="21" rx="10.5" fill="#FEF3C7" stroke="#B45309" strokeWidth="1.2" />
-      <ellipse cx="18" cy="27.5" rx="5.5" ry="2.6" fill="#FFFFFF" opacity="0.55" />
-
-      {/* Forehead stripes */}
-      <path d="M15.5 12.2 V14.6 M18 11.6 V15 M20.5 12.2 V14.6" stroke="#D97706" strokeWidth="1.35" strokeLinecap="round" />
-
-      {/* Little paws (hands) */}
-      <ellipse
-        cx="8.2"
-        cy={isHandsUp ? '18.5' : '24.6'}
-        rx="1.8"
-        ry="1.2"
-        transform={isHandsUp ? 'rotate(-30 8.2 18.5)' : 'rotate(15 8.2 24.6)'}
-        fill="#FDE68A"
-        stroke="#B45309"
-        strokeWidth="0.9"
-      />
-      <ellipse
-        cx="27.8"
-        cy={isHandsUp || isWaving ? '18.5' : '24.6'}
-        rx="1.8"
-        ry="1.2"
-        transform={isHandsUp || isWaving ? 'rotate(30 27.8 18.5)' : 'rotate(-15 27.8 24.6)'}
-        fill="#FDE68A"
-        stroke="#B45309"
-        strokeWidth="0.9"
-        className={!quiet && isWaving ? 'fp-pet-wave' : undefined}
-      />
-
-      {/* Rosy cheeks */}
-      <ellipse cx="11.4" cy="23.4" rx="2.2" ry="1.2" fill="#FB7185" opacity={isHappy ? 0.72 : 0.42} />
-      <ellipse cx="24.6" cy="23.4" rx="2.2" ry="1.2" fill="#FB7185" opacity={isHappy ? 0.72 : 0.42} />
-
-      {/* Whiskers */}
-      <g stroke="#B45309" strokeWidth="0.95" strokeLinecap="round" opacity="0.55">
-        <line x1="6.2" y1="21.5" x2="9.4" y2="22" />
-        <line x1="6.2" y1="23.8" x2="9.4" y2="23.5" />
-        <line x1="29.8" y1="21.5" x2="26.6" y2="22" />
-        <line x1="29.8" y1="23.8" x2="26.6" y2="23.5" />
+      <g filter={`url(#${wcId})`}>
+        <path
+          className={quiet ? 'tail' : 'tail fp-pet-tail'}
+          d="M84 78 q16 -4 12 -22"
+          stroke="#f59a4e"
+          strokeWidth="8"
+          fill="none"
+          strokeLinecap="round"
+          opacity=".95"
+        />
+        <path d="M24 34 L18 12 L40 24Z" fill="#f7a856" />
+        <path d="M76 34 L82 12 L60 24Z" fill="#f7a856" />
+        <path d="M26 30 L22 18 L36 25Z" fill="#ffc4c4" />
+        <path d="M74 30 L78 18 L64 25Z" fill="#ffc4c4" />
+        <ellipse
+          className={armLClass}
+          cx="16"
+          cy={isArmsUp ? 60 : 72}
+          rx="7"
+          ry="10"
+          fill="#f59a4e"
+          transform={isArmsUp ? 'rotate(148 16 60)' : 'rotate(24 16 72)'}
+        />
+        <ellipse
+          className={armRClass}
+          cx="84"
+          cy={isArmsUp || isWaving ? 58 : 72}
+          rx="7"
+          ry="10"
+          fill="#f59a4e"
+          transform={isArmsUp || isWaving ? 'rotate(-148 84 58)' : 'rotate(-24 84 72)'}
+        />
+        <ellipse cx="50" cy="60" rx="37" ry="34" fill={`url(#${furId})`} />
+        <g clipPath={`url(#${clipId})`} filter={`url(#${softId})`}>
+          <ellipse cx="32" cy="82" rx="24" ry="16" fill="#d96f1e" opacity=".3" />
+          <ellipse cx="70" cy="40" rx="18" ry="20" fill="#ffe3bd" opacity=".55" />
+          <ellipse cx="50" cy="92" rx="28" ry="11" fill="#c25e14" opacity=".28" />
+        </g>
+        <ellipse cx="50" cy="74" rx="20" ry="16" fill="#fff3e2" opacity=".95" />
+        <path
+          d="M38 30 q3 6 0 10 M50 28 q3 6 0 10 M62 30 q3 6 0 10"
+          stroke="#e8842c"
+          strokeWidth="3.4"
+          fill="none"
+          strokeLinecap="round"
+          opacity=".8"
+        />
+        <g
+          className={quiet ? 'eyes-open' : action === 'look_around' ? 'eyes-open fp-pet-look' : 'eyes-open fp-pet-blink'}
+          style={{ display: isHappy ? 'none' : undefined }}
+        >
+          <ellipse cx="37" cy="58" rx="5.6" ry="7.2" fill="#3a2410" />
+          <ellipse cx="63" cy="58" rx="5.6" ry="7.2" fill="#3a2410" />
+          <circle cx="39" cy="55" r="2.1" fill="#fff" />
+          <circle cx="65" cy="55" r="2.1" fill="#fff" />
+        </g>
+        <g className="eyes-happy" style={{ display: isHappy ? undefined : 'none' }}>
+          <path d="M30 59 q7 -8 14 0" stroke="#3a2410" strokeWidth="3.6" fill="none" strokeLinecap="round" />
+          <path d="M56 59 q7 -8 14 0" stroke="#3a2410" strokeWidth="3.6" fill="none" strokeLinecap="round" />
+        </g>
+        <path d="M47 66 h6 l-3 4Z" fill="#ff8fa3" />
+        <ellipse className="mouth-o" cx="50" cy="75" rx="4.4" ry="5.4" fill="#3a2410" style={{ display: isOpenMouth ? undefined : 'none' }} />
+        <path
+          className="mouth"
+          d="M50 70 q-2 5 -7 4 M50 70 q2 5 7 4"
+          stroke="#3a2410"
+          strokeWidth="3"
+          fill="none"
+          strokeLinecap="round"
+          style={{ display: isOpenMouth ? 'none' : undefined }}
+        />
+        <path d="M12 62 h14 M14 70 l13 -2 M88 62 H74 M86 70 l-13 -2" stroke="#e8c39a" strokeWidth="2.4" strokeLinecap="round" />
+        <ellipse cx="26" cy="68" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} filter={`url(#${softId})`} />
+        <ellipse cx="74" cy="68" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} filter={`url(#${softId})`} />
+        <ellipse className={footLClass} cx={isSitting ? 35 : 37} cy="94" rx="8.5" ry="4.4" fill="#f59a4e" />
+        <ellipse className={footRClass} cx={isSitting ? 65 : 63} cy="94" rx="8.5" ry="4.4" fill="#f59a4e" />
       </g>
 
-      {/* Starry eyes & expressive mouth */}
-      {isSleepy ? (
-        <g stroke="#78350F" strokeWidth="1.6" strokeLinecap="round" fill="none">
-          <path d="M12 20.6 Q13.8 22 15.6 20.6" />
-          <path d="M20.4 20.6 Q22.2 22 24 20.6" />
-          <path d="M16.6 23.6 Q18 24.6 19.4 23.6" />
-          <text x="27" y="10.5" fontSize="6.5" fontWeight="700" fill="#D97706" stroke="none">z</text>
-        </g>
-      ) : isYawn ? (
-        <g>
-          <path d="M12 20.4 Q13.8 19 15.6 20.4" stroke="#78350F" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-          <path d="M20.4 20.4 Q22.2 19 24 20.4" stroke="#78350F" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-          <ellipse cx="18" cy="24.2" rx="1.8" ry="2.1" fill="#78350F" />
-          <ellipse cx="18" cy="25" rx="1" ry="0.8" fill="#FB7185" />
-        </g>
-      ) : isHappy ? (
-        <g stroke="#78350F" strokeWidth="1.65" strokeLinecap="round" fill="none">
-          <path d="M11.8 20.8 Q13.8 18.6 15.8 20.8" />
-          <path d="M20.2 20.8 Q22.2 18.6 24.2 20.8" />
-          <path d="M15.8 23.4 Q17 24.8 18 23.4 Q19 24.8 20.2 23.4" />
-        </g>
-      ) : (
-        <g className={quiet ? undefined : action === 'look_around' ? 'fp-pet-look' : 'fp-pet-blink'}>
-          <circle cx="13.8" cy="20.4" r="2.05" fill="#451A03" />
-          <circle cx="22.2" cy="20.4" r="2.05" fill="#451A03" />
-          <circle cx="14.5" cy="19.6" r="0.7" fill="#FFFFFF" />
-          <circle cx="22.9" cy="19.6" r="0.7" fill="#FFFFFF" />
-          <circle cx="13.2" cy="21" r="0.35" fill="#FFFFFF" opacity="0.8" />
-          <circle cx="21.6" cy="21" r="0.35" fill="#FFFFFF" opacity="0.8" />
-          {isFocus && (
-            <g stroke="#B45309" strokeWidth="1" fill="none" opacity="0.8">
-              <circle cx="13.8" cy="20.4" r="3.1" />
-              <circle cx="22.2" cy="20.4" r="3.1" />
-              <line x1="16.9" y1="20.4" x2="19.1" y2="20.4" />
-            </g>
-          )}
-          <path d="M16.2 23.5 Q17.2 24.6 18 23.5 Q18.8 24.6 19.8 23.5" stroke="#78350F" strokeWidth="1.35" strokeLinecap="round" fill="none" />
-        </g>
+      {isSleepy && (
+        <text x="78" y="25" fontSize="16" fontWeight="700" fill="#D97706">z</text>
       )}
-
-      {/* Alternating feet */}
-      <ellipse
-        cx="13.5"
-        cy={isSitting ? '32.6' : '31.8'}
-        rx="2.4"
-        ry="1.35"
-        fill="#FDE68A"
-        stroke="#B45309"
-        strokeWidth="0.9"
-        className={!quiet && (isWalking || isSitting) ? 'fp-pet-foot-l' : undefined}
-      />
-      <ellipse
-        cx="22.5"
-        cy={isSitting ? '32.6' : '31.8'}
-        rx="2.4"
-        ry="1.35"
-        fill="#FDE68A"
-        stroke="#B45309"
-        strokeWidth="0.9"
-        className={!quiet && (isWalking || isSitting) ? 'fp-pet-foot-r' : undefined}
-      />
-
       {mood === 'reminder' && (
         <g>
-          <circle cx="29.5" cy="8.5" r="4" fill="#F59E0B" />
-          <text x="29.5" y="11" textAnchor="middle" fontSize="6.5" fontWeight="800" fill="#FFFFFF">!</text>
+          <circle cx="84" cy="20" r="10.5" fill="#F59E0B" />
+          <text x="84" y="25.5" textAnchor="middle" fontSize="16" fontWeight="800" fill="#FFFFFF">!</text>
         </g>
       )}
       {mood === 'celebrating' && (
         <g fill="#F43F5E">
-          <circle cx="5.5" cy="9.5" r="1.4" />
-          <circle cx="30.5" cy="9" r="1.5" fill="#FBBF24" />
+          <circle cx="14" cy="22" r="3.6" />
+          <circle cx="86" cy="21" r="4" fill="#FBBF24" />
         </g>
       )}
       {mood === 'petted' && (
         <path
           className={quiet ? undefined : 'fp-pet-heart'}
-          d="M29.5 10.5 C29.5 9.2, 27.8 8.6, 27.2 9.7 C26.6 8.6, 24.9 9.2, 24.9 10.5 C24.9 12.1, 27.2 13.6, 27.2 13.6 C27.2 13.6, 29.5 12.1, 29.5 10.5 Z"
+          d="M84 24 C84 20.2, 79.2 18.5, 77.5 21.8 C75.8 18.5, 71 20.2, 71 24 C71 28.5, 77.5 32.8, 77.5 32.8 C77.5 32.8, 84 28.5, 84 24 Z"
           fill="#FB7185"
         />
       )}
@@ -1392,7 +1393,7 @@ const MochiCatSvg: React.FC<{
 };
 
 /**
- * 3. Pip Otter (阿獭) — Upgraded matching round-faced cute river otter with lantern, starry eyes & micro-actions (#73)
+ * 3. Pip Otter (阿獭) — Official watercolor SVG asset (viewBox 0 0 100 100, feet y=94) (#73, #76)
  */
 const PipOtterSvg: React.FC<{
   mood: PetMood;
@@ -1400,145 +1401,151 @@ const PipOtterSvg: React.FC<{
   action?: PetMicroAction;
   quiet?: boolean;
 }> = ({ mood, accessory, action, quiet }) => {
+  const uid = useId().replace(/:/g, '');
+  const furId = `at-fur-${uid}`;
+  const wcId = `at-wc-${uid}`;
+  const softId = `at-soft-${uid}`;
+  const clipId = `at-clip-${uid}`;
+
   const isSleepy = mood === 'sleepy' || action === 'nap';
   const isYawn = action === 'yawn';
-  const isHappy = mood === 'celebrating' || mood === 'petted' || mood === 'feeding' || action === 'hop' || action === 'spin';
+  const isHappy =
+    mood === 'celebrating' ||
+    mood === 'petted' ||
+    mood === 'feeding' ||
+    mood === 'paused' ||
+    isSleepy ||
+    isYawn ||
+    action === 'hop' ||
+    action === 'spin';
+  const isOpenMouth = isYawn || mood === 'feeding';
   const isWalking = action === 'walk';
   const isSitting = action === 'sit';
-  const isHandsUp = isHappy || action === 'stretch';
+  const isArmsUp = mood === 'celebrating' || mood === 'petted' || mood === 'feeding' || action === 'stretch' || action === 'hop';
   const isWaving = action === 'wave';
 
+  const footLClass = !quiet ? (isWalking ? 'foot foot-l fp-pet-foot-l' : isSitting ? 'foot foot-l fp-pet-foot-sit-l' : 'foot foot-l') : 'foot foot-l';
+  const footRClass = !quiet ? (isWalking ? 'foot foot-r fp-pet-foot-r' : isSitting ? 'foot foot-r fp-pet-foot-sit-r' : 'foot foot-r') : 'foot foot-r';
+  const armLClass = !quiet && isWalking ? 'arm arm-l fp-pet-arm-walk-l' : 'arm arm-l';
+  const armRClass = !quiet ? (isWaving ? 'arm arm-r fp-pet-arm-wave' : isWalking ? 'arm arm-r fp-pet-arm-walk-r' : 'arm arm-r') : 'arm arm-r';
+
   return (
-    <svg viewBox="0 0 36 36" className="w-full h-full overflow-visible" aria-hidden="true">
-      {/* Wagging otter tail */}
-      <path
-        className={quiet ? undefined : 'fp-pet-tail'}
-        d="M27.2 28 C31.8 27.5, 33.4 23.8, 31.2 21.2"
-        fill="none"
-        stroke="#78350F"
-        strokeWidth="3.6"
-        strokeLinecap="round"
-      />
+    <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" className="w-full h-full overflow-visible" aria-hidden="true">
+      <defs>
+        <radialGradient id={furId} cx=".42" cy=".36" r=".85">
+          <stop offset="0" stopColor="#c4a582" />
+          <stop offset=".55" stopColor="#9a7a5e" />
+          <stop offset="1" stopColor="#6f5138" />
+        </radialGradient>
+        <filter id={wcId} x="-10%" y="-10%" width="120%" height="120%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" seed="19" result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="3.4" />
+        </filter>
+        <filter id={softId} x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="1.6" />
+        </filter>
+        <clipPath id={clipId}>
+          <ellipse cx="50" cy="60" rx="37" ry="35" />
+        </clipPath>
+      </defs>
 
-      {/* Round ears */}
-      <circle cx="10.2" cy="11.4" r="3.4" fill="#92400E" stroke="#78350F" strokeWidth="1.1" />
-      <circle cx="25.8" cy="11.4" r="3.4" fill="#92400E" stroke="#78350F" strokeWidth="1.1" />
-      <circle cx="10.5" cy="11.6" r="1.5" fill="#FDE68A" />
-      <circle cx="25.5" cy="11.6" r="1.5" fill="#FDE68A" />
-
-      {/* Plump round otter body */}
-      <rect x="7.2" y="10.6" width="21.6" height="21.6" rx="10.8" fill="#B45309" stroke="#78350F" strokeWidth="1.2" />
-
-      {/* Cream face snout & cozy tummy */}
-      <ellipse cx="18" cy="20.6" rx="7.8" ry="5.6" fill="#FEF3C7" />
-      <ellipse cx="18" cy="28.4" rx="5.6" ry="3" fill="#FDE68A" opacity="0.92" />
-
-      {/* Tiny paws (hands) */}
-      <ellipse
-        cx="8.5"
-        cy={isHandsUp ? '19' : '24.8'}
-        rx="1.8"
-        ry="1.2"
-        transform={isHandsUp ? 'rotate(-30 8.5 19)' : 'rotate(16 8.5 24.8)'}
-        fill="#92400E"
-        stroke="#78350F"
-        strokeWidth="0.9"
-      />
-      <ellipse
-        cx="27.5"
-        cy={isHandsUp || isWaving ? '19' : '24.8'}
-        rx="1.8"
-        ry="1.2"
-        transform={isHandsUp || isWaving ? 'rotate(30 27.5 19)' : 'rotate(-16 27.5 24.8)'}
-        fill="#92400E"
-        stroke="#78350F"
-        strokeWidth="0.9"
-        className={!quiet && isWaving ? 'fp-pet-wave' : undefined}
-      />
-
-      {/* Rosy cheeks */}
-      <ellipse cx="11.5" cy="22.4" rx="2" ry="1.1" fill="#FB7185" opacity={isHappy ? 0.72 : 0.4} />
-      <ellipse cx="24.5" cy="22.4" rx="2" ry="1.1" fill="#FB7185" opacity={isHappy ? 0.72 : 0.4} />
-
-      {/* Starry eyes & cute otter nose/mouth */}
-      {isSleepy ? (
-        <g stroke="#451A03" strokeWidth="1.6" strokeLinecap="round" fill="none">
-          <path d="M12.2 19.4 Q14 20.8 15.8 19.4" />
-          <path d="M20.2 19.4 Q22 20.8 23.8 19.4" />
-          <text x="27" y="10.5" fontSize="6.5" fontWeight="700" fill="#93C5FD" stroke="none">z</text>
+      <g filter={`url(#${wcId})`}>
+        <path
+          className={quiet ? 'tail' : 'tail fp-pet-tail'}
+          d="M82 84 q18 2 14 -14"
+          stroke="#7a5a44"
+          strokeWidth="9"
+          fill="none"
+          strokeLinecap="round"
+          opacity=".95"
+        />
+        <circle cx="26" cy="30" r="10" fill="#8a6a52" />
+        <circle cx="74" cy="30" r="10" fill="#8a6a52" />
+        <circle cx="26" cy="30" r="5" fill="#d9bfa8" />
+        <circle cx="74" cy="30" r="5" fill="#d9bfa8" />
+        <ellipse
+          className={armLClass}
+          cx="16"
+          cy={isArmsUp ? 60 : 72}
+          rx="7"
+          ry="10"
+          fill="#7a5a44"
+          transform={isArmsUp ? 'rotate(148 16 60)' : 'rotate(24 16 72)'}
+        />
+        <ellipse
+          className={armRClass}
+          cx="84"
+          cy={isArmsUp || isWaving ? 58 : 72}
+          rx="7"
+          ry="10"
+          fill="#7a5a44"
+          transform={isArmsUp || isWaving ? 'rotate(-148 84 58)' : 'rotate(-24 84 72)'}
+        />
+        <ellipse cx="50" cy="60" rx="37" ry="35" fill={`url(#${furId})`} />
+        <g clipPath={`url(#${clipId})`} filter={`url(#${softId})`}>
+          <ellipse cx="32" cy="84" rx="24" ry="16" fill="#4e3826" opacity=".32" />
+          <ellipse cx="70" cy="38" rx="18" ry="20" fill="#e0c8a8" opacity=".5" />
+          <ellipse cx="50" cy="93" rx="28" ry="11" fill="#3f2d1e" opacity=".3" />
         </g>
-      ) : isYawn ? (
-        <g>
-          <path d="M12.2 19.2 Q14 17.8 15.8 19.2" stroke="#451A03" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-          <path d="M20.2 19.2 Q22 17.8 23.8 19.2" stroke="#451A03" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-          <ellipse cx="18" cy="23.8" rx="1.8" ry="2" fill="#451A03" />
-          <ellipse cx="18" cy="24.5" rx="0.95" ry="0.75" fill="#FB7185" />
+        <ellipse cx="50" cy="66" rx="26" ry="24" fill="#e8d5c0" opacity=".96" />
+        <ellipse cx="50" cy="76" rx="17" ry="13" fill="#f7ecdd" />
+        <g
+          className={quiet ? 'eyes-open' : action === 'look_around' ? 'eyes-open fp-pet-look' : 'eyes-open fp-pet-blink'}
+          style={{ display: isHappy ? 'none' : undefined }}
+        >
+          <ellipse cx="37" cy="54" rx="5.4" ry="6.8" fill="#2b1c10" />
+          <ellipse cx="63" cy="54" rx="5.4" ry="6.8" fill="#2b1c10" />
+          <circle cx="39" cy="51" r="2" fill="#fff" />
+          <circle cx="65" cy="51" r="2" fill="#fff" />
         </g>
-      ) : isHappy ? (
-        <g stroke="#451A03" strokeWidth="1.65" strokeLinecap="round" fill="none">
-          <path d="M12 19.6 Q14 17.4 16 19.6" />
-          <path d="M20 19.6 Q22 17.4 24 19.6" />
+        <g className="eyes-happy" style={{ display: isHappy ? undefined : 'none' }}>
+          <path d="M30 55 q7 -8 14 0" stroke="#2b1c10" strokeWidth="3.6" fill="none" strokeLinecap="round" />
+          <path d="M56 55 q7 -8 14 0" stroke="#2b1c10" strokeWidth="3.6" fill="none" strokeLinecap="round" />
         </g>
-      ) : (
-        <g className={quiet ? undefined : action === 'look_around' ? 'fp-pet-look' : 'fp-pet-blink'}>
-          <circle cx="14" cy="19.2" r="2" fill="#1C1917" />
-          <circle cx="22" cy="19.2" r="2" fill="#1C1917" />
-          <circle cx="14.6" cy="18.4" r="0.68" fill="#FFFFFF" />
-          <circle cx="22.6" cy="18.4" r="0.68" fill="#FFFFFF" />
-          <circle cx="13.4" cy="19.8" r="0.34" fill="#FFFFFF" opacity="0.8" />
-          <circle cx="21.4" cy="19.8" r="0.34" fill="#FFFFFF" opacity="0.8" />
-        </g>
+        <ellipse cx="50" cy="63" rx="6" ry="4.4" fill="#2b1c10" />
+        <ellipse className="mouth-o" cx="50" cy="74" rx="4.4" ry="5.4" fill="#2b1c10" style={{ display: isOpenMouth ? undefined : 'none' }} />
+        <path
+          className="mouth"
+          d="M50 67 q-1 5 -7 5 M50 67 q1 5 7 5"
+          stroke="#2b1c10"
+          strokeWidth="3"
+          fill="none"
+          strokeLinecap="round"
+          style={{ display: isOpenMouth ? 'none' : undefined }}
+        />
+        <path d="M14 60 h13 M16 67 l12 -2 M86 60 H73 M84 67 l-12 -2" stroke="#cbb59c" strokeWidth="2.4" strokeLinecap="round" />
+        <ellipse cx="25" cy="66" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.85' : '.7'} filter={`url(#${softId})`} />
+        <ellipse cx="75" cy="66" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.85' : '.7'} filter={`url(#${softId})`} />
+        <ellipse className={footLClass} cx={isSitting ? 35 : 37} cy="94" rx="8.5" ry="4.4" fill="#7a5a44" />
+        <ellipse className={footRClass} cx={isSitting ? 65 : 63} cy="94" rx="8.5" ry="4.4" fill="#7a5a44" />
+        {accessory !== 'night_lamp' && mood !== 'ai_waiting' && action !== 'ai_flag' && (
+          <g className={quiet ? 'lantern' : 'lantern fp-pet-lantern'}>
+            <circle cx="88.5" cy="74" r="11" fill="#ffdf8a" opacity=".45" filter={`url(#${softId})`} />
+            <rect x="82" y="66" width="13" height="16" rx="4" fill="#ffe9a8" stroke="#8a6d3b" strokeWidth="2" />
+            <circle cx="88.5" cy="74" r="3.4" fill="#ffb84d" />
+          </g>
+        )}
+      </g>
+
+      {isSleepy && (
+        <text x="78" y="25" fontSize="16" fontWeight="700" fill="#93C5FD">z</text>
       )}
-
-      {/* Little brown nose & smile */}
-      <ellipse cx="18" cy="21.4" rx="2.1" ry="1.35" fill="#451A03" />
-      {!isYawn && (
-        <path d="M16.2 23.4 Q18 24.8 19.8 23.4" stroke="#451A03" strokeWidth="1.3" strokeLinecap="round" fill="none" />
-      )}
-
-      {/* Alternating feet */}
-      <ellipse
-        cx="13.5"
-        cy={isSitting ? '32.8' : '32'}
-        rx="2.4"
-        ry="1.35"
-        fill="#78350F"
-        className={!quiet && (isWalking || isSitting) ? 'fp-pet-foot-l' : undefined}
-      />
-      <ellipse
-        cx="22.5"
-        cy={isSitting ? '32.8' : '32'}
-        rx="2.4"
-        ry="1.35"
-        fill="#78350F"
-        className={!quiet && (isWalking || isSitting) ? 'fp-pet-foot-r' : undefined}
-      />
-
-      {/* Signature tiny lantern when not wearing another lamp accessory */}
-      {accessory !== 'night_lamp' && mood !== 'ai_waiting' && action !== 'ai_flag' && (
-        <g opacity="0.92">
-          <circle cx="30" cy="24" r="3.4" fill="#FDE68A" opacity="0.32" />
-          <rect x="28.3" y="22.2" width="3.4" height="4" rx="1.2" fill="#FEF3C7" stroke="#D97706" strokeWidth="0.9" />
-          <circle cx="30" cy="24.2" r="0.95" fill="#F59E0B" />
-        </g>
-      )}
-
       {mood === 'reminder' && (
         <g>
-          <circle cx="29.5" cy="8.5" r="4" fill="#F59E0B" />
-          <text x="29.5" y="11" textAnchor="middle" fontSize="6.5" fontWeight="800" fill="#FFFFFF">!</text>
+          <circle cx="84" cy="20" r="10.5" fill="#F59E0B" />
+          <text x="84" y="25.5" textAnchor="middle" fontSize="16" fontWeight="800" fill="#FFFFFF">!</text>
         </g>
       )}
       {mood === 'celebrating' && (
         <g fill="#FBBF24">
-          <circle cx="5.5" cy="9.5" r="1.4" />
-          <circle cx="30.5" cy="9" r="1.5" fill="#34D399" />
+          <circle cx="14" cy="22" r="3.6" />
+          <circle cx="86" cy="21" r="4" fill="#34D399" />
         </g>
       )}
       {mood === 'petted' && (
         <path
           className={quiet ? undefined : 'fp-pet-heart'}
-          d="M29.5 10.5 C29.5 9.2, 27.8 8.6, 27.2 9.7 C26.6 8.6, 24.9 9.2, 24.9 10.5 C24.9 12.1, 27.2 13.6, 27.2 13.6 C27.2 13.6, 29.5 12.1, 29.5 10.5 Z"
+          d="M84 24 C84 20.2, 79.2 18.5, 77.5 21.8 C75.8 18.5, 71 20.2, 71 24 C71 28.5, 77.5 32.8, 77.5 32.8 C77.5 32.8, 84 28.5, 84 24 Z"
           fill="#FB7185"
         />
       )}
@@ -1604,6 +1611,8 @@ export interface CompanionPetButtonProps {
   quiet?: boolean;
   /** Callback to jump straight to pet settings from right-click menu (#61) */
   onOpenSettings?: () => void;
+  /** Notify parent (e.g. EdgePatrolPet) when user is hovering or holding so patrol pauses cleanly (#78) */
+  onInteractChange?: (interacting: boolean) => void;
   className?: string;
 }
 
@@ -1621,6 +1630,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
   bubbleAlign = 'right',
   quiet = false,
   onOpenSettings,
+  onInteractChange,
   className = '',
 }) => {
   const isZh = locale === 'zh-CN';
@@ -1638,11 +1648,19 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
   const prevVariantRef = useRef<PetVariantId>(variant);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
+  const pressStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const lastManualFeedRef = useRef(0);
+  const [isHoldingPress, setIsHoldingPress] = useState(false);
   const [bubbleHint, setBubbleHint] = useState<string | null>(null);
 
-  const showTransientBubble = (text: string, durationMs: number = 3200, hint?: string | null) => {
-    if (!showBubble || quiet) return;
+  const showTransientBubble = (
+    text: string,
+    durationMs: number = 3200,
+    hint?: string | null,
+    userInitiated: boolean = false,
+  ) => {
+    if (!showBubble) return;
+    if (quiet && !userInitiated) return;
     setBubbleText(text);
     setBubbleHint(hint ?? null);
     if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
@@ -1739,41 +1757,82 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
     return `${displayName} · ${line}`;
   }, [variant, effectiveMood, locale, tapCount, focusedSec, petName, displayName]);
 
-  const handlePointerDown = (e: React.PointerEvent) => {
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    setIsHoldingPress(false);
+    pressStartRef.current = null;
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     if (e.button !== 0) return;
     longPressTriggeredRef.current = false;
+    pressStartRef.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore synthetic events without active pointerId
+    }
+    setIsHoldingPress(true);
+    onInteractChange?.(true);
     if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
     longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
       longPressTriggeredRef.current = true;
-      triggerTransientMood('feeding', 1300);
+      setIsHoldingPress(false);
+      triggerTransientMood('feeding', 1400);
       const nowMs = Date.now();
-      const canEarn = nowMs - lastManualFeedRef.current >= 15000;
+      const canEarn = nowMs - lastManualFeedRef.current >= PET_MANUAL_FEED_COOLDOWN_MS;
       if (canEarn) {
         lastManualFeedRef.current = nowMs;
         const { total } = earnPetRippleEnergy(1);
         showTransientBubble(
           isZh
-            ? `咕噜喝下一滴涟漪水！能量 +1（共 ${total} 滴）`
-            : `Gulp~ sipped a droplet! Ripple +1 (${total} total)`,
-          3000,
+            ? `咕噜喝下一滴涟漪水！+1 涟漪（共 ${total} 滴）`
+            : `Gulp~ sipped a droplet! +1 Ripple (${total} total)`,
+          3400,
+          null,
+          true,
         );
       } else {
+        const currentTotal = Math.max(0, Math.floor(loadAppearancePrefs().petRippleEnergy || 0));
         showTransientBubble(
           isZh
-            ? '咕噜～喝饱啦，完成任务或子步骤也能投喂我哦'
-            : 'All hydrated~ finish a task or subtask to feed me more!',
+            ? `咕噜～刚喝饱啦（当前共 ${currentTotal} 滴涟漪）`
+            : `All hydrated~ (${currentTotal} ripples total)`,
           2800,
+          null,
+          true,
         );
       }
-    }, 480);
+    }, PET_LONG_PRESS_MS);
   };
 
-  const cancelLongPress = () => {
-    if (longPressTimerRef.current) {
-      window.clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
+  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const start = pressStartRef.current;
+    if (!start || !longPressTimerRef.current) return;
+    if (shouldCancelLongPressOnMove(start, { x: e.clientX, y: e.clientY })) {
+      clearLongPressTimer();
+      onInteractChange?.(false);
     }
+  };
+
+  const finishLongPress = (e?: React.PointerEvent<HTMLButtonElement>) => {
+    const start = pressStartRef.current;
+    if (e && start) {
+      try {
+        if (e.currentTarget.hasPointerCapture?.(start.pointerId)) {
+          e.currentTarget.releasePointerCapture(start.pointerId);
+        }
+      } catch {
+        // Ignore release errors
+      }
+    }
+    clearLongPressTimer();
+    onInteractChange?.(false);
   };
 
   const handlePat = (e: React.MouseEvent) => {
@@ -1805,6 +1864,8 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
           ? '哈欠～再摸我就要撸秃啦，先歇五秒'
           : '*Yawn* Too many pats… I need a tiny nap!',
         3200,
+        null,
+        true,
       );
       return;
     }
@@ -1819,6 +1880,8 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
           ? '转个圈圈！我已经为你充好电啦'
           : 'Happy spin! All charged up to cheer you on',
         2800,
+        null,
+        true,
       );
       return;
     }
@@ -1840,6 +1903,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
       getPetLine(variant, 'petted', locale, nextTap, { focusedSec, petName }),
       hint ? 4200 : 2800,
       hint,
+      true,
     );
   };
 
@@ -1849,6 +1913,8 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
     showTransientBubble(
       isZh ? '双倍贴贴！我蹦起来给你比心啦～' : 'Double pat! I hopped up to send you a heart~',
       2800,
+      null,
+      true,
     );
   };
 
@@ -1882,12 +1948,24 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
         onDoubleClick={handleDoubleClick}
         onContextMenu={handleContextMenu}
         onPointerDown={handlePointerDown}
-        onPointerUp={cancelLongPress}
-        onPointerLeave={cancelLongPress}
-        onPointerCancel={cancelLongPress}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishLongPress}
+        onPointerCancel={finishLongPress}
+        onLostPointerCapture={() => {
+          if (pressStartRef.current) {
+            clearLongPressTimer();
+            onInteractChange?.(false);
+          }
+        }}
+        onPointerEnter={() => onInteractChange?.(true)}
+        onPointerLeave={() => {
+          if (!pressStartRef.current) onInteractChange?.(false);
+        }}
         title={tooltip}
-        aria-label={isZh ? `互动陪伴宠物：${displayName}（右键更多选项）` : `Companion pet: ${displayName} (right-click for options)`}
-        className="inline-flex items-center justify-center rounded-lg p-0.5 transition-transform active:scale-90 hover:scale-110 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--fp-accent)] cursor-pointer"
+        aria-label={isZh ? `互动陪伴宠物：${displayName}（长按投喂，右键更多选项）` : `Companion pet: ${displayName} (hold to feed, right-click for options)`}
+        className={`relative inline-flex items-center justify-center rounded-full p-0.5 transition-transform focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--fp-accent)] cursor-pointer select-none ${
+          isHoldingPress ? 'scale-105 ring-2 ring-[var(--fp-accent)] bg-[var(--fp-accent-soft)]' : 'hover:scale-105 active:scale-95'
+        }`}
       >
         <CompanionPetVisual
           variant={variant}
@@ -1904,7 +1982,6 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
       {/* Non-occluding floating toast pill docked cleanly at bottom of panel (never covers tabs or Settings header, #70) */}
       {showBubble &&
         bubbleText &&
-        !quiet &&
         (() => {
           const panelHost =
             typeof document !== 'undefined' ? document.getElementById('fp-main-panel-card') : null;
