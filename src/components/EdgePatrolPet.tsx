@@ -22,6 +22,8 @@ interface EdgePatrolPetProps {
   focusedSec: number;
   activity: PetActivityLevel;
   surface: 'panel' | 'capsule' | 'viewport';
+  /** When provided on capsule surface, smoothly anchors the pet horizontally along the day timeline. */
+  timelinePct?: number | null;
   quiet?: boolean;
   onOpenSettings?: () => void;
 }
@@ -41,10 +43,18 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
   focusedSec,
   activity,
   surface,
+  timelinePct = null,
   quiet = false,
   onOpenSettings,
 }) => {
-  const initialPct = surface === 'panel' ? 42 : surface === 'capsule' ? 24 : 68;
+  const initialPct =
+    surface === 'capsule' && timelinePct !== null
+      ? Math.max(14, Math.min(86, timelinePct))
+      : surface === 'panel'
+        ? 42
+        : surface === 'capsule'
+          ? 24
+          : 68;
   const [posPct, setPosPct] = useState<number>(initialPct);
   const [facing, setFacing] = useState<'left' | 'right'>('right');
   const [action, setAction] = useState<PetMicroAction>('sit');
@@ -95,6 +105,24 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
 
   // Stop-and-go edge patrol state machine (#72, #73, #77, #78, #88)
   useEffect(() => {
+    // When capsule timeline mode is active, keep the pet anchored to the current time of day (#46)
+    if (surface === 'capsule' && timelinePct !== null) {
+      const clamped = Math.max(minPct, Math.min(maxPct, timelinePct));
+      if (!interacting && Math.abs(clamped - posRef.current) > 0.25) {
+        setFacing(clamped >= posRef.current ? 'right' : 'left');
+        setWalkDurationMs(750);
+        setPosPct(clamped);
+      }
+      setAction(
+        mood === 'ai_waiting'
+          ? 'ai_flag'
+          : mood === 'paused' || mood === 'sleepy'
+            ? 'nap'
+            : 'sit',
+      );
+      return;
+    }
+
     if (quiet || activity === 'quiet') {
       setAction(mood === 'ai_waiting' ? 'ai_flag' : mood === 'paused' || mood === 'sleepy' ? 'nap' : 'sit');
       return;
@@ -191,7 +219,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
       cancelled = true;
       if (timerId !== null) window.clearTimeout(timerId);
     };
-  }, [activity, quiet, mood, interacting, minPct, maxPct, avoidZones]);
+  }, [activity, quiet, mood, interacting, minPct, maxPct, avoidZones, surface, timelinePct]);
 
   // Viewport roaming cursor curiosity & gentle startle (#74)
   useEffect(() => {

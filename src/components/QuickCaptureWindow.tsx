@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
+import type { Task } from '../types';
 import { api, consumeQuickCaptureLaunchContext, isTauriEnv } from '../lib/api';
 import { subscribeAppearance } from '../lib/appearance';
 import { getMessages, resolveLocale, type ResolvedLocale } from '../lib/i18n';
@@ -16,6 +17,9 @@ export const QuickCaptureWindow: React.FC = () => {
   const [rolloverHour, setRolloverHour] = useState(4);
   const [locale, setLocale] = useState<ResolvedLocale>(() => resolveLocale('auto'));
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [lastCreatedTaskId, setLastCreatedTaskId] = useState<string | null>(null);
+  const [existingTasks, setExistingTasks] = useState<Task[]>([]);
+  const [dailyCapacityMin, setDailyCapacityMin] = useState<number>(480);
   const [shortcutLabel, setShortcutLabel] = useState<string>(DEFAULT_SHORTCUTS.quickCapture);
   const [clipboardSnippet, setClipboardSnippet] = useState<ClipboardSnippet | null>(null);
   const [defaultScheduledDate, setDefaultScheduledDate] = useState<string | undefined>(undefined);
@@ -65,6 +69,8 @@ export const QuickCaptureWindow: React.FC = () => {
           setRolloverHour(snap.settings.rolloverHour);
           setLocale(resolveLocale(snap.settings.language));
           setLogicalToday(getLogicalDateString(new Date(), snap.settings.rolloverHour));
+          setExistingTasks([...snap.todayTasks, ...snap.upcomingTasks]);
+          setDailyCapacityMin(snap.settings.dailyCapacityMin || 480);
           document.documentElement.style.setProperty(
             '--panel-opacity',
             String(snap.settings.opacity),
@@ -159,10 +165,17 @@ export const QuickCaptureWindow: React.FC = () => {
 
     if (options.keepOpen) {
       setClipboardSnippet(null);
+      setLastCreatedTaskId(created.id);
+      setStatusMsg(
+        payload.placementSummary ??
+          (locale === 'zh-CN' ? `已添加「${title}」` : `Added "${title}"`),
+      );
+      setExistingTasks((prev) => [...prev, created]);
       return;
     }
 
     setClipboardSnippet(null);
+    setLastCreatedTaskId(null);
     await api.setQuickCaptureExpanded(false);
     await api.hideQuickCapture();
   };
@@ -203,6 +216,8 @@ export const QuickCaptureWindow: React.FC = () => {
           logicalToday={logicalToday}
           defaultScheduledDate={defaultScheduledDate}
           defaultFocusImmediately={defaultFocusImmediately}
+          existingTasks={existingTasks}
+          dailyCapacityMin={dailyCapacityMin}
           launchNonce={launchNonce}
           prefillRequest={prefillRequest}
           autoFocus
@@ -223,11 +238,27 @@ export const QuickCaptureWindow: React.FC = () => {
 
         {statusMsg && (
           <div
-            className="text-[11px] font-medium px-1"
-            style={{ color: 'var(--fp-amber)' }}
+            className="flex items-center justify-between gap-2 text-[11px] font-medium px-1"
+            style={{ color: lastCreatedTaskId ? 'var(--fp-text-2)' : 'var(--fp-amber)' }}
             role="status"
           >
-            {statusMsg}
+            <span className="truncate">{statusMsg}</span>
+            {lastCreatedTaskId && (
+              <button
+                type="button"
+                onClick={() => {
+                  const id = lastCreatedTaskId;
+                  setLastCreatedTaskId(null);
+                  setStatusMsg(locale === 'zh-CN' ? '已撤销' : 'Undone');
+                  setExistingTasks((prev) => prev.filter((t) => t.id !== id));
+                  void api.softDeleteTask(id);
+                }}
+                className="shrink-0 underline hover:opacity-80"
+                style={{ color: 'var(--fp-accent)' }}
+              >
+                {locale === 'zh-CN' ? '撤销' : 'Undo'}
+              </button>
+            )}
           </div>
         )}
       </div>

@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { ListPlus, Sparkles, X } from 'lucide-react';
-import type { Priority, RecurrenceRule } from '../types';
+import type { Priority, RecurrenceRule, Task } from '../types';
 import type { ResolvedLocale } from '../lib/i18n';
 import { useDialogFocusTrap } from '../lib/useDialogFocusTrap';
 import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
@@ -13,6 +13,8 @@ interface QuickCaptureModalProps {
   logicalToday: string;
   defaultScheduledDate?: string;
   defaultFocusImmediately?: boolean;
+  existingTasks?: Task[];
+  dailyCapacityMin?: number;
   shortcutLabel?: string;
   prefillRequest?: { text: string; nonce: number } | null;
   onClose: () => void;
@@ -27,6 +29,7 @@ interface QuickCaptureModalProps {
     recurrence?: RecurrenceRule | null;
     note?: string | null;
     focusImmediately: boolean;
+    placementSummary?: string;
   }) => Promise<void>;
 }
 
@@ -38,6 +41,8 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   logicalToday,
   defaultScheduledDate,
   defaultFocusImmediately = false,
+  existingTasks = [],
+  dailyCapacityMin = 480,
   shortcutLabel,
   prefillRequest,
   onClose,
@@ -63,6 +68,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
       recurrence: payload.recurrence,
       note: payload.note ?? null,
       focusImmediately: payload.focusImmediately,
+      placementSummary: payload.placementSummary,
     });
     if (!options.keepOpen) {
       onClose();
@@ -112,6 +118,8 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
           logicalToday={logicalToday}
           defaultScheduledDate={defaultScheduledDate}
           defaultFocusImmediately={defaultFocusImmediately}
+          existingTasks={existingTasks}
+          dailyCapacityMin={dailyCapacityMin}
           autoFocus={open}
           shortcutLabel={shortcutLabel}
           prefillRequest={prefillRequest}

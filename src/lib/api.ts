@@ -516,6 +516,17 @@ const rawApi = {
     }
   },
 
+  async isFullscreenAppActive(): Promise<boolean> {
+    if (isTauriEnv()) {
+      try {
+        return await invokeTauri<boolean>('is_fullscreen_app_active');
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  },
+
   async toggleFocus(id: string): Promise<Task> {
     if (isTauriEnv()) {
       return invokeTauri<Task>('toggle_focus', { id });

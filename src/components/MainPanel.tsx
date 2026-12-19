@@ -2824,6 +2824,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             rolloverHour={settings.rolloverHour}
             logicalToday={logicalToday}
             defaultScheduledDate={activeView === 'calendar' ? calendarSelectedDate : undefined}
+            existingTasks={[...todayTasks, ...upcomingTasks]}
+            dailyCapacityMin={settings.dailyCapacityMin}
             shortcutLabel={settings.shortcutQuickCapture}
             prefillRequest={inlinePrefill}
             onClose={() => setQuickCaptureOpen(false)}
@@ -2842,16 +2844,20 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 recurrence: payload.recurrence ?? null,
                 notes: payload.note ?? null,
               });
+              const showPlacementToast = loadAppearancePrefs().capturePlacementPreview !== false;
               if (created.scheduledDate > logicalToday) {
                 setUpcomingListOpen(true);
+              }
+              if (showPlacementToast || created.scheduledDate > logicalToday) {
                 const timePart = formatDueTime(created.startAt ?? created.dueAt);
                 const datePart = created.scheduledDate.slice(5);
+                const fallbackSummary = isZh
+                  ? `已安排 ${datePart}${timePart ? ` ${timePart}` : ''}「${created.title}」`
+                  : `Scheduled ${datePart}${timePart ? ` ${timePart}` : ''}: ${created.title}`;
                 onPushUndo?.(
                   'action',
                   created.title,
-                  isZh
-                    ? `已安排 ${datePart}${timePart ? ` ${timePart}` : ''}「${created.title}」`
-                    : `Scheduled ${datePart}${timePart ? ` ${timePart}` : ''}: ${created.title}`,
+                  payload.placementSummary || fallbackSummary,
                   async () => {
                     await api.softDeleteTask(created.id);
                     await onRefresh();

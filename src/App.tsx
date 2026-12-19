@@ -29,6 +29,8 @@ import {
   playSoftChime,
 } from './lib/reminders';
 import { computeTodayFocusedSec } from './lib/sorting';
+import { listAiSquadSessions } from './lib/aiSquad';
+import { formatDndSummaryText, type DndEventDigest } from './lib/capsuleTimeline';
 import { ambientSound } from './lib/ambientSound';
 import { computeNextOccurrenceDate, formatNextDateFriendly, normalizeRecurrence } from './lib/recurrence';
 import {
@@ -141,9 +143,26 @@ const MainAppView: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
   const [clickThrough, setClickThrough] = useState(false);
-  const [presentationDnd, setPresentationDnd] = useState(false);
+  const [manualPresentationDnd, setManualPresentationDnd] = useState(false);
+  const [autoFullscreenDnd, setAutoFullscreenDnd] = useState(false);
+  const [capsuleDndBarrierEnabled, setCapsuleDndBarrierEnabled] = useState(
+    () => loadAppearancePrefs().capsuleDndBarrierEnabled !== false,
+  );
+  const [capsuleDndAutoFullscreen, setCapsuleDndAutoFullscreen] = useState(
+    () => Boolean(loadAppearancePrefs().capsuleDndAutoFullscreen),
+  );
+  const presentationDnd = manualPresentationDnd || autoFullscreenDnd;
   const presentationDndRef = useRef(false);
   presentationDndRef.current = presentationDnd;
+  const prevDndRef = useRef(false);
+  const dndDigestRef = useRef<DndEventDigest>({
+    aiCompleted: 0,
+    aiNeedsApproval: 0,
+    aiFailed: 0,
+    taskReminders: 0,
+  });
+  const dndSeenAiRef = useRef<Map<string, string>>(new Map());
+  const [dndExitSummary, setDndExitSummary] = useState<string | null>(null);
   const [modeTransition, setModeTransition] = useState<'to-capsule' | 'to-panel' | null>(null);
   const onboardingCheckedRef = useRef(false);
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null);
@@ -518,6 +537,17 @@ const MainAppView: React.FC = () => {
       }
 
       if (presentationDndRef.current || isRemindersMuted(snapshot.settings, now)) {
+        if (presentationDndRef.current) {
+          const wouldAlert = collectDueReminders(
+            snapshot.todayTasks,
+            new Set(notifiedKeysRef.current),
+            now,
+            locale,
+          );
+          if (wouldAlert.length > 0) {
+            dndDigestRef.current.taskReminders += wouldAlert.length;
+          }
+        }
         return;
       }
 
@@ -1328,6 +1358,94 @@ const MainAppView: React.FC = () => {
 
 
   useEffect(() => {
+    return subscribeAppearance((prefs) => {
+      setCapsuleDndBarrierEnabled(prefs.capsuleDndBarrierEnabled !== false);
+      setCapsuleDndAutoFullscreen(Boolean(prefs.capsuleDndAutoFullscreen));
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!capsuleDndBarrierEnabled || !capsuleDndAutoFullscreen || !isTauriEnv()) {
+      setAutoFullscreenDnd(false);
+      return;
+    }
+    let cancelled = false;
+    const poll = () => {
+      void api.isFullscreenAppActive().then((active) => {
+        if (!cancelled) setAutoFullscreenDnd(Boolean(active));
+      });
+    };
+    poll();
+    const id = window.setInterval(poll, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [capsuleDndBarrierEnabled, capsuleDndAutoFullscreen]);
+
+  // Track AI events during DND and surface a restrained summary on exit (#46)
+  useEffect(() => {
+    const wasDnd = prevDndRef.current;
+    prevDndRef.current = presentationDnd;
+    if (!wasDnd && presentationDnd) {
+      dndDigestRef.current = {
+        aiCompleted: 0,
+        aiNeedsApproval: 0,
+        aiFailed: 0,
+        taskReminders: 0,
+      };
+      dndSeenAiRef.current = new Map();
+      setDndExitSummary(null);
+      if (isTauriEnv()) {
+        void listAiSquadSessions(true)
+          .then((snap) => {
+            for (const s of snap.sessions) {
+              dndSeenAiRef.current.set(s.sessionId, s.status);
+            }
+          })
+          .catch(() => {});
+      }
+      return;
+    }
+    if (wasDnd && !presentationDnd) {
+      const summary = formatDndSummaryText(dndDigestRef.current, locale);
+      if (summary) setDndExitSummary(summary);
+      dndDigestRef.current = {
+        aiCompleted: 0,
+        aiNeedsApproval: 0,
+        aiFailed: 0,
+        taskReminders: 0,
+      };
+    }
+  }, [presentationDnd, locale]);
+
+  useEffect(() => {
+    if (!presentationDnd || !isTauriEnv()) return;
+    let cancelled = false;
+    const pollAi = () => {
+      void listAiSquadSessions(true)
+        .then((snap) => {
+          if (cancelled) return;
+          for (const s of snap.sessions) {
+            const prevStatus = dndSeenAiRef.current.get(s.sessionId);
+            if (prevStatus !== s.status) {
+              dndSeenAiRef.current.set(s.sessionId, s.status);
+              if (s.status === 'completed') dndDigestRef.current.aiCompleted += 1;
+              else if (s.status === 'needs_approval') dndDigestRef.current.aiNeedsApproval += 1;
+              else if (s.status === 'failed') dndDigestRef.current.aiFailed += 1;
+            }
+          }
+        })
+        .catch(() => {});
+    };
+    const id = window.setInterval(pollAi, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [presentationDnd]);
+
+  useEffect(() => {
     ambientSound.setDndSuppressed(presentationDnd);
   }, [presentationDnd]);
 
@@ -1336,7 +1454,7 @@ const MainAppView: React.FC = () => {
     let unlisten: (() => void) | undefined;
     void import('@tauri-apps/api/event').then(({ listen }) =>
       listen<boolean>('presentation-dnd-changed', (ev) => {
-        setPresentationDnd(Boolean(ev.payload));
+        setManualPresentationDnd(Boolean(ev.payload));
       }).then((fn) => {
         unlisten = fn;
       }),
@@ -1382,7 +1500,8 @@ const MainAppView: React.FC = () => {
 
   const handleTogglePresentationDnd = async () => {
     const next = !presentationDnd;
-    setPresentationDnd(next);
+    setManualPresentationDnd(next);
+    if (!next) setAutoFullscreenDnd(false);
     await api.setPresentationDnd(next);
   };
 
@@ -1591,7 +1710,11 @@ const MainAppView: React.FC = () => {
       {snapshot.settings.windowMode === 'capsule' ? (
         <FocusCapsule
           presentationDnd={presentationDnd}
+          dndExitSummary={dndExitSummary}
+          onDismissDndSummary={() => setDndExitSummary(null)}
+          onTogglePresentationDnd={() => void handleTogglePresentationDnd()}
           focusedTasks={focusedTasks}
+          todayAllTasks={snapshot.todayTasks}
           todayPendingTasks={snapshot.todayTasks.filter((t) => t.status === 'pending')}
           todayCompletedCount={snapshot.todayTasks.filter((t) => t.status === 'completed').length}
           todayFocusedSec={todayFocusedSec}
