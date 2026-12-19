@@ -357,85 +357,89 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isZh ? '全屏工作台' : 'Fullscreen Workbench'}
-      className="fixed inset-0 z-50 flex flex-col glass-surface fp-surface-enter overflow-hidden"
-      style={{ backgroundColor: 'var(--fp-panel-solid)' }}
+      className="fixed inset-0 z-50 flex flex-col fp-surface-enter overflow-hidden"
+      style={{
+        backgroundColor: 'rgb(var(--fp-surface-rgb))',
+        backgroundImage:
+          'radial-gradient(ellipse 80% 52% at 10% 4%, var(--fp-wc-1), transparent 64%), radial-gradient(ellipse 72% 48% at 92% 16%, var(--fp-wc-2), transparent 62%)',
+      }}
     >
-      {/* Top Bar */}
+      {/* Responsive Top Bar: stacks cleanly on 460px panel, single inline row on wide screens */}
       <header
-        className="shrink-0 flex items-center justify-between gap-3 px-4 py-2.5 border-b"
+        className="shrink-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3.5 py-2.5 border-b"
         style={{ borderColor: 'var(--fp-border)' }}
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="flex items-center gap-2 shrink-0">
-            <SproutBadge size={14} />
-            <div className="leading-tight">
-              <h2 className="font-display text-[13.5px] font-semibold text-[var(--fp-text)]">
-                {isZh ? '全屏规划工作台' : 'Planning Workbench'}
-              </h2>
-              <p className="text-[10px] text-[var(--fp-text-3)] hidden sm:block">
-                {isZh ? '平时贴边安静，规划时展开全屏' : 'Quiet on the edge, expansive when planning'}
-              </p>
-            </div>
+        <div className="order-1 flex items-center gap-2 min-w-0 shrink">
+          <SproutBadge size={14} />
+          <div className="leading-tight min-w-0">
+            <h2 className="font-display text-[13.5px] font-semibold text-[var(--fp-text)] truncate">
+              {isZh ? '全屏规划工作台' : 'Planning Workbench'}
+            </h2>
+            <p className="text-[10px] text-[var(--fp-text-3)] hidden md:block">
+              {isZh ? '平时贴边安静，规划时展开全屏' : 'Quiet on the edge, expansive when planning'}
+            </p>
           </div>
-
-          <nav
-            role="tablist"
-            aria-label={isZh ? '工作台视图' : 'Workbench views'}
-            className="flex items-center gap-1 rounded-xl p-0.5 border"
-            style={{ backgroundColor: 'var(--fp-card-subtle)', borderColor: 'var(--fp-border)' }}
-          >
-            {tabs.map((tab) => {
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors ${
-                    active
-                      ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] shadow-sm'
-                      : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
-                  }`}
-                >
-                  {tab.icon}
-                  <span>{tab.label}</span>
-                  {tab.badge ? (
-                    <span
-                      className="rounded-full px-1.5 py-[1px] text-[9.5px] font-mono font-semibold"
-                      style={{ backgroundColor: 'var(--fp-amber-soft)', color: 'var(--fp-amber)' }}
-                    >
-                      {tab.badge}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </nav>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="order-2 sm:order-3 flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onCloseToPanel}
-            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--fp-card-subtle)]"
+            className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--fp-card-subtle)]"
             style={{ borderColor: 'var(--fp-border-strong)', color: 'var(--fp-text-2)' }}
           >
             <PanelLeft className="w-3.5 h-3.5" />
-            <span>{isZh ? '返回面板' : 'Panel'}</span>
+            <span className="sm:hidden">{isZh ? '返回' : 'Back'}</span>
+            <span className="hidden sm:inline">{isZh ? '返回面板' : 'Panel'}</span>
           </button>
           <button
             type="button"
             onClick={onCollapseToCapsule}
-            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-opacity hover:opacity-90"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold whitespace-nowrap transition-opacity hover:opacity-90"
             style={{ backgroundColor: 'var(--fp-accent-soft)', color: 'var(--fp-accent)' }}
             title={isZh ? '按 Esc 收回时间胶囊' : 'Press Esc to collapse to capsule'}
           >
             <Minimize2 className="w-3.5 h-3.5" />
-            <span>{isZh ? '收回胶囊 (Esc)' : 'Capsule (Esc)'}</span>
+            <span className="sm:hidden">{isZh ? '胶囊' : 'Capsule'}</span>
+            <span className="hidden sm:inline">{isZh ? '收回胶囊 (Esc)' : 'Capsule (Esc)'}</span>
           </button>
         </div>
+
+        <nav
+          role="tablist"
+          aria-label={isZh ? '工作台视图' : 'Workbench views'}
+          className="order-3 sm:order-2 w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center gap-1 rounded-xl p-0.5 border"
+          style={{ backgroundColor: 'var(--fp-card-subtle)', borderColor: 'var(--fp-border)' }}
+        >
+          {tabs.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap transition-colors ${
+                  active
+                    ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] shadow-sm'
+                    : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+                {tab.badge ? (
+                  <span
+                    className="rounded-full px-1.5 py-[1px] text-[9.5px] font-mono font-semibold"
+                    style={{ backgroundColor: 'var(--fp-amber-soft)', color: 'var(--fp-amber)' }}
+                  >
+                    {tab.badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
       {/* Main Content */}
