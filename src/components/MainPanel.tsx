@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Coffee,
   Compass,
+  LayoutGrid,
   ListTodo,
   Lock,
   Minimize2,
@@ -88,6 +89,9 @@ const QuickGuideModal = React.lazy(() =>
 );
 const ExitRitualModal = React.lazy(() =>
   import('./ExitRitualModal').then((m) => ({ default: m.ExitRitualModal })),
+);
+const FullscreenWorkbench = React.lazy(() =>
+  import('./FullscreenWorkbench').then((m) => ({ default: m.FullscreenWorkbench })),
 );
 import {
   TimeRangePicker,
@@ -229,6 +233,15 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const settingsBtnRef = useRef<HTMLButtonElement>(null);
   const [showQuickGuide, setShowQuickGuide] = useState(false);
   const [showExitRitual, setShowExitRitual] = useState(false);
+  const [showWorkbench, setShowWorkbench] = useState(false);
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('floatplan-workbench-toggle', { detail: { open: showWorkbench } }));
+    return () => {
+      if (showWorkbench) {
+        window.dispatchEvent(new CustomEvent('floatplan-workbench-toggle', { detail: { open: false } }));
+      }
+    };
+  }, [showWorkbench]);
   const [showAmbientPopover, setShowAmbientPopover] = useState(false);
   const [ambientState, setAmbientState] = useState<AmbientSoundState>(() => ambientSound.getState());
   useEffect(() => ambientSound.subscribe(setAmbientState), []);
@@ -456,7 +469,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   );
 
   useEffect(() => {
-    if (activeView !== 'trajectory' && activeView !== 'calendar') return;
+    if (activeView !== 'trajectory' && activeView !== 'calendar' && !showWorkbench) return;
     let cancelled = false;
     void api.getHistoryTasks(30).then((items) => {
       if (cancelled) return;
@@ -465,7 +478,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeView, dataVersion, todayTasks, rolloverTasks, upcomingTasks]);
+  }, [activeView, showWorkbench, dataVersion, todayTasks, rolloverTasks, upcomingTasks]);
 
   const trajectoryTasks = useMemo(() => {
     const byId = new Map<string, Task>();
@@ -1246,6 +1259,16 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   style={{ backgroundColor: 'var(--fp-emerald)' }}
                 />
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowWorkbench((v) => !v)}
+              className={`fp-btn-icon ${showWorkbench ? 'fp-btn-icon-accent' : ''}`}
+              title={isZh ? '展开全屏工作台（周规划 / AI 小队 / 复盘）' : 'Open Fullscreen Workbench (Weekly / AI / Review)'}
+              aria-label={isZh ? '展开全屏工作台' : 'Open Fullscreen Workbench'}
+              aria-expanded={showWorkbench}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
             </button>
             <button
               ref={settingsBtnRef}
@@ -2872,6 +2895,27 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 await onToggleFocus(created.id);
               }
             }}
+          />
+        </React.Suspense>
+      )}
+      {showWorkbench && (
+        <React.Suspense fallback={null}>
+          <FullscreenWorkbench
+            logicalToday={logicalToday}
+            todayTasks={todayTasks}
+            upcomingTasks={upcomingTasks}
+            historyTasks={historyTasks}
+            todayFocusedSec={todayFocusedSec}
+            settings={settings}
+            locale={locale}
+            onCloseToPanel={() => setShowWorkbench(false)}
+            onCollapseToCapsule={() => {
+              setShowWorkbench(false);
+              onCollapseCapsule();
+            }}
+            onRefresh={onRefresh}
+            onToggleFocus={onToggleFocus}
+            onJumpToSource={onJumpToSource}
           />
         </React.Suspense>
       )}

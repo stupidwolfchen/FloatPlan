@@ -3765,81 +3765,121 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
       {quickSwitchOpen && (
         <div className="mt-1 min-h-0 flex-1 max-h-[336px] overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
-          {capsuleTimelineEnabled && dayTimeline.miniSchedule.length > 0 && (
-            <div className="shrink-0 space-y-1 pb-1.5" style={{ borderBottom: '1px solid var(--fp-border)' }}>
-              <div
-                className="flex items-center justify-between text-[10.5px] px-1 shrink-0"
-                style={{ color: 'var(--fp-text-3)' }}
-              >
-                <span>
-                  {isZh
-                    ? `今日迷你日程 (${dayTimeline.startLabel}–${dayTimeline.endLabel})`
-                    : `Today's Schedule (${dayTimeline.startLabel}–${dayTimeline.endLabel})`}
-                </span>
-                <span className="font-mono tabular-nums">
-                  {dayTimeline.miniSchedule.filter((i) => i.status === 'completed').length}/
-                  {dayTimeline.miniSchedule.length}
-                </span>
-              </div>
-              <div className="max-h-[112px] overflow-y-auto fp-scroll space-y-0.5 pr-0.5">
-                {dayTimeline.miniSchedule.map((item) => {
-                  const isDone = item.status === 'completed';
-                  return (
-                    <button
-                      key={`ms-${item.taskId}`}
-                      type="button"
-                      disabled={isDone}
-                      onClick={() => {
-                        const target = (todayAllTasks ?? [...focusedTasks, ...todayPendingTasks]).find(
-                          (t) => t.id === item.taskId,
-                        );
-                        if (target && !isDone) {
-                          startFocusOnTask(target);
-                          setQuickSwitchOpen(false);
-                        }
-                      }}
-                      className={`w-full flex items-center justify-between gap-1.5 rounded-lg px-1.5 py-0.5 text-[10.5px] text-left transition-colors ${
-                        item.isFocused
-                          ? 'bg-[var(--fp-accent-soft)]'
-                          : isDone
-                            ? 'opacity-50 cursor-default'
-                            : 'hover:bg-[var(--fp-card-subtle)]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          className="shrink-0 font-mono text-[9.5px] tabular-nums w-[32px]"
-                          style={{ color: item.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
-                        >
-                          {item.timeLabel ?? (isZh ? '未定时' : 'Flex')}
-                        </span>
-                        <span
-                          className={`truncate ${isDone ? 'line-through' : item.isFocused ? 'font-semibold' : ''}`}
-                          style={{ color: 'var(--fp-text)' }}
-                          title={item.title}
-                        >
-                          {item.title}
-                        </span>
-                      </div>
+          {capsuleTimelineEnabled && dayTimeline.miniSchedule.length > 0 && (() => {
+            const timedItems = dayTimeline.miniSchedule.filter((i) => i.timeLabel !== null);
+            const flexItems = dayTimeline.miniSchedule.filter((i) => i.timeLabel === null);
+            const renderRow = (item: (typeof dayTimeline.miniSchedule)[number], isFlex: boolean) => {
+              const isDone = item.status === 'completed';
+              return (
+                <button
+                  key={`ms-${item.taskId}`}
+                  type="button"
+                  disabled={isDone}
+                  onClick={() => {
+                    const target = (todayAllTasks ?? [...focusedTasks, ...todayPendingTasks]).find(
+                      (t) => t.id === item.taskId,
+                    );
+                    if (target && !isDone) {
+                      startFocusOnTask(target);
+                      setQuickSwitchOpen(false);
+                    }
+                  }}
+                  className={`w-full flex items-center justify-between gap-1.5 rounded-lg px-1.5 py-0.5 text-[10.5px] text-left transition-colors ${
+                    item.isFocused
+                      ? 'bg-[var(--fp-accent-soft)]'
+                      : isDone
+                        ? 'opacity-50 cursor-default'
+                        : 'hover:bg-[var(--fp-card-subtle)] cursor-pointer'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {isFlex ? (
                       <span
-                        className="shrink-0 text-[9px] font-mono px-1 rounded"
+                        className="shrink-0 w-1.5 h-1.5 rounded-full ml-1"
                         style={{
-                          color:
-                            item.priority === 'P0'
-                              ? 'var(--fp-rose)'
-                              : item.priority === 'P1'
-                                ? 'var(--fp-amber)'
-                                : 'var(--fp-text-3)',
+                          backgroundColor: item.isFocused
+                            ? 'var(--fp-accent)'
+                            : isDone
+                              ? 'var(--fp-emerald)'
+                              : 'var(--fp-text-3)',
                         }}
+                      />
+                    ) : (
+                      <span
+                        className="shrink-0 font-mono text-[9.5px] tabular-nums w-[32px]"
+                        style={{ color: item.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
                       >
-                        {item.priority}
+                        {item.timeLabel}
                       </span>
-                    </button>
-                  );
-                })}
+                    )}
+                    <span
+                      className={`truncate ${isDone ? 'line-through' : item.isFocused ? 'font-semibold' : ''}`}
+                      style={{ color: 'var(--fp-text)' }}
+                      title={item.title}
+                    >
+                      {item.title}
+                    </span>
+                  </div>
+                  <span
+                    className="shrink-0 text-[9px] font-mono px-1 rounded"
+                    style={{
+                      color:
+                        item.priority === 'P0'
+                          ? 'var(--fp-rose)'
+                          : item.priority === 'P1'
+                            ? 'var(--fp-amber)'
+                            : 'var(--fp-text-3)',
+                    }}
+                  >
+                    {item.priority}
+                  </span>
+                </button>
+              );
+            };
+            return (
+              <div className="shrink-0 space-y-1.5 pb-1.5" style={{ borderBottom: '1px solid var(--fp-border)' }}>
+                {timedItems.length > 0 && (
+                  <div className="space-y-1">
+                    <div
+                      className="flex items-center justify-between text-[10.5px] px-1 shrink-0"
+                      style={{ color: 'var(--fp-text-3)' }}
+                    >
+                      <span>
+                        {isZh
+                          ? `今日迷你日程 (${dayTimeline.startLabel}–${dayTimeline.endLabel})`
+                          : `Today's Schedule (${dayTimeline.startLabel}–${dayTimeline.endLabel})`}
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        {timedItems.filter((i) => i.status === 'completed').length}/{timedItems.length}
+                      </span>
+                    </div>
+                    <div className="max-h-[96px] overflow-y-auto fp-scroll space-y-0.5 pr-0.5">
+                      {timedItems.map((item) => renderRow(item, false))}
+                    </div>
+                  </div>
+                )}
+                {flexItems.length > 0 && (
+                  <div
+                    className="space-y-1"
+                    style={timedItems.length > 0 ? { borderTop: '1px dashed var(--fp-border)', paddingTop: '4px' } : undefined}
+                  >
+                    <div
+                      className="flex items-center justify-between text-[10px] px-1 shrink-0"
+                      style={{ color: 'var(--fp-text-3)' }}
+                    >
+                      <span>{isZh ? '随时 · 待安排' : 'Anytime · Flexible'}</span>
+                      <span className="font-mono tabular-nums">
+                        {flexItems.filter((i) => i.status === 'completed').length}/{flexItems.length}
+                      </span>
+                    </div>
+                    <div className="max-h-[76px] overflow-y-auto fp-scroll space-y-0.5 pr-0.5">
+                      {flexItems.map((item) => renderRow(item, true))}
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
           {primaryTask.subtasks.length > 0 && (
             <div className="shrink-0 space-y-1 pb-1.5" style={{ borderBottom: '1px solid var(--fp-border)' }}>
               <div
