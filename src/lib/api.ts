@@ -870,12 +870,14 @@ const rawApi = {
     topExtra: number,
     bottomExtra: number,
     width?: number,
+    baseHeightOverride?: number,
   ): Promise<'top' | 'bottom'> {
     if (isTauriEnv()) {
       const res = await invokeTauri<string>('set_capsule_layout', {
         width: width ?? null,
         topExtra,
         bottomExtra,
+        baseHeightOverride: baseHeightOverride ?? null,
       });
       return res === 'bottom' ? 'bottom' : 'top';
     }
@@ -923,6 +925,12 @@ const rawApi = {
   async setQuickCaptureExpanded(expanded: boolean): Promise<void> {
     if (isTauriEnv()) {
       return invokeTauri<void>('set_quick_capture_expanded', { expanded });
+    }
+  },
+
+  async setQuickCaptureHeight(height: number): Promise<void> {
+    if (isTauriEnv()) {
+      return invokeTauri<void>('set_quick_capture_height', { height });
     }
   },
 

@@ -16,6 +16,8 @@ pub const MIN_CAPSULE_WIDTH: f64 = 210.0;
 pub const MAX_CAPSULE_WIDTH: f64 = 420.0;
 pub const QUICK_CAPTURE_WIDTH: f64 = 540.0;
 pub const QUICK_CAPTURE_HEIGHT: f64 = 196.0;
+pub const QUICK_CAPTURE_MIN_HEIGHT: f64 = 164.0;
+pub const QUICK_CAPTURE_MAX_HEIGHT: f64 = 520.0;
 pub const QUICK_CAPTURE_EXPANDED_HEIGHT: f64 = 310.0;
 pub const REMINDER_POPUP_WIDTH: f64 = 348.0;
 pub const REMINDER_POPUP_HEIGHT: f64 = 54.0;
@@ -515,14 +517,31 @@ fn refresh_macos_window_frame(
                 return;
             }
         }
-        let _ = win_clone.set_size(LogicalSize::new(w, h));
         mark_programmatic_move(220);
-        let _ = win_clone.set_position(LogicalPosition::new(cx, cy));
+        let mut applied_atomic = false;
         if let Ok(raw_ptr) = win_clone.ns_window() {
             let ptr = raw_ptr as *mut NSWindow;
             if !ptr.is_null() {
                 unsafe {
                     let ns_win: &NSWindow = &*ptr;
+                    let scale = win_clone.scale_factor().unwrap_or(1.0);
+                    if let Ok(cur_pos) = win_clone.outer_position() {
+                        let cur_x = cur_pos.x as f64 / scale;
+                        let cur_y = cur_pos.y as f64 / scale;
+                        let mut frame = ns_win.frame();
+                        // Cocoa origin is bottom-left; keep top edge aligned with logical (cx, cy).
+                        let top_edge_cocoa = frame.origin.y + frame.size.height;
+                        frame.origin.x += cx - cur_x;
+                        frame.origin.y = top_edge_cocoa - h - (cy - cur_y);
+                        frame.size.width = w;
+                        frame.size.height = h;
+                        ns_win.setFrame_display(frame, true);
+                        applied_atomic = true;
+                    }
+                    if !applied_atomic {
+                        let _ = win_clone.set_size(LogicalSize::new(w, h));
+                        let _ = win_clone.set_position(LogicalPosition::new(cx, cy));
+                    }
                     ns_win.invalidateShadow();
                     ns_win.displayIfNeeded();
                     if win_clone.is_visible().unwrap_or(false) {
@@ -530,6 +549,10 @@ fn refresh_macos_window_frame(
                     }
                 }
             }
+        }
+        if !applied_atomic {
+            let _ = win_clone.set_size(LogicalSize::new(w, h));
+            let _ = win_clone.set_position(LogicalPosition::new(cx, cy));
         }
     });
 }
@@ -970,6 +993,7 @@ pub fn set_capsule_layout_window(
     width: Option<f64>,
     top_extra: f64,
     bottom_extra: f64,
+    base_height_override: Option<f64>,
 ) -> Result<String, String> {
     let is_collapsed = app
         .try_state::<CapsuleCollapsedState>()
@@ -988,13 +1012,16 @@ pub fn set_capsule_layout_window(
     if settings.window_mode != "capsule" {
         return Ok("top".to_string());
     }
-    let (base_w, base_h) = capsule_dimensions(&settings.capsule_size);
+    let (base_w, preset_h) = capsule_dimensions(&settings.capsule_size);
+    let base_h = base_height_override
+        .map(|h| h.clamp(12.0, 64.0))
+        .unwrap_or(preset_h);
     // Strictly lock capsule width to the canonical size preset so double-click, hover,
     // or transient popovers never shrink or shift capsule width across platforms.
     let _ = width;
     let clamped_w = base_w.clamp(MIN_CAPSULE_WIDTH, MAX_CAPSULE_WIDTH);
     let t_extra = top_extra.clamp(0.0, 128.0);
-    let b_extra = bottom_extra.clamp(0.0, 360.0);
+    let b_extra = bottom_extra.clamp(0.0, 420.0);
 
     let last_top = app
         .try_state::<CapsuleLayoutState>()
@@ -1076,10 +1103,17 @@ pub fn set_capsule_layout_window(
     if !same_frame {
         let frame_epoch = next_main_window_frame_epoch();
         mark_programmatic_move(240);
-        win.set_size(LogicalSize::new(clamped_w, win_h))
-            .map_err(|e| format!("set_capsule_layout size: {e}"))?;
-        let _ = win.set_position(LogicalPosition::new(cx, cy));
-        refresh_macos_window_frame(&win, clamped_w, win_h, cx, cy, Some(frame_epoch));
+        #[cfg(target_os = "macos")]
+        {
+            refresh_macos_window_frame(&win, clamped_w, win_h, cx, cy, Some(frame_epoch));
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            win.set_size(LogicalSize::new(clamped_w, win_h))
+                .map_err(|e| format!("set_capsule_layout size: {e}"))?;
+            let _ = win.set_position(LogicalPosition::new(cx, cy));
+            let _ = frame_epoch;
+        }
     }
 
     if let Some(layout_state) = app.try_state::<CapsuleLayoutState>() {
@@ -1197,16 +1231,71 @@ pub fn toggle_quick_capture_window(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-pub fn set_quick_capture_expanded_window(app: &AppHandle, expanded: bool) -> Result<(), String> {
-    if let Some(win) = app.get_webview_window("quick-capture") {
-        let target_h = if expanded {
-            QUICK_CAPTURE_EXPANDED_HEIGHT
-        } else {
-            QUICK_CAPTURE_HEIGHT
-        };
+pub fn set_quick_capture_height_window(app: &AppHandle, height: f64) -> Result<(), String> {
+    let Some(win) = app.get_webview_window("quick-capture") else {
+        return Ok(());
+    };
+    let bounds = primary_logical_bounds(&win);
+    let max_h = QUICK_CAPTURE_MAX_HEIGHT.min((bounds.3 - 96.0).max(QUICK_CAPTURE_MIN_HEIGHT));
+    let target_h = height.clamp(QUICK_CAPTURE_MIN_HEIGHT, max_h);
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let cur_h = win
+        .outer_size()
+        .map(|s| s.height as f64 / scale)
+        .unwrap_or(QUICK_CAPTURE_HEIGHT);
+    if (cur_h - target_h).abs() <= 1.0 {
+        return Ok(());
+    }
+    let cur_pos = win.outer_position().ok().map(|p| (p.x as f64 / scale, p.y as f64 / scale));
+    let bottom_limit = bounds.1 + bounds.3 - 24.0;
+    let clamped_pos = cur_pos.and_then(|(x, y)| {
+        if y + target_h > bottom_limit {
+            let next_y = (bottom_limit - target_h).max(bounds.1 + 28.0);
+            if (next_y - y).abs() > 1.0 {
+                return Some((x, next_y));
+            }
+        }
+        None
+    });
+
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::NSWindow;
+        let win_clone = win.clone();
+        let _ = win.run_on_main_thread(move || {
+            let _ = win_clone.set_size(LogicalSize::new(QUICK_CAPTURE_WIDTH, target_h));
+            if let Some((nx, ny)) = clamped_pos {
+                let _ = win_clone.set_position(LogicalPosition::new(nx, ny));
+            }
+            if let Ok(raw_ptr) = win_clone.ns_window() {
+                let ptr = raw_ptr as *mut NSWindow;
+                if !ptr.is_null() {
+                    unsafe {
+                        let ns_win: &NSWindow = &*ptr;
+                        ns_win.invalidateShadow();
+                        ns_win.displayIfNeeded();
+                    }
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
         let _ = win.set_size(LogicalSize::new(QUICK_CAPTURE_WIDTH, target_h));
+        if let Some((nx, ny)) = clamped_pos {
+            let _ = win.set_position(LogicalPosition::new(nx, ny));
+        }
     }
     Ok(())
+}
+
+pub fn set_quick_capture_expanded_window(app: &AppHandle, expanded: bool) -> Result<(), String> {
+    let target_h = if expanded {
+        QUICK_CAPTURE_EXPANDED_HEIGHT
+    } else {
+        QUICK_CAPTURE_HEIGHT
+    };
+    set_quick_capture_height_window(app, target_h)
 }
 
 pub fn hide_quick_capture_window(app: &AppHandle) -> Result<(), String> {

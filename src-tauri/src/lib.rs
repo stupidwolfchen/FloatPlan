@@ -35,7 +35,7 @@ use window::{
     hide_quick_capture_window, hide_reminder_popup_window, reposition_reminder_popup_if_visible,
     reset_panel_size_window, save_current_window_geometry, save_reminder_popup_position_window,
     set_capsule_collapsed_window, set_capsule_layout_window, set_click_through_mode,
-    set_quick_capture_expanded_window, show_capsule_preview_window, show_reminder_popup_window,
+    set_quick_capture_expanded_window, set_quick_capture_height_window, show_capsule_preview_window, show_reminder_popup_window,
     toggle_quick_capture_window, CapsuleCollapsedState, CapsuleLayoutState, CapsulePreviewPayload,
     CapsulePreviewState, ClickThroughState, PassiveEdgePeekState, ReminderPopupActionEvent,
     ReminderPopupPayload,
@@ -395,9 +395,10 @@ fn set_capsule_layout(
     width: Option<f64>,
     top_extra: f64,
     bottom_extra: f64,
+    base_height_override: Option<f64>,
 ) -> Result<String, String> {
     let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-    set_capsule_layout_window(&app, &db, width, top_extra, bottom_extra)
+    set_capsule_layout_window(&app, &db, width, top_extra, bottom_extra, base_height_override)
 }
 
 #[tauri::command]
@@ -488,6 +489,11 @@ fn hide_quick_capture(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn set_quick_capture_expanded(app: AppHandle, expanded: bool) -> Result<(), String> {
     set_quick_capture_expanded_window(&app, expanded)
+}
+
+#[tauri::command]
+fn set_quick_capture_height(app: AppHandle, height: f64) -> Result<(), String> {
+    set_quick_capture_height_window(&app, height)
 }
 
 #[tauri::command]
@@ -1617,6 +1623,7 @@ pub fn run() {
             toggle_quick_capture,
             hide_quick_capture,
             set_quick_capture_expanded,
+            set_quick_capture_height,
             show_reminder_popup,
             get_reminder_popup,
             hide_reminder_popup,
