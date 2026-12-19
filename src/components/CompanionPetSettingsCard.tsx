@@ -357,8 +357,8 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
             </div>
           </div>
 
-          {/* 3-tier Size + Custom Nickname */}
-          <div className="grid grid-cols-2 gap-2 pt-0.5">
+          {/* 3-tier Size + Full-Width Custom Nickname (#89) */}
+          <div className="space-y-2 pt-0.5">
             <div className="space-y-1">
               <div className="text-[10.5px] text-[var(--fp-text-3)]">
                 {isZh ? '萌宠大小' : 'Pet Size'}
@@ -407,7 +407,7 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
                 value={activePetCustomName}
                 onChange={(e) => setPrefs(savePetCustomName(activeVariant, e.target.value))}
                 placeholder={getPetDisplayName(activeVariant, locale)}
-                className="w-full rounded-md px-2 py-1 text-[11px] bg-[var(--fp-card-subtle)] border border-[var(--fp-border)] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:outline-none focus:border-[var(--fp-accent)]"
+                className="w-full rounded-md px-2.5 py-1.5 text-[11.5px] bg-[var(--fp-card-subtle)] border border-[var(--fp-border)] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:outline-none focus:border-[var(--fp-accent)]"
               />
             </div>
           </div>
