@@ -2990,6 +2990,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               onCollapseCapsule();
             }}
             onRefresh={onRefresh}
+            onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
             onToggleFocus={onToggleFocus}
             onJumpToSource={onJumpToSource}
           />

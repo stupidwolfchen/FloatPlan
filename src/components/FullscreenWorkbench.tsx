@@ -1,14 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Cpu,
   Minimize2,
   PanelLeft,
   Play,
+  Plus,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
@@ -25,9 +29,12 @@ import {
   sortAiSquadSessions,
   type AiSquadSession,
 } from '../lib/aiSquad';
-import { getProjectedRecurringTasksForDate } from '../lib/recurrence';
-import { formatDueTime, sortTasks } from '../lib/sorting';
+import { useImeGuard } from '../lib/ime';
+import { parseQuickCaptureInput } from '../lib/nlp';
+import { shiftTaskTimestampsToDate } from '../lib/recurrence';
+import { formatDueTime } from '../lib/sorting';
 import type { ShareDayBucket, ShareHighlightItem, TrajectoryShareData } from '../lib/trajectoryShareCard';
+import { addDaysYmd, buildWeeklyPlanDays, formatHoursCompact } from '../lib/weeklyPlan';
 import { formatFocusedDuration, SproutBadge } from './VisualFeedback';
 import { PRIORITY_BADGE } from './panel/TaskCard';
 import { TrajectoryShareModal } from './panel/TrajectoryShareModal';
@@ -47,22 +54,8 @@ interface FullscreenWorkbenchProps {
   onCollapseToCapsule: () => void;
   onRefresh: () => Promise<void>;
   onToggleFocus: (taskId: string) => Promise<void>;
+  onToggleComplete: (task: Task) => void;
   onJumpToSource: (taskId: string) => Promise<void>;
-}
-
-function addDaysYmd(baseYmd: string, delta: number): string {
-  const [y, m, d] = baseYmd.split('-').map(Number);
-  const dt = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
-  dt.setDate(dt.getDate() + delta);
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-}
-
-function getMondayOfWeek(ymd: string): string {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const dt = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
-  const day = dt.getDay(); // 0=Sun..6=Sat
-  const offsetToMon = day === 0 ? -6 : 1 - day;
-  return addDaysYmd(ymd, offsetToMon);
 }
 
 const WEEKDAY_ZH = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -128,30 +121,84 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
   onCollapseToCapsule,
   onRefresh,
   onToggleFocus,
+  onToggleComplete,
   onJumpToSource,
 }) => {
   const isZh = locale === 'zh-CN';
   const [activeTab, setActiveTab] = useState<WorkbenchTab>(initialTab);
+  const [weekOffset, setWeekOffset] = useState(0);
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
   const [dropDate, setDropDate] = useState<string | null>(null);
   const [rescheduleToast, setRescheduleToast] = useState<string | null>(null);
+  const [addingDate, setAddingDate] = useState<string | null>(null);
+  const [inlineTitle, setInlineTitle] = useState('');
+  const [isAdding, setIsAdding] = useState(false);
+  const [rescheduleTaskId, setRescheduleTaskId] = useState<string | null>(null);
+  const [expandedDoneDates, setExpandedDoneDates] = useState<Set<string>>(() => new Set());
+  const [highlightedDate, setHighlightedDate] = useState<string | null>(null);
   const [aiSessions, setAiSessions] = useState<AiSquadSession[]>([]);
   const [approvedDemoIds, setApprovedDemoIds] = useState<Set<string>>(new Set());
   const [shareOpen, setShareOpen] = useState(false);
   const [selectedReviewDate, setSelectedReviewDate] = useState<string>(logicalToday);
 
-  // Esc collapses directly to Focus Capsule (#99), unless Share Modal is open
+  const dayRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const inlineInputRef = useRef<HTMLInputElement | null>(null);
+  const hasAutoScrolledRef = useRef(false);
+  const { imeInputProps, isImeEvent } = useImeGuard();
+
+  // Esc collapses directly to Focus Capsule (#99), unless Share Modal or an inline weekly action is open
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (shareOpen) return;
+      if (rescheduleTaskId) {
+        e.preventDefault();
+        e.stopPropagation();
+        setRescheduleTaskId(null);
+        return;
+      }
+      if (addingDate) {
+        e.preventDefault();
+        e.stopPropagation();
+        setAddingDate(null);
+        setInlineTitle('');
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       onCollapseToCapsule();
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [shareOpen, onCollapseToCapsule]);
+  }, [shareOpen, rescheduleTaskId, addingDate, onCollapseToCapsule]);
+
+  useEffect(() => {
+    if (!rescheduleTaskId) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-reschedule-popover]')) return;
+      setRescheduleTaskId(null);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, [rescheduleTaskId]);
+
+  useEffect(() => {
+    if (addingDate) {
+      requestAnimationFrame(() => inlineInputRef.current?.focus());
+    }
+  }, [addingDate]);
+
+  useEffect(() => {
+    if (activeTab !== 'weekly' || weekOffset !== 0 || hasAutoScrolledRef.current) return;
+    const el = dayRefs.current[logicalToday];
+    if (el) {
+      hasAutoScrolledRef.current = true;
+      requestAnimationFrame(() => {
+        el.scrollIntoView({ block: 'start', behavior: 'auto' });
+      });
+    }
+  }, [activeTab, weekOffset, logicalToday]);
 
   // Pull live AI Squad sessions in Tauri, or provide interactive demo squad in Web Demo
   useEffect(() => {
@@ -188,35 +235,62 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
   }, [historyTasks, upcomingTasks, todayTasks]);
 
   // Tab 1: 7-day Monday-Sunday week model
-  const weekDays = useMemo(() => {
-    const mon = getMondayOfWeek(logicalToday);
-    return Array.from({ length: 7 }, (_, idx) => {
-      const dateStr = addDaysYmd(mon, idx);
-      const [y, m, d] = dateStr.split('-').map(Number);
-      const dt = new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
-      const wd = dt.getDay();
-      const realTasks = sortTasks(
-        allTasks.filter((t) => t.scheduledDate === dateStr),
-        settings.sortMode,
+  const weeklyModel = useMemo(
+    () =>
+      buildWeeklyPlanDays({
+        logicalToday,
+        weekOffset,
+        tasks: allTasks,
+        sortMode: settings.sortMode,
+        dailyCapacityMin: settings.dailyCapacityMin,
+        locale,
+      }),
+    [logicalToday, weekOffset, allTasks, settings.sortMode, settings.dailyCapacityMin, locale],
+  );
+
+  const showToast = (msg: string) => {
+    setRescheduleToast(msg);
+    window.setTimeout(() => {
+      setRescheduleToast((prev) => (prev === msg ? null : prev));
+    }, 2200);
+  };
+
+  const scrollToDay = (dateStr: string) => {
+    const el = dayRefs.current[dateStr];
+    if (!el) return;
+    el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    setHighlightedDate(dateStr);
+    window.setTimeout(() => {
+      setHighlightedDate((prev) => (prev === dateStr ? null : prev));
+    }, 1100);
+  };
+
+  const handleMoveTaskToDate = async (task: Task, targetDate: string) => {
+    if (task.scheduledDate === targetDate) {
+      setRescheduleTaskId(null);
+      return;
+    }
+    try {
+      const shifted =
+        task.startAt || task.dueAt
+          ? shiftTaskTimestampsToDate(task.startAt, task.dueAt, task.scheduledDate, targetDate)
+          : {};
+      await api.updateTask({
+        id: task.id,
+        scheduledDate: targetDate,
+        ...shifted,
+      });
+      setRescheduleTaskId(null);
+      await onRefresh();
+      showToast(
+        isZh
+          ? `已将「${task.title}」移至 ${targetDate.slice(5)}`
+          : `Moved "${task.title}" to ${targetDate.slice(5)}`,
       );
-      const projectedTasks = getProjectedRecurringTasksForDate(allTasks, dateStr);
-      const scheduledMin = realTasks.reduce(
-        (sum, t) => sum + (t.estimatedMin && t.estimatedMin > 0 ? t.estimatedMin : 30),
-        0,
-      );
-      const loadRatio = Math.min(1, scheduledMin / Math.max(60, settings.dailyCapacityMin || 480));
-      return {
-        dateStr,
-        mmdd: dateStr.slice(5),
-        weekdayLabel: isZh ? WEEKDAY_ZH[wd] : WEEKDAY_EN[wd],
-        isToday: dateStr === logicalToday,
-        realTasks,
-        projectedTasks,
-        scheduledMin,
-        loadRatio,
-      };
-    });
-  }, [logicalToday, allTasks, settings.sortMode, settings.dailyCapacityMin, isZh]);
+    } catch {
+      // ignore
+    }
+  };
 
   const handleDropToDate = async (targetDate: string) => {
     const taskId = dragTaskId;
@@ -224,19 +298,52 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
     setDropDate(null);
     if (!taskId) return;
     const task = allTasks.find((t) => t.id === taskId);
-    if (!task || task.scheduledDate === targetDate) return;
+    if (!task) return;
+    await handleMoveTaskToDate(task, targetDate);
+  };
+
+  const handleInlineAddTask = async (targetDate: string) => {
+    const raw = inlineTitle.trim();
+    if (!raw || isAdding) return;
+    setIsAdding(true);
     try {
-      await api.updateTask({ id: task.id, scheduledDate: targetDate });
-      await onRefresh();
-      setRescheduleToast(
-        isZh
-          ? `已将「${task.title}」排期调整至 ${targetDate.slice(5)}`
-          : `Moved "${task.title}" to ${targetDate.slice(5)}`,
+      const parsed = parseQuickCaptureInput(
+        raw,
+        new Date(),
+        settings.rolloverHour ?? 4,
+        locale,
       );
-      window.setTimeout(() => setRescheduleToast(null), 2200);
+      const finalTitle = parsed.title.trim() || raw;
+      const shifted =
+        parsed.startAt || parsed.dueAt
+          ? shiftTaskTimestampsToDate(parsed.startAt, parsed.dueAt, parsed.scheduledDate, targetDate)
+          : null;
+      await api.createTask({
+        title: finalTitle,
+        priority: parsed.priority,
+        estimatedMin: parsed.estimatedMin ?? undefined,
+        startAt: shifted?.startAt ?? undefined,
+        dueAt: shifted?.dueAt ?? undefined,
+        scheduledDate: targetDate,
+        recurrence: parsed.recurrence ?? undefined,
+      });
+      setInlineTitle('');
+      setAddingDate(null);
+      await onRefresh();
     } catch {
       // ignore
+    } finally {
+      setIsAdding(false);
     }
+  };
+
+  const toggleExpandedDone = (dateStr: string) => {
+    setExpandedDoneDates((prev) => {
+      const next = new Set(prev);
+      if (next.has(dateStr)) next.delete(dateStr);
+      else next.add(dateStr);
+      return next;
+    });
   };
 
   // Tab 3: Weekly Review stats & 7-day bar chart (ending today)
@@ -373,7 +480,7 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
           <SproutBadge size={14} />
           <div className="leading-tight min-w-0">
             <h2 className="font-display text-[13.5px] font-semibold text-[var(--fp-text)] truncate">
-              {isZh ? '全屏规划工作台' : 'Planning Workbench'}
+              {isZh ? '规划工作台' : 'Planning Workbench'}
             </h2>
             <p className="text-[10px] text-[var(--fp-text-3)] hidden md:block">
               {isZh ? '平时贴边安静，规划时展开全屏' : 'Quiet on the edge, expansive when planning'}
@@ -446,26 +553,169 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
       <main className="flex-1 min-h-0 overflow-y-auto fp-scroll p-4">
         {/* TAB 1: WEEKLY PLAN */}
         {activeTab === 'weekly' && (
-          <div className="space-y-3 h-full flex flex-col">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="text-[11.5px] text-[var(--fp-text-2)]">
-                {isZh
-                  ? '拖拽任意任务卡片到其他日期列即可调整排期；点击 ▶ 直接开始专注'
-                  : 'Drag any task card to another day column to reschedule; click ▶ to focus'}
+          <div className="space-y-2.5">
+            {/* Sticky Week Switcher + 7-Day Load Strip */}
+            <div
+              className="sticky top-0 z-20 -mx-4 -mt-4 px-4 pt-2.5 pb-2.5 border-b backdrop-blur-md space-y-2"
+              style={{
+                backgroundColor: 'rgb(var(--fp-surface-rgb) / 0.92)',
+                borderColor: 'var(--fp-border)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setWeekOffset((w) => w - 1)}
+                    className="p-1 rounded-lg border hover:bg-[var(--fp-card-hover)] transition-colors"
+                    style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-2)' }}
+                    title={isZh ? '上一周' : 'Previous week'}
+                    aria-label={isZh ? '上一周' : 'Previous week'}
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="px-1.5 text-[12px] font-semibold font-mono text-[var(--fp-text)] whitespace-nowrap">
+                    {weeklyModel.rangeLabel}
+                  </span>
+                  <span className="text-[11px] font-medium text-[var(--fp-text-2)] whitespace-nowrap">
+                    {weekOffset === 0
+                      ? isZh
+                        ? '· 本周'
+                        : '· This week'
+                      : weekOffset === 1
+                        ? isZh
+                          ? '· 下周'
+                          : '· Next week'
+                        : weekOffset === -1
+                          ? isZh
+                            ? '· 上周'
+                            : '· Last week'
+                          : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setWeekOffset((w) => w + 1)}
+                    className="p-1 rounded-lg border hover:bg-[var(--fp-card-hover)] transition-colors"
+                    style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-2)' }}
+                    title={isZh ? '下一周' : 'Next week'}
+                    aria-label={isZh ? '下一周' : 'Next week'}
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                  {weekOffset !== 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setWeekOffset(0)}
+                      className="ml-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-colors"
+                      style={{
+                        backgroundColor: 'var(--fp-accent-soft)',
+                        color: 'var(--fp-accent)',
+                      }}
+                    >
+                      {isZh ? '本周' : 'Today'}
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0 text-[10.5px] font-mono text-[var(--fp-text-3)]">
+                  <span>
+                    {isZh
+                      ? `待办 ${weeklyModel.totalPendingCount} · ${formatHoursCompact(weeklyModel.totalPendingMin)}`
+                      : `${weeklyModel.totalPendingCount} left · ${formatHoursCompact(weeklyModel.totalPendingMin)}`}
+                  </span>
+                </div>
               </div>
+
+              {/* 7-day mini load strip (click to jump, drag to reschedule) */}
+              <div className="grid grid-cols-7 gap-1">
+                {weeklyModel.days.map((col) => {
+                  const loadColor =
+                    col.loadRatio >= 0.9
+                      ? 'var(--fp-rose)'
+                      : col.loadRatio >= 0.65
+                        ? 'var(--fp-amber)'
+                        : 'var(--fp-emerald)';
+                  const isDropTarget = dropDate === col.dateStr;
+                  return (
+                    <button
+                      key={`strip-${col.dateStr}`}
+                      type="button"
+                      onClick={() => scrollToDay(col.dateStr)}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (dropDate !== col.dateStr) setDropDate(col.dateStr);
+                      }}
+                      onDragLeave={() => {
+                        if (dropDate === col.dateStr) setDropDate(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        void handleDropToDate(col.dateStr);
+                      }}
+                      className="flex flex-col items-center rounded-xl border px-1 py-1.5 transition-all"
+                      style={{
+                        backgroundColor: isDropTarget
+                          ? 'var(--fp-accent-soft)'
+                          : col.isToday
+                            ? 'var(--fp-card)'
+                            : 'var(--fp-card-subtle)',
+                        borderColor: isDropTarget
+                          ? 'var(--fp-accent)'
+                          : col.isToday
+                            ? 'var(--fp-accent-border)'
+                            : 'var(--fp-border)',
+                      }}
+                      title={`${col.weekdayLabel} ${col.mmdd} · ${col.pendingTasks.length} ${isZh ? '待办' : 'pending'} (${formatHoursCompact(col.pendingMin)})`}
+                    >
+                      <span
+                        className="text-[9.5px] font-medium leading-none"
+                        style={{ color: col.isToday ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
+                      >
+                        {col.weekdayShort}
+                      </span>
+                      <span
+                        className="mt-1 text-[11px] font-mono font-semibold leading-none"
+                        style={{ color: col.isToday ? 'var(--fp-accent)' : 'var(--fp-text)' }}
+                      >
+                        {col.dayNum}
+                      </span>
+                      <div
+                        className="mt-1.5 h-1 w-full rounded-full overflow-hidden"
+                        style={{ backgroundColor: 'var(--fp-border)' }}
+                      >
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${Math.round(col.loadRatio * 100)}%`,
+                            backgroundColor: loadColor,
+                          }}
+                        />
+                      </div>
+                      <span className="mt-1 text-[9px] font-mono leading-none text-[var(--fp-text-3)]">
+                        {col.pendingTasks.length > 0 ? col.pendingTasks.length : '·'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
               {rescheduleToast && (
-                <span
+                <div
                   className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium fp-surface-enter"
-                  style={{ backgroundColor: 'var(--fp-emerald-soft)', color: 'var(--fp-emerald-text, var(--fp-emerald))' }}
+                  style={{
+                    backgroundColor: 'var(--fp-emerald-soft)',
+                    color: 'var(--fp-emerald-text, var(--fp-emerald))',
+                  }}
                 >
                   <Check className="w-3 h-3" />
                   {rescheduleToast}
-                </span>
+                </div>
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 flex-1 min-h-0">
-              {weekDays.map((col) => {
+            {/* 7-Day Flow */}
+            <div className="space-y-2 pt-0.5">
+              {weeklyModel.days.map((col) => {
                 const loadColor =
                   col.loadRatio >= 0.9
                     ? 'var(--fp-rose)'
@@ -473,9 +723,84 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
                       ? 'var(--fp-amber)'
                       : 'var(--fp-emerald)';
                 const isDropTarget = dropDate === col.dateStr;
+                const isHighlighted = highlightedDate === col.dateStr;
+                const isAddingHere = addingDate === col.dateStr;
+                const isDoneExpanded = expandedDoneDates.has(col.dateStr);
+                const collapseAsEmptyBar = col.isEmptyDay && !isAddingHere && !isDropTarget;
+
+                if (collapseAsEmptyBar) {
+                  return (
+                    <div
+                      key={col.dateStr}
+                      ref={(el) => {
+                        dayRefs.current[col.dateStr] = el;
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (dropDate !== col.dateStr) setDropDate(col.dateStr);
+                      }}
+                      onDragLeave={() => {
+                        if (dropDate === col.dateStr) setDropDate(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        void handleDropToDate(col.dateStr);
+                      }}
+                      className="scroll-mt-[126px] flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition-colors"
+                      style={{
+                        backgroundColor: col.isToday ? 'var(--fp-card)' : 'var(--fp-card-subtle)',
+                        borderColor: isHighlighted
+                          ? 'var(--fp-accent)'
+                          : col.isToday
+                            ? 'var(--fp-accent-border)'
+                            : 'var(--fp-border)',
+                        opacity: col.isPast && !col.isToday ? 0.72 : 1,
+                      }}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="text-[12px] font-semibold"
+                          style={{ color: col.isToday ? 'var(--fp-accent)' : 'var(--fp-text)' }}
+                        >
+                          {col.weekdayLabel}
+                        </span>
+                        <span className="text-[10.5px] font-mono text-[var(--fp-text-3)]">
+                          {col.mmdd}
+                        </span>
+                        {col.isToday && (
+                          <span
+                            className="rounded-full px-1.5 py-[1px] text-[9px] font-semibold"
+                            style={{ backgroundColor: 'var(--fp-accent-soft)', color: 'var(--fp-accent)' }}
+                          >
+                            {isZh ? '今天' : 'Today'}
+                          </span>
+                        )}
+                        <span className="text-[11px] text-[var(--fp-text-3)] truncate">
+                          · {isZh ? '空档留白' : 'Open day'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingDate(col.dateStr);
+                          setInlineTitle('');
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium hover:bg-[var(--fp-card-hover)] transition-colors shrink-0"
+                        style={{ color: 'var(--fp-text-2)' }}
+                      >
+                        <Plus className="w-3 h-3" />
+                        {isZh ? '添加' : 'Add'}
+                      </button>
+                    </div>
+                  );
+                }
+
                 return (
                   <div
                     key={col.dateStr}
+                    ref={(el) => {
+                      dayRefs.current[col.dateStr] = el;
+                    }}
                     onDragOver={(e) => {
                       e.preventDefault();
                       if (dropDate !== col.dateStr) setDropDate(col.dateStr);
@@ -487,24 +812,25 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
                       e.preventDefault();
                       void handleDropToDate(col.dateStr);
                     }}
-                    className="flex flex-col rounded-2xl border p-2.5 min-h-[220px] transition-colors"
+                    className="scroll-mt-[126px] flex flex-col rounded-2xl border p-3 transition-colors"
                     style={{
                       backgroundColor: isDropTarget
                         ? 'var(--fp-accent-soft)'
                         : col.isToday
                           ? 'var(--fp-card)'
                           : 'var(--fp-card-subtle)',
-                      borderColor: isDropTarget
+                      borderColor: isDropTarget || isHighlighted
                         ? 'var(--fp-accent)'
                         : col.isToday
                           ? 'var(--fp-accent-border)'
                           : 'var(--fp-border)',
                     }}
                   >
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                      <div className="flex items-center gap-1.5">
+                    {/* Day Header */}
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <span
-                          className="text-[12px] font-semibold"
+                          className="text-[12.5px] font-semibold"
                           style={{ color: col.isToday ? 'var(--fp-accent)' : 'var(--fp-text)' }}
                         >
                           {col.weekdayLabel}
@@ -512,67 +838,88 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
                         <span className="text-[10.5px] font-mono text-[var(--fp-text-3)]">
                           {col.mmdd}
                         </span>
+                        {col.isToday && (
+                          <span
+                            className="rounded-full px-1.5 py-[1px] text-[9px] font-semibold"
+                            style={{ backgroundColor: 'var(--fp-accent-soft)', color: 'var(--fp-accent)' }}
+                          >
+                            {isZh ? '今天' : 'Today'}
+                          </span>
+                        )}
                       </div>
-                      {col.isToday && (
-                        <span
-                          className="rounded-full px-1.5 py-[1px] text-[9px] font-semibold"
-                          style={{ backgroundColor: 'var(--fp-accent-soft)', color: 'var(--fp-accent)' }}
-                        >
-                          {isZh ? '今天' : 'Today'}
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[10px] font-mono text-[var(--fp-text-3)]">
+                          {col.pendingTasks.length > 0
+                            ? `${col.pendingTasks.length} ${isZh ? '待办' : 'left'} · ${formatHoursCompact(col.pendingMin)}`
+                            : isZh
+                              ? '已清空'
+                              : 'Clear'}
                         </span>
-                      )}
-                    </div>
-
-                    {/* Daily load bar */}
-                    <div className="mb-2 space-y-0.5">
-                      <div className="flex items-center justify-between text-[9.5px] text-[var(--fp-text-3)] font-mono">
-                        <span>{isZh ? '负荷' : 'Load'}</span>
-                        <span>{Math.round(col.scheduledMin / 6) / 10}h</span>
-                      </div>
-                      <div
-                        className="h-1.5 w-full rounded-full overflow-hidden"
-                        style={{ backgroundColor: 'var(--fp-border)' }}
-                      >
-                        <div
-                          className="h-full rounded-full transition-all"
-                          style={{
-                            width: `${Math.round(col.loadRatio * 100)}%`,
-                            backgroundColor: loadColor,
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAddingDate(col.dateStr);
+                            setInlineTitle('');
                           }}
-                        />
+                          className="p-1 rounded-md hover:bg-[var(--fp-card-hover)] transition-colors"
+                          style={{ color: 'var(--fp-text-2)' }}
+                          title={isZh ? '添加任务到这一天' : 'Add task to this day'}
+                          aria-label={isZh ? `添加到 ${col.weekdayLabel}` : `Add to ${col.weekdayLabel}`}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
 
-                    {/* Day tasks */}
-                    <div className="flex-1 space-y-1.5 overflow-y-auto fp-scroll pr-0.5">
-                      {col.realTasks.length === 0 && col.projectedTasks.length === 0 ? (
-                        <div className="py-6 text-center text-[10.5px] text-[var(--fp-text-3)]">
-                          {isZh ? '空档留白' : 'Open day'}
-                        </div>
-                      ) : (
-                        <>
-                          {col.realTasks.map((task) => {
-                            const isDone = task.status === 'completed';
-                            const timeText = formatDueTime(task.startAt ?? task.dueAt);
-                            return (
-                              <div
-                                key={task.id}
-                                draggable={!isDone}
-                                onDragStart={() => setDragTaskId(task.id)}
-                                onDragEnd={() => {
-                                  setDragTaskId(null);
-                                  setDropDate(null);
-                                }}
-                                className={`group rounded-xl border p-2 text-[11.5px] transition-colors ${
-                                  isDone ? 'opacity-55' : 'cursor-grab active:cursor-grabbing hover:border-[var(--fp-accent-border)]'
-                                }`}
-                                style={{
-                                  backgroundColor: 'var(--fp-card)',
-                                  borderColor: task.isFocused ? 'var(--fp-accent-border)' : 'var(--fp-border)',
-                                }}
-                              >
-                                <div className="flex items-start justify-between gap-1">
-                                  <div className="flex items-start gap-1 min-w-0">
+                    {/* Pending-only daily load bar */}
+                    <div
+                      className="mb-2.5 h-1.5 w-full rounded-full overflow-hidden"
+                      style={{ backgroundColor: 'var(--fp-border)' }}
+                    >
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${Math.round(col.loadRatio * 100)}%`,
+                          backgroundColor: loadColor,
+                        }}
+                      />
+                    </div>
+
+                    {/* Pending tasks */}
+                    <div className="space-y-1.5">
+                      {col.pendingTasks.map((task) => {
+                        const timeText = formatDueTime(task.startAt ?? task.dueAt);
+                        const isPopoverOpen = rescheduleTaskId === task.id;
+                        return (
+                          <div
+                            key={task.id}
+                            draggable
+                            onDragStart={() => setDragTaskId(task.id)}
+                            onDragEnd={() => {
+                              setDragTaskId(null);
+                              setDropDate(null);
+                            }}
+                            className="group relative rounded-xl border px-2.5 py-2 text-[12px] cursor-grab active:cursor-grabbing hover:border-[var(--fp-accent-border)] transition-colors"
+                            style={{
+                              backgroundColor: 'var(--fp-card)',
+                              borderColor: task.isFocused ? 'var(--fp-accent-border)' : 'var(--fp-border)',
+                            }}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-start gap-2 min-w-0 flex-1">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleComplete(task);
+                                  }}
+                                  className="mt-[2px] w-4 h-4 rounded-full border shrink-0 flex items-center justify-center hover:border-[var(--fp-emerald)] transition-colors"
+                                  style={{ borderColor: 'var(--fp-border-strong)' }}
+                                  title={isZh ? '标记完成' : 'Mark complete'}
+                                  aria-label={isZh ? `完成：${task.title}` : `Complete: ${task.title}`}
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-start gap-1">
                                     {task.priority === 'P0' && (
                                       <span
                                         className={`shrink-0 mt-[1px] rounded px-1 py-[0.5px] text-[9px] font-mono font-semibold border ${PRIORITY_BADGE.P0}`}
@@ -581,44 +928,221 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
                                       </span>
                                     )}
                                     <span
-                                      className={`font-medium leading-snug break-words ${isDone ? 'line-through' : ''}`}
+                                      className="font-medium leading-snug break-words"
                                       style={{ color: 'var(--fp-text)' }}
                                     >
                                       {task.title}
                                     </span>
                                   </div>
-                                  {!isDone && (
-                                    <button
-                                      type="button"
-                                      onClick={() => void onToggleFocus(task.id)}
-                                      className="opacity-0 group-hover:opacity-100 shrink-0 p-1 rounded-md hover:bg-[var(--fp-accent-soft)] transition-opacity"
-                                      style={{ color: 'var(--fp-accent)' }}
-                                      title={isZh ? '开始专注' : 'Start focus'}
-                                      aria-label={isZh ? `专注：${task.title}` : `Focus: ${task.title}`}
-                                    >
-                                      <Play className="w-2.5 h-2.5" />
-                                    </button>
+                                  {(timeText || task.estimatedMin) && (
+                                    <div className="mt-1 flex items-center gap-1.5 text-[9.5px] font-mono text-[var(--fp-text-3)]">
+                                      {timeText && <span>{timeText}</span>}
+                                      {task.estimatedMin && <span>{task.estimatedMin}m</span>}
+                                    </div>
                                   )}
                                 </div>
-                                {(timeText || task.estimatedMin) && (
-                                  <div className="mt-1 flex items-center gap-1.5 text-[9.5px] font-mono text-[var(--fp-text-3)]">
-                                    {timeText && <span>{timeText}</span>}
-                                    {task.estimatedMin && <span>{task.estimatedMin}m</span>}
-                                  </div>
-                                )}
                               </div>
-                            );
-                          })}
-                          {col.projectedTasks.map((pt) => (
-                            <div
-                              key={`proj-${col.dateStr}-${pt.id}`}
-                              className="rounded-xl border border-dashed p-2 text-[11px] opacity-75"
-                              style={{ borderColor: 'var(--fp-border-strong)', color: 'var(--fp-text-2)' }}
-                            >
-                              <span className="truncate block">↻ {pt.title}</span>
+
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                <button
+                                  type="button"
+                                  data-reschedule-popover
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setRescheduleTaskId((prev) => (prev === task.id ? null : task.id));
+                                  }}
+                                  className={`p-1 rounded-md hover:bg-[var(--fp-card-hover)] transition-opacity ${
+                                    isPopoverOpen
+                                      ? 'opacity-100'
+                                      : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                                  }`}
+                                  style={{ color: 'var(--fp-text-2)' }}
+                                  title={isZh ? '改期' : 'Reschedule'}
+                                  aria-label={isZh ? `改期：${task.title}` : `Reschedule: ${task.title}`}
+                                >
+                                  <CalendarDays className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void onToggleFocus(task.id);
+                                  }}
+                                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 rounded-md hover:bg-[var(--fp-accent-soft)] transition-opacity"
+                                  style={{ color: 'var(--fp-accent)' }}
+                                  title={isZh ? '开始专注' : 'Start focus'}
+                                  aria-label={isZh ? `专注：${task.title}` : `Focus: ${task.title}`}
+                                >
+                                  <Play className="w-3 h-3" />
+                                </button>
+                              </div>
                             </div>
-                          ))}
-                        </>
+
+                            {/* Quick Reschedule Popover */}
+                            {isPopoverOpen && (
+                              <div
+                                data-reschedule-popover
+                                className="mt-2 pt-2 border-t flex flex-wrap items-center gap-1"
+                                style={{ borderColor: 'var(--fp-border)' }}
+                              >
+                                <span className="text-[10px] text-[var(--fp-text-3)] mr-1">
+                                  {isZh ? '移至' : 'Move:'}
+                                </span>
+                                {weeklyModel.days.map((d) => {
+                                  const isCurrent = d.dateStr === col.dateStr;
+                                  return (
+                                    <button
+                                      key={`mv-${task.id}-${d.dateStr}`}
+                                      type="button"
+                                      disabled={isCurrent}
+                                      onClick={() => void handleMoveTaskToDate(task, d.dateStr)}
+                                      className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium border transition-colors disabled:opacity-40"
+                                      style={{
+                                        backgroundColor: isCurrent
+                                          ? 'var(--fp-accent-soft)'
+                                          : 'var(--fp-card-subtle)',
+                                        borderColor: isCurrent
+                                          ? 'var(--fp-accent-border)'
+                                          : 'var(--fp-border)',
+                                        color: isCurrent ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                                      }}
+                                    >
+                                      {d.weekdayShort}
+                                    </button>
+                                  );
+                                })}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleMoveTaskToDate(task, weeklyModel.nextMondayDateStr)
+                                  }
+                                  className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium border hover:bg-[var(--fp-card-hover)] transition-colors"
+                                  style={{
+                                    backgroundColor: 'var(--fp-card-subtle)',
+                                    borderColor: 'var(--fp-border)',
+                                    color: 'var(--fp-text-2)',
+                                  }}
+                                >
+                                  {isZh ? '下周一' : 'Next Mon'}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+
+                      {/* Projected recurring tasks */}
+                      {col.projectedTasks.map((pt) => (
+                        <div
+                          key={`proj-${col.dateStr}-${pt.id}`}
+                          className="rounded-xl border border-dashed px-2.5 py-1.5 text-[11px] opacity-75"
+                          style={{ borderColor: 'var(--fp-border-strong)', color: 'var(--fp-text-2)' }}
+                        >
+                          <span className="truncate block">↻ {pt.title}</span>
+                        </div>
+                      ))}
+
+                      {/* Inline quick-add input */}
+                      {isAddingHere && (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void handleInlineAddTask(col.dateStr);
+                          }}
+                          className="flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5"
+                          style={{
+                            backgroundColor: 'var(--fp-card)',
+                            borderColor: 'var(--fp-accent-border)',
+                          }}
+                        >
+                          <input
+                            ref={inlineInputRef}
+                            type="text"
+                            value={inlineTitle}
+                            onChange={(e) => setInlineTitle(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (isImeEvent(e)) return;
+                              if (e.key === 'Escape') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setAddingDate(null);
+                                setInlineTitle('');
+                              }
+                            }}
+                            {...imeInputProps}
+                            placeholder={
+                              isZh
+                                ? `添加到${col.weekdayLabel}（支持 15:00 30m P0）`
+                                : `Add to ${col.weekdayLabel} (supports 15:00 30m P0)`
+                            }
+                            className="flex-1 min-w-0 bg-transparent text-[12px] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:outline-none"
+                          />
+                          <button
+                            type="submit"
+                            disabled={!inlineTitle.trim() || isAdding}
+                            className="rounded-lg px-2 py-0.5 text-[11px] font-medium disabled:opacity-45 transition-opacity"
+                            style={{
+                              backgroundColor: 'var(--fp-accent)',
+                              color: '#ffffff',
+                            }}
+                          >
+                            {isZh ? '添加' : 'Add'}
+                          </button>
+                        </form>
+                      )}
+
+                      {/* Collapsible Completed Tasks */}
+                      {col.completedTasks.length > 0 && (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() => toggleExpandedDone(col.dateStr)}
+                            className="inline-flex items-center gap-1 text-[11px] text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)] transition-colors"
+                          >
+                            <ChevronDown
+                              className={`w-3 h-3 transition-transform ${isDoneExpanded ? 'rotate-180' : ''}`}
+                            />
+                            <span>
+                              {isZh
+                                ? `已完成 ${col.completedTasks.length} 项`
+                                : `${col.completedTasks.length} completed`}
+                            </span>
+                          </button>
+                          {isDoneExpanded && (
+                            <div className="mt-1.5 space-y-1">
+                              {col.completedTasks.map((task) => (
+                                <div
+                                  key={task.id}
+                                  className="flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-[11.5px] opacity-65"
+                                  style={{
+                                    backgroundColor: 'var(--fp-card)',
+                                    borderColor: 'var(--fp-border)',
+                                  }}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleComplete(task)}
+                                    className="w-4 h-4 rounded-full shrink-0 flex items-center justify-center"
+                                    style={{
+                                      backgroundColor: 'var(--fp-emerald)',
+                                      color: '#ffffff',
+                                    }}
+                                    title={isZh ? '取消完成' : 'Mark incomplete'}
+                                    aria-label={isZh ? `恢复：${task.title}` : `Restore: ${task.title}`}
+                                  >
+                                    <Check className="w-2.5 h-2.5" />
+                                  </button>
+                                  <span
+                                    className="line-through truncate"
+                                    style={{ color: 'var(--fp-text)' }}
+                                  >
+                                    {task.title}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>
