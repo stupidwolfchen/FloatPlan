@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownToLine,
@@ -48,6 +48,11 @@ import {
 } from '../lib/appearance';
 import { CompanionPetButton, CompanionPetVisual, resolveAutoPetMood } from './CompanionPet';
 import { EdgePatrolPet } from './EdgePatrolPet';
+import {
+  buildAiLightArrayDots,
+  computeDayTimelineSpec,
+  summarizeDndBarrierEvents,
+} from '../lib/capsuleFeatures';
 import {
   arbitrateAiSquad,
   buildAiSessionTitle,
@@ -113,6 +118,7 @@ function getCapsulePriorityPalette(priority: Task['priority']): CapsulePriorityP
 interface FocusCapsuleProps {
   focusedTasks: Task[];
   todayPendingTasks?: Task[];
+  todayCompletedTasks?: Task[];
   todayCompletedCount?: number;
   todayFocusedSec: number;
   presentationDnd?: boolean;
@@ -205,6 +211,7 @@ function pickAutoPeekCareMessage(
 export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   focusedTasks,
   todayPendingTasks = [],
+  todayCompletedTasks = [],
   todayCompletedCount = 0,
   todayFocusedSec,
   presentationDnd = false,
@@ -486,6 +493,22 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [aiHudCardOpen, setAiHudCardOpen] = useState(false);
   const [aiPillHovered, setAiPillHovered] = useState(false);
   const [aiHudDismissedKey, setAiHudDismissedKey] = useState<string | null>(null);
+  // #46: Restrained capsule timeline, AI light array & DND barrier states
+  const [capsuleTimelineEnabled, setCapsuleTimelineEnabled] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleTimelineEnabled !== false,
+  );
+  const [capsuleAiLightArrayEnabled, setCapsuleAiLightArrayEnabled] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleAiLightArrayEnabled !== false,
+  );
+  const [capsuleDndBarrierEnabled, setCapsuleDndBarrierEnabled] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleDndBarrierEnabled !== false,
+  );
+  const [miniScheduleOpen, setMiniScheduleOpen] = useState(false);
+  const [manualDndBarrier, setManualDndBarrier] = useState(false);
+  const [dndSummaryBanner, setDndSummaryBanner] = useState<string | null>(null);
+  const dndBarrierBeforeRef = useRef<AiSquadSession[]>([]);
+  const dndSummaryTimerRef = useRef<number | null>(null);
+  const prevDndActiveRef = useRef(false);
 
   useEffect(() => {
     return subscribeAppearance((prefs) => {
@@ -499,6 +522,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       setPetActivity(prefs.petActivity ?? 'lively');
       const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
       setPetAccessory(unlocked.includes(prefs.petAccessory) ? prefs.petAccessory : 'none');
+      setCapsuleTimelineEnabled(prefs.capsuleTimelineEnabled !== false);
+      setCapsuleAiLightArrayEnabled(prefs.capsuleAiLightArrayEnabled !== false);
+      setCapsuleDndBarrierEnabled(prefs.capsuleDndBarrierEnabled !== false);
       setAiSquadPrefs({
         aiSquadEnabled: prefs.aiSquadEnabled,
         aiSquadCapsuleHud: prefs.aiSquadCapsuleHud,
@@ -635,6 +661,42 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     selectTaskForPreview(visibleFocused[nextIdx]);
   };
 
+  const dndBarrierActive = capsuleDndBarrierEnabled && (manualDndBarrier || presentationDnd);
+
+  const enterDndBarrier = () => {
+    dndBarrierBeforeRef.current = aiSquadSessions;
+    setContextMenuOpen(false);
+    setMiniScheduleOpen(false);
+    setQuickSwitchOpen(false);
+    closeSubtasks(true);
+    setAiHudCardOpen(false);
+    setManualDndBarrier(true);
+  };
+
+  const exitDndBarrier = () => {
+    setManualDndBarrier(false);
+  };
+
+  useEffect(() => {
+    if (dndBarrierActive && !prevDndActiveRef.current) {
+      dndBarrierBeforeRef.current = aiSquadSessions;
+    } else if (!dndBarrierActive && prevDndActiveRef.current) {
+      const summary = summarizeDndBarrierEvents(dndBarrierBeforeRef.current, aiSquadSessions, locale);
+      setDndSummaryBanner(summary.text);
+      if (dndSummaryTimerRef.current) window.clearTimeout(dndSummaryTimerRef.current);
+      dndSummaryTimerRef.current = window.setTimeout(() => {
+        setDndSummaryBanner(null);
+      }, 5200);
+    }
+    prevDndActiveRef.current = dndBarrierActive;
+  }, [dndBarrierActive, aiSquadSessions, locale]);
+
+  useEffect(() => {
+    return () => {
+      if (dndSummaryTimerRef.current) window.clearTimeout(dndSummaryTimerRef.current);
+    };
+  }, []);
+
   // Close open capsule menu/popover/drawer on Escape before host fullscreen exits (#89)
   useEffect(() => {
     const hasOpenOverlay =
@@ -642,7 +704,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       idleDrawerMode !== 'none' ||
       subtasksOpen ||
       quickSwitchOpen ||
-      aiHudCardOpen;
+      aiHudCardOpen ||
+      miniScheduleOpen;
     if (!hasOpenOverlay) return;
     const onCaptureEscape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -653,10 +716,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       if (subtasksOpen) closeSubtasks(false);
       if (quickSwitchOpen) setQuickSwitchOpen(false);
       if (aiHudCardOpen) setAiHudCardOpen(false);
+      if (miniScheduleOpen) setMiniScheduleOpen(false);
     };
     window.addEventListener('keydown', onCaptureEscape, true);
     return () => window.removeEventListener('keydown', onCaptureEscape, true);
-  }, [contextMenuOpen, idleDrawerMode, subtasksOpen, quickSwitchOpen, aiHudCardOpen]);
+  }, [contextMenuOpen, idleDrawerMode, subtasksOpen, quickSwitchOpen, aiHudCardOpen, miniScheduleOpen]);
 
   // Multi-task 6-second auto-carousel (pauses on hover, keyboard focus, reduced-motion, subtasksOpen, collapsed, celebrating)
   useEffect(() => {
@@ -1034,7 +1098,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       bottomExtra = Math.min(280, rows * 30 + 80 + (allDone ? 34 : 0));
     }
 
-    if (bottomExtra === 0 && showAiPeekCard) {
+    if (bottomExtra === 0 && miniScheduleOpen) {
+      bottomExtra = 196;
+    } else if (bottomExtra === 0 && dndSummaryBanner) {
+      bottomExtra = 46;
+    } else if (bottomExtra === 0 && showAiPeekCard) {
       bottomExtra = 108;
     } else if (bottomExtra === 0 && showFirstHint && !celebrating && !activeTaskAlert) {
       bottomExtra = 34;
@@ -1058,6 +1126,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     contextMenuOpen,
     quickSwitchCandidates.length,
     idleDrawerMode,
+    miniScheduleOpen,
+    dndSummaryBanner,
     showAiPeekCard,
     todayPendingTasks.length,
     sizeSpec.width,
@@ -1453,6 +1523,266 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     );
   }
 
+  // #46: Restrained day-timeline spec, AI light-array dots & DND barrier strip
+  const dayTimelineSpec = useMemo(
+    () =>
+      computeDayTimelineSpec({
+        now: new Date(nowMinuteTick),
+        pendingTasks: todayPendingTasks,
+        completedTasks: todayCompletedTasks,
+        focusedTaskId: primaryTask?.id ?? null,
+      }),
+    [nowMinuteTick, todayPendingTasks, todayCompletedTasks, primaryTask?.id],
+  );
+
+  const aiLightDots = useMemo(
+    () => (capsuleAiLightArrayEnabled && aiSquadPrefs.aiSquadEnabled ? buildAiLightArrayDots(aiSquadSessions, locale, 4) : []),
+    [capsuleAiLightArrayEnabled, aiSquadPrefs.aiSquadEnabled, aiSquadSessions, locale],
+  );
+
+  const renderAiLightArray = () => {
+    if (!capsuleAiLightArrayEnabled || aiLightDots.length === 0) return null;
+    const toneColor = (tone: (typeof aiLightDots)[number]['tone']) =>
+      tone === 'amber'
+        ? 'var(--fp-amber, #f59e0b)'
+        : tone === 'rose'
+          ? 'var(--fp-rose, #f43f5e)'
+          : tone === 'emerald'
+            ? 'var(--fp-emerald, #10b981)'
+            : tone === 'accent'
+              ? 'var(--fp-accent, #3b82f6)'
+              : 'var(--fp-text-3)';
+    return (
+      <div
+        data-testid="capsule-ai-light-array"
+        className="inline-flex items-center gap-1.5 pl-1.5 ml-0.5 border-l border-[var(--fp-border-strong)] shrink-0"
+        role="group"
+        aria-label={isZh ? 'AI 小队状态灯阵' : 'AI Squad light array'}
+      >
+        {aiLightDots.map((dot) => (
+          <button
+            key={dot.sessionId}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (dot.boundTaskId) {
+                onJumpToSource(dot.boundTaskId);
+              } else {
+                setAiHudDismissedKey(null);
+                setAiHudCardOpen((v) => !v);
+              }
+            }}
+            className={`w-2 h-2 rounded-full transition-transform hover:scale-125 focus:outline-none ${
+              dot.breathe && !prefersReducedMotion && !reduceMotion ? 'fp-ai-dot-breathe' : ''
+            }`}
+            style={{
+              backgroundColor: toneColor(dot.tone),
+              opacity: dot.breathe ? 0.95 : 0.62,
+            }}
+            title={`${dot.toolLabel} · ${dot.statusLabel}${dot.summary ? ` · ${dot.summary}` : ''}`}
+            aria-label={`${dot.toolLabel} ${dot.statusLabel}`}
+          />
+        ))}
+      </div>
+    );
+  };
+
+  const renderDayTimelineRail = () => {
+    if (!capsuleTimelineEnabled) return null;
+    return (
+      <button
+        type="button"
+        data-testid="capsule-day-timeline"
+        onClick={(e) => {
+          e.stopPropagation();
+          setContextMenuOpen(false);
+          setQuickSwitchOpen(false);
+          setMiniScheduleOpen((v) => !v);
+        }}
+        title={isZh ? '今日时间轴 · 点击展开迷你日程' : 'Today timeline · Click for mini-schedule'}
+        aria-label={isZh ? '今日时间轴，点击展开迷你日程' : 'Today timeline, click to toggle mini-schedule'}
+        className="group/tl absolute bottom-0 left-3 right-3 h-[7px] flex items-end cursor-pointer focus:outline-none z-20"
+      >
+        <span className="relative w-full h-[3px] rounded-full overflow-visible bg-[var(--fp-border)]">
+          {/* Elapsed day segment */}
+          <span
+            className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-500"
+            style={{
+              width: `${dayTimelineSpec.nowPct}%`,
+              backgroundColor: 'var(--fp-accent)',
+              opacity: 0.55,
+            }}
+          />
+          {/* Future task 5px ticks */}
+          {dayTimelineSpec.futureTicks.map((tick) => (
+            <span
+              key={tick.taskId}
+              className="absolute top-0 h-[3px] w-[5px] -translate-x-1/2 rounded-full"
+              style={{
+                left: `${tick.pct}%`,
+                backgroundColor:
+                  tick.priority === 'P0'
+                    ? 'var(--fp-rose)'
+                    : tick.priority === 'P1'
+                      ? 'var(--fp-amber)'
+                      : 'var(--fp-text-3)',
+                opacity: 0.78,
+              }}
+            />
+          ))}
+          {/* Current moment 8px white dot */}
+          <span
+            className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white transition-transform group-hover/tl:scale-125"
+            style={{
+              left: `${dayTimelineSpec.nowPct}%`,
+              boxShadow: '0 0 0 1.5px var(--fp-accent), 0 0 6px rgba(255,255,255,0.75)',
+            }}
+          />
+        </span>
+      </button>
+    );
+  };
+
+  const miniSchedulePopover =
+    capsuleTimelineEnabled && miniScheduleOpen ? (
+      <div
+        role="dialog"
+        data-testid="capsule-mini-schedule"
+        aria-label={isZh ? '今日迷你日程' : 'Mini schedule'}
+        className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered px-2.5 py-2 flex flex-col gap-1 text-[11px] fp-spring-enter"
+        style={{ borderColor: 'var(--fp-border-strong)' }}
+      >
+        <div className="flex items-center justify-between gap-2 pb-1 border-b border-[var(--fp-border)]">
+          <span className="font-medium text-[10.5px]" style={{ color: 'var(--fp-text)' }}>
+            {isZh ? '今日迷你日程' : 'Today Mini-Schedule'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setMiniScheduleOpen(false)}
+            className="text-[10px] text-[var(--fp-text-3)] hover:text-[var(--fp-text)]"
+          >
+            {isZh ? '收起' : 'Close'}
+          </button>
+        </div>
+        {dayTimelineSpec.miniSchedule.length === 0 ? (
+          <div className="py-1 text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+            {isZh ? '今日暂无日程安排' : 'No tasks scheduled today'}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-0.5 max-h-[136px] overflow-y-auto fp-scroll">
+            {dayTimelineSpec.miniSchedule.map((item) => (
+              <button
+                key={`${item.kind}-${item.taskId}`}
+                type="button"
+                disabled={item.kind === 'completed'}
+                onClick={() => {
+                  if (item.kind !== 'completed') {
+                    setMiniScheduleOpen(false);
+                    onFocusAlertTask(item.taskId);
+                  }
+                }}
+                className={`w-full flex items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-left transition-colors ${
+                  item.kind === 'current'
+                    ? 'bg-[var(--fp-accent-soft)]'
+                    : item.kind === 'upcoming'
+                      ? 'hover:bg-[var(--fp-card-subtle)]'
+                      : 'opacity-55 cursor-default'
+                }`}
+              >
+                <span className="flex items-center gap-1.5 min-w-0 flex-1">
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{
+                      backgroundColor:
+                        item.kind === 'completed'
+                          ? 'var(--fp-emerald)'
+                          : item.kind === 'current'
+                            ? 'var(--fp-accent)'
+                            : item.priority === 'P0'
+                              ? 'var(--fp-rose)'
+                              : 'var(--fp-text-3)',
+                    }}
+                  />
+                  <span
+                    className={`truncate ${item.kind === 'completed' ? 'line-through' : 'font-medium'}`}
+                    style={{ color: item.kind === 'current' ? 'var(--fp-accent)' : 'var(--fp-text)' }}
+                  >
+                    {item.title}
+                  </span>
+                </span>
+                <span className="flex items-center gap-1 shrink-0 font-mono text-[9.5px]" style={{ color: 'var(--fp-text-3)' }}>
+                  {item.kind === 'upcoming' && (
+                    <span className="rounded px-1 bg-[var(--fp-card-subtle)]">{item.priority}</span>
+                  )}
+                  {item.timeLabel && <span>{item.timeLabel}</span>}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    ) : null;
+
+  const dndSummaryPopover = dndSummaryBanner ? (
+    <div
+      role="status"
+      data-testid="capsule-dnd-summary"
+      className="mt-1 rounded-full glass-capsule px-3 py-1 text-[10.5px] flex items-center justify-between gap-2 fp-spring-enter"
+      style={{ borderColor: 'var(--fp-accent-border)', color: 'var(--fp-text)' }}
+    >
+      <span className="truncate">{dndSummaryBanner}</span>
+      <button
+        type="button"
+        onClick={() => setDndSummaryBanner(null)}
+        className="shrink-0 text-[10px] opacity-65 hover:opacity-100"
+      >
+        ✕
+      </button>
+    </div>
+  ) : null;
+
+  // ==================== DND BARRIER 9PX STRIP (#46) ====================
+  if (dndBarrierActive && !collapsed) {
+    const waitingDots = aiLightDots.filter((d) => d.status === 'needs_approval' || d.status === 'failed');
+    return (
+      <div
+        className="h-full w-full p-[1px] bg-transparent flex flex-col justify-center select-none"
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+      >
+        <button
+          type="button"
+          data-testid="capsule-dnd-barrier"
+          onClick={exitDndBarrier}
+          title={
+            waitingDots.length > 0
+              ? isZh
+                ? `勿扰结界开启中 · ${waitingDots.length} 个 AI 待确认 · 点击解除`
+                : `DND Barrier active · ${waitingDots.length} AI awaiting confirmation · Click to exit`
+              : isZh
+                ? '勿扰结界开启中 · 点击解除并查看期间汇总'
+                : 'DND Barrier active · Click to exit & view summary'
+          }
+          aria-label={isZh ? '勿扰结界灯条，点击解除' : 'DND Barrier strip, click to exit'}
+          className="relative w-full h-[9px] rounded-full glass-capsule flex items-center justify-end px-2.5 gap-1.5 cursor-pointer transition-opacity opacity-80 hover:opacity-100"
+          style={{
+            borderColor: waitingDots.length > 0 ? 'var(--fp-amber-border, rgba(245,158,11,0.45))' : 'var(--fp-border-strong)',
+          }}
+        >
+          {waitingDots.map((dot) => (
+            <span
+              key={dot.sessionId}
+              className={`w-[6px] h-[6px] rounded-full ${
+                dot.breathe && !prefersReducedMotion && !reduceMotion ? 'fp-ai-dot-breathe' : ''
+              }`}
+              style={{ backgroundColor: dot.tone === 'rose' ? 'var(--fp-rose)' : 'var(--fp-amber, #f59e0b)' }}
+            />
+          ))}
+        </button>
+      </div>
+    );
+  }
+
   // ==================== CAPSULE COMPLETION CELEBRATION PILL ====================
   if (celebrating) {
     const celebrateEdgePatrolActive =
@@ -1572,6 +1902,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
   const renderAiHudBadge = () => {
     if (
+      capsuleAiLightArrayEnabled ||
       !aiSquadPrefs.aiSquadEnabled ||
       !aiSquadPrefs.aiSquadCapsuleHud ||
       aiSquadArb.activeCount <= 0
@@ -2131,6 +2462,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             {sortedPending.length}
           </span>
         )}
+        {renderAiLightArray()}
+        {renderDayTimelineRail()}
       </div>
       </div>
     );
@@ -2181,6 +2514,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         {toolbarPlacement === 'bottom' && idleDrawerMode !== 'capture' && idleHoverToolbar}
 
         {aiSupervisorPeekCard}
+        {miniSchedulePopover}
+        {dndSummaryPopover}
 
         {contextMenuOpen && (
           <div
@@ -2188,6 +2523,31 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             aria-label={isZh ? '胶囊快捷菜单' : 'Capsule menu'}
             className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-1.5 flex flex-col gap-0.5 text-[11px] fp-spring-enter"
           >
+            {capsuleTimelineEnabled && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setContextMenuOpen(false);
+                  setMiniScheduleOpen((v) => !v);
+                }}
+                className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+                style={{ color: 'var(--fp-text)' }}
+              >
+                <span>{isZh ? '今日迷你日程' : 'Mini-Schedule'}</span>
+              </button>
+            )}
+            {capsuleDndBarrierEnabled && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={enterDndBarrier}
+                className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+                style={{ color: 'var(--fp-text)' }}
+              >
+                <span>{isZh ? '开启勿扰结界（9px 灯条）' : 'Enter DND Barrier (9px strip)'}</span>
+              </button>
+            )}
             {hasPending && topPending && (
               <button
                 type="button"
@@ -2962,15 +3322,20 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         >
           {formatCapsuleRightDuration(primaryTask, locale, nowMinuteTick)}
         </span>
+        {renderAiLightArray()}
       </div>
 
-      {/* Bottom 2.5px Calm 1-Minute Progress Rail (companion pet replaces ambient shimmer when enabled) */}
-      <LiveProgressBar
-        task={primaryTask}
-        isUrgent={isUrgent}
-        accentColor={capsuleAccentColor}
-        suppressAmbientShimmer={petMode === 'both'}
-      />
+      {/* #46: Restrained 3px day-timeline rail (replaces progress bar when enabled) */}
+      {capsuleTimelineEnabled ? (
+        renderDayTimelineRail()
+      ) : (
+        <LiveProgressBar
+          task={primaryTask}
+          isUrgent={isUrgent}
+          accentColor={capsuleAccentColor}
+          suppressAmbientShimmer={petMode === 'both'}
+        />
+      )}
     </div>
     </div>
   );
@@ -3123,12 +3488,40 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         </div>
       )}
 
+      {miniSchedulePopover}
+      {dndSummaryPopover}
+
       {contextMenuOpen && (
         <div
           role="menu"
           aria-label={isZh ? '胶囊快捷菜单' : 'Capsule menu'}
           className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-1.5 flex flex-col gap-0.5 text-[11px] fp-spring-enter"
         >
+          {capsuleTimelineEnabled && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setContextMenuOpen(false);
+                setMiniScheduleOpen((v) => !v);
+              }}
+              className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+              style={{ color: 'var(--fp-text)' }}
+            >
+              <span>{isZh ? '今日迷你日程' : 'Mini-Schedule'}</span>
+            </button>
+          )}
+          {capsuleDndBarrierEnabled && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={enterDndBarrier}
+              className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+              style={{ color: 'var(--fp-text)' }}
+            >
+              <span>{isZh ? '开启勿扰结界（9px 灯条）' : 'Enter DND Barrier (9px strip)'}</span>
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"

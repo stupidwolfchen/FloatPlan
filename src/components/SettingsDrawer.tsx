@@ -435,6 +435,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [capsuleAutoCarousel, setCapsuleAutoCarousel] = useState<boolean>(
     () => loadAppearancePrefs().capsuleAutoCarousel,
   );
+  const [capsuleTimelineEnabled, setCapsuleTimelineEnabled] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleTimelineEnabled !== false,
+  );
+  const [capsuleAiLightArrayEnabled, setCapsuleAiLightArrayEnabled] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleAiLightArrayEnabled !== false,
+  );
+  const [capsuleDndBarrierEnabled, setCapsuleDndBarrierEnabled] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleDndBarrierEnabled !== false,
+  );
   const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
     () => loadAppearancePrefs().enableClickThroughLock,
   );
@@ -445,6 +454,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   useEffect(() => {
     return subscribeAppearance((prefs) => {
       setCapsuleAutoCarousel(prefs.capsuleAutoCarousel !== false);
+      setCapsuleTimelineEnabled(prefs.capsuleTimelineEnabled !== false);
+      setCapsuleAiLightArrayEnabled(prefs.capsuleAiLightArrayEnabled !== false);
+      setCapsuleDndBarrierEnabled(prefs.capsuleDndBarrierEnabled !== false);
       setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
       setReduceMotion(Boolean(prefs.reduceMotion));
     });
@@ -1421,6 +1433,70 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       onChange={(v) => {
                         setCapsuleAutoCarousel(v);
                         saveAppearancePrefs({ capsuleAutoCarousel: v });
+                      }}
+                    />
+                  </div>
+
+                  {/* #46: Restrained Capsule Differentiation Toggles */}
+                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[var(--fp-text)]">
+                        {isZh ? '胶囊底边时间轴' : 'Capsule Day Timeline'}
+                      </div>
+                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                        {isZh
+                          ? '底边 3px 今日时间细线与未来刻度，点击可轻探迷你日程'
+                          : 'Subtle 3px day progress rail with future ticks & mini-schedule popover'}
+                      </div>
+                    </div>
+                    <GlassToggle
+                      checked={capsuleTimelineEnabled}
+                      ariaLabel={isZh ? '胶囊底边时间轴' : 'Capsule Day Timeline'}
+                      onChange={(v) => {
+                        setCapsuleTimelineEnabled(v);
+                        saveAppearancePrefs({ capsuleTimelineEnabled: v });
+                      }}
+                    />
+                  </div>
+
+                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[var(--fp-text)]">
+                        {isZh ? 'AI 小队弱化灯阵' : 'AI Squad Light Array'}
+                      </div>
+                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                        {isZh
+                          ? '胶囊右端 8px 微点沉淀 AI 状态，仅等待确认时柔和呼吸，点按直达终端'
+                          : 'Quiet 8px status dots on capsule right; only approval-needed gently breathes'}
+                      </div>
+                    </div>
+                    <GlassToggle
+                      checked={capsuleAiLightArrayEnabled}
+                      ariaLabel={isZh ? 'AI 小队弱化灯阵' : 'AI Squad Light Array'}
+                      onChange={(v) => {
+                        setCapsuleAiLightArrayEnabled(v);
+                        saveAppearancePrefs({ capsuleAiLightArrayEnabled: v });
+                      }}
+                    />
+                  </div>
+
+                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[var(--fp-text)]">
+                        {isZh ? '勿扰结界细灯条' : 'DND Barrier Strip'}
+                      </div>
+                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                        {isZh
+                          ? '投屏/一键勿扰时缩为 9px 极简细灯条，仅透出待确认灯，结束后轻探汇总'
+                          : 'Collapse capsule to a 9px strip in DND, surfacing only approval alerts with exit recap'}
+                      </div>
+                    </div>
+                    <GlassToggle
+                      checked={capsuleDndBarrierEnabled}
+                      ariaLabel={isZh ? '勿扰结界细灯条' : 'DND Barrier Strip'}
+                      onChange={(v) => {
+                        setCapsuleDndBarrierEnabled(v);
+                        saveAppearancePrefs({ capsuleDndBarrierEnabled: v });
                       }}
                     />
                   </div>

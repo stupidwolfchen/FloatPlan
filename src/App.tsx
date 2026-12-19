@@ -1593,6 +1593,7 @@ const MainAppView: React.FC = () => {
           presentationDnd={presentationDnd}
           focusedTasks={focusedTasks}
           todayPendingTasks={snapshot.todayTasks.filter((t) => t.status === 'pending')}
+          todayCompletedTasks={snapshot.todayTasks.filter((t) => t.status === 'completed')}
           todayCompletedCount={snapshot.todayTasks.filter((t) => t.status === 'completed').length}
           todayFocusedSec={todayFocusedSec}
           settings={snapshot.settings}

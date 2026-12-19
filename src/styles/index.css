@@ -2161,3 +2161,31 @@ input:focus-visible {
 [data-reduce-motion="true"] .fp-pet-hold-food {
   animation: none !important;
 }
+
+/* #46: Restrained AI Squad light-array breathing (strictly needs_approval only, 2.6s warm amber) */
+@keyframes fp-ai-dot-breathe {
+  0%, 100% {
+    opacity: 0.62;
+    transform: scale(0.92);
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.36);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.16);
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.14), 0 0 8px rgba(245, 158, 11, 0.55);
+  }
+}
+
+.fp-ai-dot-breathe {
+  animation: fp-ai-dot-breathe 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-ai-dot-breathe {
+    animation: none !important;
+  }
+}
+
+[data-reduce-motion="true"] .fp-ai-dot-breathe {
+  animation: none !important;
+}

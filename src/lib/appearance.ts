@@ -113,6 +113,12 @@ export interface AppearancePrefs {
   fontPreset: FontPresetId;
   customSystemFont: string;
   capsuleAutoCarousel: boolean;
+  /** #46: Restrained 3px day-timeline rail + mini-schedule popover on capsule */
+  capsuleTimelineEnabled: boolean;
+  /** #46: Restrained 8px AI squad light-array dots on capsule right edge */
+  capsuleAiLightArrayEnabled: boolean;
+  /** #46: Allow collapsing capsule into a 9px DND barrier strip */
+  capsuleDndBarrierEnabled: boolean;
   enableClickThroughLock: boolean;
   showFocusStateBadges: boolean;
   aiAmbientFeedback: boolean;
@@ -320,6 +326,9 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   fontPreset: 'apple',
   customSystemFont: '',
   capsuleAutoCarousel: true,
+  capsuleTimelineEnabled: true,
+  capsuleAiLightArrayEnabled: true,
+  capsuleDndBarrierEnabled: true,
   enableClickThroughLock: false,
   showFocusStateBadges: false,
   aiAmbientFeedback: true,
