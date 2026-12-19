@@ -102,9 +102,9 @@ const CAPSULE_SIZE_OPTIONS: Array<{
   label: string;
   hint: string;
 }> = [
-  { value: 'compact', label: 'compact', hint: '240×30' },
-  { value: 'standard', label: 'standard', hint: '280×34' },
-  { value: 'large', label: 'large', hint: '340×40' },
+  { value: 'compact', label: 'compact', hint: '260×30' },
+  { value: 'standard', label: 'standard', hint: '320×34' },
+  { value: 'large', label: 'large', hint: '380×40' },
 ];
 
 const SETTING_SEARCH_INDEX: SettingSearchEntry[] = [
@@ -166,7 +166,17 @@ const SETTING_SEARCH_INDEX: SettingSearchEntry[] = [
     titleEn: 'Capsule Size & Auto-Carousel',
     descZh: '切换紧凑/标准/宽大尺寸、多任务轮播及全屏显示',
     descEn: 'Adjust capsule size, multi-task carousel, and fullscreen visibility',
-    keywords: '胶囊 尺寸 预览 轮播 全屏置顶 capsule size preview carousel fullscreen',
+    keywords: '胶囊 尺寸 预览 轮播 全屏置顶 时间轴 勿扰 结界 capsule size preview carousel fullscreen timeline dnd',
+  },
+  {
+    id: 'capsule-timeline-dnd',
+    tab: 'capsule',
+    anchor: 'sec-capsule-timeline-dnd',
+    titleZh: '时间轴底边与勿扰结界',
+    titleEn: 'Timeline Edge & DND Barrier',
+    descZh: '底边显示今日时间轴与迷你日程；勿扰时缩为 9px 细灯条，可选全屏自动勿扰',
+    descEn: 'Day timeline rail with mini schedule; 9px light bar during DND with optional auto-fullscreen',
+    keywords: '时间轴 日程 勿扰 结界 灯条 全屏 自动 timeline schedule dnd barrier light bar fullscreen',
   },
   {
     id: 'click-through',
@@ -248,6 +258,16 @@ const SETTING_SEARCH_INDEX: SettingSearchEntry[] = [
     descZh: '切换语言（默认自动）、凌晨结转时间、开机自启与子任务自动完成',
     descEn: 'Language (auto default), day rollover hour, autostart, and subtask completion',
     keywords: '语言 中文 英文 自动 结转 跨日 开机自启 子任务 language auto rollover autostart subtask',
+  },
+  {
+    id: 'quick-capture-assist',
+    tab: 'general',
+    anchor: 'sec-capture-assist',
+    titleZh: '快速录入辅助（落位预览 / 消歧 / 空档建议）',
+    titleEn: 'Quick Capture Assist (Preview / Disambiguation / Load)',
+    descZh: '实时复述解析结果与提交撤销、含糊时段消歧芯片、冲突检测与负荷空档建议',
+    descEn: 'Live placement summary with undo, fuzzy time chips, and conflict/load slot suggestions',
+    keywords: '录入 落位 预览 消歧 冲突 负荷 空档 capture preview disambiguation conflict slot load',
   },
   {
     id: 'shortcuts',
@@ -435,6 +455,24 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [capsuleAutoCarousel, setCapsuleAutoCarousel] = useState<boolean>(
     () => loadAppearancePrefs().capsuleAutoCarousel,
   );
+  const [capsuleTimelineEnabled, setCapsuleTimelineEnabled] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleTimelineEnabled !== false,
+  );
+  const [capsuleDndBarrierEnabled, setCapsuleDndBarrierEnabled] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleDndBarrierEnabled !== false,
+  );
+  const [capsuleDndAutoFullscreen, setCapsuleDndAutoFullscreen] = useState<boolean>(
+    () => Boolean(loadAppearancePrefs().capsuleDndAutoFullscreen),
+  );
+  const [capturePlacementPreview, setCapturePlacementPreview] = useState<boolean>(
+    () => loadAppearancePrefs().capturePlacementPreview !== false,
+  );
+  const [captureDisambiguation, setCaptureDisambiguation] = useState<boolean>(
+    () => loadAppearancePrefs().captureDisambiguation !== false,
+  );
+  const [captureConflictLoadSuggest, setCaptureConflictLoadSuggest] = useState<boolean>(
+    () => loadAppearancePrefs().captureConflictLoadSuggest !== false,
+  );
   const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
     () => loadAppearancePrefs().enableClickThroughLock,
   );
@@ -445,6 +483,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   useEffect(() => {
     return subscribeAppearance((prefs) => {
       setCapsuleAutoCarousel(prefs.capsuleAutoCarousel !== false);
+      setCapsuleTimelineEnabled(prefs.capsuleTimelineEnabled !== false);
+      setCapsuleDndBarrierEnabled(prefs.capsuleDndBarrierEnabled !== false);
+      setCapsuleDndAutoFullscreen(Boolean(prefs.capsuleDndAutoFullscreen));
+      setCapturePlacementPreview(prefs.capturePlacementPreview !== false);
+      setCaptureDisambiguation(prefs.captureDisambiguation !== false);
+      setCaptureConflictLoadSuggest(prefs.captureConflictLoadSuggest !== false);
       setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
       setReduceMotion(Boolean(prefs.reduceMotion));
     });
@@ -1316,10 +1360,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     {(() => {
                       const previewDims =
                         settings.capsuleSize === 'compact'
-                          ? { w: 240, h: 30, px: 'px-2.5', text: 'text-[11px]' }
+                          ? { w: 260, h: 30, px: 'px-2.5', text: 'text-[11px]' }
                           : settings.capsuleSize === 'large'
-                            ? { w: 340, h: 40, px: 'px-3.5', text: 'text-[13px]' }
-                            : { w: 280, h: 34, px: 'px-3', text: 'text-[12px]' };
+                            ? { w: 380, h: 40, px: 'px-3.5', text: 'text-[13px]' }
+                            : { w: 320, h: 34, px: 'px-3', text: 'text-[12px]' };
                       const isLiveTask = Boolean(activePreviewTaskTitle?.trim());
                       const previewTitle = isLiveTask
                         ? activePreviewTaskTitle!.trim()
@@ -1423,6 +1467,80 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         saveAppearancePrefs({ capsuleAutoCarousel: v });
                       }}
                     />
+                  </div>
+
+                  {/* #46: Timeline edge & DND barrier */}
+                  <div
+                    data-setting-id="sec-capsule-timeline-dnd"
+                    className={`pt-2 border-t border-[var(--fp-border)] space-y-2.5 ${sectionHighlightClass('sec-capsule-timeline-dnd')}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[var(--fp-text)]">
+                          {isZh ? '胶囊时间轴底边' : 'Capsule Timeline Edge'}
+                        </div>
+                        <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                          {isZh
+                            ? '底边 3px 细线呈现今日时间进度与任务刻度，点击展开迷你日程，萌宠随时间移动'
+                            : '3px bottom rail for today’s timeline & ticks; click for mini schedule and time-linked pet'}
+                        </div>
+                      </div>
+                      <GlassToggle
+                        checked={capsuleTimelineEnabled}
+                        ariaLabel={isZh ? '胶囊时间轴底边' : 'Capsule Timeline Edge'}
+                        onChange={(v) => {
+                          setCapsuleTimelineEnabled(v);
+                          saveAppearancePrefs({ capsuleTimelineEnabled: v });
+                        }}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[var(--fp-text)]">
+                          {isZh ? '勿扰结界灯条' : 'DND Barrier Light Bar'}
+                        </div>
+                        <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                          {isZh
+                            ? '投屏/勿扰时胶囊自动缩为 9px 细灯条，只透出待确认灯，结束后轻探期间汇总'
+                            : 'Shrink capsule to a 9px light bar during DND; surface approvals only & recap on exit'}
+                        </div>
+                      </div>
+                      <GlassToggle
+                        checked={capsuleDndBarrierEnabled}
+                        ariaLabel={isZh ? '勿扰结界灯条' : 'DND Barrier Light Bar'}
+                        onChange={(v) => {
+                          setCapsuleDndBarrierEnabled(v);
+                          saveAppearancePrefs({ capsuleDndBarrierEnabled: v });
+                        }}
+                      />
+                    </div>
+
+                    <div
+                      className={`pl-3 border-l-2 border-[var(--fp-border)] flex items-center justify-between gap-2 ${
+                        capsuleDndBarrierEnabled ? '' : 'opacity-50'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[var(--fp-text)]">
+                          {isZh ? '全屏自动进入勿扰结界' : 'Auto-Enter DND on Fullscreen'}
+                        </div>
+                        <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                          {isZh
+                            ? '检测到其他应用全屏时自动收拢为灯条，退出全屏恢复（默认关闭，仅 macOS）'
+                            : 'Auto-collapse when another app is fullscreen and restore on exit (off by default, macOS)'}
+                        </div>
+                      </div>
+                      <GlassToggle
+                        checked={capsuleDndAutoFullscreen}
+                        disabled={!capsuleDndBarrierEnabled}
+                        ariaLabel={isZh ? '全屏自动进入勿扰结界' : 'Auto-Enter DND on Fullscreen'}
+                        onChange={(v) => {
+                          setCapsuleDndAutoFullscreen(v);
+                          saveAppearancePrefs({ capsuleDndAutoFullscreen: v });
+                        }}
+                      />
+                    </div>
                   </div>
 
                   {/* #43: Replay 3-part capsule gesture tip */}
@@ -2376,6 +2494,79 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       checked={settings.autoCompleteOnSubtasksDone !== false}
                       ariaLabel={s.autoCompleteSubtasksLabel}
                       onChange={(v) => updateField('autoCompleteOnSubtasksDone', v)}
+                    />
+                  </div>
+                </section>
+
+                {/* #58: Quick Capture Assist */}
+                <section
+                  data-setting-id="sec-capture-assist"
+                  className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-capture-assist')}`}
+                >
+                  <div className="text-[var(--fp-text)] font-medium">
+                    {isZh ? '快速录入辅助' : 'Quick Capture Assist'}
+                  </div>
+
+                  <div className="pt-1.5 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[var(--fp-text)]">
+                        {isZh ? '落位预览卡与提交复述' : 'Placement Preview & Undo Summary'}
+                      </div>
+                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                        {isZh
+                          ? '速记窗实时一句话复述解析结果，提交后同款 Toast 复述并支持一键撤销'
+                          : 'Show live one-line parse summary in capture overlays and matching undo toast on save'}
+                      </div>
+                    </div>
+                    <GlassToggle
+                      checked={capturePlacementPreview}
+                      ariaLabel={isZh ? '落位预览卡与提交复述' : 'Placement Preview & Undo Summary'}
+                      onChange={(v) => {
+                        setCapturePlacementPreview(v);
+                        saveAppearancePrefs({ capturePlacementPreview: v });
+                      }}
+                    />
+                  </div>
+
+                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[var(--fp-text)]">
+                        {isZh ? '含糊时间消歧芯片' : 'Fuzzy Time Disambiguation'}
+                      </div>
+                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                        {isZh
+                          ? '仅在真含糊（如「周五」「晚上」）时提供点选芯片，明确表达不打扰'
+                          : 'Show quick-pick chips only for vague expressions like “Fri” or “evening”'}
+                      </div>
+                    </div>
+                    <GlassToggle
+                      checked={captureDisambiguation}
+                      ariaLabel={isZh ? '含糊时间消歧芯片' : 'Fuzzy Time Disambiguation'}
+                      onChange={(v) => {
+                        setCaptureDisambiguation(v);
+                        saveAppearancePrefs({ captureDisambiguation: v });
+                      }}
+                    />
+                  </div>
+
+                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[var(--fp-text)]">
+                        {isZh ? '冲突与负荷空档建议' : 'Conflict & Free-Slot Suggestions'}
+                      </div>
+                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                        {isZh
+                          ? '时间撞车时提示冲突与当天负荷并推荐空档；未指定时间时仅在已有排期时轻量提示'
+                          : 'Warn on overlaps with one-click free slot; softly suggest a slot when the day has tasks'}
+                      </div>
+                    </div>
+                    <GlassToggle
+                      checked={captureConflictLoadSuggest}
+                      ariaLabel={isZh ? '冲突与负荷空档建议' : 'Conflict & Free-Slot Suggestions'}
+                      onChange={(v) => {
+                        setCaptureConflictLoadSuggest(v);
+                        saveAppearancePrefs({ captureConflictLoadSuggest: v });
+                      }}
                     />
                   </div>
                 </section>

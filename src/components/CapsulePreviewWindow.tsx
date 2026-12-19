@@ -11,22 +11,22 @@ const SIZE_SPECS: Record<
     pillHeightClass: 'h-[30px]',
     pxClass: 'px-2.5',
     titleClass: 'text-[11px]',
-    labelZh: '小巧 · 240×30',
-    labelEn: 'Compact · 240×30',
+    labelZh: '小巧 · 260×30',
+    labelEn: 'Compact · 260×30',
   },
   standard: {
     pillHeightClass: 'h-[34px]',
     pxClass: 'px-3',
     titleClass: 'text-[12px]',
-    labelZh: '标准 · 280×34',
-    labelEn: 'Standard · 280×34',
+    labelZh: '标准 · 320×34',
+    labelEn: 'Standard · 320×34',
   },
   large: {
     pillHeightClass: 'h-[40px]',
     pxClass: 'px-3.5',
     titleClass: 'text-[13px]',
-    labelZh: '舒适 · 340×40',
-    labelEn: 'Large · 340×40',
+    labelZh: '舒适 · 380×40',
+    labelEn: 'Large · 380×40',
   },
 };
 

@@ -12,16 +12,31 @@ mod macos_probe {
     type CFDictionaryRef = *const c_void;
     type CFStringRef = *const c_void;
     type CFAllocatorRef = *const c_void;
+    type CFArrayRef = *const c_void;
+    type CFNumberRef = *const c_void;
     type CFTypeID = usize;
     type CGDirectDisplayID = u32;
+    type CGWindowListOption = u32;
+    type CGWindowID = u32;
 
     const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+    const K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY: CGWindowListOption = 1 << 0;
+    const K_CG_WINDOW_LIST_EXCLUDE_DESKTOP_ELEMENTS: CGWindowListOption = 1 << 4;
+    const K_CG_NULL_WINDOW_ID: CGWindowID = 0;
+    const K_CF_NUMBER_SINT64_TYPE: i32 = 4;
+    const K_CF_NUMBER_FLOAT64_TYPE: i32 = 6;
 
     #[link(name = "CoreGraphics", kind = "framework")]
     extern "C" {
         fn CGMainDisplayID() -> CGDirectDisplayID;
         fn CGDisplayIsAsleep(display: CGDirectDisplayID) -> u32;
+        fn CGDisplayPixelsWide(display: CGDirectDisplayID) -> usize;
+        fn CGDisplayPixelsHigh(display: CGDirectDisplayID) -> usize;
         fn CGSessionCopyCurrentDictionary() -> CFDictionaryRef;
+        fn CGWindowListCopyWindowInfo(
+            option: CGWindowListOption,
+            relative_to_window: CGWindowID,
+        ) -> CFArrayRef;
     }
 
     #[link(name = "CoreFoundation", kind = "framework")]
@@ -36,6 +51,11 @@ mod macos_probe {
         fn CFGetTypeID(cf: CFTypeRef) -> CFTypeID;
         fn CFBooleanGetTypeID() -> CFTypeID;
         fn CFBooleanGetValue(boolean: CFTypeRef) -> u8;
+        fn CFNumberGetTypeID() -> CFTypeID;
+        fn CFNumberGetValue(number: CFNumberRef, the_type: i32, value_ptr: *mut c_void) -> u8;
+        fn CFDictionaryGetTypeID() -> CFTypeID;
+        fn CFArrayGetCount(the_array: CFArrayRef) -> isize;
+        fn CFArrayGetValueAtIndex(the_array: CFArrayRef, idx: isize) -> *const c_void;
     }
 
     unsafe fn dict_bool(dict: CFDictionaryRef, key_name: &str) -> Option<bool> {
@@ -55,6 +75,133 @@ mod macos_probe {
         };
         CFRelease(cf_key);
         result
+    }
+
+    unsafe fn dict_i64(dict: CFDictionaryRef, key_name: &str) -> Option<i64> {
+        let Ok(c_key) = CString::new(key_name) else {
+            return None;
+        };
+        let cf_key =
+            CFStringCreateWithCString(std::ptr::null(), c_key.as_ptr(), K_CF_STRING_ENCODING_UTF8);
+        if cf_key.is_null() {
+            return None;
+        }
+        let val = CFDictionaryGetValue(dict, cf_key);
+        let mut out: i64 = 0;
+        let result = if !val.is_null()
+            && CFGetTypeID(val) == CFNumberGetTypeID()
+            && CFNumberGetValue(
+                val,
+                K_CF_NUMBER_SINT64_TYPE,
+                (&mut out as *mut i64).cast::<c_void>(),
+            ) != 0
+        {
+            Some(out)
+        } else {
+            None
+        };
+        CFRelease(cf_key);
+        result
+    }
+
+    unsafe fn dict_f64(dict: CFDictionaryRef, key_name: &str) -> Option<f64> {
+        let Ok(c_key) = CString::new(key_name) else {
+            return None;
+        };
+        let cf_key =
+            CFStringCreateWithCString(std::ptr::null(), c_key.as_ptr(), K_CF_STRING_ENCODING_UTF8);
+        if cf_key.is_null() {
+            return None;
+        }
+        let val = CFDictionaryGetValue(dict, cf_key);
+        let mut out: f64 = 0.0;
+        let result = if !val.is_null()
+            && CFGetTypeID(val) == CFNumberGetTypeID()
+            && CFNumberGetValue(
+                val,
+                K_CF_NUMBER_FLOAT64_TYPE,
+                (&mut out as *mut f64).cast::<c_void>(),
+            ) != 0
+        {
+            Some(out)
+        } else {
+            None
+        };
+        CFRelease(cf_key);
+        result
+    }
+
+    /// Best-effort macOS check for another app occupying the full main display bounds
+    /// (requires no Screen Recording permission). Fail-closed (returns false) on any error.
+    pub fn is_other_app_fullscreen() -> bool {
+        unsafe {
+            let display_id = CGMainDisplayID();
+            let screen_w = CGDisplayPixelsWide(display_id) as f64;
+            let screen_h = CGDisplayPixelsHigh(display_id) as f64;
+            if screen_w < 200.0 || screen_h < 200.0 {
+                return false;
+            }
+            let own_pid = std::process::id() as i64;
+            let windows = CGWindowListCopyWindowInfo(
+                K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY | K_CG_WINDOW_LIST_EXCLUDE_DESKTOP_ELEMENTS,
+                K_CG_NULL_WINDOW_ID,
+            );
+            if windows.is_null() {
+                return false;
+            }
+            let key_bounds = CString::new("kCGWindowBounds").ok().map(|c| {
+                CFStringCreateWithCString(std::ptr::null(), c.as_ptr(), K_CF_STRING_ENCODING_UTF8)
+            });
+            let mut found = false;
+            let count = CFArrayGetCount(windows);
+            for idx in 0..count {
+                let entry = CFArrayGetValueAtIndex(windows, idx);
+                if entry.is_null() || CFGetTypeID(entry) != CFDictionaryGetTypeID() {
+                    continue;
+                }
+                let layer = dict_i64(entry, "kCGWindowLayer").unwrap_or(-1);
+                if layer != 0 {
+                    continue;
+                }
+                let pid = dict_i64(entry, "kCGWindowOwnerPID").unwrap_or(own_pid);
+                if pid == own_pid {
+                    continue;
+                }
+                let alpha = dict_f64(entry, "kCGWindowAlpha").unwrap_or(1.0);
+                if alpha <= 0.1 {
+                    continue;
+                }
+                let Some(cf_bounds_key) = key_bounds else {
+                    continue;
+                };
+                if cf_bounds_key.is_null() {
+                    continue;
+                }
+                let bounds_val = CFDictionaryGetValue(entry, cf_bounds_key);
+                if bounds_val.is_null() || CFGetTypeID(bounds_val) != CFDictionaryGetTypeID() {
+                    continue;
+                }
+                let w = dict_f64(bounds_val, "Width").unwrap_or(0.0);
+                let h = dict_f64(bounds_val, "Height").unwrap_or(0.0);
+                let x = dict_f64(bounds_val, "X").unwrap_or(999.0);
+                let y = dict_f64(bounds_val, "Y").unwrap_or(999.0);
+                if x.abs() <= 2.0
+                    && y.abs() <= 2.0
+                    && w >= screen_w - 4.0
+                    && h >= screen_h - 4.0
+                {
+                    found = true;
+                    break;
+                }
+            }
+            if let Some(cf_bounds_key) = key_bounds {
+                if !cf_bounds_key.is_null() {
+                    CFRelease(cf_bounds_key);
+                }
+            }
+            CFRelease(windows);
+            found
+        }
     }
 
     pub fn is_locked_or_asleep() -> bool {
@@ -94,6 +241,133 @@ mod windows_probe {
         ) -> i32;
     }
 
+    unsafe fn dict_i64(dict: CFDictionaryRef, key_name: &str) -> Option<i64> {
+        let Ok(c_key) = CString::new(key_name) else {
+            return None;
+        };
+        let cf_key =
+            CFStringCreateWithCString(std::ptr::null(), c_key.as_ptr(), K_CF_STRING_ENCODING_UTF8);
+        if cf_key.is_null() {
+            return None;
+        }
+        let val = CFDictionaryGetValue(dict, cf_key);
+        let mut out: i64 = 0;
+        let result = if !val.is_null()
+            && CFGetTypeID(val) == CFNumberGetTypeID()
+            && CFNumberGetValue(
+                val,
+                K_CF_NUMBER_SINT64_TYPE,
+                (&mut out as *mut i64).cast::<c_void>(),
+            ) != 0
+        {
+            Some(out)
+        } else {
+            None
+        };
+        CFRelease(cf_key);
+        result
+    }
+
+    unsafe fn dict_f64(dict: CFDictionaryRef, key_name: &str) -> Option<f64> {
+        let Ok(c_key) = CString::new(key_name) else {
+            return None;
+        };
+        let cf_key =
+            CFStringCreateWithCString(std::ptr::null(), c_key.as_ptr(), K_CF_STRING_ENCODING_UTF8);
+        if cf_key.is_null() {
+            return None;
+        }
+        let val = CFDictionaryGetValue(dict, cf_key);
+        let mut out: f64 = 0.0;
+        let result = if !val.is_null()
+            && CFGetTypeID(val) == CFNumberGetTypeID()
+            && CFNumberGetValue(
+                val,
+                K_CF_NUMBER_FLOAT64_TYPE,
+                (&mut out as *mut f64).cast::<c_void>(),
+            ) != 0
+        {
+            Some(out)
+        } else {
+            None
+        };
+        CFRelease(cf_key);
+        result
+    }
+
+    /// Best-effort macOS check for another app occupying the full main display bounds
+    /// (requires no Screen Recording permission). Fail-closed (returns false) on any error.
+    pub fn is_other_app_fullscreen() -> bool {
+        unsafe {
+            let display_id = CGMainDisplayID();
+            let screen_w = CGDisplayPixelsWide(display_id) as f64;
+            let screen_h = CGDisplayPixelsHigh(display_id) as f64;
+            if screen_w < 200.0 || screen_h < 200.0 {
+                return false;
+            }
+            let own_pid = std::process::id() as i64;
+            let windows = CGWindowListCopyWindowInfo(
+                K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY | K_CG_WINDOW_LIST_EXCLUDE_DESKTOP_ELEMENTS,
+                K_CG_NULL_WINDOW_ID,
+            );
+            if windows.is_null() {
+                return false;
+            }
+            let key_bounds = CString::new("kCGWindowBounds").ok().map(|c| {
+                CFStringCreateWithCString(std::ptr::null(), c.as_ptr(), K_CF_STRING_ENCODING_UTF8)
+            });
+            let mut found = false;
+            let count = CFArrayGetCount(windows);
+            for idx in 0..count {
+                let entry = CFArrayGetValueAtIndex(windows, idx);
+                if entry.is_null() || CFGetTypeID(entry) != CFDictionaryGetTypeID() {
+                    continue;
+                }
+                let layer = dict_i64(entry, "kCGWindowLayer").unwrap_or(-1);
+                if layer != 0 {
+                    continue;
+                }
+                let pid = dict_i64(entry, "kCGWindowOwnerPID").unwrap_or(own_pid);
+                if pid == own_pid {
+                    continue;
+                }
+                let alpha = dict_f64(entry, "kCGWindowAlpha").unwrap_or(1.0);
+                if alpha <= 0.1 {
+                    continue;
+                }
+                let Some(cf_bounds_key) = key_bounds else {
+                    continue;
+                };
+                if cf_bounds_key.is_null() {
+                    continue;
+                }
+                let bounds_val = CFDictionaryGetValue(entry, cf_bounds_key);
+                if bounds_val.is_null() || CFGetTypeID(bounds_val) != CFDictionaryGetTypeID() {
+                    continue;
+                }
+                let w = dict_f64(bounds_val, "Width").unwrap_or(0.0);
+                let h = dict_f64(bounds_val, "Height").unwrap_or(0.0);
+                let x = dict_f64(bounds_val, "X").unwrap_or(999.0);
+                let y = dict_f64(bounds_val, "Y").unwrap_or(999.0);
+                if x.abs() <= 2.0
+                    && y.abs() <= 2.0
+                    && w >= screen_w - 4.0
+                    && h >= screen_h - 4.0
+                {
+                    found = true;
+                    break;
+                }
+            }
+            if let Some(cf_bounds_key) = key_bounds {
+                if !cf_bounds_key.is_null() {
+                    CFRelease(cf_bounds_key);
+                }
+            }
+            CFRelease(windows);
+            found
+        }
+    }
+
     pub fn is_locked_or_asleep() -> bool {
         unsafe {
             let desk = OpenInputDesktop(0, 0, DESKTOP_READOBJECTS);
@@ -124,6 +398,17 @@ pub fn is_screen_locked_or_asleep() -> bool {
         windows_probe::is_locked_or_asleep()
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        false
+    }
+}
+
+pub fn is_fullscreen_app_active() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        macos_probe::is_other_app_fullscreen()
+    }
+    #[cfg(not(target_os = "macos"))]
     {
         false
     }

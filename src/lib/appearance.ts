@@ -134,6 +134,12 @@ export interface AppearancePrefs {
   aiSquadQuietFilter: boolean;
   aiSquadForegroundSuppress: boolean;
   aiSquadLongTaskCelebrate: boolean;
+  capsuleTimelineEnabled: boolean;
+  capsuleDndBarrierEnabled: boolean;
+  capsuleDndAutoFullscreen: boolean;
+  capturePlacementPreview: boolean;
+  captureDisambiguation: boolean;
+  captureConflictLoadSuggest: boolean;
 }
 
 export interface ThemeOption<T extends ThemeId = ThemeId> {
@@ -341,6 +347,12 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   aiSquadQuietFilter: true,
   aiSquadForegroundSuppress: true,
   aiSquadLongTaskCelebrate: true,
+  capsuleTimelineEnabled: true,
+  capsuleDndBarrierEnabled: true,
+  capsuleDndAutoFullscreen: false,
+  capturePlacementPreview: true,
+  captureDisambiguation: true,
+  captureConflictLoadSuggest: true,
 };
 
 export function getSystemPrefersDark(): boolean {

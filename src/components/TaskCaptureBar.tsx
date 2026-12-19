@@ -13,8 +13,12 @@ import {
   Timer,
   X,
 } from 'lucide-react';
-import type { Priority, RecurrenceRule } from '../types';
-import { getPriorityOptions, isPrioritySelected } from '../lib/appearance';
+import type { Priority, RecurrenceRule, Task } from '../types';
+import { getPriorityOptions, isPrioritySelected, loadAppearancePrefs, subscribeAppearance } from '../lib/appearance';
+import {
+  analyzeScheduleConflictAndLoad,
+  buildPlacementSummary,
+} from '../lib/captureAssist';
 import type { ResolvedLocale } from '../lib/i18n';
 import { useImeGuard } from '../lib/ime';
 import {
@@ -44,6 +48,7 @@ export interface UnifiedCapturePayload {
   recurrence: RecurrenceRule | null;
   focusImmediately: boolean;
   note?: string | null;
+  placementSummary?: string;
 }
 
 export interface TaskCaptureBarProps {
@@ -52,6 +57,8 @@ export interface TaskCaptureBarProps {
   logicalToday: string;
   defaultScheduledDate?: string;
   defaultFocusImmediately?: boolean;
+  existingTasks?: Task[];
+  dailyCapacityMin?: number;
   collapsibleControls?: boolean;
   variant?: 'inline' | 'modal' | 'window' | 'compact';
   autoFocus?: boolean;
@@ -113,6 +120,8 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
   logicalToday,
   defaultScheduledDate,
   defaultFocusImmediately = false,
+  existingTasks = [],
+  dailyCapacityMin = 480,
   collapsibleControls = false,
   variant = 'inline',
   autoFocus = false,
@@ -152,6 +161,23 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     () => new Set(restoredDraft?.ignoredTokens ?? []),
   );
   const [selectedAmbiguousDate, setSelectedAmbiguousDate] = useState<string | null>(null);
+  const [selectedAmbiguousTime, setSelectedAmbiguousTime] = useState<string | null>(null);
+  const [capturePlacementPreview, setCapturePlacementPreview] = useState<boolean>(
+    () => loadAppearancePrefs().capturePlacementPreview !== false,
+  );
+  const [captureDisambiguation, setCaptureDisambiguation] = useState<boolean>(
+    () => loadAppearancePrefs().captureDisambiguation !== false,
+  );
+  const [captureConflictLoadSuggest, setCaptureConflictLoadSuggest] = useState<boolean>(
+    () => loadAppearancePrefs().captureConflictLoadSuggest !== false,
+  );
+  useEffect(() => {
+    return subscribeAppearance((prefs) => {
+      setCapturePlacementPreview(prefs.capturePlacementPreview !== false);
+      setCaptureDisambiguation(prefs.captureDisambiguation !== false);
+      setCaptureConflictLoadSuggest(prefs.captureConflictLoadSuggest !== false);
+    });
+  }, []);
   const [useTomorrowDue, setUseTomorrowDue] = useState(() => restoredDraft?.useTomorrowDue ?? false);
   const [focusImmediately, setFocusImmediately] = useState(() => restoredDraft?.focusImmediately ?? defaultFocusImmediately);
   const [attachedNote, setAttachedNote] = useState<string | null>(() => restoredDraft?.attachedNote ?? null);
@@ -179,6 +205,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     setManualDueTime('');
     setIgnoredTokens(new Set());
     setSelectedAmbiguousDate(null);
+    setSelectedAmbiguousTime(null);
     setUseTomorrowDue(false);
     setAttachedNote(null);
     setRangeOpenSynced(false);
@@ -257,6 +284,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     setManualDueTime('');
     setIgnoredTokens(new Set());
     setSelectedAmbiguousDate(null);
+    setSelectedAmbiguousTime(null);
     setFocused(true);
     window.setTimeout(() => inputRef.current?.focus(), 10);
   }, [prefillRequest, inputRef]);
@@ -363,6 +391,116 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     inputRef.current?.focus();
   };
 
+  const effectiveScheduledDate = useMemo(() => {
+    if (hasManualRange) return manualStartDate || manualDueDate || targetDefaultDate;
+    if (useTomorrowDue && parsed.suggestedPostponedDate) return parsed.suggestedPostponedDate;
+    if (selectedAmbiguousDate) return selectedAmbiguousDate;
+    return hasInlineDateToken ? parsed.scheduledDate : targetDefaultDate;
+  }, [
+    hasManualRange,
+    manualStartDate,
+    manualDueDate,
+    targetDefaultDate,
+    useTomorrowDue,
+    parsed.suggestedPostponedDate,
+    selectedAmbiguousDate,
+    hasInlineDateToken,
+    parsed.scheduledDate,
+  ]);
+
+  const effectiveStartHHmm = useMemo(() => {
+    if (hasManualRange) return manualStartTime || null;
+    if (selectedAmbiguousTime) return selectedAmbiguousTime;
+    if (parsed.startTimeLabel) return parsed.startTimeLabel;
+    return null;
+  }, [hasManualRange, manualStartTime, selectedAmbiguousTime, parsed.startTimeLabel]);
+
+  const effectiveDueHHmm = useMemo(() => {
+    if (hasManualRange) return manualDueTime || null;
+    if (selectedAmbiguousTime) return null;
+    if (parsed.dueAt) {
+      const dt = new Date(parsed.dueAt);
+      if (!Number.isNaN(dt.getTime())) {
+        return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+      }
+    }
+    return null;
+  }, [hasManualRange, manualDueTime, selectedAmbiguousTime, parsed.dueAt]);
+
+  const effectiveTimeDisplay = useMemo(() => {
+    if (hasManualRange) {
+      if (manualStartTime && manualDueTime) return `${manualStartTime}-${manualDueTime}`;
+      return manualStartTime || manualDueTime || null;
+    }
+    if (selectedAmbiguousTime) return selectedAmbiguousTime;
+    if (parsed.timeLabel) return parsed.timeLabel;
+    return null;
+  }, [hasManualRange, manualStartTime, manualDueTime, selectedAmbiguousTime, parsed.timeLabel]);
+
+  const placementSummary = useMemo(
+    () =>
+      buildPlacementSummary(
+        parsed,
+        {
+          title: parsed.title || raw.trim(),
+          scheduledDate: effectiveScheduledDate,
+          priority: effectivePriority,
+          estimatedMin: parsed.estimatedMin,
+          recurrence: effectiveRecurrence,
+          timeDisplay: effectiveTimeDisplay,
+          hasExplicitDate: hasInlineDateToken || Boolean(manualStartDate || manualDueDate || selectedAmbiguousDate || useTomorrowDue),
+          hasExplicitTime: Boolean(hasManualRange || selectedAmbiguousTime || parsed.startAt || parsed.dueAt),
+          hasExplicitPriority: Boolean(overridePriority || hasInlinePriorityToken),
+        },
+        logicalToday,
+        locale,
+      ),
+    [
+      parsed,
+      raw,
+      effectiveScheduledDate,
+      effectivePriority,
+      effectiveRecurrence,
+      effectiveTimeDisplay,
+      hasInlineDateToken,
+      manualStartDate,
+      manualDueDate,
+      selectedAmbiguousDate,
+      useTomorrowDue,
+      hasManualRange,
+      selectedAmbiguousTime,
+      overridePriority,
+      hasInlinePriorityToken,
+      logicalToday,
+      locale,
+    ],
+  );
+
+  const scheduleAnalysis = useMemo(() => {
+    if (!captureConflictLoadSuggest || !raw.trim() || !existingTasks.length) return null;
+    return analyzeScheduleConflictAndLoad({
+      targetDate: effectiveScheduledDate,
+      startTime: effectiveStartHHmm,
+      dueTime: effectiveDueHHmm,
+      estimatedMin: parsed.estimatedMin,
+      existingTasks,
+      dailyCapacityMin,
+      logicalToday,
+      locale,
+    });
+  }, [
+    captureConflictLoadSuggest,
+    raw,
+    existingTasks,
+    effectiveScheduledDate,
+    effectiveStartHHmm,
+    effectiveDueHHmm,
+    parsed.estimatedMin,
+    dailyCapacityMin,
+    logicalToday,
+    locale,
+  ]);
+
   const submitCapture = async (forceFocus: boolean, keepOpen: boolean) => {
     const title = parsed.title.trim();
     if (!title || submitting) return;
@@ -410,6 +548,11 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
         dueAt = shifted.dueAt;
       }
 
+      if (!hasManualRange && selectedAmbiguousTime) {
+        startAt = buildIsoFromLocalDateTime(scheduledDate, selectedAmbiguousTime);
+        dueAt = null;
+      }
+
       const tagLine = parsed.tags.length > 0 ? parsed.tags.join(' ') : null;
       const mergedNote = attachedNote
         ? tagLine && !attachedNote.includes(tagLine)
@@ -429,6 +572,7 @@ ${tagLine}`
           recurrence: effectiveRecurrence,
           focusImmediately: forceFocus || focusImmediately,
           note: mergedNote,
+          placementSummary,
         },
         { keepOpen },
       );
@@ -1001,6 +1145,7 @@ ${tagLine}`
               }
               setUseTomorrowDue(false);
               setSelectedAmbiguousDate(null);
+              setSelectedAmbiguousTime(null);
             }}
             onKeyDown={handleKeyDown}
             {...imeInputProps}
@@ -1158,8 +1303,82 @@ ${tagLine}`
         </div>
       )}
 
-      {/* Ambiguous Date Disambiguation Chips (#52) */}
-      {parsed.ambiguousDateOptions && parsed.ambiguousDateOptions.length >= 2 && !hasManualRange && (
+      {/* #58 Live One-Sentence Placement Preview Card (overlay modals/windows only) */}
+      {isOverlay && capturePlacementPreview && raw.trim().length > 0 && (
+        <div
+          className="rounded-xl border px-2.5 py-2 space-y-1.5 text-[11px] fp-surface-enter"
+          style={{
+            backgroundColor: 'var(--fp-card-subtle)',
+            borderColor: scheduleAnalysis?.conflict
+              ? 'var(--fp-amber-border, rgba(217,119,6,0.38))'
+              : 'var(--fp-border)',
+          }}
+          aria-live="polite"
+        >
+          <div className="flex items-start gap-1.5 leading-snug" style={{ color: 'var(--fp-text)' }}>
+            <Sparkles className="w-3 h-3 shrink-0 mt-0.5 text-[var(--fp-accent)]" />
+            <span className="break-words">{placementSummary}</span>
+          </div>
+
+          {captureConflictLoadSuggest && scheduleAnalysis?.conflict && (
+            <div
+              className="flex items-center justify-between gap-2 flex-wrap pt-1 text-[10.5px]"
+              style={{
+                borderTop: '1px solid var(--fp-border)',
+                color: 'var(--fp-amber, #b45309)',
+              }}
+            >
+              <span>{scheduleAnalysis.conflict.message}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setManualStartDate(effectiveScheduledDate);
+                  setManualStartTime(scheduleAnalysis.conflict!.suggestedSlotStart);
+                  setManualDueDate(effectiveScheduledDate);
+                  setManualDueTime(scheduleAnalysis.conflict!.suggestedSlotEnd);
+                  setSelectedAmbiguousTime(null);
+                  inputRef.current?.focus();
+                }}
+                className="rounded-md px-2 py-0.5 font-medium transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--fp-card)',
+                  border: '1px solid var(--fp-amber-border, rgba(217,119,6,0.38))',
+                  color: 'var(--fp-accent)',
+                }}
+              >
+                {scheduleAnalysis.conflict.buttonLabel}
+              </button>
+            </div>
+          )}
+
+          {captureConflictLoadSuggest && scheduleAnalysis?.freeSlotSuggestion && (
+            <div className="pt-0.5 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setManualStartDate(effectiveScheduledDate);
+                  setManualStartTime(scheduleAnalysis.freeSlotSuggestion!.startTime);
+                  setManualDueDate(effectiveScheduledDate);
+                  setManualDueTime(scheduleAnalysis.freeSlotSuggestion!.endTime);
+                  inputRef.current?.focus();
+                }}
+                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-mono transition-colors hover:bg-[var(--fp-accent-soft)]"
+                style={{
+                  backgroundColor: 'var(--fp-card)',
+                  borderColor: 'var(--fp-border-strong)',
+                  color: 'var(--fp-text-2)',
+                }}
+              >
+                <Clock className="w-2.5 h-2.5 text-[var(--fp-accent)]" />
+                <span>{scheduleAnalysis.freeSlotSuggestion.label}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Ambiguous Date Disambiguation Chips (#52, #58) */}
+      {captureDisambiguation && parsed.ambiguousDateOptions && parsed.ambiguousDateOptions.length >= 2 && !hasManualRange && (
         <div
           className="pt-1 flex items-center gap-1.5 flex-wrap text-[10.5px] fp-surface-enter"
           role="group"
@@ -1197,6 +1416,53 @@ ${tagLine}`
           })}
         </div>
       )}
+
+      {/* Ambiguous Time-of-Day Disambiguation Chips (#58) */}
+      {captureDisambiguation &&
+        parsed.ambiguousTimeOptions &&
+        parsed.ambiguousTimeOptions.length >= 2 &&
+        !hasManualRange && (
+          <div
+            className="pt-1 flex items-center gap-1.5 flex-wrap text-[10.5px] fp-surface-enter"
+            role="group"
+            aria-label={isZh ? '时段消歧选择' : 'Disambiguate time of day'}
+          >
+            <span style={{ color: 'var(--fp-text-3)' }}>
+              {isZh
+                ? `「${parsed.ambiguousTimeRaw}」几点？`
+                : `What time (${parsed.ambiguousTimeRaw})?`}
+            </span>
+            {parsed.ambiguousTimeOptions.map((opt) => {
+              const active = selectedAmbiguousTime === opt.time;
+              return (
+                <button
+                  key={opt.time}
+                  type="button"
+                  onClick={() =>
+                    setSelectedAmbiguousTime((prev) => (prev === opt.time ? null : opt.time))
+                  }
+                  className="rounded-full border px-2 py-0.5 font-mono transition-colors"
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--fp-accent-soft)',
+                          borderColor: 'var(--fp-accent-border)',
+                          color: 'var(--fp-accent)',
+                          fontWeight: 600,
+                        }
+                      : {
+                          backgroundColor: 'var(--fp-card-subtle)',
+                          borderColor: 'var(--fp-border)',
+                          color: 'var(--fp-text-2)',
+                        }
+                  }
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
       {/* Unrecognized Time Expression Hints (#52) */}
       {parsed.unrecognizedHints.length > 0 && (

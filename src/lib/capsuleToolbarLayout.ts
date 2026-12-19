@@ -15,6 +15,7 @@ export interface CapsuleToolbarLayoutInput {
   hasSource: boolean;
   hasNoteUrl: boolean;
   isDocked: boolean;
+  hasDndButton?: boolean;
   hasAiPulse: boolean;
 }
 
@@ -58,10 +59,10 @@ export function getFocusStateBadgeLabel(
 ): string {
   const isZh = locale === 'zh-CN';
   if (focusState === 'needs_attention') {
-    return isZh ? '待确认' : 'Review';
+    return isZh ? '关注' : 'Check';
   }
   if (focusState === 'waiting') {
-    return isZh ? (compact ? '等待' : '等待中') : 'Wait';
+    return isZh ? (compact ? '休息' : '休息中') : 'Break';
   }
   return shortFocusingLabel;
 }
@@ -129,6 +130,10 @@ function estimateLayoutWidth(
   }
 
   if (input.isDocked) {
+    items.push(iconBtnW);
+  }
+
+  if (input.hasDndButton) {
     items.push(iconBtnW);
   }
 

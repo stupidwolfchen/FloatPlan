@@ -790,15 +790,15 @@ export function buildAiStatusMeta(
   const isZh = locale === 'zh-CN';
   switch (status) {
     case 'needs_approval':
-      return { label: isZh ? '待确认' : 'Approval', tone: 'amber' };
+      return { label: isZh ? '等待' : 'Wait', tone: 'amber' };
     case 'failed':
-      return { label: isZh ? '异常' : 'Failed', tone: 'rose' };
+      return { label: isZh ? '异常' : 'Err', tone: 'rose' };
     case 'completed':
-      return { label: isZh ? '已完成' : 'Done', tone: 'emerald' };
+      return { label: isZh ? '完成' : 'Done', tone: 'emerald' };
     case 'running':
-      return { label: isZh ? '运行中' : 'Running', tone: 'accent' };
+      return { label: isZh ? '运行' : 'Run', tone: 'accent' };
     default:
-      return { label: isZh ? '待命' : 'Idle', tone: 'muted' };
+      return { label: isZh ? '空闲' : 'Idle', tone: 'muted' };
   }
 }
 

@@ -10,10 +10,10 @@ pub const MIN_PANEL_WIDTH: f64 = 440.0;
 pub const MIN_PANEL_HEIGHT: f64 = 540.0;
 pub const MAX_PANEL_WIDTH: f64 = 720.0;
 pub const MAX_PANEL_HEIGHT: f64 = 960.0;
-pub const CAPSULE_WIDTH: f64 = 280.0;
+pub const CAPSULE_WIDTH: f64 = 320.0;
 pub const CAPSULE_HEIGHT: f64 = 34.0;
 pub const MIN_CAPSULE_WIDTH: f64 = 210.0;
-pub const MAX_CAPSULE_WIDTH: f64 = 360.0;
+pub const MAX_CAPSULE_WIDTH: f64 = 420.0;
 pub const QUICK_CAPTURE_WIDTH: f64 = 540.0;
 pub const QUICK_CAPTURE_HEIGHT: f64 = 196.0;
 pub const QUICK_CAPTURE_EXPANDED_HEIGHT: f64 = 310.0;
@@ -174,8 +174,8 @@ pub fn resolve_nearest_dock_edge(
 
 pub fn capsule_dimensions(size: &str) -> (f64, f64) {
     match size {
-        "compact" => (240.0, 30.0),
-        "large" => (340.0, 40.0),
+        "compact" => (260.0, 30.0),
+        "large" => (380.0, 40.0),
         _ => (CAPSULE_WIDTH, CAPSULE_HEIGHT),
     }
 }
@@ -993,7 +993,7 @@ pub fn set_capsule_layout_window(
     // or transient popovers never shrink or shift capsule width across platforms.
     let _ = width;
     let clamped_w = base_w.clamp(MIN_CAPSULE_WIDTH, MAX_CAPSULE_WIDTH);
-    let t_extra = top_extra.clamp(0.0, 60.0);
+    let t_extra = top_extra.clamp(0.0, 128.0);
     let b_extra = bottom_extra.clamp(0.0, 360.0);
 
     let last_top = app

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  BellOff,
   AlertTriangle,
   ArrowDownToLine,
   ArrowUpRight,
@@ -57,9 +58,11 @@ import {
   getAiToolColor,
   getAiToolLabel,
   listAiSquadSessions,
+  sortAiSquadSessions,
   type AiSquadSession,
   type AiSquadToggles,
 } from '../lib/aiSquad';
+import { computeDayTimeline } from '../lib/capsuleTimeline';
 import { computeCapsuleToolbarLayout, getFocusStateBadgeLabel } from '../lib/capsuleToolbarLayout';
 import { formatCapsuleRightDuration, resolveEdgeHandleColor } from '../lib/capsuleHelpers';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
@@ -113,9 +116,13 @@ function getCapsulePriorityPalette(priority: Task['priority']): CapsulePriorityP
 interface FocusCapsuleProps {
   focusedTasks: Task[];
   todayPendingTasks?: Task[];
+  todayAllTasks?: Task[];
   todayCompletedCount?: number;
   todayFocusedSec: number;
   presentationDnd?: boolean;
+  dndExitSummary?: string | null;
+  onDismissDndSummary?: () => void;
+  onTogglePresentationDnd?: () => void;
   settings: Settings;
   locale: ResolvedLocale;
   activePeriodicReminder: PeriodicReminder | null;
@@ -155,7 +162,7 @@ const CAPSULE_SIZE_MAP: Record<
   }
 > = {
   compact: {
-    width: 240,
+    width: 260,
     height: 30,
     pillHeightClass: 'h-[30px]',
     pxClass: 'px-2.5',
@@ -163,7 +170,7 @@ const CAPSULE_SIZE_MAP: Record<
     metaClass: 'text-[9.5px]',
   },
   standard: {
-    width: 280,
+    width: 320,
     height: 34,
     pillHeightClass: 'h-[34px]',
     pxClass: 'px-3',
@@ -171,7 +178,7 @@ const CAPSULE_SIZE_MAP: Record<
     metaClass: 'text-[10px]',
   },
   large: {
-    width: 340,
+    width: 380,
     height: 40,
     pillHeightClass: 'h-[40px]',
     pxClass: 'px-3.5',
@@ -205,9 +212,13 @@ function pickAutoPeekCareMessage(
 export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   focusedTasks,
   todayPendingTasks = [],
+  todayAllTasks,
   todayCompletedCount = 0,
   todayFocusedSec,
   presentationDnd = false,
+  dndExitSummary = null,
+  onDismissDndSummary,
+  onTogglePresentationDnd,
   settings,
   locale,
   activePeriodicReminder,
@@ -277,6 +288,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [subtaskDraft, setSubtaskDraft] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hovered, setHovered] = useState(false);
+  const [pillOrToolbarHovered, setPillOrToolbarHovered] = useState(false);
   const [keyboardFocused, setKeyboardFocused] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
@@ -295,6 +307,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   );
   const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
     () => loadAppearancePrefs().showFocusStateBadges,
+  );
+  const [capsuleTimelineEnabled, setCapsuleTimelineEnabled] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleTimelineEnabled !== false,
+  );
+  const [capsuleDndBarrierEnabled, setCapsuleDndBarrierEnabled] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleDndBarrierEnabled !== false,
   );
   const [petMode, setPetMode] = useState<PetDisplayMode>(
     () => loadAppearancePrefs().petMode,
@@ -485,12 +503,16 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [aiSquadSessions, setAiSquadSessions] = useState<AiSquadSession[]>([]);
   const [aiHudCardOpen, setAiHudCardOpen] = useState(false);
   const [aiPillHovered, setAiPillHovered] = useState(false);
+  const [hoveredAiSessionId, setHoveredAiSessionId] = useState<string | null>(null);
+  const [selectedAiSessionId, setSelectedAiSessionId] = useState<string | null>(null);
   const [aiHudDismissedKey, setAiHudDismissedKey] = useState<string | null>(null);
 
   useEffect(() => {
     return subscribeAppearance((prefs) => {
       setAutoCarousel(prefs.capsuleAutoCarousel);
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
+      setCapsuleTimelineEnabled(prefs.capsuleTimelineEnabled !== false);
+      setCapsuleDndBarrierEnabled(prefs.capsuleDndBarrierEnabled !== false);
       setPetMode(prefs.petMode);
       setPetVariant(resolveActivePetVariant(prefs));
       setPetSize(prefs.petSize ?? 'md');
@@ -533,10 +555,31 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   }, [aiSquadPrefs.aiSquadEnabled, aiSquadPrefs.aiSquadQuietFilter]);
 
   const aiSquadArb = arbitrateAiSquad(aiSquadSessions, aiSquadPrefs);
-  const primaryAiSession = aiSquadArb.primary;
+  const visibleAiSessions = React.useMemo(() => {
+    if (!aiSquadPrefs.aiSquadEnabled || !aiSquadPrefs.aiSquadCapsuleHud) return [];
+    const filtered = aiSquadPrefs.aiSquadQuietFilter
+      ? aiSquadSessions.filter((s) => s.promoted)
+      : aiSquadSessions;
+    return sortAiSquadSessions(filtered);
+  }, [aiSquadSessions, aiSquadPrefs.aiSquadEnabled, aiSquadPrefs.aiSquadCapsuleHud, aiSquadPrefs.aiSquadQuietFilter]);
+  const activeInspectAiSession =
+    (hoveredAiSessionId ? visibleAiSessions.find((s) => s.sessionId === hoveredAiSessionId) : null) ??
+    (selectedAiSessionId ? visibleAiSessions.find((s) => s.sessionId === selectedAiSessionId) : null) ??
+    aiSquadArb.primary;
+  const primaryAiSession = activeInspectAiSession;
   const primaryAiKey = primaryAiSession
     ? `${primaryAiSession.sessionId}:${primaryAiSession.status}:${primaryAiSession.updatedAt}`
     : null;
+
+  const dayTimeline = React.useMemo(
+    () =>
+      computeDayTimeline(
+        todayAllTasks ?? [...focusedTasks, ...todayPendingTasks],
+        new Date(nowMinuteTick),
+        logicalToday ?? api.getDefaultLogicalToday(),
+      ),
+    [todayAllTasks, focusedTasks, todayPendingTasks, nowMinuteTick, logicalToday],
+  );
 
   // Gentle non-intrusive shimmer ONLY when a genuinely new AI event arrives while in capsule mode
   useEffect(() => {
@@ -987,11 +1030,41 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     activeTaskAlert,
   ]);
 
+  const edgePetBaseActive =
+    petMode === 'both' &&
+    !presentationDnd &&
+    !prefersReducedMotion &&
+    !reduceMotion &&
+    petActivity !== 'quiet';
+  const edgePetMarginTop = !edgePetBaseActive
+    ? 0
+    : celebrating
+      ? resolvePetSizePx(petSize, 'capsule') + 14
+      : resolvePetSizePx(petSize, 'capsule') + 6;
+  const showHoverToolbar =
+    (pillOrToolbarHovered || keyboardFocused) &&
+    !celebrating &&
+    !activeTaskAlert &&
+    idleDrawerMode !== 'capture' &&
+    !subtasksOpen;
+  // Pet and hover toolbar share ONE top headroom slot so the toolbar sits tightly 6px above the pill.
+  const topSlotHeight = Math.max(edgePetMarginTop, showHoverToolbar ? 38 : 0);
+
   useEffect(() => {
+    if (collapsed || presentationDnd) {
+      setPillOrToolbarHovered(false);
+    }
+  }, [collapsed, presentationDnd]);
+
+  useEffect(() => {
+    if (presentationDnd && capsuleDndBarrierEnabled) {
+      void api.setCapsuleLayout(0, 0, sizeSpec.width).then(setToolbarPlacement);
+      return;
+    }
     if (collapsed || dockingOut || expandingToPanelRef.current || draggingRef.current) return;
     if (passivePeeking) {
       void api
-        .setCapsuleLayout(0, showAiPeekCard ? 108 : 66, sizeSpec.width)
+        .setCapsuleLayout(edgePetMarginTop, showAiPeekCard ? 108 : 66, sizeSpec.width)
         .then(setToolbarPlacement);
       return;
     }
@@ -1001,14 +1074,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       return;
     }
 
-    const topExtra =
-      hovered &&
-      !celebrating &&
-      !activeTaskAlert &&
-      idleDrawerMode !== 'capture' &&
-      !subtasksOpen
-        ? 38
-        : 0;
+    const topExtra = topSlotHeight;
     let bottomExtra = 0;
 
     if (contextMenuOpen) {
@@ -1036,14 +1102,31 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
     if (bottomExtra === 0 && showAiPeekCard) {
       bottomExtra = 108;
+    } else if (bottomExtra === 0 && dndExitSummary) {
+      bottomExtra = 54;
     } else if (bottomExtra === 0 && showFirstHint && !celebrating && !activeTaskAlert) {
       bottomExtra = 34;
+    } else if (bottomExtra === 0) {
+      bottomExtra = 6;
     }
 
     void api
       .setCapsuleLayout(topExtra, bottomExtra, sizeSpec.width)
       .then(setToolbarPlacement);
   }, [
+    presentationDnd,
+    capsuleDndBarrierEnabled,
+    capsuleTimelineEnabled,
+    edgePetMarginTop,
+    pillOrToolbarHovered,
+    showHoverToolbar,
+    topSlotHeight,
+    petMode,
+    petSize,
+    petActivity,
+    prefersReducedMotion,
+    reduceMotion,
+    dndExitSummary,
     collapsed,
     passivePeeking,
     dockingOut,
@@ -1088,6 +1171,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       leaveTimerRef.current = null;
     }
     setHovered(false);
+    setPillOrToolbarHovered(false);
   }, []);
 
   const handleMouseEnter = () => {
@@ -1128,6 +1212,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       leaveTimerRef.current = null;
       if (!pointerInsideRef.current) {
         setHovered(false);
+        setPillOrToolbarHovered(false);
       }
     }, 220);
   };
@@ -1329,6 +1414,71 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               {isRight ? '‹' : '›'}
             </span>
           )}
+        </div>
+      </div>
+    );
+  }
+
+  // ==================== DND BARRIER SLIM 9PX LIGHT BAR (#46) ====================
+  if (presentationDnd && capsuleDndBarrierEnabled) {
+    const alertDots = visibleAiSessions.filter(
+      (s) => s.status === 'needs_approval' || s.status === 'failed',
+    );
+    return (
+      <div className="h-full w-full flex items-center justify-center bg-transparent select-none px-1">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => onTogglePresentationDnd?.()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onTogglePresentationDnd?.();
+            }
+          }}
+          className="h-[9px] w-full rounded-full glass-capsule flex items-center justify-end gap-1.5 px-2 cursor-pointer transition-opacity opacity-80 hover:opacity-100"
+          style={{
+            borderColor: alertDots.some((d) => d.status === 'needs_approval')
+              ? 'var(--fp-amber-border, rgba(217,119,6,0.48))'
+              : alertDots.length > 0
+                ? 'var(--fp-rose-border, rgba(225,29,72,0.42))'
+                : 'var(--fp-border-strong)',
+          }}
+          title={
+            isZh
+              ? '勿扰结界中：点击退出勿扰结界'
+              : 'DND barrier active: click to exit'
+          }
+          aria-label={isZh ? '勿扰结界灯条，点击退出' : 'DND barrier light bar, click to exit'}
+        >
+          {alertDots.slice(0, 4).map((sess) => {
+            const isWait = sess.status === 'needs_approval';
+            const label = `${getAiToolLabel(sess.tool)} · ${buildAiStatusMeta(sess.status, locale).label}`;
+            return (
+              <button
+                key={sess.sessionId}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (sess.boundTaskId) {
+                    onJumpToSource(sess.boundTaskId);
+                  } else {
+                    setSelectedAiSessionId(sess.sessionId);
+                    setAiHudCardOpen(true);
+                    onTogglePresentationDnd?.();
+                  }
+                }}
+                className={`w-[6px] h-[6px] rounded-full shrink-0 ${
+                  isWait && !prefersReducedMotion && !reduceMotion ? 'fp-ai-dot-breathe' : ''
+                }`}
+                style={{
+                  backgroundColor: isWait ? '#f59e0b' : '#f43f5e',
+                }}
+                title={label}
+                aria-label={label}
+              />
+            );
+          })}
         </div>
       </div>
     );
@@ -1574,56 +1724,82 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     if (
       !aiSquadPrefs.aiSquadEnabled ||
       !aiSquadPrefs.aiSquadCapsuleHud ||
-      aiSquadArb.activeCount <= 0
+      visibleAiSessions.length === 0
     ) {
       return null;
     }
-    const isPending = aiSquadArb.pendingApprovalCount > 0;
-    const isFailed = !isPending && aiSquadArb.failedCount > 0;
+    const displaySessions = visibleAiSessions.slice(0, 4);
+    const overflowCount = Math.max(0, visibleAiSessions.length - displaySessions.length);
     return (
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setAiHudCardOpen((v) => !v);
-          if (primaryAiKey && aiHudDismissedKey === primaryAiKey) {
-            setAiHudDismissedKey(null);
-          }
+      <div
+        className="shrink-0 inline-flex items-center gap-1.5 pl-1.5 ml-0.5"
+        style={{ borderLeft: '1px solid var(--fp-border-strong)' }}
+        onMouseLeave={() => {
+          setAiPillHovered(false);
+          setHoveredAiSessionId(null);
         }}
-        onMouseEnter={() => setAiPillHovered(true)}
-        onMouseLeave={() => setAiPillHovered(false)}
-        className={`shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold border transition-colors cursor-pointer ${
-          isPending
-            ? 'border-[var(--fp-amber-border,rgba(217,119,6,0.38))] bg-[var(--fp-amber-soft,rgba(217,119,6,0.13))] text-[var(--fp-amber,#b45309)]'
-            : isFailed
-              ? 'border-[var(--fp-rose-border,rgba(225,29,72,0.35))] bg-[var(--fp-rose-soft,rgba(225,29,72,0.12))] text-[var(--fp-rose,#be123c)]'
-              : 'border-[var(--fp-border-strong)] bg-[var(--fp-card)] text-[var(--fp-text-2)] hover:border-[var(--fp-accent-border)]'
-        }`}
-        title={
-          primaryAiSession
-            ? `${getAiToolLabel(primaryAiSession.tool)} · ${buildAiSessionTitle(primaryAiSession)}`
-            : undefined
-        }
+        role="group"
+        aria-label={isZh ? 'AI 小队状态灯阵' : 'AI Squad light array'}
       >
-        {settings.capsuleSize !== 'compact' && !isPending && !isFailed && (
-          <span className="inline-flex items-center gap-0.5">
-            {aiSquadArb.visibleDots.map((color: string, idx: number) => (
-              <span
-                key={idx}
-                className="inline-block w-1.5 h-1.5 rounded-full"
-                style={{ backgroundColor: color }}
-              />
-            ))}
+        {displaySessions.map((sess) => {
+          const isWait = sess.status === 'needs_approval';
+          const isFailed = sess.status === 'failed';
+          const isDone = sess.status === 'completed';
+          const isIdle = sess.status === 'idle';
+          const dotColor = isWait
+            ? '#d97706'
+            : isFailed
+              ? '#e11d48'
+              : isDone
+                ? '#10b981'
+                : isIdle
+                  ? 'var(--fp-text-3)'
+                  : getAiToolColor(sess.tool);
+          const statusMeta = buildAiStatusMeta(sess.status, locale);
+          const titleText = `${getAiToolLabel(sess.tool)} · ${statusMeta.label} · ${buildAiSessionTitle(sess)}`;
+          return (
+            <button
+              key={sess.sessionId}
+              type="button"
+              onMouseEnter={() => {
+                setHoveredAiSessionId(sess.sessionId);
+                setAiPillHovered(true);
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (sess.boundTaskId) {
+                  onJumpToSource(sess.boundTaskId);
+                } else {
+                  setSelectedAiSessionId(sess.sessionId);
+                  setAiHudCardOpen((v) =>
+                    selectedAiSessionId === sess.sessionId ? !v : true,
+                  );
+                }
+                const key = `${sess.sessionId}:${sess.status}:${sess.updatedAt}`;
+                if (aiHudDismissedKey === key) {
+                  setAiHudDismissedKey(null);
+                }
+              }}
+              className={`w-[8px] h-[8px] rounded-full shrink-0 cursor-pointer transition-transform hover:scale-125 focus:outline-none ${
+                isWait && !prefersReducedMotion && !reduceMotion
+                  ? 'fp-ai-dot-breathe'
+                  : 'opacity-[0.78] hover:opacity-100'
+              }`}
+              style={{ backgroundColor: dotColor }}
+              title={titleText}
+              aria-label={titleText}
+            />
+          );
+        })}
+        {overflowCount > 0 && (
+          <span
+            className="text-[9px] font-mono tabular-nums leading-none opacity-65"
+            style={{ color: 'var(--fp-text-3)' }}
+          >
+            +{overflowCount}
           </span>
         )}
-        <span>
-          {isPending
-            ? `${aiSquadArb.pendingApprovalCount} ${isZh ? '待审' : 'Wait'}`
-            : isFailed
-              ? `${aiSquadArb.failedCount} ${isZh ? '异常' : 'Err'}`
-              : `${aiSquadArb.activeCount} AI`}
-        </span>
-      </button>
+      </div>
     );
   };
 
@@ -1813,13 +1989,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       }
     };
 
-    const idleHoverToolbar = hovered || keyboardFocused ? (
-      <div
-        className={`h-[38px] w-full shrink-0 flex justify-center ${
-          toolbarPlacement === 'top' ? 'items-end pb-[6px]' : 'items-start pt-[6px]'
-        }`}
-      >
+    const idleHoverToolbarInner = showHoverToolbar ? (
         <div
+          onMouseEnter={() => setPillOrToolbarHovered(true)}
           className={`h-[30px] max-w-full overflow-hidden flex-nowrap rounded-full glass-capsule glass-capsule-hovered flex items-center shadow-lg fp-spring-enter ${
             isCompact ? 'px-1.5 gap-0.5' : 'px-2 gap-1'
           }`}
@@ -1878,7 +2050,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             }}
             className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium shrink-0 whitespace-nowrap leading-none hover:bg-[var(--fp-card-subtle)] transition-colors"
             style={{
-              color: idleDrawerMode === 'capture' ? 'var(--fp-accent)' : 'var(--fp-text)',
+              color: 'var(--fp-text)',
             }}
             title={isZh ? '新建任务' : 'New task'}
           >
@@ -1927,7 +2099,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             <Maximize2 className="w-3 h-3" />
           </button>
         </div>
-      </div>
     ) : null;
 
     const handleIdleBodyClick = (e: React.MouseEvent) => {
@@ -1946,42 +2117,45 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     const idlePill = (
       <div
         className="relative shrink-0 w-full overflow-visible"
-        style={{
-          marginTop:
-            petMode === 'both' && !presentationDnd && !prefersReducedMotion && !reduceMotion && petActivity !== 'quiet'
-              ? `${resolvePetSizePx(petSize, 'capsule') + 6}px`
-              : undefined,
-        }}
+        style={{ maxWidth: `${sizeSpec.width}px` }}
       >
         {petMode === 'both' &&
           !presentationDnd &&
           !prefersReducedMotion &&
           !reduceMotion &&
           petActivity !== 'quiet' && (
-            <EdgePatrolPet
-              variant={petVariant}
-              mood={
-                allDoneToday
-                  ? 'celebrating'
-                  : (aiSquadArb.moodOverride ??
-                    resolveAutoPetMood({
-                      isFocusing: false,
-                      hasAiWaiting: aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0,
-                      allDoneToday: false,
-                    }))
-              }
-              locale={locale}
-              size={resolvePetSizePx(petSize, 'capsule')}
-              accessory={petAccessory}
-              petName={petName}
-              focusedSec={todayFocusedSec}
-              activity={petActivity}
-              surface="capsule"
-              quiet={presentationDnd || prefersReducedMotion || reduceMotion}
-            />
+            <div
+              className={`transition-opacity duration-150 ${
+                showHoverToolbar ? 'opacity-0 pointer-events-none' : 'opacity-100'
+              }`}
+            >
+              <EdgePatrolPet
+                variant={petVariant}
+                mood={
+                  allDoneToday
+                    ? 'celebrating'
+                    : (aiSquadArb.moodOverride ??
+                      resolveAutoPetMood({
+                        isFocusing: false,
+                        hasAiWaiting: aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0,
+                        allDoneToday: false,
+                      }))
+                }
+                locale={locale}
+                size={resolvePetSizePx(petSize, 'capsule')}
+                accessory={petAccessory}
+                petName={petName}
+                focusedSec={todayFocusedSec}
+                activity={petActivity}
+                surface="capsule"
+                timelinePct={capsuleTimelineEnabled ? dayTimeline.petTimelinePct : null}
+                quiet={presentationDnd || prefersReducedMotion || reduceMotion}
+              />
+            </div>
           )}
       <div
         data-dock-edge={dockEdge}
+        onMouseEnter={() => setPillOrToolbarHovered(true)}
         onPointerDown={handlePillPointerDown}
         onPointerMove={handlePillPointerMove}
         onPointerUp={handlePillPointerUp}
@@ -2176,11 +2350,48 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         }}
         className="h-full w-full p-[1px] bg-transparent flex flex-col select-none fp-capsule-focusable"
       >
-        {toolbarPlacement === 'top' && idleDrawerMode !== 'capture' && idleHoverToolbar}
+        {topSlotHeight > 0 && toolbarPlacement === 'top' && (
+          <div
+            className="w-full shrink-0 flex items-end justify-center pb-[6px]"
+            style={{ height: `${topSlotHeight}px` }}
+          >
+            {idleDrawerMode !== 'capture' && idleHoverToolbarInner}
+          </div>
+        )}
         {idlePill}
-        {toolbarPlacement === 'bottom' && idleDrawerMode !== 'capture' && idleHoverToolbar}
+        {toolbarPlacement === 'bottom' && idleDrawerMode !== 'capture' && idleHoverToolbarInner && (
+          <div className="w-full shrink-0 flex items-start justify-center pt-[6px]">
+            {idleHoverToolbarInner}
+          </div>
+        )}
 
         {aiSupervisorPeekCard}
+
+      {dndExitSummary && !showAiPeekCard && (
+        <div
+          className="mt-1 rounded-2xl glass-capsule px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10.5px] fp-spring-enter"
+          style={{ borderColor: 'var(--fp-amber-border, rgba(217,119,6,0.34))' }}
+          role="status"
+        >
+          <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }} title={dndExitSummary}>
+            {dndExitSummary}
+          </span>
+          {onDismissDndSummary && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDismissDndSummary();
+              }}
+              className="p-0.5 rounded-full hover:bg-[var(--fp-card-subtle)] shrink-0"
+              style={{ color: 'var(--fp-text-3)' }}
+              aria-label={isZh ? '关闭勿扰汇总' : 'Dismiss DND summary'}
+            >
+              <X className="w-2.5 h-2.5" />
+            </button>
+          )}
+        </div>
+      )}
 
         {contextMenuOpen && (
           <div
@@ -2448,19 +2659,16 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     hasSource,
     hasNoteUrl,
     isDocked: dockEdge !== 'none',
+    hasDndButton: Boolean(onTogglePresentationDnd),
     hasAiPulse: Boolean(latestAiActivity && aiPulseActive),
   });
   const activeToolbarIconBtnClass = toolbarLayout.tightIcons
     ? 'inline-flex items-center justify-center p-0.5 rounded-full shrink-0'
     : 'inline-flex items-center justify-center p-1 rounded-full shrink-0';
 
-  const floatingToolbar = hovered || keyboardFocused ? (
-    <div
-      className={`h-[38px] w-full shrink-0 flex justify-center ${
-        toolbarPlacement === 'top' ? 'items-end pb-[6px]' : 'items-start pt-[6px]'
-      }`}
-    >
+  const floatingToolbarInner = showHoverToolbar ? (
       <div
+        onMouseEnter={() => setPillOrToolbarHovered(true)}
         className={`h-[30px] max-w-full overflow-hidden flex-nowrap rounded-full glass-capsule glass-capsule-hovered flex items-center shadow-lg fp-spring-enter ${
           toolbarLayout.denseContainer ? 'px-1.5 gap-0.5' : 'px-2 gap-1'
         }`}
@@ -2662,6 +2870,19 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           </button>
         )}
 
+        {onTogglePresentationDnd && (
+          <button
+            type="button"
+            onClick={() => onTogglePresentationDnd()}
+            className={`${activeToolbarIconBtnClass} hover:bg-[var(--fp-card-subtle)]`}
+            style={{ color: presentationDnd ? 'var(--fp-amber)' : 'var(--fp-text-2)' }}
+            title={isZh ? '进入勿扰结界（9px 细灯条）' : 'Enter DND barrier (9px light bar)'}
+            aria-label={isZh ? '进入勿扰结界' : 'Enter DND barrier'}
+          >
+            <BellOff className="w-3 h-3" />
+          </button>
+        )}
+
         <button
           type="button"
           onClick={triggerDockCollapse}
@@ -2684,7 +2905,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           <Maximize2 className="w-3 h-3" />
         </button>
       </div>
-    </div>
   ) : null;
 
   const priorityPalette = getCapsulePriorityPalette(primaryTask.priority);
@@ -2712,44 +2932,47 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const pillBar = (
     <div
       className="relative shrink-0 w-full overflow-visible"
-      style={{
-        maxWidth: `${sizeSpec.width}px`,
-        marginTop: capsuleEdgePatrolActive
-          ? `${resolvePetSizePx(petSize, 'capsule') + 6}px`
-          : undefined,
-      }}
+      style={{ maxWidth: `${sizeSpec.width}px` }}
     >
       {capsuleEdgePatrolActive && (
-        <EdgePatrolPet
-          variant={petVariant}
-          mood={
-            passivePeeking
-              ? 'reminder'
-              : (aiSquadArb.moodOverride ??
-                resolveAutoPetMood({
-                  isFocusing: isRunning,
-                  isPaused: !isRunning,
-                  hasOverdue: Boolean(
-                    (primaryTask.estimatedMin && primaryTask.actualSec > primaryTask.estimatedMin * 60) ||
-                      (primaryTask.dueAt && Date.parse(primaryTask.dueAt) < Date.now()),
-                  ),
-                  hasAiWaiting:
-                    fState === 'needs_attention' ||
-                    (aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0),
-                }))
-          }
-          locale={locale}
-          size={resolvePetSizePx(petSize, 'capsule')}
-          accessory={petAccessory}
-          petName={petName}
-          focusedSec={todayFocusedSec}
-          activity={petActivity}
-          surface="capsule"
-          quiet={presentationDnd || prefersReducedMotion || reduceMotion}
-        />
+        <div
+          className={`transition-opacity duration-150 ${
+            showHoverToolbar ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}
+        >
+          <EdgePatrolPet
+            variant={petVariant}
+            mood={
+              passivePeeking
+                ? 'reminder'
+                : (aiSquadArb.moodOverride ??
+                  resolveAutoPetMood({
+                    isFocusing: isRunning,
+                    isPaused: !isRunning,
+                    hasOverdue: Boolean(
+                      (primaryTask.estimatedMin && primaryTask.actualSec > primaryTask.estimatedMin * 60) ||
+                        (primaryTask.dueAt && Date.parse(primaryTask.dueAt) < Date.now()),
+                    ),
+                    hasAiWaiting:
+                      fState === 'needs_attention' ||
+                      (aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0),
+                  }))
+            }
+            locale={locale}
+            size={resolvePetSizePx(petSize, 'capsule')}
+            accessory={petAccessory}
+            petName={petName}
+            focusedSec={todayFocusedSec}
+            activity={petActivity}
+            surface="capsule"
+            timelinePct={capsuleTimelineEnabled ? dayTimeline.petTimelinePct : null}
+            quiet={presentationDnd || prefersReducedMotion || reduceMotion}
+          />
+        </div>
       )}
     <div
       data-dock-edge={dockEdge}
+      onMouseEnter={() => setPillOrToolbarHovered(true)}
       onPointerDown={handlePillPointerDown}
       onPointerMove={handlePillPointerMove}
       onPointerUp={handlePillPointerUp}
@@ -2836,7 +3059,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         ) : (
           <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" accentColor={capsuleAccentColor} />
         )}
-        {renderAiHudBadge()}
         {primaryTask.priority === 'P0' && (
           <span
             className="shrink-0 rounded px-1 py-[1px] text-[9px] font-mono font-semibold leading-none"
@@ -2868,7 +3090,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         </span>
         {!isRunning && (
           <span
-            className="shrink-0 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium leading-none"
+            className="shrink-0 inline-flex items-center rounded-full px-1.5 py-[2px] text-[9.5px] font-medium leading-none"
             style={{
               backgroundColor: 'var(--fp-card-subtle)',
               border: '1px solid var(--fp-border-strong)',
@@ -2877,8 +3099,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             title={isZh ? '计时已暂停 · 按空格或点击工具栏继续' : 'Paused · Press Space or click Play to resume'}
             aria-label={isZh ? '已暂停' : 'Paused'}
           >
-            <Pause className="w-2.5 h-2.5 shrink-0" />
-            {!isCompact && <span>{isZh ? '已暂停' : 'Paused'}</span>}
+            {isZh ? '暂停' : 'Paused'}
           </span>
         )}
       </div>
@@ -2962,15 +3183,83 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         >
           {formatCapsuleRightDuration(primaryTask, locale, nowMinuteTick)}
         </span>
+        {renderAiHudBadge()}
       </div>
 
-      {/* Bottom 2.5px Calm 1-Minute Progress Rail (companion pet replaces ambient shimmer when enabled) */}
-      <LiveProgressBar
-        task={primaryTask}
-        isUrgent={isUrgent}
-        accentColor={capsuleAccentColor}
-        suppressAmbientShimmer={petMode === 'both'}
-      />
+      {/* Bottom 3px Day Timeline Rail (#46) or calm 1-minute task progress bar */}
+      {capsuleTimelineEnabled ? (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (subtasksOpen) closeSubtasks(true);
+            setContextMenuOpen(false);
+            setQuickSwitchOpen((v) => !v);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              setQuickSwitchOpen((v) => !v);
+            }
+          }}
+          className="absolute inset-x-0 bottom-0 h-[7px] flex items-end cursor-pointer group/timeline z-20"
+          title={
+            isZh
+              ? '今日时间轴：点击展开迷你日程'
+              : 'Today timeline: click to toggle mini schedule'
+          }
+          aria-label={isZh ? '展开今日迷你日程' : 'Toggle today mini schedule'}
+        >
+          <div
+            className="relative w-full h-[3px] rounded-b-full overflow-visible transition-[height] group-hover/timeline:h-[4px]"
+            style={{ backgroundColor: 'rgba(148, 163, 184, 0.22)' }}
+          >
+            <div
+              className="absolute left-0 top-0 bottom-0 rounded-bl-full"
+              style={{
+                width: `${dayTimeline.nowPct}%`,
+                backgroundColor: capsuleAccentColor,
+                opacity: 0.58,
+              }}
+            />
+            {dayTimeline.ticks
+              .filter((t) => t.isFuture)
+              .map((tick) => (
+                <span
+                  key={tick.taskId}
+                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[2px] h-[5px] rounded-full opacity-75"
+                  style={{
+                    left: `${tick.pct}%`,
+                    backgroundColor:
+                      tick.priority === 'P0'
+                        ? 'var(--fp-rose)'
+                        : tick.priority === 'P1'
+                          ? 'var(--fp-amber)'
+                          : 'var(--fp-text-2)',
+                  }}
+                  title={`${tick.timeLabel} · ${tick.title}`}
+                />
+              ))}
+            <span
+              className="absolute bottom-[0px] -translate-x-1/2 w-[6px] h-[6px] rounded-full border shadow-sm"
+              style={{
+                left: `calc(max(3px, min(100% - 3px, ${dayTimeline.nowPct}%)))`,
+                backgroundColor: '#ffffff',
+                borderColor: capsuleAccentColor,
+              }}
+            />
+          </div>
+        </div>
+      ) : (
+        <LiveProgressBar
+          task={primaryTask}
+          isUrgent={isUrgent}
+          accentColor={capsuleAccentColor}
+          suppressAmbientShimmer={petMode === 'both'}
+        />
+      )}
     </div>
     </div>
   );
@@ -3035,11 +3324,48 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       }}
       className="h-full w-full p-[1px] bg-transparent flex flex-col select-none fp-capsule-focusable"
     >
-      {toolbarPlacement === 'top' && !subtasksOpen && floatingToolbar}
+      {topSlotHeight > 0 && toolbarPlacement === 'top' && (
+        <div
+          className="w-full shrink-0 flex items-end justify-center pb-[6px]"
+          style={{ height: `${topSlotHeight}px` }}
+        >
+          {!subtasksOpen && floatingToolbarInner}
+        </div>
+      )}
       {pillBar}
-      {toolbarPlacement === 'bottom' && !subtasksOpen && floatingToolbar}
+      {toolbarPlacement === 'bottom' && !subtasksOpen && floatingToolbarInner && (
+        <div className="w-full shrink-0 flex items-start justify-center pt-[6px]">
+          {floatingToolbarInner}
+        </div>
+      )}
 
       {aiSupervisorPeekCard}
+
+      {dndExitSummary && !showAiPeekCard && (
+        <div
+          className="mt-1 rounded-2xl glass-capsule px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10.5px] fp-spring-enter"
+          style={{ borderColor: 'var(--fp-amber-border, rgba(217,119,6,0.34))' }}
+          role="status"
+        >
+          <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }} title={dndExitSummary}>
+            {dndExitSummary}
+          </span>
+          {onDismissDndSummary && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDismissDndSummary();
+              }}
+              className="p-0.5 rounded-full hover:bg-[var(--fp-card-subtle)] shrink-0"
+              style={{ color: 'var(--fp-text-3)' }}
+              aria-label={isZh ? '关闭勿扰汇总' : 'Dismiss DND summary'}
+            >
+              <X className="w-2.5 h-2.5" />
+            </button>
+          )}
+        </div>
+      )}
 
       {passivePeeking && !showAiPeekCard && !celebrating && !activeTaskAlert && !activePeriodicReminder && (
         <div
@@ -3236,6 +3562,77 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
       {quickSwitchOpen && (
         <div className="mt-1 min-h-0 flex-1 max-h-[336px] overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
+          {capsuleTimelineEnabled && dayTimeline.miniSchedule.length > 0 && (
+            <div className="shrink-0 space-y-1 pb-1.5" style={{ borderBottom: '1px solid var(--fp-border)' }}>
+              <div
+                className="flex items-center justify-between text-[10.5px] px-1 shrink-0"
+                style={{ color: 'var(--fp-text-3)' }}
+              >
+                <span>{isZh ? '今日迷你日程' : "Today's Schedule"}</span>
+                <span className="font-mono tabular-nums">
+                  {dayTimeline.miniSchedule.filter((i) => i.status === 'completed').length}/
+                  {dayTimeline.miniSchedule.length}
+                </span>
+              </div>
+              <div className="max-h-[112px] overflow-y-auto fp-scroll space-y-0.5 pr-0.5">
+                {dayTimeline.miniSchedule.map((item) => {
+                  const isDone = item.status === 'completed';
+                  return (
+                    <button
+                      key={`ms-${item.taskId}`}
+                      type="button"
+                      disabled={isDone}
+                      onClick={() => {
+                        const target = (todayAllTasks ?? [...focusedTasks, ...todayPendingTasks]).find(
+                          (t) => t.id === item.taskId,
+                        );
+                        if (target && !isDone) {
+                          startFocusOnTask(target);
+                          setQuickSwitchOpen(false);
+                        }
+                      }}
+                      className={`w-full flex items-center justify-between gap-1.5 rounded-lg px-1.5 py-0.5 text-[10.5px] text-left transition-colors ${
+                        item.isFocused
+                          ? 'bg-[var(--fp-accent-soft)]'
+                          : isDone
+                            ? 'opacity-50 cursor-default'
+                            : 'hover:bg-[var(--fp-card-subtle)]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className="shrink-0 font-mono text-[9.5px] tabular-nums w-[32px]"
+                          style={{ color: item.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
+                        >
+                          {item.timeLabel ?? '--:--'}
+                        </span>
+                        <span
+                          className={`truncate ${isDone ? 'line-through' : item.isFocused ? 'font-semibold' : ''}`}
+                          style={{ color: 'var(--fp-text)' }}
+                          title={item.title}
+                        >
+                          {item.title}
+                        </span>
+                      </div>
+                      <span
+                        className="shrink-0 text-[9px] font-mono px-1 rounded"
+                        style={{
+                          color:
+                            item.priority === 'P0'
+                              ? 'var(--fp-rose)'
+                              : item.priority === 'P1'
+                                ? 'var(--fp-amber)'
+                                : 'var(--fp-text-3)',
+                        }}
+                      >
+                        {item.priority}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {primaryTask.subtasks.length > 0 && (
             <div className="shrink-0 space-y-1 pb-1.5" style={{ borderBottom: '1px solid var(--fp-border)' }}>
               <div

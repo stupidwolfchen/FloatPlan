@@ -376,10 +376,10 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
   }> = [
     {
       key: 'aiSquadCapsuleHud',
-      labelZh: '胶囊边缘实时徽章',
-      labelEn: 'Capsule edge status badge',
-      descZh: '在贴边时间胶囊上展示 AI 会话脉动点与悬停轻探卡',
-      descEn: 'Show AI session pulse dot & hover peek card on Focus Capsule',
+      labelZh: '胶囊右端 AI 小队灯阵',
+      labelEn: 'Capsule AI Squad light array',
+      descZh: '右端 8px 微点沉淀各 Agent 状态，仅「等待」轻呼吸；悬停轻探摘要，点击直达终端',
+      descEn: 'Restrained 8px micro-dots on capsule right; only approval waits breathe; click jumps to terminal',
     },
     {
       key: 'aiSquadQuietFilter',

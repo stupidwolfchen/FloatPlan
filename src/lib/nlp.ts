@@ -17,6 +17,11 @@ export interface AmbiguousDateOption {
   dayOffset: number;
 }
 
+export interface AmbiguousTimeOption {
+  label: string;
+  time: string;
+}
+
 export interface ParsedTaskDraft {
   title: string;
   priority: Priority;
@@ -35,6 +40,8 @@ export interface ParsedTaskDraft {
   tags: string[];
   unrecognizedHints: string[];
   ambiguousDateOptions?: AmbiguousDateOption[];
+  ambiguousTimeOptions?: AmbiguousTimeOption[];
+  ambiguousTimeRaw?: string;
   tokens: ParsedToken[];
 }
 
@@ -1007,6 +1014,38 @@ export function parseQuickCaptureInput(
   const title = text.replace(/\s+/g, ' ').trim();
   const unrecognizedHints = detectUnrecognizedTimeHints(title, ignoredTokens);
 
+  // Detect standalone fuzzy time-of-day expressions ONLY when no explicit clock time was parsed (#58)
+  let ambiguousTimeOptions: AmbiguousTimeOption[] | undefined;
+  let ambiguousTimeRaw: string | undefined;
+  const hasExplicitTime =
+    (startHours !== null && startMinutes !== null) ||
+    (targetHours !== null && targetMinutes !== null);
+  if (!hasExplicitTime) {
+    const zhMatch = title.match(/(?:^|[\s，。、])(早上|上午|中午|下午|晚上)(?=[\s，。、]|$|[\u4e00-\u9fff])/);
+    const enMatch = !zhMatch
+      ? title.match(/\b(morning|afternoon|evening|tonight)\b/i)
+      : null;
+    const kw = (zhMatch?.[1] ?? enMatch?.[1] ?? '').toLowerCase();
+    if (kw) {
+      const optionMap: Record<string, string[]> = {
+        早上: ['08:00', '09:00', '10:00'],
+        morning: ['08:00', '09:00', '10:00'],
+        上午: ['09:00', '10:00', '11:00'],
+        中午: ['12:00', '13:00'],
+        下午: ['14:00', '15:00', '16:00'],
+        afternoon: ['14:00', '15:00', '16:00'],
+        晚上: ['19:00', '20:00', '21:00'],
+        evening: ['19:00', '20:00', '21:00'],
+        tonight: ['19:00', '20:00', '21:00'],
+      };
+      const times = optionMap[kw];
+      if (times) {
+        ambiguousTimeRaw = zhMatch?.[1] ?? enMatch?.[1];
+        ambiguousTimeOptions = times.map((t) => ({ label: t, time: t }));
+      }
+    }
+  }
+
   return {
     title,
     priority,
@@ -1025,6 +1064,8 @@ export function parseQuickCaptureInput(
     tags,
     unrecognizedHints,
     ambiguousDateOptions,
+    ambiguousTimeOptions,
+    ambiguousTimeRaw,
     tokens,
   };
 }

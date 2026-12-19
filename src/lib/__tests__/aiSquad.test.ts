@@ -246,11 +246,11 @@ describe('AI Supervisor HUD peek helpers & IDE MCP config builder', () => {
 
   it('builds localized status metadata and session titles', () => {
     expect(buildAiStatusMeta('needs_approval', 'zh-CN')).toEqual({
-      label: '待确认',
+      label: '等待',
       tone: 'amber',
     });
     expect(buildAiStatusMeta('failed', 'en')).toEqual({
-      label: 'Failed',
+      label: 'Err',
       tone: 'rose',
     });
     expect(

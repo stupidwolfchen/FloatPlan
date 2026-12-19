@@ -606,15 +606,15 @@ fn set_presentation_dnd(
         let _ = hide_reminder_popup_window(&app);
         let _ = hide_quick_capture_window(&app);
         let _ = hide_capsule_preview_window(&app);
-        if let Some(win) = app.get_webview_window("main") {
-            let _ = win.hide();
-        }
-    } else if let Some(win) = app.get_webview_window("main") {
-        let _ = win.show();
     }
     let _ = app.emit("presentation-dnd-changed", enabled);
     sync_tray_menu_state(&app, None, Some(enabled), None);
     Ok(())
+}
+
+#[tauri::command]
+fn is_fullscreen_app_active() -> bool {
+    screen_state::is_fullscreen_app_active()
 }
 
 #[tauri::command]
@@ -1627,6 +1627,7 @@ pub fn run() {
             handle_reminder_popup_action,
             set_click_through,
             set_presentation_dnd,
+            is_fullscreen_app_active,
             quit_app,
             reset_panel_size,
             update_shortcuts,
@@ -1687,9 +1688,9 @@ mod tests {
 
     #[test]
     fn computes_capsule_dimensions_and_reminder_positions() {
-        assert_eq!(capsule_dimensions("compact"), (240.0, 30.0));
-        assert_eq!(capsule_dimensions("standard"), (280.0, 34.0));
-        assert_eq!(capsule_dimensions("large"), (340.0, 40.0));
+        assert_eq!(capsule_dimensions("compact"), (260.0, 30.0));
+        assert_eq!(capsule_dimensions("standard"), (320.0, 34.0));
+        assert_eq!(capsule_dimensions("large"), (380.0, 40.0));
 
         let bounds = (0.0, 0.0, 1440.0, 900.0);
         let mut s = Settings::default();
@@ -1712,13 +1713,13 @@ mod tests {
         // Reminder preview follows real time capsule screen position & dock edge
         use crate::window::resolve_reminder_preview_position;
         let mut cap = Settings::default();
-        cap.capsule_size = "standard".to_string(); // 280x34
+        cap.capsule_size = "standard".to_string(); // 320x34
         cap.capsule_x = Some(500);
         cap.capsule_y = Some(300);
         cap.capsule_dock_edge = "none".to_string();
         let (px, py, edge) = resolve_reminder_preview_position(&cap, bounds);
         assert_eq!(edge, "none");
-        assert_eq!(px, 466.0); // 500 + (280 - 348)/2
+        assert_eq!(px, 486.0); // 500 + (320 - 348)/2
         assert_eq!(py, 290.0); // 300 + (34 - 54)/2
 
         cap.capsule_dock_edge = "right".to_string();
@@ -1736,7 +1737,7 @@ mod tests {
         cap.capsule_dock_edge = "top".to_string();
         let (tx, ty, tedge) = resolve_reminder_preview_position(&cap, bounds);
         assert_eq!(tedge, "top");
-        assert_eq!(tx, 466.0);
+        assert_eq!(tx, 486.0);
         assert_eq!(ty, 28.0);
 
         let legacy: Settings = serde_json::from_str(
