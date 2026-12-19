@@ -52,8 +52,29 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null);
   const [interacting, setInteracting] = useState(false);
 
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const walkerRef = useRef<HTMLDivElement | null>(null);
   const posRef = useRef(posPct);
   posRef.current = posPct;
+
+  /**
+   * Freeze the pet on its exact visual pixel position when hovered or pressed mid-walk
+   * so disabling CSS transition never teleports the pet away from the cursor (#86).
+   */
+  const handleInteractChange = (nextInteracting: boolean) => {
+    if (nextInteracting && railRef.current && walkerRef.current) {
+      const railRect = railRef.current.getBoundingClientRect();
+      const walkerRect = walkerRef.current.getBoundingClientRect();
+      if (railRect.width > 10) {
+        const walkerCenterX = walkerRect.left + walkerRect.width / 2;
+        const visualPct = ((walkerCenterX - railRect.left) / railRect.width) * 100;
+        const clampedPct = Math.max(minPct, Math.min(maxPct, Number(visualPct.toFixed(2))));
+        posRef.current = clampedPct;
+        setPosPct(clampedPct);
+      }
+    }
+    setInteracting(nextInteracting);
+  };
   const dirRef = useRef<1 | -1>(1);
   const actionRef = useRef<PetMicroAction>(action);
   actionRef.current = action;
@@ -261,7 +282,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
             bubblePlacement={resolvePetBubblePlacement({ petPct: posPct, surface: 'viewport' })}
             quiet={quiet}
             onOpenSettings={onOpenSettings}
-            onInteractChange={setInteracting}
+            onInteractChange={handleInteractChange}
           />
         </div>
       </div>
@@ -272,6 +293,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
   // Feet sit flush on the card/pill top border without overlapping header buttons
   return (
     <div
+      ref={railRef}
       data-pet-rail={surface}
       className="pointer-events-none absolute left-4 right-4 bottom-full h-0 z-30 overflow-visible"
     >
@@ -289,6 +311,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
         />
       )}
       <div
+        ref={walkerRef}
         className="pointer-events-auto absolute bottom-[-1px] -translate-x-1/2"
         style={{
           left: `${posPct}%`,
@@ -312,7 +335,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
           bubblePlacement={resolvePetBubblePlacement({ petPct: posPct, surface })}
           quiet={quiet}
           onOpenSettings={onOpenSettings}
-          onInteractChange={setInteracting}
+          onInteractChange={handleInteractChange}
         />
       </div>
     </div>

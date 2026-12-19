@@ -123,6 +123,7 @@ export interface AppearancePrefs {
   petActivity: PetActivityLevel;
   petAutoRotate: boolean;
   petName: string;
+  petNames?: Partial<Record<PetVariantId, string>>;
   petAccessory: PetAccessoryId;
   petRippleEnergy: number;
   reduceMotion: boolean;
@@ -329,6 +330,7 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   petActivity: 'lively',
   petAutoRotate: false,
   petName: '',
+  petNames: {},
   petAccessory: 'none',
   petRippleEnergy: 0,
   reduceMotion: false,
@@ -362,9 +364,39 @@ export function loadAppearancePrefs(): AppearancePrefs {
 }
 
 export function saveAppearancePrefs(patch: Partial<AppearancePrefs>): AppearancePrefs {
+  const current = loadAppearancePrefs();
+  const mergedNames: Partial<Record<PetVariantId, string>> = {
+    ...(current.petNames ?? {}),
+    ...(patch.petNames ?? {}),
+  };
+  const nextVariant = patch.petVariant ?? current.petVariant;
+  // Migrate legacy single petName onto the previous variant once if petNames was empty
+  if (
+    Object.keys(mergedNames).length === 0 &&
+    current.petName &&
+    patch.petName === undefined &&
+    patch.petVariant !== undefined &&
+    patch.petVariant !== current.petVariant
+  ) {
+    mergedNames[current.petVariant] = current.petName;
+  }
+  if (patch.petName !== undefined && patch.petNames === undefined) {
+    mergedNames[nextVariant] = patch.petName;
+  }
+  const resolvedActiveName =
+    patch.petName !== undefined
+      ? patch.petName
+      : Object.prototype.hasOwnProperty.call(mergedNames, nextVariant)
+        ? (mergedNames[nextVariant] ?? '')
+        : patch.petVariant !== undefined && patch.petVariant !== current.petVariant
+          ? ''
+          : (current.petName ?? '');
+
   const next: AppearancePrefs = {
-    ...loadAppearancePrefs(),
+    ...current,
     ...patch,
+    petNames: mergedNames,
+    petName: resolvedActiveName,
     priorityDisplayStyle: 'code',
   };
   try {
@@ -373,7 +405,9 @@ export function saveAppearancePrefs(patch: Partial<AppearancePrefs>): Appearance
     // Ignore storage quota errors
   }
   applyAppearanceToDom(next);
-  window.dispatchEvent(new CustomEvent<AppearancePrefs>(EVENT_NAME, { detail: next }));
+  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+    window.dispatchEvent(new CustomEvent<AppearancePrefs>(EVENT_NAME, { detail: next }));
+  }
   return next;
 }
 
@@ -386,7 +420,9 @@ export function resetAppearancePrefs(): AppearancePrefs {
     // Ignore storage quota errors
   }
   applyAppearanceToDom(next);
-  window.dispatchEvent(new CustomEvent<AppearancePrefs>(EVENT_NAME, { detail: next }));
+  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+    window.dispatchEvent(new CustomEvent<AppearancePrefs>(EVENT_NAME, { detail: next }));
+  }
   return next;
 }
 
@@ -632,6 +668,37 @@ export interface PetReactionEvent {
   rippleGain?: number;
   accessoryId?: PetAccessoryId;
   nextVariant?: PetVariantId;
+}
+
+/**
+ * Resolve custom nickname strictly for a specific pet variant so switching pets
+ * never leaks another pet's custom nickname (#86).
+ */
+export function resolvePetCustomName(
+  prefs: Pick<AppearancePrefs, 'petName' | 'petNames' | 'petVariant'>,
+  variant: PetVariantId,
+): string {
+  const map = prefs.petNames;
+  if (map && Object.prototype.hasOwnProperty.call(map, variant)) {
+    return map[variant] ?? '';
+  }
+  if ((!map || Object.keys(map).length === 0) && variant === prefs.petVariant) {
+    return prefs.petName ?? '';
+  }
+  return '';
+}
+
+/** Save a custom nickname scoped to a specific pet variant (#86). */
+export function savePetCustomName(variant: PetVariantId, name: string): AppearancePrefs {
+  const current = loadAppearancePrefs();
+  const nextNames: Partial<Record<PetVariantId, string>> = {
+    ...(current.petNames ?? {}),
+    [variant]: name,
+  };
+  return saveAppearancePrefs({
+    petNames: nextNames,
+    petName: variant === resolveActivePetVariant(current) ? name : current.petName,
+  });
 }
 
 /** Resolve active pet variant — supports time-of-day auto-rotation (#61, #65). */

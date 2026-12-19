@@ -6,7 +6,7 @@ import { formatFocusedDuration, SproutBadge } from './VisualFeedback';
 import {
   getUnlockedPetAccessories,
   loadAppearancePrefs,
-  resolveActivePetVariant,
+  resolveActivePetVariant, resolvePetCustomName,
 } from '../lib/appearance';
 import { CompanionPetVisual, getPetFarewellLine } from './CompanionPet';
 
@@ -136,11 +136,11 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
           pendingCount,
           todayFocusedSec,
           hour,
-          petName: appearancePrefs.petName,
+          petName: resolvePetCustomName(appearancePrefs, activePetVariant),
         },
         locale,
       ),
-    [activePetVariant, completedCount, pendingCount, todayFocusedSec, hour, appearancePrefs.petName, locale],
+    [activePetVariant, completedCount, pendingCount, todayFocusedSec, hour, appearancePrefs, locale],
   );
 
   const HeaderIcon =

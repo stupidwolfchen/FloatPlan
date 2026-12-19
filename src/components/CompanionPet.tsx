@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   PET_ACCESSORIES,
@@ -15,7 +15,9 @@ import type { ResolvedLocale } from '../lib/i18n';
 import {
   PET_LONG_PRESS_MS,
   PET_MANUAL_FEED_COOLDOWN_MS,
+  clampPetBubbleCoords,
   shouldCancelLongPressOnMove,
+  type ClampedPetBubbleCoords,
   type PetBubblePlacement,
   type PetMicroAction,
 } from '../lib/petMotion';
@@ -956,7 +958,7 @@ const ACTION_ANIM_CLASS: Partial<Record<PetMicroAction, string>> = {
   nap: 'fp-pet-nap',
 };
 
-/** Visible ripple expansion + heart/star burst overlay on task completion (#81). */
+/** Visible ripple expansion + enlarged heart/star burst overlay on task completion (#81, #85). */
 const CelebrationBurstOverlay: React.FC<{ active: boolean; quiet?: boolean }> = ({ active, quiet }) => {
   if (!active || quiet) return null;
   return (
@@ -964,54 +966,54 @@ const CelebrationBurstOverlay: React.FC<{ active: boolean; quiet?: boolean }> = 
       <circle
         cx="50"
         cy="54"
-        r="34"
+        r="38"
         fill="none"
         stroke="#34D399"
-        strokeWidth="3.5"
+        strokeWidth="4.4"
         className="fp-pet-celebrate-ring"
       />
       <circle
         cx="50"
         cy="54"
-        r="24"
+        r="28"
         fill="none"
         stroke="#FBBF24"
-        strokeWidth="2.8"
+        strokeWidth="3.6"
         className="fp-pet-celebrate-ring"
-        style={{ animationDelay: '0.24s' }}
+        style={{ animationDelay: '0.22s' }}
       />
       <path
         className="fp-pet-celebrate-particle"
-        style={{ ['--px' as string]: '-26px', ['--py' as string]: '-28px' } as React.CSSProperties}
-        d="M28 24 C28 20.5 23.8 19 22.3 22 C20.8 19 16.6 20.5 16.6 24 C16.6 28 22.3 31.8 22.3 31.8 C22.3 31.8 28 28 28 24 Z"
+        style={{ ['--px' as string]: '-34px', ['--py' as string]: '-38px' } as React.CSSProperties}
+        d="M30 22 C30 16.5 23.6 14.2 21.2 18.8 C18.8 14.2 12.4 16.5 12.4 22 C12.4 28.4 21.2 34.4 21.2 34.4 C21.2 34.4 30 28.4 30 22 Z"
         fill="#FB7185"
       />
       <path
         className="fp-pet-celebrate-particle"
-        style={{ ['--px' as string]: '26px', ['--py' as string]: '-30px', animationDelay: '0.14s' } as React.CSSProperties}
-        d="M83 22 C83 18.5 78.8 17 77.3 20 C75.8 17 71.6 18.5 71.6 22 C71.6 26 77.3 29.8 77.3 29.8 C77.3 29.8 83 26 83 22 Z"
+        style={{ ['--px' as string]: '34px', ['--py' as string]: '-40px', animationDelay: '0.12s' } as React.CSSProperties}
+        d="M87.6 20 C87.6 14.5 81.2 12.2 78.8 16.8 C76.4 12.2 70 14.5 70 20 C70 26.4 78.8 32.4 78.8 32.4 C78.8 32.4 87.6 26.4 87.6 20 Z"
         fill="#F43F5E"
       />
       <polygon
         className="fp-pet-celebrate-particle"
-        style={{ ['--px' as string]: '0px', ['--py' as string]: '-34px', animationDelay: '0.08s' } as React.CSSProperties}
-        points="50,4 52.8,11 60,11.6 54.4,16.2 56.2,23.2 50,19.4 43.8,23.2 45.6,16.2 40,11.6 47.2,11"
+        style={{ ['--px' as string]: '0px', ['--py' as string]: '-44px', animationDelay: '0.06s' } as React.CSSProperties}
+        points="50,-4 54.2,6.5 65,7.4 56.6,14.2 59.3,24.8 50,19.1 40.7,24.8 43.4,14.2 35,7.4 45.8,6.5"
         fill="#FBBF24"
       />
       <circle
         className="fp-pet-celebrate-particle"
-        style={{ ['--px' as string]: '-32px', ['--py' as string]: '-10px', animationDelay: '0.2s' } as React.CSSProperties}
-        cx="20"
+        style={{ ['--px' as string]: '-40px', ['--py' as string]: '-14px', animationDelay: '0.18s' } as React.CSSProperties}
+        cx="18"
         cy="34"
-        r="4.2"
+        r="5.6"
         fill="#34D399"
       />
       <circle
         className="fp-pet-celebrate-particle"
-        style={{ ['--px' as string]: '32px', ['--py' as string]: '-12px', animationDelay: '0.26s' } as React.CSSProperties}
-        cx="80"
+        style={{ ['--px' as string]: '40px', ['--py' as string]: '-16px', animationDelay: '0.24s' } as React.CSSProperties}
+        cx="82"
         cy="34"
-        r="4.2"
+        r="5.6"
         fill="#38BDF8"
       />
     </g>
@@ -1196,24 +1198,30 @@ const DewdropSvg: React.FC<{
       <g filter={`url(#${wcId})`}>
         <ellipse
           className={armLClass}
-          cx="17"
-          cy={isArmsUp ? 60 : 70}
-          rx="7"
-          ry="10"
+          cx={isArmsUp ? 19 : 17}
+          cy={isArmsUp ? 42 : 70}
+          rx={isArmsUp ? 8 : 7}
+          ry={isArmsUp ? 12 : 10}
           fill="#2aa8c4"
-          opacity=".92"
-          transform={isArmsUp ? 'rotate(148 17 60)' : 'rotate(24 17 70)'}
+          opacity=".95"
+          transform={isArmsUp ? 'rotate(154 19 42)' : 'rotate(24 17 70)'}
         />
         <ellipse
           className={armRClass}
-          cx="83"
-          cy={isArmsUp || isWaving ? 58 : 70}
-          rx="7"
-          ry="10"
+          cx={isArmsUp || isWaving ? 84 : 83}
+          cy={isArmsUp || isWaving ? 42 : 70}
+          rx={isArmsUp || isWaving ? 8 : 7}
+          ry={isArmsUp || isWaving ? 12 : 10}
           fill="#2aa8c4"
-          opacity=".92"
-          transform={isArmsUp || isWaving ? 'rotate(-148 83 58)' : 'rotate(-24 83 70)'}
+          opacity=".95"
+          transform={isArmsUp ? 'rotate(-154 84 42)' : isWaving ? 'rotate(-36 84 42)' : 'rotate(-24 83 70)'}
         />
+        {isWaving && (
+          <g stroke="#0891B2" strokeWidth="2.6" strokeLinecap="round" fill="none" opacity=".82">
+            <path d="M93 29 q5 6 1 13" />
+            <path d="M97 25 q6 9 1 19" opacity=".55" />
+          </g>
+        )}
         <path d="M50 8 C50 8 14 42 14 63 a36 32 0 0 0 72 0 C86 42 50 8 50 8Z" fill={`url(#${gId})`} stroke="#0f766e" strokeWidth="2.4" strokeOpacity=".48" />
         <g clipPath={`url(#${clipId})`} filter={`url(#${softId})`}>
           <ellipse cx="34" cy="78" rx="26" ry="18" fill="#166f96" opacity=".52" />
@@ -1258,14 +1266,14 @@ const DewdropSvg: React.FC<{
         />
         <ellipse cx="27" cy="69" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} filter={`url(#${softId})`} />
         <ellipse cx="73" cy="69" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} filter={`url(#${softId})`} />
-        <ellipse className={footLClass} cx={isSitting ? 35 : 37} cy="94" rx="8" ry="4.4" fill="#1787a8" />
-        <ellipse className={footRClass} cx={isSitting ? 65 : 63} cy="94" rx="8" ry="4.4" fill="#1787a8" />
+        <ellipse className={footLClass} cx={isSitting ? 34 : 37} cy="94" rx="8.6" ry="5.2" fill="#1787a8" stroke="#0c5c7d" strokeWidth="1.6" strokeOpacity=".55" />
+        <ellipse className={footRClass} cx={isSitting ? 66 : 63} cy="94" rx="8.6" ry="5.2" fill="#1787a8" stroke="#0c5c7d" strokeWidth="1.6" strokeOpacity=".55" />
       </g>
 
       {(isSleepy || mood === 'paused') && (
         <g className={quiet ? undefined : 'fp-pet-zzz'}>
-          <text x="74" y="28" fontSize="15" fontWeight="700" fill="#0891B2">z</text>
-          <text x="84" y="16" fontSize="12" fontWeight="700" fill="#06B6D4" opacity=".82">Z</text>
+          <text x="72" y="28" fontSize="17" fontWeight="800" fill="#0891B2">z</text>
+          <text x="84" y="15" fontSize="14" fontWeight="800" fill="#06B6D4" opacity=".88">Z</text>
         </g>
       )}
       <CelebrationBurstOverlay active={mood === 'celebrating'} quiet={quiet} />
@@ -1369,22 +1377,28 @@ const MochiCatSvg: React.FC<{
         <path d="M74 30 L78 18 L64 25Z" fill="#ffc4c4" />
         <ellipse
           className={armLClass}
-          cx="16"
-          cy={isArmsUp ? 60 : 72}
-          rx="7"
-          ry="10"
+          cx={isArmsUp ? 18 : 16}
+          cy={isArmsUp ? 42 : 72}
+          rx={isArmsUp ? 8 : 7}
+          ry={isArmsUp ? 12 : 10}
           fill="#f59a4e"
-          transform={isArmsUp ? 'rotate(148 16 60)' : 'rotate(24 16 72)'}
+          transform={isArmsUp ? 'rotate(154 18 42)' : 'rotate(24 16 72)'}
         />
         <ellipse
           className={armRClass}
-          cx="84"
-          cy={isArmsUp || isWaving ? 58 : 72}
-          rx="7"
-          ry="10"
+          cx={isArmsUp || isWaving ? 85 : 84}
+          cy={isArmsUp || isWaving ? 42 : 72}
+          rx={isArmsUp || isWaving ? 8 : 7}
+          ry={isArmsUp || isWaving ? 12 : 10}
           fill="#f59a4e"
-          transform={isArmsUp || isWaving ? 'rotate(-148 84 58)' : 'rotate(-24 84 72)'}
+          transform={isArmsUp ? 'rotate(-154 85 42)' : isWaving ? 'rotate(-36 85 42)' : 'rotate(-24 84 72)'}
         />
+        {isWaving && (
+          <g stroke="#D97706" strokeWidth="2.6" strokeLinecap="round" fill="none" opacity=".82">
+            <path d="M94 29 q5 6 1 13" />
+            <path d="M98 25 q6 9 1 19" opacity=".55" />
+          </g>
+        )}
         <ellipse cx="50" cy="60" rx="37" ry="34" fill={`url(#${furId})`} stroke="#b45309" strokeWidth="2.4" strokeOpacity=".46" />
         <g clipPath={`url(#${clipId})`} filter={`url(#${softId})`}>
           <ellipse cx="32" cy="82" rx="24" ry="16" fill="#c75e12" opacity=".48" />
@@ -1427,14 +1441,14 @@ const MochiCatSvg: React.FC<{
         <path d="M12 62 h14 M14 70 l13 -2 M88 62 H74 M86 70 l-13 -2" stroke="#e8c39a" strokeWidth="2.4" strokeLinecap="round" />
         <ellipse cx="26" cy="68" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} filter={`url(#${softId})`} />
         <ellipse cx="74" cy="68" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} filter={`url(#${softId})`} />
-        <ellipse className={footLClass} cx={isSitting ? 35 : 37} cy="94" rx="8.5" ry="4.4" fill="#f59a4e" />
-        <ellipse className={footRClass} cx={isSitting ? 65 : 63} cy="94" rx="8.5" ry="4.4" fill="#f59a4e" />
+        <ellipse className={footLClass} cx={isSitting ? 34 : 37} cy="94" rx="8.8" ry="5.2" fill="#f59a4e" stroke="#b45309" strokeWidth="1.6" strokeOpacity=".55" />
+        <ellipse className={footRClass} cx={isSitting ? 66 : 63} cy="94" rx="8.8" ry="5.2" fill="#f59a4e" stroke="#b45309" strokeWidth="1.6" strokeOpacity=".55" />
       </g>
 
       {(isSleepy || mood === 'paused') && (
         <g className={quiet ? undefined : 'fp-pet-zzz'}>
-          <text x="75" y="26" fontSize="15" fontWeight="700" fill="#D97706">z</text>
-          <text x="85" y="14" fontSize="12" fontWeight="700" fill="#F59E0B" opacity=".82">Z</text>
+          <text x="73" y="26" fontSize="17" fontWeight="800" fill="#D97706">z</text>
+          <text x="85" y="13" fontSize="14" fontWeight="800" fill="#F59E0B" opacity=".88">Z</text>
         </g>
       )}
       <CelebrationBurstOverlay active={mood === 'celebrating'} quiet={quiet} />
@@ -1537,22 +1551,28 @@ const PipOtterSvg: React.FC<{
         <circle cx="74" cy="30" r="5" fill="#d9bfa8" />
         <ellipse
           className={armLClass}
-          cx="16"
-          cy={isArmsUp ? 60 : 72}
-          rx="7"
-          ry="10"
+          cx={isArmsUp ? 18 : 16}
+          cy={isArmsUp ? 42 : 72}
+          rx={isArmsUp ? 8 : 7}
+          ry={isArmsUp ? 12 : 10}
           fill="#7a5a44"
-          transform={isArmsUp ? 'rotate(148 16 60)' : 'rotate(24 16 72)'}
+          transform={isArmsUp ? 'rotate(154 18 42)' : 'rotate(24 16 72)'}
         />
         <ellipse
           className={armRClass}
-          cx="84"
-          cy={isArmsUp || isWaving ? 58 : 72}
-          rx="7"
-          ry="10"
+          cx={isArmsUp || isWaving ? 85 : 84}
+          cy={isArmsUp || isWaving ? 42 : 72}
+          rx={isArmsUp || isWaving ? 8 : 7}
+          ry={isArmsUp || isWaving ? 12 : 10}
           fill="#7a5a44"
-          transform={isArmsUp || isWaving ? 'rotate(-148 84 58)' : 'rotate(-24 84 72)'}
+          transform={isArmsUp ? 'rotate(-154 85 42)' : isWaving ? 'rotate(-36 85 42)' : 'rotate(-24 84 72)'}
         />
+        {isWaving && (
+          <g stroke="#7a5a44" strokeWidth="2.6" strokeLinecap="round" fill="none" opacity=".85">
+            <path d="M94 29 q5 6 1 13" />
+            <path d="M98 25 q6 9 1 19" opacity=".55" />
+          </g>
+        )}
         <ellipse cx="50" cy="60" rx="37" ry="35" fill={`url(#${furId})`} stroke="#5c3d24" strokeWidth="2.4" strokeOpacity=".48" />
         <g clipPath={`url(#${clipId})`} filter={`url(#${softId})`}>
           <ellipse cx="32" cy="84" rx="24" ry="16" fill="#3f2b1b" opacity=".5" />
@@ -1588,8 +1608,8 @@ const PipOtterSvg: React.FC<{
         <path d="M14 60 h13 M16 67 l12 -2 M86 60 H73 M84 67 l-12 -2" stroke="#cbb59c" strokeWidth="2.4" strokeLinecap="round" />
         <ellipse cx="25" cy="66" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.85' : '.7'} filter={`url(#${softId})`} />
         <ellipse cx="75" cy="66" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.85' : '.7'} filter={`url(#${softId})`} />
-        <ellipse className={footLClass} cx={isSitting ? 35 : 37} cy="94" rx="8.5" ry="4.4" fill="#7a5a44" />
-        <ellipse className={footRClass} cx={isSitting ? 65 : 63} cy="94" rx="8.5" ry="4.4" fill="#7a5a44" />
+        <ellipse className={footLClass} cx={isSitting ? 34 : 37} cy="94" rx="8.8" ry="5.2" fill="#7a5a44" stroke="#3f2b1b" strokeWidth="1.6" strokeOpacity=".58" />
+        <ellipse className={footRClass} cx={isSitting ? 66 : 63} cy="94" rx="8.8" ry="5.2" fill="#7a5a44" stroke="#3f2b1b" strokeWidth="1.6" strokeOpacity=".58" />
         {accessory !== 'night_lamp' && mood !== 'ai_waiting' && action !== 'ai_flag' && (
           <g className={quiet ? 'lantern' : 'lantern fp-pet-lantern'}>
             <circle cx="88.5" cy="74" r="11" fill="#ffdf8a" opacity=".45" filter={`url(#${softId})`} />
@@ -1601,8 +1621,8 @@ const PipOtterSvg: React.FC<{
 
       {(isSleepy || mood === 'paused') && (
         <g className={quiet ? undefined : 'fp-pet-zzz'}>
-          <text x="75" y="26" fontSize="15" fontWeight="700" fill="#60A5FA">z</text>
-          <text x="85" y="14" fontSize="12" fontWeight="700" fill="#93C5FD" opacity=".82">Z</text>
+          <text x="73" y="26" fontSize="17" fontWeight="800" fill="#60A5FA">z</text>
+          <text x="85" y="13" fontSize="14" fontWeight="800" fill="#93C5FD" opacity=".88">Z</text>
         </g>
       )}
       <CelebrationBurstOverlay active={mood === 'celebrating'} quiet={quiet} />
@@ -1657,12 +1677,18 @@ export const CompanionPetVisual: React.FC<PetVisualProps> = ({
       style={{
         width: size,
         height: size,
-        transform: facing === 'left' ? 'scaleX(-1)' : undefined,
       }}
     >
-      {variant === 'dewdrop' && <DewdropSvg mood={mood} accessory={accessory} action={action} quiet={quiet} />}
-      {variant === 'cat' && <MochiCatSvg mood={mood} accessory={accessory} action={action} quiet={quiet} />}
-      {variant === 'otter' && <PipOtterSvg mood={mood} accessory={accessory} action={action} quiet={quiet} />}
+      <span
+        className="inline-flex items-center justify-center w-full h-full"
+        style={{
+          transform: facing === 'left' ? 'scaleX(-1)' : undefined,
+        }}
+      >
+        {variant === 'dewdrop' && <DewdropSvg mood={mood} accessory={accessory} action={action} quiet={quiet} />}
+        {variant === 'cat' && <MochiCatSvg mood={mood} accessory={accessory} action={action} quiet={quiet} />}
+        {variant === 'otter' && <PipOtterSvg mood={mood} accessory={accessory} action={action} quiet={quiet} />}
+      </span>
     </span>
   );
 };
@@ -1730,7 +1756,12 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
   const pressStartRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const lastManualFeedRef = useRef(0);
   const [isHoldingPress, setIsHoldingPress] = useState(false);
+  const [justFedRing, setJustFedRing] = useState(false);
   const [bubbleHint, setBubbleHint] = useState<string | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const bubbleRef = useRef<HTMLDivElement | null>(null);
+  const fedRingTimerRef = useRef<number | null>(null);
+  const [clampedBubble, setClampedBubble] = useState<ClampedPetBubbleCoords | null>(null);
 
   const showTransientBubble = (
     text: string,
@@ -1763,6 +1794,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
       if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
       if (streakResetRef.current) window.clearTimeout(streakResetRef.current);
       if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+      if (fedRingTimerRef.current) window.clearTimeout(fedRingTimerRef.current);
     };
   }, []);
 
@@ -1813,12 +1845,19 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variant, locale, showBubble, quiet]);
 
-  // Close right-click context menu on outside click or Escape
+  // Close right-click context menu on outside click or Escape (#84)
   useEffect(() => {
     if (!menuPos) return;
     const close = () => setMenuPos(null);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') {
+        close();
+        clearLongPressTimer();
+        onInteractChange?.(false);
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+      }
     };
     window.addEventListener('pointerdown', close);
     window.addEventListener('keydown', onKey);
@@ -1862,6 +1901,9 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
       longPressTimerRef.current = null;
       longPressTriggeredRef.current = true;
       setIsHoldingPress(false);
+      setJustFedRing(true);
+      if (fedRingTimerRef.current) window.clearTimeout(fedRingTimerRef.current);
+      fedRingTimerRef.current = window.setTimeout(() => setJustFedRing(false), 380);
       triggerTransientMood('feeding', 1400);
       const nowMs = Date.now();
       const canEarn = nowMs - lastManualFeedRef.current >= PET_MANUAL_FEED_COOLDOWN_MS;
@@ -2025,9 +2067,44 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
   };
   const holdFoodIcon = variant === 'cat' ? '🐟' : variant === 'otter' ? '🐚' : '💧';
 
+  // Compute viewport-clamped bubble coordinates so left/right edges never clip text (#84)
+  useLayoutEffect(() => {
+    if (!showBubble || !bubbleText || !buttonRef.current || typeof window === 'undefined') {
+      setClampedBubble(null);
+      return;
+    }
+    const updatePosition = () => {
+      if (!buttonRef.current) return;
+      const petRect = buttonRef.current.getBoundingClientRect();
+      const measuredW = bubbleRef.current?.offsetWidth || 196;
+      const measuredH = bubbleRef.current?.offsetHeight || 40;
+      setClampedBubble(
+        clampPetBubbleCoords({
+          petLeft: petRect.left,
+          petRight: petRect.right,
+          petTop: petRect.top,
+          petBottom: petRect.bottom,
+          bubbleWidth: measuredW,
+          bubbleHeight: measuredH,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+          preferredSide: resolvedPlacement.side,
+        }),
+      );
+    };
+    updatePosition();
+    const raf = window.requestAnimationFrame(updatePosition);
+    window.addEventListener('resize', updatePosition);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [showBubble, bubbleText, bubbleHint, resolvedPlacement.side, size, variant]);
+
   return (
     <span className={`relative inline-flex items-center shrink-0 ${className}`}>
       <button
+        ref={buttonRef}
         type="button"
         data-tauri-drag-region="false"
         onClick={handlePat}
@@ -2053,12 +2130,13 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
           isHoldingPress ? 'scale-105' : 'hover:scale-105 active:scale-95'
         }`}
       >
-        {/* Circular hold-to-feed progress ring + rising treat indicator (#82) */}
+        {/* Circular hold-to-feed progress ring + rising treat indicator (#82, #86) */}
         {isHoldingPress && (
           <>
             <svg
               viewBox="0 0 48 48"
-              className="pointer-events-none absolute -inset-1.5 w-[calc(100%+12px)] h-[calc(100%+12px)] -rotate-90 z-20"
+              className="pointer-events-none absolute -inset-1 w-[calc(100%+8px)] h-[calc(100%+8px)] -rotate-90 z-20"
+              style={{ filter: 'drop-shadow(0 0 4px rgba(52, 211, 153, 0.55))' }}
               aria-hidden="true"
             >
               <circle
@@ -2067,8 +2145,8 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
                 r="22"
                 fill="none"
                 stroke="var(--fp-border-strong)"
-                strokeWidth="2.8"
-                opacity="0.45"
+                strokeWidth="3.4"
+                opacity="0.55"
               />
               <circle
                 cx="24"
@@ -2076,20 +2154,36 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
                 r="22"
                 fill="none"
                 stroke="var(--fp-emerald)"
-                strokeWidth="3.2"
+                strokeWidth="3.8"
                 strokeLinecap="round"
                 className="fp-pet-hold-ring-progress"
                 style={{ ['--fp-hold-ms' as string]: `${PET_LONG_PRESS_MS}ms` } as React.CSSProperties}
               />
             </svg>
             <span
-              className="pointer-events-none absolute left-1/2 -top-2 z-30 text-[13px] leading-none fp-pet-hold-food"
+              className="pointer-events-none absolute left-1/2 -top-2.5 z-30 text-[14px] leading-none fp-pet-hold-food"
               style={{ ['--fp-hold-ms' as string]: `${PET_LONG_PRESS_MS}ms` } as React.CSSProperties}
               aria-hidden="true"
             >
               {holdFoodIcon}
             </span>
           </>
+        )}
+        {justFedRing && !isHoldingPress && (
+          <svg
+            viewBox="0 0 48 48"
+            className="pointer-events-none absolute -inset-1 w-[calc(100%+8px)] h-[calc(100%+8px)] z-20 fp-pet-feed-complete-ring"
+            aria-hidden="true"
+          >
+            <circle
+              cx="24"
+              cy="24"
+              r="22"
+              fill="none"
+              stroke="var(--fp-emerald)"
+              strokeWidth="4"
+            />
+          </svg>
         )}
 
         <CompanionPetVisual
@@ -2104,56 +2198,69 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
         />
       </button>
 
-      {/* Pet-following speech-tail bubble anchored near the top edge, never overlapping task cards (#82) */}
-      {showBubble && bubbleText && (
-        <div
-          role="status"
-          data-pet-bubble-side={resolvedPlacement.side}
-          className={
-            resolvedPlacement.side === 'above'
-              ? 'pointer-events-none absolute bottom-[calc(100%+8px)] left-1/2 -translate-x-1/2 z-40 w-max max-w-[232px] rounded-2xl px-2.5 py-1.5 text-[11px] leading-snug shadow-lg fp-surface-enter'
-              : resolvedPlacement.side === 'left'
-                ? 'pointer-events-none absolute right-[calc(100%+8px)] top-1/2 -translate-y-1/2 z-40 w-max max-w-[210px] rounded-2xl px-2.5 py-1.5 text-[11px] leading-snug shadow-lg fp-surface-enter'
-                : 'pointer-events-none absolute left-[calc(100%+8px)] top-1/2 -translate-y-1/2 z-40 w-max max-w-[210px] rounded-2xl px-2.5 py-1.5 text-[11px] leading-snug shadow-lg fp-surface-enter'
-          }
-          style={{
-            backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
-            border: '1px solid var(--fp-accent-border)',
-            color: 'var(--fp-text)',
-            backdropFilter: 'blur(10px)',
-          }}
-        >
-          {/* Speech bubble tail pointing directly at the pet */}
-          <span
-            aria-hidden="true"
-            className={
-              resolvedPlacement.tail === 'bottom'
-                ? 'absolute left-1/2 -bottom-[5px] -translate-x-1/2 w-2.5 h-2.5 rotate-45'
-                : resolvedPlacement.tail === 'right'
-                  ? 'absolute -right-[5px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rotate-45'
-                  : 'absolute -left-[5px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rotate-45'
-            }
+      {/* Viewport-clamped pet-following speech-tail bubble, never clipped at edges (#82, #84) */}
+      {showBubble &&
+        bubbleText &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={bubbleRef}
+            role="status"
+            data-pet-bubble-side={clampedBubble?.side ?? resolvedPlacement.side}
+            className="pointer-events-none fixed z-[110] w-max rounded-2xl px-2.5 py-1.5 text-[11px] leading-snug shadow-lg fp-surface-enter"
             style={{
+              left: clampedBubble ? `${clampedBubble.left}px` : '8px',
+              top: clampedBubble ? `${clampedBubble.top}px` : '8px',
+              maxWidth: clampedBubble ? `${clampedBubble.maxWidth}px` : '210px',
+              visibility: clampedBubble ? 'visible' : 'hidden',
               backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
-              borderRight: resolvedPlacement.tail === 'right' || resolvedPlacement.tail === 'bottom' ? '1px solid var(--fp-accent-border)' : undefined,
-              borderBottom: resolvedPlacement.tail === 'bottom' || resolvedPlacement.tail === 'left' ? '1px solid var(--fp-accent-border)' : undefined,
-              borderTop: resolvedPlacement.tail === 'right' ? '1px solid var(--fp-accent-border)' : undefined,
-              borderLeft: resolvedPlacement.tail === 'left' ? '1px solid var(--fp-accent-border)' : undefined,
+              border: '1px solid var(--fp-accent-border)',
+              color: 'var(--fp-text)',
+              backdropFilter: 'blur(10px)',
             }}
-          />
-          <div className="relative z-10">
-            <span className="font-semibold mr-1" style={{ color: 'var(--fp-accent)' }}>
-              {displayName}
-            </span>
-            {bubbleText}
-          </div>
-          {bubbleHint && (
-            <div className="relative z-10 text-[9.5px] mt-0.5 opacity-75" style={{ color: 'var(--fp-text-3)' }}>
-              {bubbleHint}
+          >
+            {/* Speech bubble tail pointing directly at the pet */}
+            {clampedBubble && (
+              <span
+                aria-hidden="true"
+                className={
+                  clampedBubble.tail === 'bottom'
+                    ? 'absolute -bottom-[5px] -translate-x-1/2 w-2.5 h-2.5 rotate-45'
+                    : clampedBubble.tail === 'right'
+                      ? 'absolute -right-[5px] -translate-y-1/2 w-2.5 h-2.5 rotate-45'
+                      : 'absolute -left-[5px] -translate-y-1/2 w-2.5 h-2.5 rotate-45'
+                }
+                style={{
+                  left: clampedBubble.tail === 'bottom' ? `${clampedBubble.tailOffsetPx}px` : undefined,
+                  top: clampedBubble.tail !== 'bottom' ? `${clampedBubble.tailOffsetPx}px` : undefined,
+                  backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
+                  borderRight:
+                    clampedBubble.tail === 'right' || clampedBubble.tail === 'bottom'
+                      ? '1px solid var(--fp-accent-border)'
+                      : undefined,
+                  borderBottom:
+                    clampedBubble.tail === 'bottom' || clampedBubble.tail === 'left'
+                      ? '1px solid var(--fp-accent-border)'
+                      : undefined,
+                  borderTop: clampedBubble.tail === 'right' ? '1px solid var(--fp-accent-border)' : undefined,
+                  borderLeft: clampedBubble.tail === 'left' ? '1px solid var(--fp-accent-border)' : undefined,
+                }}
+              />
+            )}
+            <div className="relative z-10">
+              <span className="font-semibold mr-1" style={{ color: 'var(--fp-accent)' }}>
+                {displayName}
+              </span>
+              {bubbleText}
             </div>
-          )}
-        </div>
-      )}
+            {bubbleHint && (
+              <div className="relative z-10 text-[9.5px] mt-0.5 opacity-75" style={{ color: 'var(--fp-text-3)' }}>
+                {bubbleHint}
+              </div>
+            )}
+          </div>,
+          document.body,
+        )}
 
       {/* Right-click quick context menu (#61) */}
       {menuPos &&

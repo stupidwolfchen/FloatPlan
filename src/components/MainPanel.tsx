@@ -36,6 +36,7 @@ import {
   getUnlockedPetAccessories,
   loadAppearancePrefs,
   resolveActivePetVariant,
+  resolvePetCustomName,
   resolveActiveTheme,
   resolvePetSizePx,
   saveAppearancePrefs,
@@ -252,9 +253,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [petSize, setPetSize] = useState<PetSize>(
     () => loadAppearancePrefs().petSize ?? 'md',
   );
-  const [petName, setPetName] = useState<string>(
-    () => loadAppearancePrefs().petName ?? '',
-  );
+  const [petName, setPetName] = useState<string>(() => {
+    const p0 = loadAppearancePrefs();
+    return resolvePetCustomName(p0, resolveActivePetVariant(p0));
+  });
   const [reduceMotion, setReduceMotion] = useState<boolean>(
     () => Boolean(loadAppearancePrefs().reduceMotion),
   );
@@ -338,7 +340,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setPetMode(prefs.petMode);
       setPetVariant(resolveActivePetVariant(prefs));
       setPetSize(prefs.petSize ?? 'md');
-      setPetName(prefs.petName ?? '');
+      setPetName(resolvePetCustomName(prefs, resolveActivePetVariant(prefs)));
       setReduceMotion(Boolean(prefs.reduceMotion));
       setPetActivity(prefs.petActivity ?? 'lively');
       const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);

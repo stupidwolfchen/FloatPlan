@@ -27,9 +27,9 @@ export const PANEL_HEADER_AVOID_ZONES: PatrolAvoidZone[] = [
   { startPct: 58, endPct: 100 },
 ];
 
-/** Default hold duration (ms) & pointer drift tolerance (px) for reliable long-press feeding (#78, #82). */
-export const PET_LONG_PRESS_MS = 850;
-export const PET_LONG_PRESS_MOVE_TOLERANCE_PX = 18;
+/** Default hold duration (ms) & pointer drift tolerance (px) for reliable long-press feeding (#78, #82, #86). */
+export const PET_LONG_PRESS_MS = 680;
+export const PET_LONG_PRESS_MOVE_TOLERANCE_PX = 24;
 export const PET_MANUAL_FEED_COOLDOWN_MS = 5000;
 
 export interface PetBubblePlacement {
@@ -39,7 +39,7 @@ export interface PetBubblePlacement {
 
 /**
  * Anchor speech bubble directly beside/above the pet near the top rail so it never drops
- * onto task cards or overlaps completion toasts, flipping horizontally when space is tight (#82).
+ * onto task cards or overlaps completion toasts, flipping horizontally when space is tight (#82, #84).
  */
 export function resolvePetBubblePlacement(params: {
   petPct: number;
@@ -48,10 +48,95 @@ export function resolvePetBubblePlacement(params: {
   if (params.surface === 'viewport') {
     return { side: 'above', tail: 'bottom' };
   }
-  if (params.petPct > 52) {
+  if (params.petPct > 60) {
     return { side: 'left', tail: 'right' };
   }
   return { side: 'right', tail: 'left' };
+}
+
+export interface ClampedPetBubbleCoords {
+  left: number;
+  top: number;
+  side: 'left' | 'right' | 'above';
+  tail: 'left' | 'right' | 'bottom';
+  tailOffsetPx: number;
+  maxWidth: number;
+}
+
+/**
+ * Clamp a pet-anchored speech bubble strictly within the visible viewport horizontally
+ * so the bubble is never clipped at the left or right edge regardless of pet position (#84).
+ */
+export function clampPetBubbleCoords(params: {
+  petLeft: number;
+  petRight: number;
+  petTop: number;
+  petBottom: number;
+  bubbleWidth: number;
+  bubbleHeight: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  preferredSide: 'left' | 'right' | 'above';
+  margin?: number;
+  gap?: number;
+}): ClampedPetBubbleCoords {
+  const margin = params.margin ?? 8;
+  const gap = params.gap ?? 8;
+  const vw = Math.max(200, params.viewportWidth);
+  const vh = Math.max(120, params.viewportHeight);
+  const petCenterX = (params.petLeft + params.petRight) / 2;
+  const petCenterY = (params.petTop + params.petBottom) / 2;
+
+  const spaceRight = vw - margin - (params.petRight + gap);
+  const spaceLeft = params.petLeft - gap - margin;
+
+  let side: 'left' | 'right' | 'above' = params.preferredSide;
+  if (side !== 'above') {
+    if (side === 'left' && spaceLeft < params.bubbleWidth && spaceRight > spaceLeft) {
+      side = 'right';
+    } else if (side === 'right' && spaceRight < params.bubbleWidth && spaceLeft > spaceRight) {
+      side = 'left';
+    }
+  }
+
+  // If neither side has comfortable room (e.g. narrow capsule with pet near center), center-clamp horizontally
+  const availableSide = side === 'right' ? spaceRight : side === 'left' ? spaceLeft : vw - margin * 2;
+  const maxWidth = Math.max(120, Math.min(220, vw - margin * 2));
+  const effW = Math.min(params.bubbleWidth, maxWidth);
+
+  if (side === 'above' || availableSide < 116) {
+    const rawLeft = petCenterX - effW / 2;
+    const clampedLeft = Math.max(margin, Math.min(vw - margin - effW, rawLeft));
+    const canGoAbove = params.petTop - gap - params.bubbleHeight >= margin;
+    const top = canGoAbove
+      ? params.petTop - gap - params.bubbleHeight
+      : Math.min(vh - margin - params.bubbleHeight, Math.max(margin, params.petTop + 4));
+    const tailOffsetPx = Math.max(12, Math.min(effW - 12, petCenterX - clampedLeft));
+    return {
+      left: Math.round(clampedLeft),
+      top: Math.round(Math.max(margin, top)),
+      side: 'above',
+      tail: 'bottom',
+      tailOffsetPx: Math.round(tailOffsetPx),
+      maxWidth: Math.round(maxWidth),
+    };
+  }
+
+  const sideMaxWidth = Math.max(120, Math.min(220, Math.floor(availableSide)));
+  const finalW = Math.min(params.bubbleWidth, sideMaxWidth);
+  const rawLeft = side === 'right' ? params.petRight + gap : params.petLeft - gap - finalW;
+  const clampedLeft = Math.max(margin, Math.min(vw - margin - finalW, rawLeft));
+  const rawTop = petCenterY - params.bubbleHeight / 2;
+  const clampedTop = Math.max(margin, Math.min(vh - margin - params.bubbleHeight, rawTop));
+
+  return {
+    left: Math.round(clampedLeft),
+    top: Math.round(clampedTop),
+    side,
+    tail: side === 'right' ? 'left' : 'right',
+    tailOffsetPx: Math.round(Math.max(10, Math.min(params.bubbleHeight - 10, petCenterY - clampedTop))),
+    maxWidth: sideMaxWidth,
+  };
 }
 
 export function shouldCancelLongPressOnMove(

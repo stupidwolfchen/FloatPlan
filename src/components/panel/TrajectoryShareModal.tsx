@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../../lib/api';
-import { loadAppearancePrefs, resolveActivePetVariant } from '../../lib/appearance';
+import { loadAppearancePrefs, resolveActivePetVariant, resolvePetCustomName } from '../../lib/appearance';
 import { useDialogFocusTrap } from '../../lib/useDialogFocusTrap';
 import {
   buildSocialCaption,
@@ -66,9 +66,10 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
   const petPosterMeta = useMemo(() => {
     const prefs = loadAppearancePrefs();
     if (prefs.petMode === 'off') return { petVariant: undefined, petName: undefined };
+    const activeVar = resolveActivePetVariant(prefs);
     return {
-      petVariant: resolveActivePetVariant(prefs),
-      petName: prefs.petName || undefined,
+      petVariant: activeVar,
+      petName: resolvePetCustomName(prefs, activeVar) || undefined,
     };
   }, []);
 
