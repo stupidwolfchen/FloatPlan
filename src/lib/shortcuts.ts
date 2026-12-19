@@ -1,3 +1,5 @@
+import { isMacPlatform } from './platform';
+export { isMacPlatform };
 export const DEFAULT_SHORTCUTS = {
   quickCapture: 'Alt+Space',
   clickThrough: 'Alt+L',
@@ -71,10 +73,7 @@ export function eventToShortcutString(e: KeyEventLike): string | null {
   return parts.join('+');
 }
 
-export function isMacPlatform(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
-}
+
 
 export function formatShortcutDisplay(shortcut: string, options?: { compact?: boolean }): string {
   if (!shortcut) return '';

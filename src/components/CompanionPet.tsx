@@ -1145,8 +1145,6 @@ const DewdropSvg: React.FC<{
   const uid = useId().replace(/:/g, '');
   const gId = `lz-g-${uid}`;
   const bellyId = `lz-belly-${uid}`;
-  const wcId = `lz-wc-${uid}`;
-  const softId = `lz-soft-${uid}`;
   const clipId = `lz-clip-${uid}`;
 
   const isSleepy = mood === 'sleepy' || action === 'nap';
@@ -1183,19 +1181,12 @@ const DewdropSvg: React.FC<{
           <stop offset="0" stopColor="#ffffff" stopOpacity=".9" />
           <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
         </radialGradient>
-        <filter id={wcId} x="-10%" y="-10%" width="120%" height="120%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" seed="7" result="n" />
-          <feDisplacementMap in="SourceGraphic" in2="n" scale="3.4" />
-        </filter>
-        <filter id={softId} x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="1.6" />
-        </filter>
         <clipPath id={clipId}>
           <path d="M50 8 C50 8 14 42 14 63 a36 32 0 0 0 72 0 C86 42 50 8 50 8Z" />
         </clipPath>
       </defs>
 
-      <g filter={`url(#${wcId})`}>
+      <g>
         {!isArmsUp && (
           <ellipse
             className={armLClass}
@@ -1256,7 +1247,7 @@ const DewdropSvg: React.FC<{
           </g>
         )}
         <path d="M50 8 C50 8 14 42 14 63 a36 32 0 0 0 72 0 C86 42 50 8 50 8Z" fill={`url(#${gId})`} stroke="#0f766e" strokeWidth="2.4" strokeOpacity=".48" />
-        <g clipPath={`url(#${clipId})`} filter={`url(#${softId})`}>
+        <g clipPath={`url(#${clipId})`}>
           <ellipse cx="34" cy="78" rx="26" ry="18" fill="#166f96" opacity=".52" />
           <ellipse cx="68" cy="44" rx="20" ry="24" fill="#8fe3ee" opacity=".5" />
           <ellipse cx="50" cy="90" rx="30" ry="12" fill="#0c5c7d" opacity=".46" />
@@ -1297,8 +1288,8 @@ const DewdropSvg: React.FC<{
           strokeLinecap="round"
           style={{ display: isOpenMouth ? 'none' : undefined }}
         />
-        <ellipse cx="27" cy="69" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} filter={`url(#${softId})`} />
-        <ellipse cx="73" cy="69" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} filter={`url(#${softId})`} />
+        <ellipse cx="27" cy="69" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} />
+        <ellipse cx="73" cy="69" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} />
         <ellipse className={footLClass} cx={isSitting ? 34 : 37} cy="94" rx="8.6" ry="5.2" fill="#1787a8" stroke="#0c5c7d" strokeWidth="1.6" strokeOpacity=".55" />
         <ellipse className={footRClass} cx={isSitting ? 66 : 63} cy="94" rx="8.6" ry="5.2" fill="#1787a8" stroke="#0c5c7d" strokeWidth="1.6" strokeOpacity=".55" />
       </g>
@@ -1348,8 +1339,6 @@ const MochiCatSvg: React.FC<{
 }> = ({ mood, accessory, action, quiet }) => {
   const uid = useId().replace(/:/g, '');
   const furId = `tz-fur-${uid}`;
-  const wcId = `tz-wc-${uid}`;
-  const softId = `tz-soft-${uid}`;
   const clipId = `tz-clip-${uid}`;
 
   const isSleepy = mood === 'sleepy' || action === 'nap';
@@ -1382,19 +1371,12 @@ const MochiCatSvg: React.FC<{
           <stop offset=".55" stopColor="#ffb26b" />
           <stop offset="1" stopColor="#f08c3e" />
         </radialGradient>
-        <filter id={wcId} x="-10%" y="-10%" width="120%" height="120%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" seed="13" result="n" />
-          <feDisplacementMap in="SourceGraphic" in2="n" scale="3.4" />
-        </filter>
-        <filter id={softId} x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="1.6" />
-        </filter>
         <clipPath id={clipId}>
           <ellipse cx="50" cy="60" rx="37" ry="34" />
         </clipPath>
       </defs>
 
-      <g filter={`url(#${wcId})`}>
+      <g>
         <path
           className={quiet ? 'tail' : 'tail fp-pet-tail'}
           d="M84 78 q16 -4 12 -22"
@@ -1466,7 +1448,7 @@ const MochiCatSvg: React.FC<{
           </g>
         )}
         <ellipse cx="50" cy="60" rx="37" ry="34" fill={`url(#${furId})`} stroke="#b45309" strokeWidth="2.4" strokeOpacity=".46" />
-        <g clipPath={`url(#${clipId})`} filter={`url(#${softId})`}>
+        <g clipPath={`url(#${clipId})`}>
           <ellipse cx="32" cy="82" rx="24" ry="16" fill="#c75e12" opacity=".48" />
           <ellipse cx="70" cy="40" rx="18" ry="20" fill="#ffe3bd" opacity=".55" />
           <ellipse cx="50" cy="92" rx="28" ry="11" fill="#a84e0d" opacity=".44" />
@@ -1505,8 +1487,8 @@ const MochiCatSvg: React.FC<{
           style={{ display: isOpenMouth ? 'none' : undefined }}
         />
         <path d="M12 62 h14 M14 70 l13 -2 M88 62 H74 M86 70 l-13 -2" stroke="#e8c39a" strokeWidth="2.4" strokeLinecap="round" />
-        <ellipse cx="26" cy="68" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} filter={`url(#${softId})`} />
-        <ellipse cx="74" cy="68" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} filter={`url(#${softId})`} />
+        <ellipse cx="26" cy="68" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} />
+        <ellipse cx="74" cy="68" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.88' : '.75'} />
         <ellipse className={footLClass} cx={isSitting ? 34 : 37} cy="94" rx="8.8" ry="5.2" fill="#f59a4e" stroke="#b45309" strokeWidth="1.6" strokeOpacity=".55" />
         <ellipse className={footRClass} cx={isSitting ? 66 : 63} cy="94" rx="8.8" ry="5.2" fill="#f59a4e" stroke="#b45309" strokeWidth="1.6" strokeOpacity=".55" />
       </g>
@@ -1555,8 +1537,6 @@ const PipOtterSvg: React.FC<{
 }> = ({ mood, accessory, action, quiet }) => {
   const uid = useId().replace(/:/g, '');
   const furId = `at-fur-${uid}`;
-  const wcId = `at-wc-${uid}`;
-  const softId = `at-soft-${uid}`;
   const clipId = `at-clip-${uid}`;
 
   const isSleepy = mood === 'sleepy' || action === 'nap';
@@ -1589,19 +1569,12 @@ const PipOtterSvg: React.FC<{
           <stop offset=".55" stopColor="#9a7a5e" />
           <stop offset="1" stopColor="#6f5138" />
         </radialGradient>
-        <filter id={wcId} x="-10%" y="-10%" width="120%" height="120%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" seed="19" result="n" />
-          <feDisplacementMap in="SourceGraphic" in2="n" scale="3.4" />
-        </filter>
-        <filter id={softId} x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="1.6" />
-        </filter>
         <clipPath id={clipId}>
           <ellipse cx="50" cy="60" rx="37" ry="35" />
         </clipPath>
       </defs>
 
-      <g filter={`url(#${wcId})`}>
+      <g>
         <path
           className={quiet ? 'tail' : 'tail fp-pet-tail'}
           d="M82 84 q18 2 14 -14"
@@ -1673,7 +1646,7 @@ const PipOtterSvg: React.FC<{
           </g>
         )}
         <ellipse cx="50" cy="60" rx="37" ry="35" fill={`url(#${furId})`} stroke="#5c3d24" strokeWidth="2.4" strokeOpacity=".48" />
-        <g clipPath={`url(#${clipId})`} filter={`url(#${softId})`}>
+        <g clipPath={`url(#${clipId})`}>
           <ellipse cx="32" cy="84" rx="24" ry="16" fill="#3f2b1b" opacity=".5" />
           <ellipse cx="70" cy="38" rx="18" ry="20" fill="#e0c8a8" opacity=".5" />
           <ellipse cx="50" cy="93" rx="28" ry="11" fill="#2f2014" opacity=".46" />
@@ -1705,13 +1678,13 @@ const PipOtterSvg: React.FC<{
           style={{ display: isOpenMouth ? 'none' : undefined }}
         />
         <path d="M14 60 h13 M16 67 l12 -2 M86 60 H73 M84 67 l-12 -2" stroke="#cbb59c" strokeWidth="2.4" strokeLinecap="round" />
-        <ellipse cx="25" cy="66" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.85' : '.7'} filter={`url(#${softId})`} />
-        <ellipse cx="75" cy="66" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.85' : '.7'} filter={`url(#${softId})`} />
+        <ellipse cx="25" cy="66" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.85' : '.7'} />
+        <ellipse cx="75" cy="66" rx="7.5" ry="5" fill="#ff9fb0" opacity={isHappy ? '.85' : '.7'} />
         <ellipse className={footLClass} cx={isSitting ? 34 : 37} cy="94" rx="8.8" ry="5.2" fill="#7a5a44" stroke="#3f2b1b" strokeWidth="1.6" strokeOpacity=".58" />
         <ellipse className={footRClass} cx={isSitting ? 66 : 63} cy="94" rx="8.8" ry="5.2" fill="#7a5a44" stroke="#3f2b1b" strokeWidth="1.6" strokeOpacity=".58" />
         {accessory !== 'night_lamp' && mood !== 'ai_waiting' && action !== 'ai_flag' && (
           <g className={quiet ? 'lantern' : 'lantern fp-pet-lantern'}>
-            <circle cx="88.5" cy="74" r="11" fill="#ffdf8a" opacity=".45" filter={`url(#${softId})`} />
+            <circle cx="88.5" cy="74" r="11" fill="#ffdf8a" opacity=".45" />
             <rect x="82" y="66" width="13" height="16" rx="4" fill="#ffe9a8" stroke="#8a6d3b" strokeWidth="2" />
             <circle cx="88.5" cy="74" r="3.4" fill="#ffb84d" />
           </g>
@@ -2197,7 +2170,30 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
     side: bubbleAlign === 'left' ? 'right' : 'left',
     tail: bubbleAlign === 'left' ? 'left' : 'right',
   };
-  const holdFoodIcon = variant === 'cat' ? '🐟' : variant === 'otter' ? '🐚' : '💧';
+  const renderHoldFoodSvg = () => {
+    if (variant === 'cat') {
+      return (
+        <svg viewBox="0 0 20 20" className="w-3.5 h-3.5" aria-hidden="true">
+          <path d="M3 10c2.5-3.6 7.5-4.5 11.5-1.5L18 6.5v7l-3.5-2C10.5 14.5 5.5 13.6 3 10Z" fill="#f59e0b" stroke="#b45309" strokeWidth="1.2" strokeLinejoin="round" />
+          <circle cx="7.2" cy="9.4" r="1.1" fill="#fff" />
+        </svg>
+      );
+    }
+    if (variant === 'otter') {
+      return (
+        <svg viewBox="0 0 20 20" className="w-3.5 h-3.5" aria-hidden="true">
+          <path d="M4 13.5C4 8.5 7 5 10 5s6 3.5 6 8.5c0 1.4-2.4 2.2-6 2.2s-6-.8-6-2.2Z" fill="#e8d5c0" stroke="#7a5a44" strokeWidth="1.3" />
+          <path d="M10 5.5v10M7 6.8l1.5 8.4M13 6.8l-1.5 8.4" stroke="#9b7b63" strokeWidth="1" strokeLinecap="round" />
+        </svg>
+      );
+    }
+    return (
+      <svg viewBox="0 0 20 20" className="w-3.5 h-3.5" aria-hidden="true">
+        <path d="M10 3C10 3 5 9 5 12.6a5 5 0 0 0 10 0C15 9 10 3 10 3Z" fill="#38bdf8" stroke="#0369a1" strokeWidth="1.3" strokeLinejoin="round" />
+        <ellipse cx="8.3" cy="11.4" rx="1.1" ry="1.8" fill="#ffffff" opacity="0.7" transform="rotate(-18 8.3 11.4)" />
+      </svg>
+    );
+  };
 
   // Compute viewport-clamped bubble coordinates so left/right edges never clip text (#84)
   useLayoutEffect(() => {
@@ -2298,7 +2294,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
               style={{ ['--fp-hold-ms' as string]: `${PET_LONG_PRESS_MS}ms` } as React.CSSProperties}
               aria-hidden="true"
             >
-              {holdFoodIcon}
+              {renderHoldFoodSvg()}
             </span>
           </>
         )}

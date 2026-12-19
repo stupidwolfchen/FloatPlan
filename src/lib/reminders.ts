@@ -1,3 +1,4 @@
+import { isDesktopRuntime } from './platform';
 import type { Settings, Task } from '../types';
 import type { ResolvedLocale } from './i18n';
 
@@ -191,7 +192,7 @@ export function collectDueReminders(
 
 export async function dispatchSystemNotification(title: string, body: string): Promise<void> {
   try {
-    const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+    const isTauri = isDesktopRuntime();
     if (!isTauri) return;
     const { isPermissionGranted, requestPermission, sendNotification } = await import(
       '@tauri-apps/plugin-notification'

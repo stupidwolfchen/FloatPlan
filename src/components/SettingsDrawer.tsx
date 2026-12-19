@@ -28,7 +28,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import pkg from '../../package.json';
+import { BUILD_INFO } from '../lib/buildInfo';
+import { getPlatformCapabilities } from '../lib/platform';
 import type {
   AiIntegrationInfo,
   BackupStatus,
@@ -398,6 +399,20 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 }) => {
   const s = getMessages(locale).settings;
   const isZh = locale === 'zh-CN';
+  const platformCaps = getPlatformCapabilities();
+  const desktopOnlyBadge = !platformCaps.isDesktop ? (
+    <span
+      data-testid="desktop-only-badge"
+      className="ml-1.5 inline-flex items-center rounded px-1.5 py-[1px] text-[9.5px] font-medium align-middle"
+      style={{
+        backgroundColor: 'var(--fp-amber-soft, rgba(245,158,11,0.12))',
+        border: '1px solid var(--fp-amber-border, rgba(245,158,11,0.34))',
+        color: 'var(--fp-amber, #b45309)',
+      }}
+    >
+      {isZh ? '桌面端效果' : 'Desktop Only'}
+    </span>
+  ) : null;
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => (initialSection === 'batchImport' ? 'general' : 'appearance'));
 
   useEffect(() => {
@@ -1023,7 +1038,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 color: 'var(--fp-text-2)',
               }}
             >
-              v{pkg.version}
+              {BUILD_INFO.label}
             </span>
             {onOpenQuickGuide && (
               <button
@@ -1606,6 +1621,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       <div className="inline-flex items-center gap-1.5 font-medium text-[var(--fp-text)]">
                         <MousePointerClick className="w-3.5 h-3.5 text-[var(--fp-accent)] shrink-0" />
                         <span>{isZh ? '鼠标穿透' : 'Mouse Click-Through'}</span>
+                        {desktopOnlyBadge}
                         <kbd className="rounded border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-1 py-0.5 font-mono text-[10px] text-[var(--fp-text-3)]">
                           {formatShortcutDisplay(settings.shortcutClickThrough)}
                         </kbd>
@@ -2580,6 +2596,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
                       <Keyboard className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
                       {s.shortcutsTitle}
+                      {desktopOnlyBadge}
                     </span>
                     <button
                       type="button"
@@ -2842,13 +2859,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     {isZh ? '微澜待办 Floating Todo' : 'Floating Todo'}
                   </span>
                   <span
+                    data-testid="settings-build-info"
                     className="font-mono font-medium rounded-md px-1.5 py-0.5 shrink-0"
                     style={{
                       backgroundColor: 'var(--fp-accent-soft)',
                       color: 'var(--fp-accent)',
                     }}
+                    title={isZh ? '当前构建版本与 commit 短哈希（与 Web 演示页对齐）' : 'Build version & short commit hash'}
                   >
-                    v{pkg.version}
+                    {BUILD_INFO.label}
                   </span>
                 </section>
               </>

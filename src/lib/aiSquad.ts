@@ -1,3 +1,5 @@
+import { isDesktopRuntime } from './platform';
+import { buildParityDemoAiSessions, isParityDemoModeRequested } from './demoSeed';
 import { invoke } from '@tauri-apps/api/core';
 import type { AppearancePrefs, PetMood } from './appearance';
 
@@ -495,7 +497,7 @@ export function arbitrateAiSquad(
 }
 
 function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  return isDesktopRuntime();
 }
 
 const WEB_CONNECTED_AI_TOOLS_KEY = 'fp_web_connected_ai_tools_v1';
@@ -622,6 +624,15 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
 }
 
 export async function listAiSquadSessions(quietFilter = true): Promise<AiSquadSnapshot> {
+  if (isParityDemoModeRequested()) {
+    const sessions = buildParityDemoAiSessions();
+    return {
+      sessions,
+      filteredShortChatCount: 0,
+      totalTracked: sessions.length,
+      discoveredTools: Array.from(new Set(sessions.map((s) => s.tool))),
+    };
+  }
   if (!isTauriRuntime()) {
     return { sessions: [], filteredShortChatCount: 0, totalTracked: 0, discoveredTools: [] };
   }

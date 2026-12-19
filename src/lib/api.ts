@@ -12,6 +12,8 @@ import type {
   WindowMode,
 } from '../types';
 import { getLogicalDateString } from './nlp';
+import { isDesktopRuntime } from './platform';
+import { buildParityDemoTasks, isParityDemoModeRequested } from './demoSeed';
 import { computeNextOccurrenceDate, normalizeRecurrence, shiftTaskTimestampsToDate } from './recurrence';
 
 const STORAGE_KEY_TASKS = 'floatplan_dev_tasks';
@@ -68,7 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export function isTauriEnv(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  return isDesktopRuntime();
 }
 
 async function invokeTauri<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -275,6 +277,23 @@ export function consumeQuickCaptureLaunchContext(): QuickCaptureLaunchContext | 
 
 const rawApi = {
   async getSnapshot(logicalToday: string): Promise<AppSnapshot> {
+    if (isParityDemoModeRequested()) {
+      const demoTasks = buildParityDemoTasks(logicalToday);
+      return {
+        logicalToday,
+        todayTasks: demoTasks,
+        rolloverTasks: [],
+        upcomingTasks: [],
+        todayFocusedSec: 33 * 60,
+        settings: loadDevSettings(),
+        backupStatus: {
+          dbOk: true,
+          dbPath: 'parity-demo-seed',
+          lastBackupAt: logicalToday,
+          backupCount: 1,
+        },
+      };
+    }
     if (isTauriEnv()) {
       return invokeTauri<AppSnapshot>('get_snapshot', { logicalToday });
     }
