@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "build:demo": "node scripts/sync-web-demo.mjs",
+    "capture:parity": "node scripts/capture-parity-scenes.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.2.0",
