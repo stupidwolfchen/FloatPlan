@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-const PANEL_W = 460;
-const PANEL_H = 680;
+const PANEL_W = 520;
+const PANEL_H = 660;
 const MIN_PANEL_W = 440;
 const MIN_PANEL_H = 540;
 const CAPSULE_HOVER_W = 280;

@@ -62,6 +62,7 @@ describe('weeklyPlan helpers', () => {
         status: 'pending',
         estimatedMin: 90,
         priority: 'P0',
+        startAt: '2026-12-19T10:00:00.000Z',
       }),
       makeTask({
         id: 't-pending-2',
@@ -69,6 +70,7 @@ describe('weeklyPlan helpers', () => {
         scheduledDate: '2026-12-19',
         status: 'pending',
         estimatedMin: null, // defaults to 30m
+        startAt: '2026-12-19T14:00:00.000Z',
       }),
     ];
 
@@ -150,6 +152,10 @@ describe('weeklyPlan helpers', () => {
     expect(model.dailyCapacityMin).toBe(360);
     expect(model.flexibleTasks.map((t) => t.id)).toContain('t-flex');
     expect(model.flexibleTasks.map((t) => t.id)).not.toContain('t-timed');
+    const sun = model.days.find((d) => d.dateStr === '2026-12-20');
+    expect(sun?.pendingTasks.map((t) => t.id)).toContain('t-timed');
+    expect(sun?.pendingTasks.map((t) => t.id)).not.toContain('t-flex');
+    expect(model.totalPendingCount).toBe(3);
     const fri = model.days.find((d) => d.dateStr === '2026-12-18');
     expect(fri?.completedTasks.map((t) => t.id)).not.toContain('seed-old-done');
   });

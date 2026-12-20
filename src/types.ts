@@ -89,7 +89,6 @@ export interface Settings {
   windowMode: WindowMode;
   periodicReminders: PeriodicReminder[];
   shortcutQuickCapture: string;
-  shortcutClickThrough: string;
   shortcutToggleMode: string;
   remindersMuted: boolean;
   remindersMutedUntil: string | null;

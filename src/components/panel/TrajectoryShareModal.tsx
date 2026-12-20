@@ -183,12 +183,11 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className={`w-full ${layout === 'desktop' ? 'max-w-[440px]' : 'max-w-[392px]'} max-h-full rounded-2xl flex flex-col overflow-hidden shadow-2xl focus:outline-none ${
+        className={`w-full ${layout === 'desktop' ? 'max-w-[440px]' : 'max-w-[392px]'} max-h-full rounded-2xl fp-bezel-surface flex flex-col overflow-hidden shadow-2xl focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-surface-enter'
         } transition-[max-width] duration-200`}
         style={{
           backgroundColor: 'var(--fp-panel-solid, var(--fp-card))',
-          border: '1px solid var(--fp-border-strong)',
           color: 'var(--fp-text)',
         }}
       >

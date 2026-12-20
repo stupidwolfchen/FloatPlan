@@ -5,28 +5,34 @@ import type { CapsulePreviewPayload, CapsuleSize } from '../types';
 
 const SIZE_SPECS: Record<
   CapsuleSize,
-  { pillHeightClass: string; pxClass: string; titleClass: string; labelZh: string; labelEn: string }
+  { width: number; height: number; pillHeightClass: string; pxClass: string; titleClass: string; labelZh: string; labelEn: string }
 > = {
   compact: {
-    pillHeightClass: 'h-[30px]',
-    pxClass: 'px-2.5',
-    titleClass: 'text-[11px]',
-    labelZh: '小巧 · 260×30',
-    labelEn: 'Compact · 260×30',
-  },
-  standard: {
+    width: 268,
+    height: 34,
     pillHeightClass: 'h-[34px]',
     pxClass: 'px-3',
-    titleClass: 'text-[12px]',
-    labelZh: '标准 · 320×34',
-    labelEn: 'Standard · 320×34',
+    titleClass: 'text-[11.5px]',
+    labelZh: '小巧 · 268×34',
+    labelEn: 'Compact · 268×34',
   },
-  large: {
+  standard: {
+    width: 332,
+    height: 40,
     pillHeightClass: 'h-[40px]',
     pxClass: 'px-3.5',
-    titleClass: 'text-[13px]',
-    labelZh: '舒适 · 380×40',
-    labelEn: 'Large · 380×40',
+    titleClass: 'text-[12.5px]',
+    labelZh: '标准 · 332×40',
+    labelEn: 'Standard · 332×40',
+  },
+  large: {
+    width: 392,
+    height: 46,
+    pillHeightClass: 'h-[46px]',
+    pxClass: 'px-4',
+    titleClass: 'text-[13.5px]',
+    labelZh: '舒适 · 392×46',
+    labelEn: 'Large · 392×46',
   },
 };
 
@@ -170,24 +176,47 @@ export const CapsulePreviewWindow: React.FC = () => {
       <div
         key={`${payload.kind}-${payload.capsuleSize}-${payload.runId}`}
         data-dock-edge={payload.dockEdge}
-        className={`relative overflow-hidden w-full ${spec.pillHeightClass} ${spec.pxClass} rounded-full glass-capsule flex items-center justify-between gap-2 shrink-0 ${
-          payload.kind === 'edge_peek' ? 'fp-undock-spring fp-peek-care-glow' : 'fp-surface-enter'
-        }`}
+        className={`relative overflow-hidden w-full ${spec.pillHeightClass} ${spec.pxClass} ${
+          payload.kind !== 'edge_peek' ? 'pb-[7px]' : ''
+        } rounded-[13px] glass-capsule fp-capsule-liquid fp-capsule-aurora ${
+          payload.kind === 'edge_peek' ? 'fp-capsule-aurora-amber fp-undock-spring fp-peek-care-glow' : 'fp-capsule-aurora-accent fp-surface-enter'
+        } flex items-center justify-between gap-2 shrink-0`}
         style={{
           backgroundColor: `rgba(var(--fp-capsule-rgb), ${opacity})`,
-          borderColor: payload.kind === 'edge_peek' ? 'rgba(245, 158, 11, 0.45)' : 'var(--fp-accent-border)',
-          backgroundImage:
-            payload.kind === 'edge_peek'
-              ? 'linear-gradient(96deg, rgba(245, 158, 11, 0.14) 0%, transparent 62%)'
-              : 'linear-gradient(96deg, var(--fp-accent-soft) 0%, transparent 60%)',
+          borderColor: payload.kind === 'edge_peek' ? 'rgba(245, 158, 11, 0.45)' : undefined,
         }}
       >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <span className="inline-flex items-end gap-[2px] h-3 shrink-0">
-            <span className="fp-eq-bar fp-eq-1" />
-            <span className="fp-eq-bar fp-eq-2" />
-            <span className="fp-eq-bar fp-eq-3" />
-          </span>
+        {payload.kind !== 'edge_peek' && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-[2px] h-[10px] px-3 flex items-center gap-1.5 z-20">
+            <span className="shrink-0 text-[8.5px] font-mono tabular-nums leading-none opacity-80" style={{ color: 'var(--fp-text-2)' }}>
+              08:00
+            </span>
+            <div className="relative flex-1 h-[2.5px] rounded-full overflow-visible" style={{ backgroundColor: 'var(--fp-capsule-tl-track)' }}>
+              <div
+                className="absolute left-0 top-0 bottom-0 rounded-full"
+                style={{
+                  width: '65%',
+                  backgroundImage: 'var(--fp-capsule-tl-fill)',
+                  opacity: 0.95,
+                  boxShadow: 'var(--fp-capsule-tl-glow)',
+                }}
+              />
+              <span
+                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[7px] h-[7px] rounded-full border-[1.5px]"
+                style={{
+                  left: '65%',
+                  backgroundColor: '#ffffff',
+                  borderColor: 'var(--fp-accent)',
+                  boxShadow: 'var(--fp-capsule-orb-shadow)',
+                }}
+              />
+            </div>
+            <span className="shrink-0 text-[8.5px] font-mono tabular-nums leading-none opacity-80" style={{ color: 'var(--fp-text-2)' }}>
+              23:00
+            </span>
+          </div>
+        )}
+        <div className="relative z-[2] flex items-center gap-2 min-w-0 flex-1">
           <span
             className={`${spec.titleClass} font-medium truncate`}
             style={{ color: 'var(--fp-text)' }}
@@ -203,7 +232,7 @@ export const CapsulePreviewWindow: React.FC = () => {
         </div>
 
         <span
-          className="shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-mono"
+          className="relative z-[2] shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-mono"
           style={{
             backgroundColor: 'var(--fp-accent-soft)',
             color: 'var(--fp-accent)',

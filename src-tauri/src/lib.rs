@@ -21,7 +21,7 @@ use std::fs;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{IconMenuItem, Menu, PredefinedMenuItem};
 #[cfg(not(target_os = "macos"))]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::tray::TrayIconBuilder;
@@ -34,10 +34,10 @@ use window::{
     get_capsule_preview_data, get_reminder_popup_data, hide_capsule_preview_window,
     hide_quick_capture_window, hide_reminder_popup_window, reposition_reminder_popup_if_visible,
     reset_panel_size_window, save_current_window_geometry, save_reminder_popup_position_window,
-    set_capsule_collapsed_window, set_capsule_layout_window, set_click_through_mode,
+    set_capsule_collapsed_window, set_capsule_layout_window,
     set_quick_capture_expanded_window, set_quick_capture_height_window, show_capsule_preview_window, show_reminder_popup_window,
     toggle_quick_capture_window, CapsuleCollapsedState, CapsuleLayoutState, CapsulePreviewPayload,
-    CapsulePreviewState, ClickThroughState, PassiveEdgePeekState, ReminderPopupActionEvent,
+    CapsulePreviewState, PassiveEdgePeekState, ReminderPopupActionEvent,
     ReminderPopupPayload,
     ReminderPopupState,
 };
@@ -47,10 +47,10 @@ pub struct PresentationDndState(pub Mutex<bool>);
 pub struct ScreenMonitorStopState(pub Arc<AtomicBool>);
 
 pub struct TrayMenuHandles {
-    pub primary_item: MenuItem<tauri::Wry>,
-    pub capture_item: MenuItem<tauri::Wry>,
-    pub dnd_item: CheckMenuItem<tauri::Wry>,
-    pub quit_item: MenuItem<tauri::Wry>,
+    pub primary_item: IconMenuItem<tauri::Wry>,
+    pub capture_item: IconMenuItem<tauri::Wry>,
+    pub dnd_item: IconMenuItem<tauri::Wry>,
+    pub quit_item: IconMenuItem<tauri::Wry>,
 }
 
 pub struct TrayMenuState(pub Mutex<Option<TrayMenuHandles>>);
@@ -58,7 +58,6 @@ pub struct TrayMenuState(pub Mutex<Option<TrayMenuHandles>>);
 #[derive(Debug, Clone, Default)]
 pub struct ActiveShortcuts {
     pub quick_capture: Option<Shortcut>,
-    pub click_through: Option<Shortcut>,
     pub toggle_mode: Option<Shortcut>,
 }
 
@@ -366,6 +365,7 @@ fn save_settings(
         Some(&saved.window_mode),
         None,
         Some(&saved.shortcut_quick_capture),
+        Some(&saved.shortcut_toggle_mode),
     );
     let _ = app.emit("settings-updated", &saved);
     Ok(saved)
@@ -384,7 +384,7 @@ fn set_window_mode(
     if applied == "capsule" {
         let _ = hide_capsule_preview_window(&app);
     }
-    sync_tray_menu_state(&app, Some(&applied), None, None);
+    sync_tray_menu_state(&app, Some(&applied), None, None, None);
     Ok(applied)
 }
 
@@ -614,18 +614,13 @@ fn set_presentation_dnd(
         let _ = hide_capsule_preview_window(&app);
     }
     let _ = app.emit("presentation-dnd-changed", enabled);
-    sync_tray_menu_state(&app, None, Some(enabled), None);
+    sync_tray_menu_state(&app, None, Some(enabled), None, None);
     Ok(())
 }
 
 #[tauri::command]
 fn is_fullscreen_app_active() -> bool {
     screen_state::is_fullscreen_app_active()
-}
-
-#[tauri::command]
-fn set_click_through(app: AppHandle, enabled: bool) -> Result<bool, String> {
-    set_click_through_mode(&app, enabled)
 }
 
 #[tauri::command]
@@ -639,19 +634,23 @@ fn update_shortcuts(
     app: AppHandle,
     state: State<DbState>,
     quick_capture: String,
-    click_through: String,
     toggle_mode: String,
 ) -> Result<Settings, String> {
-    apply_shortcuts(&app, &quick_capture, &click_through, &toggle_mode)?;
+    apply_shortcuts(&app, &quick_capture, &toggle_mode)?;
     let saved = {
         let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
         let mut settings = db.get_settings()?;
         settings.shortcut_quick_capture = quick_capture;
-        settings.shortcut_click_through = click_through;
         settings.shortcut_toggle_mode = toggle_mode;
         db.save_settings(settings)?
     };
-    sync_tray_menu_state(&app, None, None, Some(&saved.shortcut_quick_capture));
+    sync_tray_menu_state(
+        &app,
+        None,
+        None,
+        Some(&saved.shortcut_quick_capture),
+        Some(&saved.shortcut_toggle_mode),
+    );
     let _ = app.emit("settings-updated", &saved);
     Ok(saved)
 }
@@ -813,6 +812,7 @@ async fn import_from_file(app: AppHandle, state: State<'_, DbState>) -> Result<u
             Some(&settings.window_mode),
             None,
             Some(&settings.shortcut_quick_capture),
+            Some(&settings.shortcut_toggle_mode),
         );
         let _ = app.emit("settings-updated", &settings);
     }
@@ -923,40 +923,56 @@ fn strip_shortcut_key_prefix(part: &str) -> &str {
     }
 }
 
-fn format_tray_shortcut(raw: &str) -> String {
+fn normalize_tray_accelerator(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return String::new();
+        return None;
     }
-    #[cfg(target_os = "macos")]
-    {
-        trimmed
-            .split('+')
-            .map(|part| match part.trim().to_ascii_lowercase().as_str() {
-                "commandorcontrol" | "cmdorctrl" | "command" | "cmd" | "super" | "meta" => "⌘",
-                "alt" | "option" => "⌥",
-                "shift" => "⇧",
-                "control" | "ctrl" => "⌃",
-                "space" => "Space",
-                _ => strip_shortcut_key_prefix(part),
-            })
-            .collect::<Vec<_>>()
-            .join("")
+    let parts: Vec<&str> = trimmed
+        .split('+')
+        .map(strip_shortcut_key_prefix)
+        .filter(|part| !part.is_empty())
+        .collect();
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join("+"))
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        trimmed
-            .split('+')
-            .map(|part| match part.trim().to_ascii_lowercase().as_str() {
-                "commandorcontrol" | "cmdorctrl" | "control" | "ctrl" => "Ctrl",
-                "command" | "cmd" | "super" | "meta" => "Win",
-                "alt" | "option" => "Alt",
-                "shift" => "Shift",
-                "space" => "Space",
-                _ => strip_shortcut_key_prefix(part),
-            })
-            .collect::<Vec<_>>()
-            .join("+")
+}
+
+fn tray_primary_icon(
+    window_mode: &str,
+    dnd_enabled: bool,
+    visible: bool,
+) -> tauri::image::Image<'static> {
+    if dnd_enabled || !visible {
+        tauri::include_image!("./icons/tray-window.png")
+    } else if window_mode == "capsule" {
+        tauri::include_image!("./icons/tray-expand.png")
+    } else {
+        tauri::include_image!("./icons/tray-collapse.png")
+    }
+}
+
+fn resolve_tray_dnd_label(dnd_enabled: bool, is_en: bool) -> &'static str {
+    if dnd_enabled {
+        if is_en {
+            "Presentation DND · On"
+        } else {
+            "投屏免打扰 · 已开启"
+        }
+    } else if is_en {
+        "Presentation DND"
+    } else {
+        "投屏免打扰"
+    }
+}
+
+fn tray_dnd_icon(dnd_enabled: bool) -> tauri::image::Image<'static> {
+    if dnd_enabled {
+        tauri::include_image!("./icons/tray-dnd-on.png")
+    } else {
+        tauri::include_image!("./icons/tray-dnd-off.png")
     }
 }
 
@@ -979,16 +995,6 @@ fn is_english_locale(language: &str) -> bool {
     false
 }
 
-fn format_capture_menu_label(shortcut: &str, is_en: bool) -> String {
-    let display = format_tray_shortcut(shortcut);
-    let base = if is_en { "Quick Capture" } else { "极速录入" };
-    if display.is_empty() {
-        base.to_string()
-    } else {
-        format!("{base} ({display})")
-    }
-}
-
 fn resolve_tray_primary_label_localized(
     window_mode: &str,
     dnd_enabled: bool,
@@ -997,9 +1003,9 @@ fn resolve_tray_primary_label_localized(
 ) -> &'static str {
     if dnd_enabled || !visible {
         if is_en {
-            "Open Floating Todo"
+            "Show Panel"
         } else {
-            "打开微澜待办主面板"
+            "显示主面板"
         }
     } else if window_mode == "capsule" {
         if is_en {
@@ -1010,7 +1016,7 @@ fn resolve_tray_primary_label_localized(
     } else if is_en {
         "Collapse to Capsule"
     } else {
-        "收起为时间胶囊"
+        "收起为胶囊"
     }
 }
 
@@ -1024,6 +1030,7 @@ fn sync_tray_menu_state(
     window_mode: Option<&str>,
     dnd_enabled: Option<bool>,
     quick_capture_shortcut: Option<&str>,
+    toggle_mode_shortcut: Option<&str>,
 ) {
     let db_settings = app
         .try_state::<DbState>()
@@ -1048,22 +1055,31 @@ fn sync_tray_menu_state(
         .and_then(|w| w.is_visible().ok())
         .unwrap_or(true);
     let primary_label = resolve_tray_primary_label_localized(&mode, dnd, visible, is_en);
-    let dnd_label = if is_en { "Presentation DND" } else { "投屏免打扰" };
+    let primary_icon = tray_primary_icon(&mode, dnd, visible);
+    let capture_label = if is_en { "Quick Capture" } else { "快速记录" };
+    let dnd_label = resolve_tray_dnd_label(dnd, is_en);
+    let dnd_icon = tray_dnd_icon(dnd);
     let quit_label = if is_en { "Quit Floating Todo" } else { "退出微澜待办" };
-    let qc_shortcut = quick_capture_shortcut
+    let qc_accel = quick_capture_shortcut
         .map(str::to_string)
-        .or_else(|| db_settings.as_ref().map(|s| s.shortcut_quick_capture.clone()));
+        .or_else(|| db_settings.as_ref().map(|s| s.shortcut_quick_capture.clone()))
+        .and_then(|sc| normalize_tray_accelerator(&sc));
+    let tm_accel = toggle_mode_shortcut
+        .map(str::to_string)
+        .or_else(|| db_settings.as_ref().map(|s| s.shortcut_toggle_mode.clone()))
+        .and_then(|sc| normalize_tray_accelerator(&sc));
 
     if let Some(tray_state) = app.try_state::<TrayMenuState>() {
         if let Ok(guard) = tray_state.0.lock() {
             if let Some(handles) = guard.as_ref() {
                 let _ = handles.primary_item.set_text(primary_label);
+                let _ = handles.primary_item.set_icon_templated(Some(primary_icon));
+                let _ = handles.primary_item.set_accelerator(tm_accel.as_deref());
+                let _ = handles.capture_item.set_text(capture_label);
+                let _ = handles.capture_item.set_accelerator(qc_accel.as_deref());
                 let _ = handles.dnd_item.set_text(dnd_label);
-                let _ = handles.dnd_item.set_checked(dnd);
+                let _ = handles.dnd_item.set_icon_templated(Some(dnd_icon));
                 let _ = handles.quit_item.set_text(quit_label);
-                if let Some(sc) = qc_shortcut.as_deref() {
-                    let _ = handles.capture_item.set_text(format_capture_menu_label(sc, is_en));
-                }
             }
         }
     }
@@ -1073,41 +1089,54 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
     let is_en = is_english_locale(&initial_settings.language);
     let initial_primary_label =
         resolve_tray_primary_label_localized(&initial_settings.window_mode, false, true, is_en);
-    let primary_item = MenuItem::with_id(
+    let initial_primary_icon = tray_primary_icon(&initial_settings.window_mode, false, true);
+    let tm_accel = normalize_tray_accelerator(&initial_settings.shortcut_toggle_mode);
+    let qc_accel = normalize_tray_accelerator(&initial_settings.shortcut_quick_capture);
+
+    let primary_item = IconMenuItem::with_id(
         app,
         "primary_window_action",
         initial_primary_label,
         true,
-        None::<&str>,
+        None,
+        tm_accel.as_deref(),
     )
     .map_err(|e| format!("tray item: {e}"))?;
-    let capture_item = MenuItem::with_id(
+    let _ = primary_item.set_icon_templated(Some(initial_primary_icon));
+
+    let capture_item = IconMenuItem::with_id(
         app,
         "quick_capture",
-        format_capture_menu_label(&initial_settings.shortcut_quick_capture, is_en),
+        if is_en { "Quick Capture" } else { "快速记录" },
         true,
-        None::<&str>,
+        None,
+        qc_accel.as_deref(),
     )
     .map_err(|e| format!("tray item: {e}"))?;
+    let _ = capture_item.set_icon_templated(Some(tauri::include_image!("./icons/tray-capture.png")));
+
     let sep1 = PredefinedMenuItem::separator(app).map_err(|e| format!("tray sep: {e}"))?;
-    let dnd_item = CheckMenuItem::with_id(
+    let dnd_item = IconMenuItem::with_id(
         app,
         "presentation_dnd",
-        if is_en { "Presentation DND" } else { "投屏免打扰" },
+        resolve_tray_dnd_label(false, is_en),
         true,
-        false,
+        None,
         None::<&str>,
     )
     .map_err(|e| format!("tray item: {e}"))?;
+    let _ = dnd_item.set_icon_templated(Some(tray_dnd_icon(false)));
     let sep2 = PredefinedMenuItem::separator(app).map_err(|e| format!("tray sep: {e}"))?;
-    let quit_item = MenuItem::with_id(
+    let quit_item = IconMenuItem::with_id(
         app,
         "quit",
         if is_en { "Quit Floating Todo" } else { "退出微澜待办" },
         true,
+        None,
         None::<&str>,
     )
     .map_err(|e| format!("tray item: {e}"))?;
+    let _ = quit_item.set_icon_templated(Some(tauri::include_image!("./icons/tray-quit.png")));
 
     if let Some(tray_state) = app.try_state::<TrayMenuState>() {
         if let Ok(mut guard) = tray_state.0.lock() {
@@ -1158,7 +1187,7 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                         let _ = win.show();
                         let _ = win.set_focus();
                     }
-                    sync_tray_menu_state(app, Some("panel"), Some(false), None);
+                    sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
                 } else {
                     let next_mode = if let Some(db_state) = app.try_state::<DbState>() {
                         if let Ok(db) = db_state.0.lock() {
@@ -1180,7 +1209,7 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                         None
                     };
                     if let Some(next) = next_mode {
-                        sync_tray_menu_state(app, Some(next), Some(false), None);
+                        sync_tray_menu_state(app, Some(next), Some(false), None, None);
                     }
                 }
             }
@@ -1213,7 +1242,7 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                     let _ = win.set_focus();
                 }
                 let _ = app.emit("presentation-dnd-changed", next_enabled);
-                sync_tray_menu_state(app, None, Some(next_enabled), None);
+                sync_tray_menu_state(app, None, Some(next_enabled), None, None);
             }
             "quit" => {
                 if let Some(db_state) = app.try_state::<DbState>() {
@@ -1271,7 +1300,7 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                         }
                         let _ = win.show();
                         let _ = win.set_focus();
-                        sync_tray_menu_state(app, None, Some(false), None);
+                        sync_tray_menu_state(app, None, Some(false), None, None);
                     }
                 }
             });
@@ -1291,25 +1320,22 @@ fn parse_shortcut(raw: &str, label: &str) -> Result<Shortcut, String> {
 fn apply_shortcuts(
     app: &AppHandle,
     quick_capture: &str,
-    click_through: &str,
     toggle_mode: &str,
 ) -> Result<(), String> {
-    apply_shortcuts_internal(app, quick_capture, click_through, toggle_mode, true)
+    apply_shortcuts_internal(app, quick_capture, toggle_mode, true)
 }
 
 fn apply_shortcuts_internal(
     app: &AppHandle,
     quick_capture: &str,
-    click_through: &str,
     toggle_mode: &str,
     rollback_on_partial_failure: bool,
 ) -> Result<(), String> {
     let qc = parse_shortcut(quick_capture, "极速录入")?;
-    let ct = parse_shortcut(click_through, "鼠标穿透锁定")?;
     let tm = parse_shortcut(toggle_mode, "切换面板/胶囊")?;
 
-    if qc == ct || qc == tm || ct == tm {
-        return Err("3 个全局快捷键不能重复".to_string());
+    if qc == tm {
+        return Err("2 个全局快捷键不能重复".to_string());
     }
 
     let prev = app
@@ -1328,13 +1354,6 @@ fn apply_shortcuts_internal(
             None
         }
     };
-    let reg_ct = match gs.register(ct) {
-        Ok(()) => Some(ct),
-        Err(e) => {
-            errors.push(format!("鼠标穿透锁定 快捷键已被系统或其他应用占用 ({e})"));
-            None
-        }
-    };
     let reg_tm = match gs.register(tm) {
         Ok(()) => Some(tm),
         Err(e) => {
@@ -1348,9 +1367,6 @@ fn apply_shortcuts_internal(
         if let Some(p_qc) = prev.quick_capture {
             let _ = gs.register(p_qc);
         }
-        if let Some(p_ct) = prev.click_through {
-            let _ = gs.register(p_ct);
-        }
         if let Some(p_tm) = prev.toggle_mode {
             let _ = gs.register(p_tm);
         }
@@ -1360,7 +1376,6 @@ fn apply_shortcuts_internal(
     if let Some(store) = app.try_state::<ShortcutStateStore>() {
         if let Ok(mut lock) = store.0.lock() {
             lock.quick_capture = reg_qc;
-            lock.click_through = reg_ct;
             lock.toggle_mode = reg_tm;
         }
     }
@@ -1389,12 +1404,6 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
                     std::thread::spawn(move || {
                         let _ = toggle_quick_capture_window(&app_handle);
                     });
-                } else if active.click_through.as_ref() == Some(shortcut) {
-                    let current = app
-                        .try_state::<ClickThroughState>()
-                        .and_then(|s| s.0.lock().ok().map(|v| *v))
-                        .unwrap_or(false);
-                    let _ = set_click_through_mode(app, !current);
                 } else if active.toggle_mode.as_ref() == Some(shortcut) {
                     let was_dnd = app
                         .try_state::<PresentationDndState>()
@@ -1428,7 +1437,7 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
                         None
                     };
                     if let Some(next) = next_mode {
-                        sync_tray_menu_state(app, Some(next), Some(false), None);
+                        sync_tray_menu_state(app, Some(next), Some(false), None, None);
                     }
                 }
             })
@@ -1441,7 +1450,6 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
     if let Err(e) = apply_shortcuts_internal(
         app,
         &settings.shortcut_quick_capture,
-        &settings.shortcut_click_through,
         &settings.shortcut_toggle_mode,
         false,
     ) {
@@ -1460,7 +1468,6 @@ pub fn run() {
             MacosLauncher::LaunchAgent,
             Some(vec![]),
         ))
-        .manage(ClickThroughState(Mutex::new(false)))
         .manage(PresentationDndState(Mutex::new(false)))
         .manage(TrayMenuState(Mutex::new(None)))
         .manage(CapsuleLayoutState(Mutex::new(0.0)))
@@ -1632,7 +1639,6 @@ pub fn run() {
             hide_capsule_preview,
             save_reminder_popup_position,
             handle_reminder_popup_action,
-            set_click_through,
             set_presentation_dnd,
             is_fullscreen_app_active,
             quit_app,
@@ -1678,7 +1684,8 @@ mod tests {
 
     #[test]
     fn serializes_reminder_popup_payload_and_panel_width() {
-        assert_eq!(PANEL_WIDTH, 460.0);
+        assert_eq!(PANEL_WIDTH, 520.0);
+        assert_eq!(crate::window::PANEL_HEIGHT, 660.0);
         let payload = ReminderPopupPayload {
             kind: "task".to_string(),
             id: "r1".to_string(),
@@ -1695,9 +1702,9 @@ mod tests {
 
     #[test]
     fn computes_capsule_dimensions_and_reminder_positions() {
-        assert_eq!(capsule_dimensions("compact"), (260.0, 30.0));
-        assert_eq!(capsule_dimensions("standard"), (320.0, 34.0));
-        assert_eq!(capsule_dimensions("large"), (380.0, 40.0));
+        assert_eq!(capsule_dimensions("compact"), (268.0, 34.0));
+        assert_eq!(capsule_dimensions("standard"), (332.0, 40.0));
+        assert_eq!(capsule_dimensions("large"), (392.0, 46.0));
 
         let bounds = (0.0, 0.0, 1440.0, 900.0);
         let mut s = Settings::default();
@@ -1720,31 +1727,31 @@ mod tests {
         // Reminder preview follows real time capsule screen position & dock edge
         use crate::window::resolve_reminder_preview_position;
         let mut cap = Settings::default();
-        cap.capsule_size = "standard".to_string(); // 320x34
+        cap.capsule_size = "standard".to_string(); // 332x40
         cap.capsule_x = Some(500);
         cap.capsule_y = Some(300);
         cap.capsule_dock_edge = "none".to_string();
         let (px, py, edge) = resolve_reminder_preview_position(&cap, bounds);
         assert_eq!(edge, "none");
-        assert_eq!(px, 486.0); // 500 + (320 - 348)/2
-        assert_eq!(py, 290.0); // 300 + (34 - 54)/2
+        assert_eq!(px, 492.0); // 500 + (332 - 348)/2
+        assert_eq!(py, 293.0); // 300 + (40 - 54)/2
 
         cap.capsule_dock_edge = "right".to_string();
         let (rx, ry, redge) = resolve_reminder_preview_position(&cap, bounds);
         assert_eq!(redge, "right");
         assert_eq!(rx, 1440.0 - 348.0 - 2.0);
-        assert_eq!(ry, 290.0);
+        assert_eq!(ry, 293.0);
 
         cap.capsule_dock_edge = "left".to_string();
         let (lx, ly, ledge) = resolve_reminder_preview_position(&cap, bounds);
         assert_eq!(ledge, "left");
         assert_eq!(lx, 2.0);
-        assert_eq!(ly, 290.0);
+        assert_eq!(ly, 293.0);
 
         cap.capsule_dock_edge = "top".to_string();
         let (tx, ty, tedge) = resolve_reminder_preview_position(&cap, bounds);
         assert_eq!(tedge, "top");
-        assert_eq!(tx, 486.0);
+        assert_eq!(tx, 492.0);
         assert_eq!(ty, 28.0);
 
         let legacy: Settings = serde_json::from_str(
@@ -1794,10 +1801,10 @@ mod tests {
 
     #[test]
     fn resolves_dynamic_tray_primary_labels() {
-        assert_eq!(resolve_tray_primary_label("panel", false, true), "收起为时间胶囊");
+        assert_eq!(resolve_tray_primary_label("panel", false, true), "收起为胶囊");
         assert_eq!(resolve_tray_primary_label("capsule", false, true), "展开主面板");
-        assert_eq!(resolve_tray_primary_label("panel", true, false), "打开微澜待办主面板");
-        assert_eq!(resolve_tray_primary_label("capsule", false, false), "打开微澜待办主面板");
+        assert_eq!(resolve_tray_primary_label("panel", true, false), "显示主面板");
+        assert_eq!(resolve_tray_primary_label("capsule", false, false), "显示主面板");
 
         assert_eq!(
             resolve_tray_primary_label_localized("panel", false, true, true),
@@ -1809,24 +1816,24 @@ mod tests {
         );
         assert_eq!(
             resolve_tray_primary_label_localized("panel", true, false, true),
-            "Open Floating Todo"
+            "Show Panel"
         );
     }
 
     #[test]
-    fn formats_tray_shortcuts_stripping_key_and_digit_prefixes() {
-        #[cfg(target_os = "macos")]
-        {
-            assert_eq!(format_tray_shortcut("Alt+KeyK"), "⌥K");
-            assert_eq!(format_tray_shortcut("Shift+Digit1"), "⇧1");
-            assert_eq!(format_capture_menu_label("Alt+KeyK", true), "Quick Capture (⌥K)");
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            assert_eq!(format_tray_shortcut("Alt+KeyK"), "Alt+K");
-            assert_eq!(format_tray_shortcut("Super+Digit1"), "Win+1");
-            assert_eq!(format_capture_menu_label("Alt+KeyK", true), "Quick Capture (Alt+K)");
-        }
+    fn normalizes_tray_accelerators_stripping_key_and_digit_prefixes() {
+        assert_eq!(normalize_tray_accelerator("Alt+KeyK").as_deref(), Some("Alt+K"));
+        assert_eq!(normalize_tray_accelerator("Shift+Digit1").as_deref(), Some("Shift+1"));
+        assert_eq!(normalize_tray_accelerator("Alt+Space").as_deref(), Some("Alt+Space"));
+        assert_eq!(normalize_tray_accelerator("  "), None);
+    }
+
+    #[test]
+    fn resolves_tray_dnd_labels() {
+        assert_eq!(resolve_tray_dnd_label(false, false), "投屏免打扰");
+        assert_eq!(resolve_tray_dnd_label(true, false), "投屏免打扰 · 已开启");
+        assert_eq!(resolve_tray_dnd_label(false, true), "Presentation DND");
+        assert_eq!(resolve_tray_dnd_label(true, true), "Presentation DND · On");
     }
 
     #[test]

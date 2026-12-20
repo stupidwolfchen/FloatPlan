@@ -117,12 +117,11 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className={`w-full max-w-[384px] max-h-full flex flex-col rounded-[20px] shadow-2xl overflow-hidden focus:outline-none ${
+        className={`w-full max-w-[384px] max-h-full flex flex-col rounded-[20px] fp-bezel-surface shadow-2xl overflow-hidden focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-surface-enter'
         }`}
         style={{
           backgroundColor: 'rgba(var(--fp-surface-rgb), 0.99)',
-          border: '1px solid var(--fp-border-strong)',
           color: 'var(--fp-text)',
         }}
         role="dialog"

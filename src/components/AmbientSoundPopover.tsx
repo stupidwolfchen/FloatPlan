@@ -101,12 +101,10 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
       data-no-drag="true"
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
-      className="fp-popover-transition absolute right-3 top-12 z-50 w-[256px] rounded-2xl p-3 shadow-2xl select-none"
+      className="fp-popover-transition absolute right-3 top-12 z-50 w-[256px] rounded-2xl fp-bezel-surface p-3 shadow-2xl select-none"
       style={{
         backgroundColor: 'rgba(var(--fp-surface-rgb), 0.98)',
-        border: '1px solid var(--fp-border-strong)',
         color: 'var(--fp-text)',
-        boxShadow: '0 18px 40px -12px rgba(0, 0, 0, 0.32)',
       }}
     >
       <div className="flex items-center justify-between mb-2 px-0.5">

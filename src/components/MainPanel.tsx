@@ -9,9 +9,7 @@ import {
   ChevronRight,
   Coffee,
   Compass,
-  LayoutGrid,
   ListTodo,
-  Lock,
   Minimize2,
   Headphones,
   Moon,
@@ -48,7 +46,7 @@ import {
   type PetSize,
   type PetVariantId,
 } from '../lib/appearance';
-import { CompanionPetButton, CompanionPetVisual, resolveAutoPetMood } from './CompanionPet';
+import { CompanionPetButton, resolveAutoPetMood } from './CompanionPet';
 import { EdgePatrolPet } from './EdgePatrolPet';
 import {
   dismissAiSquadSession,
@@ -74,7 +72,6 @@ import { useDialogFocusTrap } from '../lib/useDialogFocusTrap';
 import type { UndoToastKind } from '../App';
 import { AmbientSoundPopover } from './AmbientSoundPopover';
 import { isRemindersMuted } from '../lib/reminders';
-import { formatShortcutDisplay } from '../lib/shortcuts';
 import {
   formatDueTime,
   formatMinutesCompact,
@@ -95,9 +92,6 @@ const QuickGuideModal = React.lazy(() =>
 );
 const ExitRitualModal = React.lazy(() =>
   import('./ExitRitualModal').then((m) => ({ default: m.ExitRitualModal })),
-);
-const FullscreenWorkbench = React.lazy(() =>
-  import('./FullscreenWorkbench').then((m) => ({ default: m.FullscreenWorkbench })),
 );
 import {
   TimeRangePicker,
@@ -127,7 +121,6 @@ interface MainPanelProps {
   dataVersion?: number;
   todayFocusedSec: number;
   locale: ResolvedLocale;
-  clickThrough: boolean;
   activePeriodicReminder: PeriodicReminder | null;
   activeTaskAlert: InlineTaskAlert | null;
   aiActivities: AiActivityEvent[];
@@ -192,7 +185,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   dataVersion = 0,
   todayFocusedSec,
   locale,
-  clickThrough,
   activePeriodicReminder,
   activeTaskAlert,
   aiActivities,
@@ -253,15 +245,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const captureInputRef = useRef<HTMLInputElement | null>(null);
   const [showQuickGuide, setShowQuickGuide] = useState(false);
   const [showExitRitual, setShowExitRitual] = useState(false);
-  const [showWorkbench, setShowWorkbench] = useState(false);
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent('floatplan-workbench-toggle', { detail: { open: showWorkbench } }));
-    return () => {
-      if (showWorkbench) {
-        window.dispatchEvent(new CustomEvent('floatplan-workbench-toggle', { detail: { open: false } }));
-      }
-    };
-  }, [showWorkbench]);
   const [showAmbientPopover, setShowAmbientPopover] = useState(false);
   const [ambientState, setAmbientState] = useState<AmbientSoundState>(() => ambientSound.getState());
   useEffect(() => ambientSound.subscribe(setAmbientState), []);
@@ -270,9 +253,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   );
   const [isDarkTheme, setIsDarkTheme] = useState<boolean>(
     () => resolveActiveTheme(loadAppearancePrefs()).isDark,
-  );
-  const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
-    () => loadAppearancePrefs().enableClickThroughLock,
   );
   const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
     () => loadAppearancePrefs().showFocusStateBadges,
@@ -286,15 +266,15 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [petSize, setPetSize] = useState<PetSize>(
     () => loadAppearancePrefs().petSize ?? 'md',
   );
+  const [petActivity, setPetActivity] = useState<PetActivityLevel>(
+    () => loadAppearancePrefs().petActivity ?? 'lively',
+  );
   const [petName, setPetName] = useState<string>(() => {
     const p0 = loadAppearancePrefs();
     return resolvePetCustomName(p0, resolveActivePetVariant(p0));
   });
   const [reduceMotion, setReduceMotion] = useState<boolean>(
     () => Boolean(loadAppearancePrefs().reduceMotion),
-  );
-  const [petActivity, setPetActivity] = useState<PetActivityLevel>(
-    () => loadAppearancePrefs().petActivity ?? 'lively',
   );
   const [demoAiWaiting, setDemoAiWaiting] = useState(false);
   const [petAccessory, setPetAccessory] = useState<PetAccessoryId>(() => {
@@ -367,14 +347,13 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     return subscribeAppearance((prefs, resolved) => {
       setAppearanceMode(prefs.mode);
       setIsDarkTheme(resolved.isDark);
-      setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
       setPetMode(prefs.petMode);
       setPetVariant(resolveActivePetVariant(prefs));
       setPetSize(prefs.petSize ?? 'md');
+      setPetActivity(prefs.petActivity ?? 'lively');
       setPetName(resolvePetCustomName(prefs, resolveActivePetVariant(prefs)));
       setReduceMotion(Boolean(prefs.reduceMotion));
-      setPetActivity(prefs.petActivity ?? 'lively');
       setAiSquadEnabled(prefs.aiSquadEnabled !== false);
       setAiSquadQuietFilter(prefs.aiSquadQuietFilter !== false);
       const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
@@ -534,7 +513,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   );
 
   useEffect(() => {
-    if (activeTab !== 'trajectory' && activeTab !== 'calendar' && !showWorkbench) return;
+    if (activeTab !== 'trajectory' && activeTab !== 'calendar') return;
     let cancelled = false;
     void api.getHistoryTasks(30).then((items) => {
       if (cancelled) return;
@@ -543,7 +522,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeTab, showWorkbench, dataVersion, todayTasks, rolloverTasks, upcomingTasks]);
+  }, [activeTab, dataVersion, todayTasks, rolloverTasks, upcomingTasks]);
 
   const trajectoryTasks = useMemo(() => {
     const byId = new Map<string, Task>();
@@ -1075,11 +1054,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   };
 
   // Sync live focus/paused/AI status to any host demo edge-capsule (single source of truth, #77)
-  const panelPetSizePx = resolvePetSizePx(petSize, 'panel');
-  const panelPetTopReserved =
-    petMode !== 'off' && !presentationDnd && !reduceMotion && petActivity !== 'quiet';
-  // Keep top-edge patrol pet active across all 4 tabs so switching tabs has zero jump (#101)
-  const panelEdgePatrolActive = panelPetTopReserved;
   const hasFocusingTask = focusedTasks.some((t) => t.focusStartedAt !== null);
   const hasPausedTask =
     focusedTasks.length > 0 && focusedTasks.every((t) => t.focusStartedAt === null);
@@ -1142,31 +1116,27 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   }, [hasAiWaitingTask, hasFocusingTask, hasPausedTask, activeFocusedMin, focusedTasks]);
 
 
+  const panelPetSizePx = resolvePetSizePx(petSize, 'panel');
+  const panelEdgePatrolActive =
+    petMode !== 'off' &&
+    !presentationDnd &&
+    !reduceMotion &&
+    (petActivity === 'lively' || petActivity === 'roam');
+
   return (
     <div
       className={`relative h-full w-full min-w-[392px] min-h-[520px] bg-transparent flex flex-col ${
         isTauriEnv() ? 'px-2 pb-2 pt-1' : 'p-1'
       }`}
       style={{
-        paddingTop: panelPetTopReserved ? `${panelPetSizePx + 20}px` : undefined,
+        paddingTop: panelEdgePatrolActive ? `${panelPetSizePx + 6}px` : undefined,
       }}
     >
       <div className="relative flex-1 min-h-0 w-full overflow-visible">
         {panelEdgePatrolActive && (
           <EdgePatrolPet
             variant={petVariant}
-            mood={resolveAutoPetMood({
-              isFocusing: hasFocusingTask,
-              isPaused: hasPausedTask,
-              hasOverdue: focusedTasks.some(
-                (t) =>
-                  (t.estimatedMin && t.actualSec > t.estimatedMin * 60) ||
-                  (t.dueAt ? Date.parse(t.dueAt) < Date.now() : false),
-              ),
-              hasAiWaiting: hasAiWaitingTask,
-              hasReminder: Boolean(activePeriodicReminder || activeTaskAlert),
-              allDoneToday: pendingTasks.length === 0 && completedTasks.length > 0,
-            })}
+            mood={panelPetMood}
             locale={locale}
             size={panelPetSizePx}
             accessory={petAccessory}
@@ -1174,38 +1144,16 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             focusedSec={todayFocusedSec}
             activity={petActivity}
             surface="panel"
-            quiet={presentationDnd || reduceMotion}
+            quiet={false}
             onOpenSettings={() => openSettingsSection('pet')}
           />
         )}
         <div
           id="fp-main-panel-card"
-          className="relative z-10 h-full w-full rounded-[24px] glass-surface fp-panel-watercolor p-3.5 flex flex-col gap-2.5 overflow-hidden fp-surface-enter"
+          className={`relative z-10 h-full w-full rounded-[24px] glass-surface fp-panel-watercolor fp-bezel-panel ${
+            focusedTasks.some((t) => t.focusStartedAt !== null) ? 'fp-panel-focus-active' : ''
+          } p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter`}
         >
-        {petMode !== 'off' && !presentationDnd && !reduceMotion && petActivity === 'roam' && (
-          <EdgePatrolPet
-            variant={petVariant}
-            mood={resolveAutoPetMood({
-              isFocusing: focusedTasks.some((t) => t.focusStartedAt !== null),
-              isPaused:
-                focusedTasks.length > 0 && focusedTasks.every((t) => t.focusStartedAt === null),
-              hasAiWaiting:
-                demoAiWaiting ||
-                Boolean(activeAiRibbon) ||
-                focusedTasks.some((t) => t.focusState === 'needs_attention'),
-              allDoneToday: pendingTasks.length === 0 && completedTasks.length > 0,
-            })}
-            locale={locale}
-            size={resolvePetSizePx(petSize, 'panel')}
-            accessory={petAccessory}
-            petName={petName}
-            focusedSec={todayFocusedSec}
-            activity="roam"
-            surface="viewport"
-            quiet={presentationDnd || reduceMotion}
-            onOpenSettings={() => openSettingsSection('pet')}
-          />
-        )}
         {/* Draggable Companion Stats Header (#101) */}
         <header
           onPointerDown={handleHeaderDrag}
@@ -1217,11 +1165,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           title={t.headerTitleTooltip}
         >
           <div className="flex items-center gap-2 min-w-0">
-            {petMode === 'off' ? (
+            {petMode === 'off' || panelEdgePatrolActive ? (
               <button
                 type="button"
                 onClick={() => openSettingsSection('pet')}
-                className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 transition-transform hover:scale-105"
+                className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-transform hover:scale-105"
                 style={{
                   backgroundColor: 'var(--fp-card-subtle)',
                   border: '1px solid var(--fp-border)',
@@ -1229,11 +1177,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 title={isZh ? '打开萌宠与外观设置' : 'Open companion & appearance settings'}
                 aria-label={isZh ? '打开萌宠与外观设置' : 'Open companion & appearance settings'}
               >
-                <FloatPlanLogo size={20} />
+                <FloatPlanLogo size={18} />
               </button>
-            ) : petActivity === 'quiet' || reduceMotion ? (
+            ) : (
               <div
-                className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
+                className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
                 style={{
                   backgroundColor: 'var(--fp-accent-soft)',
                   border: '1px solid var(--fp-accent-border)',
@@ -1243,7 +1191,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   variant={petVariant}
                   mood={panelPetMood}
                   locale={locale}
-                  size={30}
+                  size={26}
                   accessory={petAccessory}
                   petName={petName}
                   focusedSec={todayFocusedSec}
@@ -1253,25 +1201,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   onOpenSettings={() => openSettingsSection('pet')}
                 />
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => openSettingsSection('pet')}
-                className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 transition-transform hover:scale-105 active:scale-95"
-                style={{
-                  backgroundColor: 'var(--fp-accent-soft)',
-                  border: '1px solid var(--fp-accent-border)',
-                }}
-                title={isZh ? `点击切换萌宠（当前：${petName}）` : `Switch companion (${petName})`}
-                aria-label={isZh ? `点击切换萌宠（当前：${petName}）` : `Switch companion (${petName})`}
-              >
-                <CompanionPetVisual
-                  variant={petVariant}
-                  mood={panelPetMood}
-                  accessory={petAccessory}
-                  size={28}
-                />
-              </button>
             )}
 
             <div className="min-w-0 flex flex-col">
@@ -1319,20 +1248,23 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
-            {(enableClickThroughLock || clickThrough) && (
-              <button
-                type="button"
-                onClick={() => void api.setClickThrough(!clickThrough)}
-                className="p-1.5 rounded-lg transition-colors"
-                style={{
-                  backgroundColor: clickThrough ? 'var(--fp-rose-soft)' : 'transparent',
-                  color: clickThrough ? 'var(--fp-rose)' : 'var(--fp-text-2)',
-                }}
-                title={t.clickThroughTitle(formatShortcutDisplay(settings.shortcutClickThrough))}
-              >
-                <Lock className="w-3.5 h-3.5" />
-              </button>
-            )}
+            <AiSquadStatusBar
+              sessions={aiSquadSessions}
+              attentionTasks={attentionFocusedTasks}
+              enabled={aiSquadEnabled}
+              reduceMotion={reduceMotion}
+              locale={locale}
+              onJumpToSource={(taskId) => void onJumpToSource(taskId)}
+              onDismissSession={(sessionId) => {
+                setAiSquadSessions((prev) => prev.filter((s) => s.sessionId !== sessionId));
+                void dismissAiSquadSession(sessionId).catch(() => {});
+              }}
+              onFocusTask={(taskId) => {
+                setActiveTab('tasks');
+                flashMovedTask(taskId);
+              }}
+              onOpenAiSettings={() => openSettingsSection('ai')}
+            />
             <button
               type="button"
               onClick={() => {
@@ -1408,16 +1340,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setShowWorkbench((v) => !v)}
-              className={`fp-btn-icon ${showWorkbench ? 'fp-btn-icon-accent' : ''}`}
-              title={isZh ? '展开全屏工作台（周规划 / AI 小队 / 复盘）' : 'Open Fullscreen Workbench (Weekly / AI / Review)'}
-              aria-label={isZh ? '展开全屏工作台' : 'Open Fullscreen Workbench'}
-              aria-expanded={showWorkbench}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
               onClick={onCollapseCapsule}
               className="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[11.5px] font-medium transition-colors hover:bg-[var(--fp-card-subtle)] shrink-0"
               style={{ color: 'var(--fp-text-2)' }}
@@ -1444,21 +1366,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           </div>
         </header>
 
-        {clickThrough && (
-          <div
-            className="rounded-xl px-2.5 py-1.5 text-[11px] shrink-0"
-            style={{
-              backgroundColor: 'var(--fp-rose-soft)',
-              border: '1px solid var(--fp-rose-border)',
-              color: 'var(--fp-rose)',
-            }}
-          >
-            {t.clickThroughPrefix}
-            <kbd className="font-mono">{formatShortcutDisplay(settings.shortcutClickThrough)}</kbd>
-            {t.clickThroughSuffix}
-          </div>
-        )}
-
         {presentationDnd && (
           <div
             className="rounded-xl px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-2 shrink-0"
@@ -1484,30 +1391,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           </div>
         )}
 
-        {/* Always-visible AI Squad Status Bar (#101) */}
-        <AiSquadStatusBar
-          sessions={aiSquadSessions}
-          attentionTasks={attentionFocusedTasks}
-          enabled={aiSquadEnabled}
-          reduceMotion={reduceMotion}
-          locale={locale}
-          onJumpToSource={(taskId) => void onJumpToSource(taskId)}
-          onDismissSession={(sessionId) => {
-            setAiSquadSessions((prev) => prev.filter((s) => s.sessionId !== sessionId));
-            void dismissAiSquadSession(sessionId).catch(() => {});
-          }}
-          onFocusTask={(taskId) => {
-            setActiveTab('tasks');
-            flashMovedTask(taskId);
-          }}
-          onOpenAiSettings={() => openSettingsSection('ai')}
-        />
-
         {/* Constant 4-Tab Primary Navigation: 任务 / 日历 / 轨迹 / 设置 (#101) */}
         <div
           role="tablist"
           aria-label={isZh ? '主导航' : 'Primary navigation'}
-          className="grid grid-cols-4 gap-1 rounded-2xl p-1 shrink-0"
+          className="grid grid-cols-4 gap-0.5 rounded-xl p-0.5 shrink-0"
           style={{
             backgroundColor: 'var(--fp-card-subtle)',
             border: '1px solid var(--fp-border)',
@@ -1549,7 +1437,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   }
                 }}
                 onClick={() => setActiveTab(tab.id)}
-                className="inline-flex items-center justify-center gap-1 rounded-xl py-1.5 text-[12px] transition-[background-color,color,box-shadow] whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1 rounded-lg py-1 text-[11.5px] transition-[background-color,color,box-shadow] whitespace-nowrap"
                 style={
                   active
                     ? {
@@ -1864,8 +1752,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     settings={settings}
                     backupStatus={backupStatus}
                     logicalToday={logicalToday}
-                    clickThrough={clickThrough}
-                    onToggleClickThrough={() => void api.setClickThrough(!clickThrough)}
                     presentationDnd={presentationDnd}
                     onTogglePresentationDnd={onTogglePresentationDnd}
                     onSaveSettings={onSaveSettings}
@@ -1887,6 +1773,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     tasks={calendarTasks}
                     logicalToday={logicalToday}
                     locale={locale}
+                    sortMode={settings.sortMode}
+                    dailyCapacityMin={settings.dailyCapacityMin}
                     onSelectedDateChange={setCalendarSelectedDate}
                     onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
                     onRestoreTask={(tk) =>
@@ -1897,6 +1785,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     }
                     onToggleFocus={(id) => void onToggleFocus(id)}
                     onEditTask={openFutureTaskEditor}
+                    onRefresh={onRefresh}
                   />
                 </React.Suspense>
               </div>
@@ -2769,7 +2658,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 void handleSaveTaskEdit(modalEditingTask);
               }
             }}
-            className="w-full max-w-[380px] max-h-full flex flex-col rounded-2xl glass-surface shadow-2xl overflow-hidden fp-surface-enter focus:outline-none"
+            className="w-full max-w-[380px] max-h-full flex flex-col rounded-2xl glass-surface fp-bezel-surface shadow-2xl overflow-hidden fp-surface-enter focus:outline-none"
             style={{ borderColor: 'var(--fp-border-strong)' }}
           >
             <div
@@ -2971,28 +2860,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             onClose={() => setQuickCaptureOpen(false)}
             onOpenBatchImport={() => openSettingsSection('batchImport')}
             onCapture={handleUnifiedCapture}
-          />
-        </React.Suspense>
-      )}
-      {showWorkbench && (
-        <React.Suspense fallback={null}>
-          <FullscreenWorkbench
-            logicalToday={logicalToday}
-            todayTasks={todayTasks}
-            upcomingTasks={upcomingTasks}
-            historyTasks={historyTasks}
-            todayFocusedSec={todayFocusedSec}
-            settings={settings}
-            locale={locale}
-            onCloseToPanel={() => setShowWorkbench(false)}
-            onCollapseToCapsule={() => {
-              setShowWorkbench(false);
-              onCollapseCapsule();
-            }}
-            onRefresh={onRefresh}
-            onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
-            onToggleFocus={onToggleFocus}
-            onJumpToSource={onJumpToSource}
           />
         </React.Suspense>
       )}

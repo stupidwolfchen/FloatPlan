@@ -2,7 +2,6 @@ import { isMacPlatform } from './platform';
 export { isMacPlatform };
 export const DEFAULT_SHORTCUTS = {
   quickCapture: 'Alt+Space',
-  clickThrough: 'Alt+L',
   toggleMode: 'Alt+M',
 } as const;
 

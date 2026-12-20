@@ -240,10 +240,6 @@ fn default_shortcut_quick_capture() -> String {
     "Alt+Space".to_string()
 }
 
-fn default_shortcut_click_through() -> String {
-    "Alt+L".to_string()
-}
-
 fn default_shortcut_toggle_mode() -> String {
     "Alt+M".to_string()
 }
@@ -307,8 +303,6 @@ pub struct Settings {
     pub periodic_reminders: Vec<PeriodicReminder>,
     #[serde(default = "default_shortcut_quick_capture")]
     pub shortcut_quick_capture: String,
-    #[serde(default = "default_shortcut_click_through")]
-    pub shortcut_click_through: String,
     #[serde(default = "default_shortcut_toggle_mode")]
     pub shortcut_toggle_mode: String,
     #[serde(default)]
@@ -368,7 +362,6 @@ impl Default for Settings {
             window_mode: "panel".to_string(),
             periodic_reminders: default_periodic_reminders(),
             shortcut_quick_capture: default_shortcut_quick_capture(),
-            shortcut_click_through: default_shortcut_click_through(),
             shortcut_toggle_mode: default_shortcut_toggle_mode(),
             reminders_muted: false,
             reminders_muted_until: None,

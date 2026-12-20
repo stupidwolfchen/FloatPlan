@@ -173,16 +173,15 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={isZh ? '收工确认' : 'Wrap up confirmation'}
-        className={`w-full max-w-[348px] max-h-full overflow-y-auto fp-scroll rounded-2xl p-4 space-y-3.5 shadow-2xl focus:outline-none ${
+        className={`w-full max-w-[348px] max-h-full rounded-2xl fp-bezel-surface overflow-hidden shadow-2xl focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-surface-enter'
         }`}
         style={{
           backgroundColor: 'rgba(var(--fp-surface-rgb), 0.98)',
-          border: '1px solid var(--fp-border-strong)',
-          boxShadow: '0 22px 54px rgba(0, 0, 0, 0.34)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="w-full max-h-full overflow-y-auto fp-scroll p-4 space-y-3.5">
         {/* Header with time-aware warm emblem */}
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -392,6 +391,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
               {isZh ? '再陪我一会儿' : 'Stay a While'}
             </button>
           </div>
+        </div>
         </div>
       </div>
     </div>

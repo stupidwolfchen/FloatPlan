@@ -20,6 +20,8 @@ export interface CapsuleCornerPetProps {
   dockEdge?: 'none' | 'top' | 'left' | 'right';
   /** True when user is in presentation DND or quiet hours and petFollowDnd is enabled. */
   dndHidden?: boolean;
+  /** True when the hover toolbar occupies the top headroom so the pet should gracefully fade away. */
+  hiddenByToolbar?: boolean;
   /** True when an AI agent is actively waiting for approval (penetrates DND as a minimal cue). */
   hasAiWaiting?: boolean;
   /** Respect reduced motion preference. */
@@ -45,13 +47,14 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
   accessory = 'none',
   dockEdge = 'top',
   dndHidden = false,
+  hiddenByToolbar = false,
   hasAiWaiting = false,
   reduceMotion = false,
   onAiCueClick,
 }) => {
   const isZh = locale === 'zh-CN';
   const mirroredLeft = dockEdge === 'right';
-  const clampedSize = Math.max(30, Math.min(46, Math.round(size * 0.82)));
+  const petPx = Math.max(32, Math.min(64, Math.round(size)));
 
   const [reaction, setReaction] = useState<TactileReaction>('none');
   const [feedProgress, setFeedProgress] = useState(0); // 0..1 while holding
@@ -220,22 +223,22 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
             ? 'sleepy'
             : mood;
 
-  // Peek depth varies by state: idle peeks high, focusing ducks low, DND hides into capsule
-  const peekTranslateY = dndHidden
-    ? hasAiWaiting
-      ? 7
-      : 12
-    : effectiveMood === 'celebrating'
-      ? -3
-      : effectiveMood === 'ai_waiting'
-        ? -1
-        : effectiveMood === 'focusing'
-          ? 6
+  // Stand 100% flush on the capsule top rim in normal modes; duck partially only in DND
+  const peekTranslateY = hiddenByToolbar
+    ? 8
+    : dndHidden
+      ? hasAiWaiting
+        ? Math.round(petPx * 0.25)
+        : Math.round(petPx * 0.42)
+      : effectiveMood === 'celebrating'
+        ? -3
+        : effectiveMood === 'ai_waiting'
+          ? -2
           : effectiveMood === 'paused' || effectiveMood === 'sleepy'
-            ? 4
-            : 1;
+            ? 2
+            : 0;
 
-  const baseTiltDeg = mirroredLeft ? -11 : 11;
+  const baseTiltDeg = mirroredLeft ? -4 : 4;
   const tiltDeg =
     effectiveMood === 'ai_waiting'
       ? mirroredLeft
@@ -251,7 +254,7 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
   const isOtterLantern = variant === 'otter' && (isLateNight || effectiveMood === 'sleepy') && !dndHidden;
   const isDewdropSprout = variant === 'dewdrop' && effectiveMood === 'focusing' && !dndHidden;
 
-  const ringRadius = Math.round(clampedSize / 2) + 3;
+  const ringRadius = Math.round(petPx / 2) + 3;
   const ringCirc = 2 * Math.PI * ringRadius;
   const ringOffset = ringCirc * (1 - feedProgress);
 
@@ -277,17 +280,20 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       onPointerCancel={stopHold}
       onClick={(e) => e.stopPropagation()}
       aria-label={ariaLabel}
-      className="group absolute z-20 flex items-center justify-center select-none focus:outline-none cursor-pointer"
+      aria-hidden={hiddenByToolbar || undefined}
+      tabIndex={hiddenByToolbar ? -1 : 0}
+      className="group absolute z-0 flex items-center justify-center select-none focus:outline-none cursor-pointer"
       style={{
-        top: `${-Math.round(clampedSize * 0.48)}px`,
-        ...(mirroredLeft ? { left: '10px' } : { right: '10px' }),
-        width: `${clampedSize}px`,
-        height: `${clampedSize}px`,
+        bottom: 'calc(100% - 2px)',
+        ...(mirroredLeft ? { left: '14px' } : { right: '14px' }),
+        width: `${petPx}px`,
+        height: `${petPx}px`,
         transform: `translate3d(${eyeOffset.x * 0.35}px, ${peekTranslateY}px, 0) rotate(${tiltDeg}deg)`,
-        opacity: dndHidden ? (hasAiWaiting ? 0.85 : 0.62) : 1,
+        opacity: hiddenByToolbar ? 0 : dndHidden ? (hasAiWaiting ? 0.88 : 0.65) : 1,
+        pointerEvents: hiddenByToolbar ? 'none' : 'auto',
         transition: reduceMotion
           ? 'none'
-          : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease',
+          : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
       }}
     >
       {/* Long-press feeding progress ring */}
@@ -339,7 +345,7 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
         <CompanionPetVisual
           variant={variant}
           mood={effectiveMood}
-          size={clampedSize}
+          size={petPx}
           accessory={accessory}
           quiet={reduceMotion || dndHidden || effectiveMood === 'focusing'}
           facing={mirroredLeft ? 'right' : 'left'}

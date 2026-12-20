@@ -196,7 +196,7 @@ export const ReminderPopupWindow: React.FC = () => {
         key={isPreview ? `preview-${payload.kind}-${railKey}` : `live-${payload.kind}-${payload.id}`}
         data-dock-edge={dockEdge}
         onPointerDown={isPreview ? undefined : handleDragStart}
-        className={`relative overflow-hidden h-[40px] w-full rounded-full glass-capsule px-3 flex items-center justify-between gap-2 ${
+        className={`relative overflow-hidden h-[40px] w-full rounded-[13px] glass-capsule fp-capsule-liquid px-3 flex items-center justify-between gap-2 ${
           isPreview ? '' : 'cursor-grab active:cursor-grabbing'
         } ${exiting ? 'fp-preview-exit' : enterAnimClass}`}
         style={
@@ -205,9 +205,7 @@ export const ReminderPopupWindow: React.FC = () => {
                 borderColor: 'var(--fp-rose-border)',
                 boxShadow: '0 0 16px rgba(244, 63, 94, 0.24), var(--glass-shadow)',
               }
-            : {
-                borderColor: 'var(--fp-accent-border)',
-              }
+            : undefined
         }
         title={payload.subtitle ? `${payload.subtitle} · ${payload.title}` : payload.title}
       >

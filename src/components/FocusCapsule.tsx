@@ -41,13 +41,15 @@ import {
   resolvePetSizePx,
   shouldShowFocusState,
   subscribeAppearance,
+  subscribePetEvent,
   type PetAccessoryId,
   type PetActivityLevel,
   type PetDisplayMode,
+  type PetMood,
   type PetSize,
   type PetVariantId,
 } from '../lib/appearance';
-import { CompanionPetButton, CompanionPetVisual, resolveAutoPetMood } from './CompanionPet';
+import { CompanionPetVisual, resolveAutoPetMood } from './CompanionPet';
 import { EdgePatrolPet } from './EdgePatrolPet';
 import { isRemindersMuted } from '../lib/reminders';
 import { CapsuleCornerPet } from './CapsuleCornerPet';
@@ -164,28 +166,28 @@ const CAPSULE_SIZE_MAP: Record<
   }
 > = {
   compact: {
-    width: 260,
-    height: 30,
-    pillHeightClass: 'h-[30px]',
-    pxClass: 'px-2.5',
-    titleClass: 'text-[11px]',
-    metaClass: 'text-[9.5px]',
-  },
-  standard: {
-    width: 320,
+    width: 268,
     height: 34,
     pillHeightClass: 'h-[34px]',
     pxClass: 'px-3',
-    titleClass: 'text-[12px]',
-    metaClass: 'text-[10px]',
+    titleClass: 'text-[11.5px]',
+    metaClass: 'text-[9.5px]',
   },
-  large: {
-    width: 380,
+  standard: {
+    width: 332,
     height: 40,
     pillHeightClass: 'h-[40px]',
     pxClass: 'px-3.5',
-    titleClass: 'text-[13px]',
+    titleClass: 'text-[12.5px]',
     metaClass: 'text-[10.5px]',
+  },
+  large: {
+    width: 392,
+    height: 46,
+    pillHeightClass: 'h-[46px]',
+    pxClass: 'px-4',
+    titleClass: 'text-[13.5px]',
+    metaClass: 'text-[11px]',
   },
 };
 
@@ -341,7 +343,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     () => Boolean(loadAppearancePrefs().reduceMotion),
   );
   const [petActivity, setPetActivity] = useState<PetActivityLevel>(
-    () => loadAppearancePrefs().petActivity ?? 'quiet',
+    () => loadAppearancePrefs().petActivity ?? 'lively',
   );
   const [petFollowDnd, setPetFollowDnd] = useState<boolean>(
     () => loadAppearancePrefs().petFollowDnd !== false,
@@ -531,7 +533,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       setPetSize(prefs.petSize ?? 'md');
       setPetName(resolvePetCustomName(prefs, resolveActivePetVariant(prefs)));
       setReduceMotion(Boolean(prefs.reduceMotion));
-      setPetActivity(prefs.petActivity ?? 'quiet');
+      setPetActivity(prefs.petActivity ?? 'lively');
       setPetFollowDnd(prefs.petFollowDnd !== false);
       const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
       setPetAccessory(unlocked.includes(prefs.petAccessory) ? prefs.petAccessory : 'none');
@@ -1054,12 +1056,164 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     activeTaskAlert,
   ]);
 
+  const capsulePetSizePx = resolvePetSizePx(petSize, 'capsule');
   const cornerPetActive = petMode === 'both';
   const cornerPetDndHidden = Boolean(
     petFollowDnd && (presentationDnd || isRemindersMuted(settings)),
   );
-  // Corner pet only peeks half-head at top-right/top-left corner; keep headroom compact (#66)
-  const edgePetMarginTop = !cornerPetActive ? 0 : 22;
+  const capsulePatrolActive =
+    cornerPetActive &&
+    !cornerPetDndHidden &&
+    !prefersReducedMotion &&
+    !reduceMotion &&
+    (petActivity === 'lively' || petActivity === 'roam');
+  // Reserve full headroom for the standing pet (+10px clearance for !/zZ/♥/+1 badges) so nothing clips (#66)
+  const edgePetMarginTop = !cornerPetActive ? 0 : capsulePetSizePx + 10;
+
+  // Ear-peek mode: stay tucked behind the capsule top edge most of the time, popping out on click or key events
+  const [petAwake, setPetAwake] = useState(false);
+  const [petInteracting, setPetInteracting] = useState(false);
+  const petTuckTimerRef = useRef<number | null>(null);
+
+  const wakeCapsulePet = useCallback((durationMs = 6000) => {
+    setPetAwake(true);
+    if (petTuckTimerRef.current) {
+      window.clearTimeout(petTuckTimerRef.current);
+      petTuckTimerRef.current = null;
+    }
+    if (durationMs > 0) {
+      petTuckTimerRef.current = window.setTimeout(() => {
+        petTuckTimerRef.current = null;
+        setPetAwake(false);
+      }, durationMs);
+    }
+  }, []);
+
+  useEffect(() => {
+    return subscribePetEvent((ev) => {
+      if (
+        ev.kind === 'task_done' ||
+        ev.kind === 'subtask_done' ||
+        ev.kind === 'all_done' ||
+        ev.kind === 'accessory_unlocked'
+      ) {
+        wakeCapsulePet(6000);
+      }
+    });
+  }, [wakeCapsulePet]);
+
+  const hasAnyNeedsAttention = focusedTasks.some((t) => t.focusState === 'needs_attention');
+  const petForcedAwake = Boolean(
+    celebrating ||
+      activePeriodicReminder ||
+      activeTaskAlert ||
+      passivePeeking ||
+      hasAnyNeedsAttention ||
+      aiSquadArb.pendingApprovalCount > 0 ||
+      aiSquadArb.failedCount > 0,
+  );
+
+  useEffect(() => {
+    if (petTuckTimerRef.current) {
+      window.clearTimeout(petTuckTimerRef.current);
+      petTuckTimerRef.current = null;
+    }
+    if (petAwake && !petInteracting && !petForcedAwake) {
+      petTuckTimerRef.current = window.setTimeout(() => {
+        petTuckTimerRef.current = null;
+        setPetAwake(false);
+      }, 6000);
+    }
+    return () => {
+      if (petTuckTimerRef.current) {
+        window.clearTimeout(petTuckTimerRef.current);
+        petTuckTimerRef.current = null;
+      }
+    };
+  }, [petAwake, petInteracting, petForcedAwake]);
+
+  const renderCapsulePet = (
+    petMood: PetMood,
+    opts: { hasAiWaiting: boolean; hideOnToolbar: boolean; forceAwake?: boolean },
+  ) => {
+    if (!cornerPetActive) return null;
+    const isPeeking = !(petAwake || petForcedAwake || opts.forceAwake);
+    if (capsulePatrolActive) {
+      return (
+        <div
+          aria-hidden={opts.hideOnToolbar || undefined}
+          inert={opts.hideOnToolbar || undefined}
+          className={`transition-[opacity,transform] duration-150 ${
+            opts.hideOnToolbar ? 'opacity-0 pointer-events-none translate-y-2' : 'opacity-100'
+          }`}
+        >
+          <EdgePatrolPet
+            variant={petVariant}
+            mood={petMood}
+            locale={locale}
+            size={capsulePetSizePx}
+            accessory={petAccessory}
+            petName={petName}
+            focusedSec={todayFocusedSec}
+            activity={petActivity}
+            surface="capsule"
+            timelinePct={capsuleTimelineEnabled ? dayTimeline.petTimelinePct : null}
+            quiet={false}
+            hidden={opts.hideOnToolbar}
+            peeking={isPeeking}
+            onInteractChange={setPetInteracting}
+          />
+        </div>
+      );
+    }
+    const cornerTucked = opts.hideOnToolbar || isPeeking;
+    const cornerPeekDropPx = capsulePetSizePx + 6;
+    return (
+      <div
+        aria-hidden={cornerTucked || undefined}
+        inert={cornerTucked || undefined}
+        className={`pointer-events-none absolute inset-0 overflow-visible ${
+          cornerTucked ? 'opacity-0' : 'opacity-100'
+        }`}
+        style={{
+          clipPath: isPeeking ? 'inset(-120px -24px 100% -24px)' : 'inset(-120px -24px -24px -24px)',
+          transition:
+            prefersReducedMotion || reduceMotion
+              ? 'none'
+              : 'clip-path 320ms cubic-bezier(0.22, 1.28, 0.36, 1), opacity 220ms ease',
+        }}
+      >
+        <div
+          className={`absolute inset-0 overflow-visible ${cornerTucked ? 'pointer-events-none' : ''}`}
+          style={{
+            transform: isPeeking ? `translateY(${cornerPeekDropPx}px)` : 'translateY(0px)',
+            transition:
+              prefersReducedMotion || reduceMotion
+                ? 'none'
+                : 'transform 320ms cubic-bezier(0.22, 1.28, 0.36, 1)',
+          }}
+          onPointerEnter={() => {
+            if (!cornerTucked) setPetInteracting(true);
+          }}
+          onPointerLeave={() => setPetInteracting(false)}
+        >
+          <CapsuleCornerPet
+            variant={petVariant}
+            mood={petMood}
+            locale={locale}
+            size={capsulePetSizePx}
+            accessory={petAccessory}
+            dockEdge={dockEdge}
+            dndHidden={cornerPetDndHidden}
+            hiddenByToolbar={cornerTucked}
+            hasAiWaiting={opts.hasAiWaiting}
+            reduceMotion={prefersReducedMotion || reduceMotion}
+            onAiCueClick={() => setAiPillHovered(true)}
+          />
+        </div>
+      </div>
+    );
+  };
   const rawShowHoverToolbar =
     (pillOrToolbarHovered || keyboardFocused) &&
     !celebrating &&
@@ -1284,6 +1438,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }
     setHovered(false);
     setPillOrToolbarHovered(false);
+    setKeyboardFocused(false);
   }, []);
 
   const handleMouseEnter = () => {
@@ -1348,6 +1503,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         leaveTimerRef.current = null;
         if (!pointerInsideRef.current) {
           setHovered(false);
+          setPillOrToolbarHovered(false);
         }
       }, 180);
     };
@@ -1361,7 +1517,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
   // Watchdog while hover toolbar is open: if no pointer activity and :hover is no longer matched, auto-dismiss
   useEffect(() => {
-    if (!hovered) return;
+    if (!hovered && !pillOrToolbarHovered) return;
     lastPointerMoveAtRef.current = Date.now();
     const onPointerMove = () => {
       lastPointerMoveAtRef.current = Date.now();
@@ -1380,7 +1536,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       window.removeEventListener('pointermove', onPointerMove);
       window.clearInterval(watchdogId);
     };
-  }, [hovered, forceDismissHover]);
+  }, [hovered, pillOrToolbarHovered, forceDismissHover]);
 
   const handlePillPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -1778,12 +1934,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
   // ==================== CAPSULE COMPLETION CELEBRATION PILL ====================
   if (celebrating) {
-    const celebrateEdgePatrolActive =
-      petMode === 'both' &&
-      !presentationDnd &&
-      !prefersReducedMotion &&
-      !reduceMotion &&
-      petActivity !== 'quiet';
     return (
       <div
         tabIndex={0}
@@ -1810,27 +1960,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         <div
           className="relative shrink-0 w-full overflow-visible"
           style={{
-            marginTop: celebrateEdgePatrolActive
-              ? `${resolvePetSizePx(petSize, 'capsule') + 14}px`
-              : undefined,
+            marginTop: cornerPetActive ? `${edgePetMarginTop}px` : undefined,
           }}
         >
-          {celebrateEdgePatrolActive && (
-            <EdgePatrolPet
-              variant={petVariant}
-              mood="celebrating"
-              locale={locale}
-              size={resolvePetSizePx(petSize, 'capsule')}
-              accessory={petAccessory}
-              petName={petName}
-              focusedSec={todayFocusedSec}
-              activity={petActivity}
-              surface="capsule"
-              quiet={presentationDnd || prefersReducedMotion || reduceMotion}
-            />
-          )}
+          {renderCapsulePet('celebrating', { hasAiWaiting: false, hideOnToolbar: false, forceAwake: true })}
         <div
-          className={`relative overflow-hidden shrink-0 ${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${sizeSpec.pxClass} flex items-center justify-between gap-2 fp-celebrate-pill`}
+          className={`relative z-10 overflow-hidden shrink-0 ${sizeSpec.pillHeightClass} w-full rounded-[13px] glass-capsule fp-capsule-liquid ${sizeSpec.pxClass} flex items-center justify-between gap-2 fp-celebrate-pill`}
           style={{
             borderColor: 'var(--fp-emerald-border)',
             boxShadow: '0 0 20px rgba(52, 211, 153, 0.28), var(--glass-shadow)',
@@ -2170,7 +2305,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     const idleHoverToolbarInner = showHoverToolbar ? (
         <div
           onMouseEnter={() => setPillOrToolbarHovered(true)}
-          className={`h-[30px] max-w-full overflow-hidden flex-nowrap rounded-full glass-capsule glass-capsule-hovered flex items-center shadow-lg fp-spring-enter ${
+          className={`relative z-40 h-[30px] max-w-full overflow-hidden flex-nowrap rounded-[11px] glass-capsule glass-capsule-hovered fp-bezel-surface flex items-center shadow-lg fp-spring-enter ${
             isCompact ? 'px-1.5 gap-0.5' : 'px-2 gap-1'
           }`}
         >
@@ -2297,28 +2432,20 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         className="relative shrink-0 w-full overflow-visible"
         style={{ maxWidth: `${sizeSpec.width}px` }}
       >
-        {cornerPetActive && (
-          <CapsuleCornerPet
-            variant={petVariant}
-            mood={
-              allDoneToday
-                ? 'celebrating'
-                : (aiSquadArb.moodOverride ??
-                  resolveAutoPetMood({
-                    isFocusing: false,
-                    hasAiWaiting: aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0,
-                    allDoneToday: false,
-                  }))
-            }
-            locale={locale}
-            size={resolvePetSizePx(petSize, 'capsule')}
-            accessory={petAccessory}
-            dockEdge={dockEdge}
-            dndHidden={cornerPetDndHidden}
-            hasAiWaiting={aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0}
-            reduceMotion={prefersReducedMotion || reduceMotion}
-            onAiCueClick={() => setAiPillHovered(true)}
-          />
+        {renderCapsulePet(
+          allDoneToday
+            ? 'celebrating'
+            : (aiSquadArb.moodOverride ??
+              resolveAutoPetMood({
+                isFocusing: false,
+                hasAiWaiting: aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0,
+                allDoneToday: false,
+              })),
+          {
+            hasAiWaiting: aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0,
+            hideOnToolbar: showHoverToolbar,
+            forceAwake: allDoneToday || aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0,
+          },
         )}
       <div
         data-dock-edge={dockEdge}
@@ -2333,25 +2460,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           setIdleDrawerMode('none');
           setContextMenuOpen((o) => !o);
         }}
-        className={`relative overflow-hidden shrink-0 ${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${
+        className={`relative z-10 overflow-hidden shrink-0 ${sizeSpec.pillHeightClass} w-full rounded-[13px] glass-capsule fp-capsule-liquid ${
           hovered || keyboardFocused ? 'glass-capsule-hovered' : ''
         } ${sizeSpec.pxClass} flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing ${
           dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : 'fp-surface-enter'
         } ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''}`}
-        style={
-          allDoneToday
-            ? {
-                borderColor: 'var(--fp-emerald-border)',
-                backgroundImage:
-                  'linear-gradient(96deg, var(--fp-emerald-soft) 0%, transparent 62%)',
-              }
-            : hasPending && topPending
-              ? {
-                  borderColor: getCapsulePriorityPalette(topPending.priority).border,
-                  backgroundImage: `linear-gradient(96deg, ${getCapsulePriorityPalette(topPending.priority).soft} 0%, transparent 56%)`,
-                }
-              : undefined
-        }
       >
         <div
           onClick={handleIdleBodyClick}
@@ -2379,34 +2492,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         >
           {hasPending ? (
             <>
-              {false ? (
-                <CompanionPetButton
-                  variant={petVariant}
-                  mood={
-                    aiSquadArb.moodOverride ??
-                    resolveAutoPetMood({
-                      isFocusing: false,
-                      hasAiWaiting: (aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0),
-                      allDoneToday: false,
-                    })
-                  }
-                  locale={locale}
-                  size={Math.min(26, resolvePetSizePx(petSize, 'capsule'))}
-                  accessory={petAccessory}
-                  petName={petName}
-                  focusedSec={todayFocusedSec}
-                  quiet={presentationDnd || prefersReducedMotion || reduceMotion}
-                />
-              ) : (
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${prefersReducedMotion ? '' : 'fp-idle-breathe'}`}
-                  style={{
-                    backgroundColor: topPending
-                      ? getCapsulePriorityPalette(topPending.priority).color
-                      : 'var(--fp-accent)',
-                  }}
-                />
-              )}
               <span
                 className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/idletitle:text-[var(--fp-accent)]`}
                 style={{ color: 'var(--fp-text)' }}
@@ -2417,20 +2502,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             </>
           ) : allDoneToday ? (
             <>
-              {false ? (
-                <CompanionPetButton
-                  variant={petVariant}
-                  mood="celebrating"
-                  locale={locale}
-                  size={Math.min(26, resolvePetSizePx(petSize, 'capsule'))}
-                  accessory={petAccessory}
-                  petName={petName}
-                  focusedSec={todayFocusedSec}
-                  quiet={presentationDnd || prefersReducedMotion || reduceMotion}
-                />
-              ) : (
-                <SproutBadge size={17} />
-              )}
+              <SproutBadge size={17} />
               <span
                 className={`${sizeSpec.titleClass} font-semibold truncate`}
                 style={{ color: 'var(--fp-emerald-text, var(--fp-emerald))' }}
@@ -2565,7 +2637,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           <div
             role="menu"
             aria-label={isZh ? '胶囊快捷菜单' : 'Capsule menu'}
-            className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered p-1.5 flex flex-col gap-0.5 text-[11px] fp-spring-enter"
+            className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered fp-bezel-surface p-1.5 flex flex-col gap-0.5 text-[11px] fp-spring-enter"
           >
             {hasPending && topPending && (
               <button
@@ -2649,7 +2721,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         )}
 
         {idleDrawerMode === 'pick' && (
-          <div className="mt-1 min-h-0 flex-1 overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
+          <div className="mt-1 min-h-0 flex-1 overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered fp-bezel-surface p-2 flex flex-col gap-1.5 fp-spring-enter">
             <div
               className="flex items-center justify-between text-[10px] px-1 shrink-0"
               style={{ color: 'var(--fp-text-3)' }}
@@ -2737,7 +2809,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         {idleDrawerMode === 'capture' && (
           <div
             ref={idleCaptureDrawerRef}
-            className="mt-1.5 shrink-0 rounded-2xl glass-capsule glass-capsule-hovered p-2.5 flex flex-col gap-1.5 fp-spring-enter"
+            className="mt-1.5 shrink-0 rounded-2xl glass-capsule glass-capsule-hovered fp-bezel-surface p-2.5 flex flex-col gap-1.5 fp-spring-enter"
           >
             <div
               className="flex items-center justify-between text-[10px] px-0.5"
@@ -2838,7 +2910,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const floatingToolbarInner = showHoverToolbar ? (
       <div
         onMouseEnter={() => setPillOrToolbarHovered(true)}
-        className={`h-[30px] max-w-full overflow-hidden flex-nowrap rounded-full glass-capsule glass-capsule-hovered flex items-center shadow-lg fp-spring-enter ${
+        className={`relative z-40 h-[30px] max-w-full overflow-hidden flex-nowrap rounded-[11px] glass-capsule glass-capsule-hovered fp-bezel-surface flex items-center shadow-lg fp-spring-enter ${
           toolbarLayout.denseContainer ? 'px-1.5 gap-0.5' : 'px-2 gap-1'
         }`}
       >
@@ -3076,60 +3148,44 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       </div>
   ) : null;
 
-  const priorityPalette = getCapsulePriorityPalette(primaryTask.priority);
   const capsuleAccentColor =
-    fState === 'needs_attention'
-      ? 'var(--fp-emerald)'
-      : isUrgent
-        ? 'var(--fp-rose)'
-        : priorityPalette.color;
-  const capsuleBorderColor =
-    fState === 'needs_attention'
-      ? 'var(--fp-emerald-border)'
-      : isUrgent
-        ? 'var(--fp-rose-border)'
-        : 'var(--glass-border)';
+    fState === 'needs_attention' ? 'var(--fp-amber)' : 'var(--fp-accent)';
+  const capsuleAuroraClass =
+    passivePeeking || fState === 'needs_attention'
+      ? 'fp-capsule-aurora fp-capsule-aurora-amber'
+      : isRunning
+        ? 'fp-capsule-aurora fp-capsule-aurora-accent'
+        : '';
 
   // ==================== RESTING PURE-VISUAL CAPSULE PILL ====================
-  const capsuleEdgePatrolActive = cornerPetActive;
-
   const pillBar = (
     <div
       className="relative shrink-0 w-full overflow-visible"
       style={{ maxWidth: `${sizeSpec.width}px` }}
     >
-      {cornerPetActive && (
-        <CapsuleCornerPet
-          variant={petVariant}
-          mood={
-            passivePeeking
-              ? 'reminder'
-              : (aiSquadArb.moodOverride ??
-                resolveAutoPetMood({
-                  isFocusing: isRunning,
-                  isPaused: !isRunning,
-                  hasOverdue: Boolean(
-                    (primaryTask.estimatedMin && primaryTask.actualSec > primaryTask.estimatedMin * 60) ||
-                      (primaryTask.dueAt && Date.parse(primaryTask.dueAt) < Date.now()),
-                  ),
-                  hasAiWaiting:
-                    fState === 'needs_attention' ||
-                    (aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0),
-                }))
-          }
-          locale={locale}
-          size={resolvePetSizePx(petSize, 'capsule')}
-          accessory={petAccessory}
-          dockEdge={dockEdge}
-          dndHidden={cornerPetDndHidden}
-          hasAiWaiting={
+      {renderCapsulePet(
+        passivePeeking
+          ? 'reminder'
+          : (aiSquadArb.moodOverride ??
+            resolveAutoPetMood({
+              isFocusing: isRunning,
+              isPaused: !isRunning,
+              hasOverdue: Boolean(
+                (primaryTask.estimatedMin && primaryTask.actualSec > primaryTask.estimatedMin * 60) ||
+                  (primaryTask.dueAt && Date.parse(primaryTask.dueAt) < Date.now()),
+              ),
+              hasAiWaiting:
+                fState === 'needs_attention' ||
+                aiSquadArb.pendingApprovalCount > 0 ||
+                aiSquadArb.failedCount > 0,
+            })),
+        {
+          hasAiWaiting:
             fState === 'needs_attention' ||
             aiSquadArb.pendingApprovalCount > 0 ||
-            aiSquadArb.failedCount > 0
-          }
-          reduceMotion={prefersReducedMotion || reduceMotion}
-          onAiCueClick={() => setAiPillHovered(true)}
-        />
+            aiSquadArb.failedCount > 0,
+          hideOnToolbar: showHoverToolbar,
+        },
       )}
     <div
       data-dock-edge={dockEdge}
@@ -3160,9 +3216,15 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         }
       }}
       data-focus-paused={!isRunning ? 'true' : 'false'}
-      className={`relative shrink-0 overflow-hidden ${sizeSpec.pillHeightClass} w-full rounded-full glass-capsule ${
+      className={`relative z-10 shrink-0 overflow-hidden ${sizeSpec.pillHeightClass} w-full rounded-[13px] glass-capsule fp-capsule-liquid ${capsuleAuroraClass} ${
         hovered || keyboardFocused ? 'glass-capsule-hovered' : ''
-      } ${sizeSpec.pxClass} flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing ${
+      } ${sizeSpec.pxClass} ${
+        capsuleTimelineEnabled
+          ? settings.capsuleSize === 'compact'
+            ? 'pb-[7px]'
+            : 'pb-[9px]'
+          : ''
+      } flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing ${
         prefersReducedMotion
           ? ''
           : `${dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : ''} ${
@@ -3172,54 +3234,18 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             }`
       }`}
       style={{
-        borderColor: passivePeeking
-          ? 'var(--fp-amber-border)'
-          : !isRunning
-            ? 'var(--fp-border-strong)'
-            : capsuleBorderColor,
-        borderStyle: !isRunning && !passivePeeking ? 'dashed' : 'solid',
-        backgroundImage: passivePeeking
-          ? 'linear-gradient(96deg, var(--fp-amber-soft) 0%, transparent 55%)'
-          : 'none',
+        borderColor: passivePeeking ? 'var(--fp-amber-border)' : undefined,
       }}
     >
       <div
         key={primaryTask.id}
         onClick={handlePillTitleClick}
         onDoubleClick={handlePillTitleDoubleClick}
-        className={`flex items-center gap-2 min-w-0 flex-1 cursor-pointer group/captitle ${
+        className={`relative z-[2] flex items-center gap-2 min-w-0 flex-1 cursor-pointer group/captitle ${
           prefersReducedMotion ? '' : 'fp-carousel-fade'
         }`}
         title={primaryTask.attentionMessage ?? primaryTask.title}
       >
-        {petMode === 'both' && !presentationDnd && !capsuleEdgePatrolActive ? (
-          <CompanionPetButton
-            variant={petVariant}
-            mood={
-              passivePeeking
-                ? 'reminder'
-                : (aiSquadArb.moodOverride ??
-                  resolveAutoPetMood({
-                    isFocusing: isRunning,
-                    isPaused: !isRunning,
-                    hasOverdue: Boolean(
-                      (primaryTask.estimatedMin && primaryTask.actualSec > primaryTask.estimatedMin * 60) ||
-                        (primaryTask.dueAt && Date.parse(primaryTask.dueAt) < Date.now()),
-                    ),
-                    hasAiWaiting:
-                      fState === 'needs_attention' || (aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0),
-                  }))
-            }
-            locale={locale}
-            size={Math.min(26, resolvePetSizePx(petSize, 'capsule'))}
-            accessory={petAccessory}
-            petName={petName}
-            focusedSec={todayFocusedSec}
-            quiet={presentationDnd || prefersReducedMotion || reduceMotion}
-          />
-        ) : (
-          <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" accentColor={capsuleAccentColor} />
-        )}
         {primaryTask.priority === 'P0' && (
           <span
             className="shrink-0 rounded px-1 py-[1px] text-[9px] font-mono font-semibold leading-none"
@@ -3266,7 +3292,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       </div>
 
       {/* Right Side: Clickable Carousel Dots (multi-focus) or Subtask Progress Pill */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="relative z-[2] flex items-center gap-1.5 shrink-0">
         {fState === 'needs_attention' && hasSource && (
           <button
             type="button"
@@ -3327,7 +3353,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         ) : null}
         <span
           data-testid="capsule-right-duration"
-          className={`shrink-0 rounded-full px-1.5 py-0.5 ${sizeSpec.metaClass} font-mono tabular-nums leading-none`}
+          className={`relative z-[2] shrink-0 rounded-full px-2 py-[3px] ${sizeSpec.metaClass} font-mono tabular-nums leading-none ${
+            isRunning ? 'fp-capsule-timer-chip-active' : 'fp-capsule-timer-chip'
+          }`}
           style={{
             backgroundColor: isRunning ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
             color: isRunning ? 'var(--fp-accent)' : 'var(--fp-text-2)',
@@ -3347,7 +3375,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         {renderAiHudBadge()}
       </div>
 
-      {/* Bottom 3px Day Timeline Rail (#46) or calm 1-minute task progress bar */}
+      {/* Bottom prominent Day Timeline Rail (#46) or calm 1-minute task progress bar */}
       {capsuleTimelineEnabled ? (
         <div
           role="button"
@@ -3365,7 +3393,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               setQuickSwitchOpen((v) => !v);
             }
           }}
-          className="absolute inset-x-0 bottom-0 h-[9px] flex items-end cursor-pointer group/timeline z-20"
+          className="absolute inset-x-0 bottom-[1px] h-[11px] px-3 flex items-center gap-1.5 cursor-pointer group/timeline z-20"
           title={
             isZh
               ? `今日时间轴 (${dayTimeline.startLabel}–${dayTimeline.endLabel}) · 当前 ${dayTimeline.nowLabel} (${Math.round(dayTimeline.nowPct)}%) · 点击展开迷你日程`
@@ -3373,23 +3401,32 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           }
           aria-label={isZh ? '展开今日迷你日程' : 'Toggle today mini schedule'}
         >
+          <span
+            className="pointer-events-none shrink-0 text-[8.5px] font-mono tabular-nums leading-none opacity-80 group-hover/timeline:opacity-100 transition-opacity"
+            style={{ color: 'var(--fp-text-2)' }}
+          >
+            {dayTimeline.startLabel}
+          </span>
           <div
-            className="relative w-full h-[3.5px] rounded-b-full overflow-visible transition-[height] group-hover/timeline:h-[5px]"
-            style={{ backgroundColor: 'rgba(148, 163, 184, 0.24)' }}
+            className="relative flex-1 h-[2.5px] rounded-full overflow-visible transition-[height] group-hover/timeline:h-[4px]"
+            style={{
+              backgroundColor: 'var(--fp-capsule-tl-track)',
+            }}
           >
             <div
-              className="absolute left-0 top-0 bottom-0 rounded-bl-full"
+              className="absolute left-0 top-0 bottom-0 rounded-full"
               style={{
                 width: `${dayTimeline.nowPct}%`,
-                backgroundColor: capsuleAccentColor,
-                opacity: 0.65,
+                backgroundImage: 'var(--fp-capsule-tl-fill)',
+                opacity: 0.95,
+                boxShadow: 'var(--fp-capsule-tl-glow)',
               }}
             />
             {[25, 50, 75].map((pct) => (
               <span
                 key={`grid-${pct}`}
-                className="pointer-events-none absolute top-0 bottom-0 w-[1px] opacity-35"
-                style={{ left: `${pct}%`, backgroundColor: 'var(--fp-text-3)' }}
+                className="pointer-events-none absolute top-0 bottom-0 w-[1px] opacity-45"
+                style={{ left: `${pct}%`, backgroundColor: 'var(--fp-text-2)' }}
                 aria-hidden="true"
               />
             ))}
@@ -3397,44 +3434,38 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               <span
                 key={tick.taskId}
                 className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full transition-transform group-hover/timeline:scale-125 ${
-                  tick.isFocused ? 'w-[3px] h-[7px] opacity-100' : 'w-[2.5px] h-[5.5px] opacity-85'
+                  tick.isFocused ? 'w-[2.5px] h-[7px] opacity-100' : 'w-[2px] h-[5.5px] opacity-90'
                 }`}
                 style={{
                   left: `${tick.pct}%`,
+                  boxShadow: '0 0 4px rgba(0,0,0,0.22)',
                   backgroundColor:
                     tick.status === 'completed'
-                      ? 'var(--fp-emerald)'
-                      : tick.priority === 'P0'
-                        ? 'var(--fp-rose)'
-                        : tick.priority === 'P1'
-                          ? 'var(--fp-amber)'
-                          : 'var(--fp-accent)',
+                      ? 'color-mix(in srgb, var(--fp-accent) 45%, var(--fp-text-3))'
+                      : tick.isFocused
+                        ? 'var(--fp-accent)'
+                        : 'color-mix(in srgb, var(--fp-accent) 78%, var(--fp-text-2))',
                 }}
                 title={`${tick.timeLabel} · ${tick.title}`}
               />
             ))}
             <span
-              className="absolute bottom-[-0.5px] -translate-x-1/2 w-[7px] h-[7px] rounded-full border-[1.5px] shadow-sm"
+              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[7px] h-[7px] rounded-full border-[1.5px]"
               style={{
-                left: `calc(max(4px, min(100% - 4px, ${dayTimeline.nowPct}%)))`,
+                left: `calc(max(3.5px, min(100% - 3.5px, ${dayTimeline.nowPct}%)))`,
                 backgroundColor: '#ffffff',
-                borderColor: capsuleAccentColor,
+                borderColor: 'var(--fp-accent)',
+                boxShadow: 'var(--fp-capsule-orb-shadow)',
               }}
               title={isZh ? `当前时间 ${dayTimeline.nowLabel}` : `Now ${dayTimeline.nowLabel}`}
             />
-            <span
-              className="pointer-events-none opacity-0 group-hover/timeline:opacity-95 transition-opacity absolute left-1.5 bottom-[6px] text-[8.5px] font-mono tabular-nums px-1 rounded"
-              style={{ backgroundColor: 'var(--fp-panel-solid)', color: 'var(--fp-text-2)' }}
-            >
-              {dayTimeline.startLabel}
-            </span>
-            <span
-              className="pointer-events-none opacity-0 group-hover/timeline:opacity-95 transition-opacity absolute right-1.5 bottom-[6px] text-[8.5px] font-mono tabular-nums px-1 rounded"
-              style={{ backgroundColor: 'var(--fp-panel-solid)', color: 'var(--fp-text-2)' }}
-            >
-              {dayTimeline.endLabel}
-            </span>
           </div>
+          <span
+            className="pointer-events-none shrink-0 text-[8.5px] font-mono tabular-nums leading-none opacity-80 group-hover/timeline:opacity-100 transition-opacity"
+            style={{ color: 'var(--fp-text-2)' }}
+          >
+            {dayTimeline.endLabel}
+          </span>
         </div>
       ) : (
         <LiveProgressBar
@@ -3745,195 +3776,107 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         </div>
       )}
 
-      {quickSwitchOpen && (
-        <div className="mt-1 min-h-0 flex-1 max-h-[336px] overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 fp-spring-enter">
-          {capsuleTimelineEnabled && dayTimeline.miniSchedule.length > 0 && (() => {
-            const timedItems = dayTimeline.miniSchedule.filter((i) => i.timeLabel !== null);
-            const flexItems = dayTimeline.miniSchedule.filter((i) => i.timeLabel === null);
-            const renderRow = (item: (typeof dayTimeline.miniSchedule)[number], isFlex: boolean) => {
-              const isDone = item.status === 'completed';
-              return (
-                <button
-                  key={`ms-${item.taskId}`}
-                  type="button"
-                  disabled={isDone}
-                  onClick={() => {
-                    const target = (todayAllTasks ?? [...focusedTasks, ...todayPendingTasks]).find(
-                      (t) => t.id === item.taskId,
-                    );
-                    if (target && !isDone) {
-                      startFocusOnTask(target);
-                      setQuickSwitchOpen(false);
-                    }
-                  }}
-                  className={`w-full flex items-center justify-between gap-1.5 rounded-lg px-1.5 py-0.5 text-[10.5px] text-left transition-colors ${
-                    item.isFocused
-                      ? 'bg-[var(--fp-accent-soft)]'
-                      : isDone
-                        ? 'opacity-50 cursor-default'
-                        : 'hover:bg-[var(--fp-card-subtle)] cursor-pointer'
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    {isFlex ? (
-                      <span
-                        className="shrink-0 w-1.5 h-1.5 rounded-full ml-1"
-                        style={{
-                          backgroundColor: item.isFocused
-                            ? 'var(--fp-accent)'
-                            : isDone
-                              ? 'var(--fp-emerald)'
-                              : 'var(--fp-text-3)',
-                        }}
-                      />
-                    ) : (
-                      <span
-                        className="shrink-0 font-mono text-[9.5px] tabular-nums w-[32px]"
-                        style={{ color: item.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
-                      >
-                        {item.timeLabel}
-                      </span>
-                    )}
-                    <span
-                      className={`truncate ${isDone ? 'line-through' : item.isFocused ? 'font-semibold' : ''}`}
-                      style={{ color: 'var(--fp-text)' }}
-                      title={item.title}
-                    >
-                      {item.title}
-                    </span>
-                  </div>
+      {quickSwitchOpen && (() => {
+        const allSourceTasks = todayAllTasks ?? [...focusedTasks, ...todayPendingTasks];
+        const useTimeline = capsuleTimelineEnabled && dayTimeline.miniSchedule.length > 0;
+        const timedItems = useTimeline
+          ? dayTimeline.miniSchedule.filter((i) => i.timeLabel !== null)
+          : [];
+        const flexItems = useTimeline
+          ? dayTimeline.miniSchedule.filter((i) => i.timeLabel === null)
+          : [];
+        const hasAnyRows = useTimeline
+          ? timedItems.length > 0 || flexItems.length > 0
+          : quickSwitchCandidates.length > 0;
+
+        const renderTimelineRow = (
+          item: (typeof dayTimeline.miniSchedule)[number],
+          isFlex: boolean,
+        ) => {
+          const isDone = item.status === 'completed';
+          const isCurrent = item.taskId === primaryTask.id;
+          return (
+            <button
+              key={`ms-${item.taskId}`}
+              type="button"
+              disabled={isDone}
+              onClick={() => {
+                const target = allSourceTasks.find((t) => t.id === item.taskId);
+                if (target && !isDone) {
+                  startFocusOnTask(target);
+                  setQuickSwitchOpen(false);
+                }
+              }}
+              className={`w-full flex items-center justify-between gap-2 rounded-xl px-2 py-1 text-[11px] text-left transition-colors ${
+                isCurrent
+                  ? 'bg-[var(--fp-accent-soft)]'
+                  : isDone
+                    ? 'opacity-45 cursor-default'
+                    : 'hover:bg-[var(--fp-card-subtle)] cursor-pointer'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                {isFlex ? (
                   <span
-                    className="shrink-0 text-[9px] font-mono px-1 rounded"
+                    className="shrink-0 w-1.5 h-1.5 rounded-full"
                     style={{
-                      color:
-                        item.priority === 'P0'
-                          ? 'var(--fp-rose)'
-                          : item.priority === 'P1'
-                            ? 'var(--fp-amber)'
+                      backgroundColor: isCurrent
+                        ? 'var(--fp-accent)'
+                        : item.isFocused
+                          ? 'var(--fp-emerald)'
+                          : isDone
+                            ? 'var(--fp-emerald)'
                             : 'var(--fp-text-3)',
                     }}
+                  />
+                ) : (
+                  <span
+                    className="shrink-0 font-mono text-[10px] tabular-nums w-[34px]"
+                    style={{ color: isCurrent ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
                   >
-                    {item.priority}
+                    {item.timeLabel}
                   </span>
-                </button>
-              );
-            };
-            return (
-              <div className="shrink-0 space-y-1.5 pb-1.5" style={{ borderBottom: '1px solid var(--fp-border)' }}>
-                {timedItems.length > 0 && (
-                  <div className="space-y-1">
-                    <div
-                      className="flex items-center justify-between text-[10.5px] px-1 shrink-0"
-                      style={{ color: 'var(--fp-text-3)' }}
-                    >
-                      <span>
-                        {isZh
-                          ? `今日迷你日程 (${dayTimeline.startLabel}–${dayTimeline.endLabel})`
-                          : `Today's Schedule (${dayTimeline.startLabel}–${dayTimeline.endLabel})`}
-                      </span>
-                      <span className="font-mono tabular-nums">
-                        {timedItems.filter((i) => i.status === 'completed').length}/{timedItems.length}
-                      </span>
-                    </div>
-                    <div className="max-h-[96px] overflow-y-auto fp-scroll space-y-0.5 pr-0.5">
-                      {timedItems.map((item) => renderRow(item, false))}
-                    </div>
-                  </div>
                 )}
-                {flexItems.length > 0 && (
-                  <div
-                    className="space-y-1"
-                    style={timedItems.length > 0 ? { borderTop: '1px dashed var(--fp-border)', paddingTop: '4px' } : undefined}
-                  >
-                    <div
-                      className="flex items-center justify-between text-[10px] px-1 shrink-0"
-                      style={{ color: 'var(--fp-text-3)' }}
-                    >
-                      <span>{isZh ? '随时 · 待安排' : 'Anytime · Flexible'}</span>
-                      <span className="font-mono tabular-nums">
-                        {flexItems.filter((i) => i.status === 'completed').length}/{flexItems.length}
-                      </span>
-                    </div>
-                    <div className="max-h-[76px] overflow-y-auto fp-scroll space-y-0.5 pr-0.5">
-                      {flexItems.map((item) => renderRow(item, true))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-          {primaryTask.subtasks.length > 0 && (
-            <div className="shrink-0 space-y-1 pb-1.5" style={{ borderBottom: '1px solid var(--fp-border)' }}>
-              <div
-                className="flex items-center justify-between text-[11px] px-1 shrink-0"
-                style={{ color: 'var(--fp-text-3)' }}
-              >
-                <span>{isZh ? `当前步骤 (${doneSubs}/${totalSubs})` : `Steps (${doneSubs}/${totalSubs})`}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuickSwitchOpen(false);
-                    openSubtasks();
-                  }}
-                  className="hover:underline"
-                  style={{ color: 'var(--fp-accent)' }}
+                <span
+                  className={`truncate ${
+                    isDone ? 'line-through' : isCurrent ? 'font-semibold' : 'font-medium'
+                  }`}
+                  style={{ color: 'var(--fp-text)' }}
+                  title={item.title}
                 >
-                  {isZh ? '管理步骤' : 'Manage'}
-                </button>
+                  {item.title}
+                </span>
               </div>
-              <div className="max-h-[96px] overflow-y-auto fp-scroll space-y-0.5 pr-0.5">
-                {primaryTask.subtasks.map((sub) => (
-                  <button
-                    key={sub.id}
-                    type="button"
-                    onClick={() => onToggleSubtask(sub.id)}
-                    className="w-full flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-[11px] text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
-                  >
-                    <span
-                      className="w-3 h-3 rounded-full border flex items-center justify-center shrink-0"
-                      style={{
-                        backgroundColor: sub.completed ? 'var(--fp-emerald-soft)' : 'transparent',
-                        borderColor: sub.completed ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
-                      }}
-                    >
-                      {sub.completed && (
-                        <Check className="w-2 h-2" style={{ color: 'var(--fp-emerald)' }} />
-                      )}
-                    </span>
-                    <span
-                      className={`truncate ${sub.completed ? 'line-through opacity-50' : ''}`}
-                      style={{ color: 'var(--fp-text)' }}
-                      title={sub.title}
-                    >
-                      {sub.title}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div
-            className="flex items-center justify-between gap-2 text-[11px] px-1 shrink-0"
-            style={{ color: 'var(--fp-text-3)' }}
-          >
-            <span>{isZh ? '快切专注任务' : 'Quick Switch Task'}</span>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setQuickSwitchOpen(false);
-                  handleExpandToPanel();
-                }}
-                className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-medium hover:opacity-90"
+              <span
+                className="shrink-0 text-[9.5px] font-mono px-1 rounded"
                 style={{
-                  backgroundColor: 'var(--fp-accent-soft)',
-                  color: 'var(--fp-accent)',
+                  color: isCurrent
+                    ? 'var(--fp-accent)'
+                    : isDone
+                      ? 'var(--fp-text-3)'
+                      : item.priority === 'P0'
+                        ? 'var(--fp-rose)'
+                        : item.priority === 'P1'
+                          ? 'var(--fp-amber)'
+                          : 'var(--fp-text-3)',
                 }}
               >
-                <Maximize2 className="w-2.5 h-2.5" />
-                <span>{isZh ? '展开主面板' : 'Expand'}</span>
-              </button>
+                {isCurrent ? (isZh ? '专注中' : 'Active') : item.priority}
+              </span>
+            </button>
+          );
+        };
+
+        return (
+          <div className="mt-1 min-h-0 flex-1 max-h-[336px] overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered fp-bezel-surface p-2 flex flex-col gap-1.5 fp-spring-enter">
+            {/* Unified compact header */}
+            <div
+              className="flex items-center justify-between gap-2 text-[11px] px-1 shrink-0 pb-1"
+              style={{ color: 'var(--fp-text-3)', borderBottom: '1px solid var(--fp-border)' }}
+            >
+              <span className="font-medium">
+                {isZh ? '今日日程 · 点击快切' : 'Today · Quick Switch'}
+              </span>
               <button
                 type="button"
                 onClick={() => setQuickSwitchOpen(false)}
@@ -3944,73 +3887,181 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 <X className="w-3 h-3" />
               </button>
             </div>
-          </div>
 
-          {quickSwitchCandidates.length > 0 ? (
-            <div className="space-y-0.5 min-h-[68px] flex-1 overflow-y-auto fp-scroll pr-0.5">
-              {quickSwitchCandidates.map((cand) => {
-                return (
+            {/* Unified task list (timed + flexible, or fallback candidates) */}
+            {hasAnyRows ? (
+              <div className="min-h-0 flex-1 overflow-y-auto fp-scroll space-y-1.5 pr-0.5">
+                {useTimeline ? (
+                  <>
+                    {timedItems.length > 0 && (
+                      <div className="space-y-0.5">
+                        <div
+                          className="flex items-center justify-between text-[10px] px-1 shrink-0"
+                          style={{ color: 'var(--fp-text-3)' }}
+                        >
+                          <span>
+                            {isZh
+                              ? `定时日程 (${dayTimeline.startLabel}–${dayTimeline.endLabel})`
+                              : `Scheduled (${dayTimeline.startLabel}–${dayTimeline.endLabel})`}
+                          </span>
+                          <span className="font-mono tabular-nums">
+                            {timedItems.filter((i) => i.status === 'completed').length}/{timedItems.length}
+                          </span>
+                        </div>
+                        <div className="space-y-0.5">
+                          {timedItems.map((item) => renderTimelineRow(item, false))}
+                        </div>
+                      </div>
+                    )}
+                    {flexItems.length > 0 && (
+                      <div
+                        className="space-y-0.5"
+                        style={
+                          timedItems.length > 0
+                            ? { borderTop: '1px dashed var(--fp-border)', paddingTop: '5px' }
+                            : undefined
+                        }
+                      >
+                        <div
+                          className="flex items-center justify-between text-[10px] px-1 shrink-0"
+                          style={{ color: 'var(--fp-text-3)' }}
+                        >
+                          <span>{isZh ? '随时 · 待安排' : 'Anytime · Flexible'}</span>
+                          <span className="font-mono tabular-nums">
+                            {flexItems.filter((i) => i.status === 'completed').length}/{flexItems.length}
+                          </span>
+                        </div>
+                        <div className="space-y-0.5">
+                          {flexItems.map((item) => renderTimelineRow(item, true))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="space-y-0.5">
+                    {quickSwitchCandidates.map((cand) => (
+                      <button
+                        key={cand.id}
+                        type="button"
+                        onClick={() => {
+                          startFocusOnTask(cand);
+                          setQuickSwitchOpen(false);
+                        }}
+                        className="w-full flex items-center justify-between gap-2 rounded-xl px-2 py-1 text-[11px] text-left hover:bg-[var(--fp-accent-soft)] transition-colors"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className="w-[3px] h-3.5 rounded-full shrink-0"
+                            style={{
+                              backgroundColor: cand.isFocused
+                                ? 'var(--fp-emerald)'
+                                : cand.priority === 'P0'
+                                  ? 'var(--fp-rose)'
+                                  : cand.priority === 'P1'
+                                    ? 'var(--fp-amber)'
+                                    : cand.priority === 'P2'
+                                      ? 'var(--fp-accent)'
+                                      : 'var(--fp-border-strong)',
+                            }}
+                          />
+                          <span
+                            className="truncate font-medium"
+                            style={{ color: 'var(--fp-text)' }}
+                            title={cand.title}
+                          >
+                            {cand.title}
+                          </span>
+                        </div>
+                        <span
+                          className="shrink-0 text-[10px] font-mono"
+                          style={{ color: cand.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
+                        >
+                          {cand.isFocused ? (isZh ? '切换' : 'Switch') : isZh ? '开始' : 'Start'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="px-1 py-2 text-[10.5px] text-center" style={{ color: 'var(--fp-text-3)' }}>
+                {isZh ? '今日暂无其他待办任务' : 'No other pending tasks today'}
+              </div>
+            )}
+
+            {/* Subtasks of active task */}
+            {primaryTask.subtasks.length > 0 && (
+              <div className="shrink-0 space-y-1 pt-1.5" style={{ borderTop: '1px solid var(--fp-border)' }}>
+                <div
+                  className="flex items-center justify-between text-[10.5px] px-1 shrink-0"
+                  style={{ color: 'var(--fp-text-3)' }}
+                >
+                  <span>
+                    {isZh ? `当前步骤 (${doneSubs}/${totalSubs})` : `Steps (${doneSubs}/${totalSubs})`}
+                  </span>
                   <button
-                    key={cand.id}
                     type="button"
                     onClick={() => {
-                      startFocusOnTask(cand);
                       setQuickSwitchOpen(false);
+                      openSubtasks();
                     }}
-                    className="w-full flex items-center justify-between gap-2 rounded-xl px-2 py-1 text-[11px] text-left hover:bg-[var(--fp-accent-soft)] transition-colors"
+                    className="hover:underline"
+                    style={{ color: 'var(--fp-accent)' }}
                   >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        className="w-[3px] h-3.5 rounded-full shrink-0"
-                        style={{
-                          backgroundColor: cand.isFocused
-                            ? 'var(--fp-emerald)'
-                            : cand.priority === 'P0'
-                              ? 'var(--fp-rose)'
-                              : cand.priority === 'P1'
-                                ? 'var(--fp-amber)'
-                                : cand.priority === 'P2'
-                                  ? 'var(--fp-accent)'
-                                  : 'var(--fp-border-strong)',
-                        }}
-                      />
-                      <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }} title={cand.title}>
-                        {cand.title}
-                      </span>
-                    </div>
-                    <span
-                      className="shrink-0 text-[11px] font-mono"
-                      style={{ color: cand.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
-                    >
-                      {cand.isFocused ? (isZh ? '切换' : 'Switch') : isZh ? '开始' : 'Start'}
-                    </span>
+                    {isZh ? '管理步骤' : 'Manage'}
                   </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="px-1 py-1 text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
-              {isZh ? '今日暂无其他待办任务' : 'No other pending tasks today'}
-            </div>
-          )}
+                </div>
+                <div className="max-h-[96px] overflow-y-auto fp-scroll space-y-0.5 pr-0.5">
+                  {primaryTask.subtasks.map((sub) => (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => onToggleSubtask(sub.id)}
+                      className="w-full flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-[11px] text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
+                    >
+                      <span
+                        className="w-3 h-3 rounded-full border flex items-center justify-center shrink-0"
+                        style={{
+                          backgroundColor: sub.completed ? 'var(--fp-emerald-soft)' : 'transparent',
+                          borderColor: sub.completed ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
+                        }}
+                      >
+                        {sub.completed && (
+                          <Check className="w-2 h-2" style={{ color: 'var(--fp-emerald)' }} />
+                        )}
+                      </span>
+                      <span
+                        className={`truncate ${sub.completed ? 'line-through opacity-50' : ''}`}
+                        style={{ color: 'var(--fp-text)' }}
+                        title={sub.title}
+                      >
+                        {sub.title}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setQuickSwitchOpen(false);
-              handleExpandToPanel();
-            }}
-            className="mt-0.5 shrink-0 w-full inline-flex items-center justify-center gap-1 rounded-xl py-1 text-[11px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
-            style={{ color: 'var(--fp-accent)' }}
-          >
-            <Maximize2 className="w-2.5 h-2.5" />
-            <span>{isZh ? '展开主面板' : 'Open Main Panel'}</span>
-          </button>
-        </div>
-      )}
+            {/* Single bottom Expand Main Panel button */}
+            <button
+              type="button"
+              onClick={() => {
+                setQuickSwitchOpen(false);
+                handleExpandToPanel();
+              }}
+              className="mt-0.5 shrink-0 w-full inline-flex items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-medium transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+              style={{ color: 'var(--fp-accent)' }}
+            >
+              <Maximize2 className="w-3 h-3" />
+              <span>{isZh ? '展开主面板' : 'Open Main Panel'}</span>
+            </button>
+          </div>
+        );
+      })()}
 
       {showSwitcherList && (
-        <div className="mt-1 min-h-0 flex-1 max-h-[252px] rounded-2xl glass-capsule glass-capsule-hovered p-1.5 flex flex-col gap-1.5 fp-scroll overflow-y-auto fp-spring-enter">
+        <div className="mt-1 min-h-0 flex-1 max-h-[252px] rounded-2xl glass-capsule glass-capsule-hovered fp-bezel-surface p-1.5 flex flex-col gap-1.5 fp-scroll overflow-y-auto fp-spring-enter">
           {[...visibleFocused]
             .sort((a, b) => (b.focusStartedAt !== null ? 1 : 0) - (a.focusStartedAt !== null ? 1 : 0))
             .map((t) => {
@@ -4141,7 +4192,7 @@ Click to preview · Use ▶/⏸ to start/pause timer`
 
       {subtasksOpen && !showSwitcherList && (
         <div
-          className={`mt-1 min-h-0 flex-1 max-h-[276px] overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered p-2 flex flex-col gap-1.5 ${
+          className={`mt-1 min-h-0 flex-1 max-h-[276px] overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered fp-bezel-surface p-2 flex flex-col gap-1.5 ${
             subtasksClosing ? 'fp-capsule-popover-exit' : 'fp-capsule-popover-enter'
           }`}
         >

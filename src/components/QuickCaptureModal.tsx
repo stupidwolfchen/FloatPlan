@@ -90,11 +90,11 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={isZh ? '快速录入任务' : 'Quick capture task'}
-        className={`w-full max-w-[440px] max-h-full overflow-y-auto fp-scroll rounded-2xl glass-surface px-4 py-3.5 shadow-2xl focus:outline-none ${
+        className={`w-full max-w-[440px] max-h-full rounded-2xl glass-surface fp-bezel-surface overflow-hidden shadow-2xl focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-spring-enter'
         }`}
-        style={{ borderColor: 'var(--fp-border-strong)' }}
       >
+        <div className="w-full max-h-full overflow-y-auto fp-scroll px-4 py-3.5">
         {defaultScheduledDate && defaultScheduledDate !== logicalToday && (
           <div
             className="mb-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
@@ -159,6 +159,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
           onEscape={onClose}
           onCapture={handleUnifiedCapture}
         />
+        </div>
       </div>
     </div>
   );
