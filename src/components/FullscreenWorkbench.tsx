@@ -38,6 +38,7 @@ import { addDaysYmd, buildWeeklyPlanDays, formatHoursCompact } from '../lib/week
 import { formatFocusedDuration, SproutBadge } from './VisualFeedback';
 import { PRIORITY_BADGE } from './panel/TaskCard';
 import { TrajectoryShareModal } from './panel/TrajectoryShareModal';
+import { WorkbenchTaskDetailModal } from './panel/WorkbenchTaskDetailModal';
 
 export type WorkbenchTab = 'weekly' | 'ai' | 'review';
 
@@ -129,6 +130,9 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
   const [weekOffset, setWeekOffset] = useState(0);
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
   const [dropDate, setDropDate] = useState<string | null>(null);
+  const [dropToFlex, setDropToFlex] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [toastTone, setToastTone] = useState<'success' | 'warn'>('success');
   const [rescheduleToast, setRescheduleToast] = useState<string | null>(null);
   const [addingDate, setAddingDate] = useState<string | null>(null);
   const [inlineTitle, setInlineTitle] = useState('');
@@ -150,7 +154,7 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (shareOpen) return;
+      if (shareOpen || editingTaskId) return;
       if (rescheduleTaskId) {
         e.preventDefault();
         e.stopPropagation();
@@ -170,7 +174,7 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [shareOpen, rescheduleTaskId, addingDate, onCollapseToCapsule]);
+  }, [shareOpen, editingTaskId, rescheduleTaskId, addingDate, onCollapseToCapsule]);
 
   useEffect(() => {
     if (!rescheduleTaskId) return;
@@ -248,11 +252,12 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
     [logicalToday, weekOffset, allTasks, settings.sortMode, settings.dailyCapacityMin, locale],
   );
 
-  const showToast = (msg: string) => {
+  const showToast = (msg: string, tone: 'success' | 'warn' = 'success') => {
+    setToastTone(tone);
     setRescheduleToast(msg);
     window.setTimeout(() => {
       setRescheduleToast((prev) => (prev === msg ? null : prev));
-    }, 2200);
+    }, 2400);
   };
 
   const scrollToDay = (dateStr: string) => {
@@ -266,6 +271,14 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
   };
 
   const handleMoveTaskToDate = async (task: Task, targetDate: string) => {
+    if (targetDate < logicalToday) {
+      setRescheduleTaskId(null);
+      showToast(
+        isZh ? '过去日期不可排期，请选择今天或未来日期' : 'Cannot reschedule to a past date',
+        'warn',
+      );
+      return;
+    }
     if (task.scheduledDate === targetDate) {
       setRescheduleTaskId(null);
       return;
@@ -296,13 +309,52 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
     const taskId = dragTaskId;
     setDragTaskId(null);
     setDropDate(null);
+    setDropToFlex(false);
     if (!taskId) return;
     const task = allTasks.find((t) => t.id === taskId);
     if (!task) return;
     await handleMoveTaskToDate(task, targetDate);
   };
 
+  const handleDropToFlexibleTray = async () => {
+    const taskId = dragTaskId;
+    setDragTaskId(null);
+    setDropDate(null);
+    setDropToFlex(false);
+    if (!taskId) return;
+    const task = allTasks.find((t) => t.id === taskId);
+    if (!task) return;
+    if (!task.startAt && !task.dueAt) {
+      showToast(
+        isZh ? `「${task.title}」已在随时待安排中` : `"${task.title}" is already flexible`,
+        'success',
+      );
+      return;
+    }
+    try {
+      await api.updateTask({
+        id: task.id,
+        startAt: null,
+        dueAt: null,
+      });
+      await onRefresh();
+      showToast(
+        isZh ? `已将「${task.title}」移入随时 · 待安排` : `Moved "${task.title}" to Anytime · Flexible`,
+      );
+    } catch {
+      // ignore
+    }
+  };
+
   const handleInlineAddTask = async (targetDate: string) => {
+    if (targetDate < logicalToday) {
+      showToast(
+        isZh ? '过去日期不可新增任务，请选择今天或未来日期' : 'Cannot add tasks to a past date',
+        'warn',
+      );
+      setAddingDate(null);
+      return;
+    }
     const raw = inlineTitle.trim();
     if (!raw || isAdding) return;
     setIsAdding(true);
@@ -626,8 +678,8 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
                 </div>
               </div>
 
-              {/* 7-day mini load strip (click to jump, drag to reschedule) */}
-              <div className="grid grid-cols-7 gap-1">
+              {/* 7-day mini load strip (narrow screens only; lg+ shows full 7-column board) */}
+              <div className="grid grid-cols-7 gap-1 lg:hidden">
                 {weeklyModel.days.map((col) => {
                   const loadColor =
                     col.loadRatio >= 0.9
@@ -702,10 +754,17 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
               {rescheduleToast && (
                 <div
                   className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium fp-surface-enter"
-                  style={{
-                    backgroundColor: 'var(--fp-emerald-soft)',
-                    color: 'var(--fp-emerald-text, var(--fp-emerald))',
-                  }}
+                  style={
+                    toastTone === 'warn'
+                      ? {
+                          backgroundColor: 'var(--fp-amber-soft)',
+                          color: 'var(--fp-amber)',
+                        }
+                      : {
+                          backgroundColor: 'var(--fp-emerald-soft)',
+                          color: 'var(--fp-emerald-text, var(--fp-emerald))',
+                        }
+                  }
                 >
                   <Check className="w-3 h-3" />
                   {rescheduleToast}
@@ -713,20 +772,21 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
               )}
             </div>
 
-            {/* 7-Day Flow */}
-            <div className="space-y-2 pt-0.5">
+            {/* 7-Day Kanban (lg: 7 side-by-side columns) / Narrow-screen Vertical Stack */}
+            <div className="grid grid-cols-1 lg:grid-cols-7 gap-2.5 pt-0.5 items-start">
               {weeklyModel.days.map((col) => {
                 const loadColor =
-                  col.loadRatio >= 0.9
+                  col.loadRatio >= 1
                     ? 'var(--fp-rose)'
-                    : col.loadRatio >= 0.65
+                    : col.loadRatio >= 0.75
                       ? 'var(--fp-amber)'
                       : 'var(--fp-emerald)';
-                const isDropTarget = dropDate === col.dateStr;
+                const isDropTarget = dropDate === col.dateStr && !col.isPast;
+                const isPastDropAttempt = dropDate === col.dateStr && col.isPast;
                 const isHighlighted = highlightedDate === col.dateStr;
                 const isAddingHere = addingDate === col.dateStr;
                 const isDoneExpanded = expandedDoneDates.has(col.dateStr);
-                const collapseAsEmptyBar = col.isEmptyDay && !isAddingHere && !isDropTarget;
+                const collapseAsEmptyBar = false;
 
                 if (collapseAsEmptyBar) {
                   return (
@@ -812,18 +872,25 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
                       e.preventDefault();
                       void handleDropToDate(col.dateStr);
                     }}
-                    className="scroll-mt-[126px] flex flex-col rounded-2xl border p-3 transition-colors"
+                    className={`scroll-mt-[126px] flex flex-col rounded-2xl p-2.5 lg:min-h-[340px] transition-all ${
+                      isDropTarget || isPastDropAttempt ? 'border-2 border-dashed' : 'border'
+                    }`}
                     style={{
                       backgroundColor: isDropTarget
                         ? 'var(--fp-accent-soft)'
-                        : col.isToday
-                          ? 'var(--fp-card)'
-                          : 'var(--fp-card-subtle)',
+                        : isPastDropAttempt
+                          ? 'var(--fp-rose-soft)'
+                          : col.isToday
+                            ? 'var(--fp-card)'
+                            : 'var(--fp-card-subtle)',
                       borderColor: isDropTarget || isHighlighted
                         ? 'var(--fp-accent)'
-                        : col.isToday
-                          ? 'var(--fp-accent-border)'
-                          : 'var(--fp-border)',
+                        : isPastDropAttempt
+                          ? 'var(--fp-rose)'
+                          : col.isToday
+                            ? 'var(--fp-accent-border)'
+                            : 'var(--fp-border)',
+                      opacity: col.isPast && !col.isToday ? 0.72 : 1,
                     }}
                   >
                     {/* Day Header */}
@@ -847,23 +914,23 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[10px] font-mono text-[var(--fp-text-3)]">
-                          {col.pendingTasks.length > 0
-                            ? `${col.pendingTasks.length} ${isZh ? '待办' : 'left'} · ${formatHoursCompact(col.pendingMin)}`
-                            : isZh
-                              ? '已清空'
-                              : 'Clear'}
-                        </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => {
+                            if (col.isPast) {
+                              showToast(
+                                isZh ? '过去日期不可新增排期，请选择今天或未来日期' : 'Cannot add tasks to a past date',
+                                'warn',
+                              );
+                              return;
+                            }
                             setAddingDate(col.dateStr);
                             setInlineTitle('');
                           }}
                           className="p-1 rounded-md hover:bg-[var(--fp-card-hover)] transition-colors"
-                          style={{ color: 'var(--fp-text-2)' }}
-                          title={isZh ? '添加任务到这一天' : 'Add task to this day'}
+                          style={{ color: col.isPast ? 'var(--fp-text-3)' : 'var(--fp-text-2)' }}
+                          title={col.isPast ? (isZh ? '过去日期不可添加' : 'Past date locked') : (isZh ? '添加任务到这一天' : 'Add task to this day')}
                           aria-label={isZh ? `添加到 ${col.weekdayLabel}` : `Add to ${col.weekdayLabel}`}
                         >
                           <Plus className="w-3.5 h-3.5" />
@@ -871,19 +938,41 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
                       </div>
                     </div>
 
-                    {/* Pending-only daily load bar */}
-                    <div
-                      className="mb-2.5 h-1.5 w-full rounded-full overflow-hidden"
-                      style={{ backgroundColor: 'var(--fp-border)' }}
-                    >
+                    {/* Pending-only daily load bar with explicit hour ratio */}
+                    <div className="mb-2 space-y-1">
+                      <div className="flex items-center justify-between text-[10px] font-mono">
+                        <span style={{ color: col.loadRatio >= 0.75 ? loadColor : 'var(--fp-text-2)' }}>
+                          {formatHoursCompact(col.pendingMin)} / {formatHoursCompact(weeklyModel.dailyCapacityMin)}
+                        </span>
+                        <span className="text-[var(--fp-text-2)]">
+                          {col.pendingTasks.length > 0
+                            ? `${col.pendingTasks.length}${isZh ? '项' : ''}`
+                            : isZh
+                              ? '空档'
+                              : 'Free'}
+                        </span>
+                      </div>
                       <div
-                        className="h-full rounded-full transition-all"
-                        style={{
-                          width: `${Math.round(col.loadRatio * 100)}%`,
-                          backgroundColor: loadColor,
-                        }}
-                      />
+                        className="h-1.5 w-full rounded-full overflow-hidden"
+                        style={{ backgroundColor: 'var(--fp-border)' }}
+                      >
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${Math.round(col.loadRatio * 100)}%`,
+                            backgroundColor: loadColor,
+                          }}
+                        />
+                      </div>
                     </div>
+                    {isDropTarget && (
+                      <div
+                        className="mb-2 rounded-lg px-2 py-1 text-[10.5px] font-medium text-center"
+                        style={{ backgroundColor: 'var(--fp-accent-soft)', color: 'var(--fp-accent)' }}
+                      >
+                        {isZh ? `松开移至 ${col.weekdayLabel} ${col.mmdd}` : `Drop to move to ${col.weekdayLabel}`}
+                      </div>
+                    )}
 
                     {/* Pending tasks */}
                     <div className="space-y-1.5">
@@ -898,14 +987,18 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
                             onDragEnd={() => {
                               setDragTaskId(null);
                               setDropDate(null);
+                              setDropToFlex(false);
                             }}
-                            className="group relative rounded-xl border px-2.5 py-2 text-[12px] cursor-grab active:cursor-grabbing hover:border-[var(--fp-accent-border)] transition-colors"
+                            onClick={() => setEditingTaskId(task.id)}
+                            className={`group relative rounded-xl border px-2.5 py-2 text-[12px] cursor-pointer active:cursor-grabbing hover:border-[var(--fp-accent-border)] transition-all ${
+                              dragTaskId === task.id ? 'opacity-45 scale-[0.98] ring-2 ring-[var(--fp-accent)]' : ''
+                            }`}
                             style={{
                               backgroundColor: 'var(--fp-card)',
                               borderColor: task.isFocused ? 'var(--fp-accent-border)' : 'var(--fp-border)',
                             }}
                           >
-                            <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start justify-between gap-1.5">
                               <div className="flex items-start gap-2 min-w-0 flex-1">
                                 <button
                                   type="button"
@@ -920,11 +1013,11 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
                                 />
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-start gap-1">
-                                    {task.priority === 'P0' && (
+                                    {(task.priority === 'P0' || task.priority === 'P1' || task.priority === 'P2') && (
                                       <span
-                                        className={`shrink-0 mt-[1px] rounded px-1 py-[0.5px] text-[9px] font-mono font-semibold border ${PRIORITY_BADGE.P0}`}
+                                        className={`shrink-0 mt-[1px] rounded px-1 py-[0.5px] text-[9px] font-mono font-semibold border ${PRIORITY_BADGE[task.priority]}`}
                                       >
-                                        P0
+                                        {task.priority}
                                       </span>
                                     )}
                                     <span
@@ -934,12 +1027,22 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
                                       {task.title}
                                     </span>
                                   </div>
-                                  {(timeText || task.estimatedMin) && (
-                                    <div className="mt-1 flex items-center gap-1.5 text-[9.5px] font-mono text-[var(--fp-text-3)]">
-                                      {timeText && <span>{timeText}</span>}
-                                      {task.estimatedMin && <span>{task.estimatedMin}m</span>}
-                                    </div>
-                                  )}
+                                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[9.5px] font-mono text-[var(--fp-text-2)]">
+                                    <span>{timeText ?? (isZh ? '随时' : 'Flex')}</span>
+                                    <span>·</span>
+                                    <span>
+                                      {task.estimatedMin && task.estimatedMin > 0
+                                        ? `${task.estimatedMin}m`
+                                        : isZh
+                                          ? '待估时'
+                                          : 'Est?'}
+                                    </span>
+                                    {task.subtasks.length > 0 && (
+                                      <span>
+                                        · {task.subtasks.filter((s) => s.completed).length}/{task.subtasks.length}
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
 
@@ -952,9 +1055,7 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
                                     setRescheduleTaskId((prev) => (prev === task.id ? null : task.id));
                                   }}
                                   className={`p-1 rounded-md hover:bg-[var(--fp-card-hover)] transition-opacity ${
-                                    isPopoverOpen
-                                      ? 'opacity-100'
-                                      : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                                    isPopoverOpen ? 'opacity-100' : 'opacity-70 group-hover:opacity-100'
                                   }`}
                                   style={{ color: 'var(--fp-text-2)' }}
                                   title={isZh ? '改期' : 'Reschedule'}
@@ -1148,6 +1249,87 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
                   </div>
                 );
               })}
+            </div>
+            {/* Bottom Anytime · Flexible Tray (drag in to clear time, drag out to reschedule) (#105) */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!dropToFlex) setDropToFlex(true);
+              }}
+              onDragLeave={() => setDropToFlex(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                void handleDropToFlexibleTray();
+              }}
+              className={`rounded-2xl p-3 space-y-2 transition-all ${
+                dropToFlex ? 'border-2 border-dashed' : 'border'
+              }`}
+              style={{
+                backgroundColor: dropToFlex ? 'var(--fp-accent-soft)' : 'var(--fp-card)',
+                borderColor: dropToFlex ? 'var(--fp-accent)' : 'var(--fp-border)',
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[12px] font-semibold text-[var(--fp-text)]">
+                    {isZh ? '随时 · 待安排' : 'Anytime · Flexible Tray'}
+                  </span>
+                  <span className="rounded-full px-1.5 py-[1px] text-[10px] font-mono bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)]">
+                    {weeklyModel.flexibleTasks.length}
+                  </span>
+                </div>
+                <span className="text-[10.5px] text-[var(--fp-text-2)]">
+                  {dropToFlex
+                    ? isZh
+                      ? '松开清除具体时间，转为随时待安排'
+                      : 'Drop to clear scheduled time'
+                    : isZh
+                      ? '可拖入上方任意一天，或将定时任务拖回此处清除时间'
+                      : 'Drag into any day above, or drop timed tasks here to unschedule time'}
+                </span>
+              </div>
+              {weeklyModel.flexibleTasks.length === 0 ? (
+                <div className="text-[11px] text-[var(--fp-text-2)] py-1">
+                  {isZh ? '本周所有待办均已安排具体时间。' : 'All pending tasks this week have scheduled times.'}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {weeklyModel.flexibleTasks.map((task) => (
+                    <div
+                      key={`flex-${task.id}`}
+                      draggable
+                      onDragStart={() => setDragTaskId(task.id)}
+                      onDragEnd={() => {
+                        setDragTaskId(null);
+                        setDropDate(null);
+                        setDropToFlex(false);
+                      }}
+                      onClick={() => setEditingTaskId(task.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11.5px] cursor-pointer active:cursor-grabbing hover:border-[var(--fp-accent-border)] transition-all ${
+                        dragTaskId === task.id ? 'opacity-45 ring-2 ring-[var(--fp-accent)]' : ''
+                      }`}
+                      style={{
+                        backgroundColor: 'var(--fp-card-subtle)',
+                        borderColor: 'var(--fp-border)',
+                        color: 'var(--fp-text)',
+                      }}
+                    >
+                      {(task.priority === 'P0' || task.priority === 'P1' || task.priority === 'P2') && (
+                        <span
+                          className={`rounded px-1 py-[0.5px] text-[9px] font-mono font-semibold border ${PRIORITY_BADGE[task.priority]}`}
+                        >
+                          {task.priority}
+                        </span>
+                      )}
+                      <span className="font-medium max-w-[200px] truncate">{task.title}</span>
+                      <span className="text-[10px] font-mono text-[var(--fp-text-2)]">
+                        {task.scheduledDate.slice(5)}
+                        {task.estimatedMin ? ` · ${task.estimatedMin}m` : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1402,34 +1584,50 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-7 gap-2 items-end h-[132px] pt-2">
+              <div className="grid grid-cols-7 gap-2 items-end pt-2">
                 {reviewModel.buckets.map((b) => {
                   const selected = b.dateStr === activeBucket?.dateStr;
-                  const barPct = Math.max(8, Math.round(b.intensity * 100));
+                  const barHeightPx = b.focusedSec > 0 ? Math.max(10, Math.round(b.intensity * 84)) : 3;
+                  const mins = Math.round(b.focusedSec / 60);
+                  const valLabel = mins === 0 ? '0' : formatHoursCompact(mins);
                   return (
                     <button
                       key={b.dateStr}
                       type="button"
                       onClick={() => setSelectedReviewDate(b.dateStr)}
-                      className="flex flex-col items-center justify-end gap-1.5 h-full group"
+                      className="flex flex-col items-center justify-end gap-1 group"
                     >
-                      <div className="w-full flex-1 flex items-end justify-center">
+                      <span
+                        className="text-[9.5px] font-mono tabular-nums"
+                        style={{ color: selected ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
+                      >
+                        {valLabel}
+                      </span>
+                      <div className="w-full h-[88px] flex items-end justify-center">
                         <div
                           className="w-full max-w-[34px] rounded-t-lg transition-all"
                           style={{
-                            height: `${barPct}%`,
-                            backgroundColor: selected
-                              ? 'var(--fp-accent)'
-                              : b.dateStr === logicalToday
-                                ? 'var(--fp-emerald)'
-                                : 'var(--fp-accent-soft)',
-                            border: selected ? '1px solid var(--fp-accent)' : '1px solid var(--fp-border)',
+                            height: `${barHeightPx}px`,
+                            backgroundColor:
+                              b.focusedSec === 0
+                                ? 'var(--fp-border)'
+                                : selected
+                                  ? 'var(--fp-accent)'
+                                  : b.dateStr === logicalToday
+                                    ? 'var(--fp-emerald)'
+                                    : 'var(--fp-accent-soft)',
+                            border:
+                              b.focusedSec === 0
+                                ? 'none'
+                                : selected
+                                  ? '1px solid var(--fp-accent)'
+                                  : '1px solid var(--fp-border-strong)',
                           }}
                         />
                       </div>
                       <span
                         className="text-[10px] font-mono"
-                        style={{ color: selected ? 'var(--fp-accent)' : 'var(--fp-text-3)' }}
+                        style={{ color: selected ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
                       >
                         {b.weekdayLabel}
                       </span>
@@ -1470,6 +1668,21 @@ export const FullscreenWorkbench: React.FC<FullscreenWorkbenchProps> = ({
           </div>
         )}
       </main>
+
+      {editingTaskId && (() => {
+        const target = allTasks.find((t) => t.id === editingTaskId);
+        if (!target) return null;
+        return (
+          <WorkbenchTaskDetailModal
+            task={target}
+            logicalToday={logicalToday}
+            locale={locale}
+            onClose={() => setEditingTaskId(null)}
+            onRefresh={onRefresh}
+            onSaved={(msg) => showToast(msg, 'success')}
+          />
+        );
+      })()}
 
       {shareOpen && (
         <TrajectoryShareModal

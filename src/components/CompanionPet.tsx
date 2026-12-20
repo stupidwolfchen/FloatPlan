@@ -31,7 +31,7 @@ export function resolvePetTimePhase(now: Date = new Date()): PetTimePhase {
   if (h >= 9 && h < 12) return 'day';
   if (h >= 12 && h < 14) return 'noon';
   if (h >= 14 && h < 18) return 'afternoon';
-  if (h >= 18 && h < 22) return 'evening';
+  if (h >= 18 && h < 20) return 'evening';
   return 'night';
 }
 
@@ -84,7 +84,7 @@ export function getPetShiftGreeting(
     noon: '午间慢半拍',
     afternoon: '午后茶歇时分',
     evening: '傍晚余晖温柔',
-    night: '夜深灯火轻柔',
+    night: now.getHours() >= 20 && now.getHours() < 22 ? '晚间灯火轻柔' : '夜深灯火轻柔',
   };
   const phaseEn: Record<PetTimePhase, string> = {
     morning: 'Good morning',
