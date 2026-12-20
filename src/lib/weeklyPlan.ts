@@ -52,8 +52,10 @@ export interface WeeklyPlanModel {
   weekEnd: string;
   rangeLabel: string;
   nextMondayDateStr: string;
+  dailyCapacityMin: number;
   totalPendingCount: number;
   totalPendingMin: number;
+  flexibleTasks: Task[];
   days: WeeklyPlanDay[];
 }
 
@@ -82,6 +84,22 @@ export function buildWeeklyPlanDays(params: {
   let totalPendingCount = 0;
   let totalPendingMin = 0;
 
+  // Deduplicate historical completed onboarding seed tasks when an active starter task with the same title exists in this week (#105)
+  const pendingOnboardingTitles = new Set(
+    tasks
+      .filter(
+        (t) =>
+          !t.deletedAt &&
+          t.status === 'pending' &&
+          t.sourceApp === 'onboarding' &&
+          t.scheduledDate >= mon &&
+          t.scheduledDate <= sun,
+      )
+      .map((t) => t.title.trim()),
+  );
+
+  const flexibleTasks: Task[] = [];
+
   const days: WeeklyPlanDay[] = Array.from({ length: 7 }, (_, idx) => {
     const dateStr = addDaysYmd(mon, idx);
     const [y, m, d] = dateStr.split('-').map(Number);
@@ -95,7 +113,16 @@ export function buildWeeklyPlanDays(params: {
       dayTasks.filter((t) => t.status === 'pending'),
       sortMode,
     );
-    const completedTasks = dayTasks.filter((t) => t.status === 'completed');
+    for (const pt of pendingTasks) {
+      if (!pt.startAt && !pt.dueAt) {
+        flexibleTasks.push(pt);
+      }
+    }
+    const completedTasks = dayTasks.filter(
+      (t) =>
+        t.status === 'completed' &&
+        !(t.sourceApp === 'onboarding' && pendingOnboardingTitles.has(t.title.trim())),
+    );
     const projectedTasks = getProjectedRecurringTasksForDate(tasks, dateStr);
 
     // Load reflects ONLY remaining pending work (completed tasks contribute 0)
@@ -136,8 +163,10 @@ export function buildWeeklyPlanDays(params: {
     weekEnd: sun,
     rangeLabel,
     nextMondayDateStr,
+    dailyCapacityMin: capacity,
     totalPendingCount,
     totalPendingMin,
+    flexibleTasks,
     days,
   };
 }

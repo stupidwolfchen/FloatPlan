@@ -235,11 +235,15 @@ describe('CompanionPet appearance & mood logic', () => {
 
   it('aligns shift/switch greeting strictly to real time of day (#70)', () => {
     const evening9pm = new Date(2026, 3, 18, 21, 0);
+    const dusk630pm = new Date(2026, 3, 18, 18, 30, 0);
     const catEvening = getPetShiftGreeting('cat', 'zh-CN', evening9pm);
     const dewEvening = getPetShiftGreeting('dewdrop', 'zh-CN', evening9pm);
-    expect(catEvening).toContain('傍晚');
+    const dewDusk = getPetShiftGreeting('dewdrop', 'zh-CN', dusk630pm);
+    expect(catEvening).toContain('晚间');
+    expect(catEvening).not.toContain('傍晚');
     expect(catEvening).not.toContain('午后');
-    expect(dewEvening).toContain('傍晚');
+    expect(dewEvening).toContain('晚间');
+    expect(dewDusk).toContain('傍晚');
     expect(dewEvening).not.toContain('清晨');
 
     const night11pm = new Date(2026, 3, 18, 23, 0);

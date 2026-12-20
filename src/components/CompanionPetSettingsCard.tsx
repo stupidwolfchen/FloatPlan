@@ -646,6 +646,76 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
               </div>
             </div>
           </div>
+
+          {/* DND Linkage & Bubble Frequency (#66) */}
+          <div
+            className="rounded-lg p-2 space-y-2"
+            style={{
+              backgroundColor: 'var(--fp-card-subtle)',
+              border: '1px solid var(--fp-border)',
+            }}
+          >
+            <label className="flex items-center justify-between gap-2 cursor-pointer">
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-[var(--fp-text)]">
+                  {isZh ? '萌宠勿扰联动（免打扰时段 / 投屏）' : 'Follow Quiet Hours & Presentation DND'}
+                </div>
+                <div className="text-[10px] text-[var(--fp-text-3)]">
+                  {isZh
+                    ? '勿扰时胶囊萌宠躲进胶囊边缘静默，仅透出 AI 待确认提示'
+                    : 'Tucks into the capsule rim during DND, only surfacing AI approval cues'}
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={prefs.petFollowDnd !== false}
+                onChange={(e) => setPrefs(saveAppearancePrefs({ petFollowDnd: e.target.checked }))}
+                className="accent-[var(--fp-accent)] shrink-0"
+              />
+            </label>
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-[var(--fp-text)]">
+                  {isZh ? '面板气泡频率（胶囊始终零文案）' : 'Panel Bubble Frequency (Capsule Always Silent)'}
+                </div>
+              </div>
+              <div className="inline-flex items-center gap-1 shrink-0">
+                {(['off', 'low', 'normal'] as const).map((freq) => {
+                  const active = (prefs.petBubbleFrequency ?? 'low') === freq;
+                  const label =
+                    freq === 'off'
+                      ? isZh ? '关' : 'Off'
+                      : freq === 'low'
+                        ? isZh ? '低' : 'Low'
+                        : isZh ? '正常' : 'Normal';
+                  return (
+                    <button
+                      key={freq}
+                      type="button"
+                      onClick={() => setPrefs(saveAppearancePrefs({ petBubbleFrequency: freq }))}
+                      className="rounded-md px-2 py-0.5 text-[10px] font-medium border transition-colors cursor-pointer"
+                      style={
+                        active
+                          ? {
+                              backgroundColor: 'var(--fp-accent-soft)',
+                              borderColor: 'var(--fp-accent-border)',
+                              color: 'var(--fp-accent)',
+                            }
+                          : {
+                              backgroundColor: 'var(--fp-card)',
+                              borderColor: 'var(--fp-border)',
+                              color: 'var(--fp-text-2)',
+                            }
+                      }
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </section>

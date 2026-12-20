@@ -49,6 +49,8 @@ import {
 } from '../lib/appearance';
 import { CompanionPetButton, CompanionPetVisual, resolveAutoPetMood } from './CompanionPet';
 import { EdgePatrolPet } from './EdgePatrolPet';
+import { isRemindersMuted } from '../lib/reminders';
+import { CapsuleCornerPet } from './CapsuleCornerPet';
 import {
   arbitrateAiSquad,
   buildAiSessionTitle,
@@ -339,7 +341,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     () => Boolean(loadAppearancePrefs().reduceMotion),
   );
   const [petActivity, setPetActivity] = useState<PetActivityLevel>(
-    () => loadAppearancePrefs().petActivity ?? 'lively',
+    () => loadAppearancePrefs().petActivity ?? 'quiet',
+  );
+  const [petFollowDnd, setPetFollowDnd] = useState<boolean>(
+    () => loadAppearancePrefs().petFollowDnd !== false,
   );
   const [petAccessory, setPetAccessory] = useState<PetAccessoryId>(() => {
     const p0 = loadAppearancePrefs();
@@ -526,7 +531,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       setPetSize(prefs.petSize ?? 'md');
       setPetName(resolvePetCustomName(prefs, resolveActivePetVariant(prefs)));
       setReduceMotion(Boolean(prefs.reduceMotion));
-      setPetActivity(prefs.petActivity ?? 'lively');
+      setPetActivity(prefs.petActivity ?? 'quiet');
+      setPetFollowDnd(prefs.petFollowDnd !== false);
       const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
       setPetAccessory(unlocked.includes(prefs.petAccessory) ? prefs.petAccessory : 'none');
       setAiSquadPrefs({
@@ -1048,17 +1054,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     activeTaskAlert,
   ]);
 
-  const edgePetBaseActive =
-    petMode === 'both' &&
-    !presentationDnd &&
-    !prefersReducedMotion &&
-    !reduceMotion &&
-    petActivity !== 'quiet';
-  const edgePetMarginTop = !edgePetBaseActive
-    ? 0
-    : celebrating
-      ? resolvePetSizePx(petSize, 'capsule') + 14
-      : resolvePetSizePx(petSize, 'capsule') + 6;
+  const cornerPetActive = petMode === 'both';
+  const cornerPetDndHidden = Boolean(
+    petFollowDnd && (presentationDnd || isRemindersMuted(settings)),
+  );
+  // Corner pet only peeks half-head at top-right/top-left corner; keep headroom compact (#66)
+  const edgePetMarginTop = !cornerPetActive ? 0 : 22;
   const rawShowHoverToolbar =
     (pillOrToolbarHovered || keyboardFocused) &&
     !celebrating &&
@@ -1371,10 +1372,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       if (idleMs < 1400) return;
       const rootEl = capsuleRootRef.current;
       const stillHovered = rootEl ? rootEl.matches(':hover') : false;
-      if (!stillHovered) {
+      if (!stillHovered || idleMs >= 2600) {
         forceDismissHover();
       }
-    }, 700);
+    }, 600);
     return () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.clearInterval(watchdogId);
@@ -2296,40 +2297,29 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         className="relative shrink-0 w-full overflow-visible"
         style={{ maxWidth: `${sizeSpec.width}px` }}
       >
-        {petMode === 'both' &&
-          !presentationDnd &&
-          !prefersReducedMotion &&
-          !reduceMotion &&
-          petActivity !== 'quiet' && (
-            <div
-              className={`transition-opacity duration-150 ${
-                showHoverToolbar ? 'opacity-0 pointer-events-none' : 'opacity-100'
-              }`}
-            >
-              <EdgePatrolPet
-                variant={petVariant}
-                mood={
-                  allDoneToday
-                    ? 'celebrating'
-                    : (aiSquadArb.moodOverride ??
-                      resolveAutoPetMood({
-                        isFocusing: false,
-                        hasAiWaiting: aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0,
-                        allDoneToday: false,
-                      }))
-                }
-                locale={locale}
-                size={resolvePetSizePx(petSize, 'capsule')}
-                accessory={petAccessory}
-                petName={petName}
-                focusedSec={todayFocusedSec}
-                activity={petActivity}
-                surface="capsule"
-                timelinePct={capsuleTimelineEnabled ? dayTimeline.petTimelinePct : null}
-                quiet={presentationDnd || prefersReducedMotion || reduceMotion}
-              />
-            </div>
-          )}
+        {cornerPetActive && (
+          <CapsuleCornerPet
+            variant={petVariant}
+            mood={
+              allDoneToday
+                ? 'celebrating'
+                : (aiSquadArb.moodOverride ??
+                  resolveAutoPetMood({
+                    isFocusing: false,
+                    hasAiWaiting: aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0,
+                    allDoneToday: false,
+                  }))
+            }
+            locale={locale}
+            size={resolvePetSizePx(petSize, 'capsule')}
+            accessory={petAccessory}
+            dockEdge={dockEdge}
+            dndHidden={cornerPetDndHidden}
+            hasAiWaiting={aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0}
+            reduceMotion={prefersReducedMotion || reduceMotion}
+            onAiCueClick={() => setAiPillHovered(true)}
+          />
+        )}
       <div
         data-dock-edge={dockEdge}
         onMouseEnter={() => setPillOrToolbarHovered(true)}
@@ -2389,7 +2379,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         >
           {hasPending ? (
             <>
-              {petMode === 'both' && !presentationDnd && (petActivity === 'quiet' || prefersReducedMotion || reduceMotion) ? (
+              {false ? (
                 <CompanionPetButton
                   variant={petVariant}
                   mood={
@@ -2427,7 +2417,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             </>
           ) : allDoneToday ? (
             <>
-              {petMode === 'both' && !presentationDnd && (petActivity === 'quiet' || prefersReducedMotion || reduceMotion) ? (
+              {false ? (
                 <CompanionPetButton
                   variant={petVariant}
                   mood="celebrating"
@@ -3101,53 +3091,45 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         : 'var(--glass-border)';
 
   // ==================== RESTING PURE-VISUAL CAPSULE PILL ====================
-  const capsuleEdgePatrolActive =
-    petMode === 'both' &&
-    !presentationDnd &&
-    !prefersReducedMotion &&
-    !reduceMotion &&
-    petActivity !== 'quiet';
+  const capsuleEdgePatrolActive = cornerPetActive;
 
   const pillBar = (
     <div
       className="relative shrink-0 w-full overflow-visible"
       style={{ maxWidth: `${sizeSpec.width}px` }}
     >
-      {capsuleEdgePatrolActive && (
-        <div
-          className={`transition-opacity duration-150 ${
-            showHoverToolbar ? 'opacity-0 pointer-events-none' : 'opacity-100'
-          }`}
-        >
-          <EdgePatrolPet
-            variant={petVariant}
-            mood={
-              passivePeeking
-                ? 'reminder'
-                : (aiSquadArb.moodOverride ??
-                  resolveAutoPetMood({
-                    isFocusing: isRunning,
-                    isPaused: !isRunning,
-                    hasOverdue: Boolean(
-                      (primaryTask.estimatedMin && primaryTask.actualSec > primaryTask.estimatedMin * 60) ||
-                        (primaryTask.dueAt && Date.parse(primaryTask.dueAt) < Date.now()),
-                    ),
-                    hasAiWaiting:
-                      fState === 'needs_attention' ||
-                      (aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0),
-                  }))
-            }
-            locale={locale}
-            size={resolvePetSizePx(petSize, 'capsule')}
-            accessory={petAccessory}
-            petName={petName}
-            focusedSec={todayFocusedSec}
-            activity={petActivity}
-            surface="capsule"
-            timelinePct={capsuleTimelineEnabled ? dayTimeline.petTimelinePct : null}
-            quiet={presentationDnd || prefersReducedMotion || reduceMotion}
-          />
-        </div>
+      {cornerPetActive && (
+        <CapsuleCornerPet
+          variant={petVariant}
+          mood={
+            passivePeeking
+              ? 'reminder'
+              : (aiSquadArb.moodOverride ??
+                resolveAutoPetMood({
+                  isFocusing: isRunning,
+                  isPaused: !isRunning,
+                  hasOverdue: Boolean(
+                    (primaryTask.estimatedMin && primaryTask.actualSec > primaryTask.estimatedMin * 60) ||
+                      (primaryTask.dueAt && Date.parse(primaryTask.dueAt) < Date.now()),
+                  ),
+                  hasAiWaiting:
+                    fState === 'needs_attention' ||
+                    (aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0),
+                }))
+          }
+          locale={locale}
+          size={resolvePetSizePx(petSize, 'capsule')}
+          accessory={petAccessory}
+          dockEdge={dockEdge}
+          dndHidden={cornerPetDndHidden}
+          hasAiWaiting={
+            fState === 'needs_attention' ||
+            aiSquadArb.pendingApprovalCount > 0 ||
+            aiSquadArb.failedCount > 0
+          }
+          reduceMotion={prefersReducedMotion || reduceMotion}
+          onAiCueClick={() => setAiPillHovered(true)}
+        />
       )}
     <div
       data-dock-edge={dockEdge}

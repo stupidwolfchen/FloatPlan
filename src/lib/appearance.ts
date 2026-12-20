@@ -16,6 +16,7 @@ export type PetDisplayMode = 'off' | 'panel' | 'both';
 export type PetVariantId = 'dewdrop' | 'cat' | 'otter';
 export type PetSize = 'sm' | 'md' | 'lg';
 export type PetActivityLevel = 'quiet' | 'lively' | 'roam';
+export type PetBubbleFrequency = 'off' | 'low' | 'normal';
 export type PetAccessoryId = 'none' | 'leaf_hat' | 'scarf' | 'night_lamp';
 export type PetMood =
   | 'idle'
@@ -121,6 +122,8 @@ export interface AppearancePrefs {
   petVariant: PetVariantId;
   petSize: PetSize;
   petActivity: PetActivityLevel;
+  petBubbleFrequency?: PetBubbleFrequency;
+  petFollowDnd?: boolean;
   petAutoRotate: boolean;
   petName: string;
   petNames?: Partial<Record<PetVariantId, string>>;
@@ -333,7 +336,9 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   petMode: 'both',
   petVariant: 'dewdrop',
   petSize: 'md',
-  petActivity: 'lively',
+  petActivity: 'quiet',
+  petBubbleFrequency: 'low',
+  petFollowDnd: true,
   petAutoRotate: false,
   petName: '',
   petNames: {},

@@ -139,7 +139,7 @@ const SETTING_SEARCH_INDEX: SettingSearchEntry[] = [
     titleEn: 'Desktop Companion Pet (Choice / Size / Accessories)',
     descZh: '切换澜仔/团子/阿獭、按时段轮换、3档大小、昵称与涟漪配饰',
     descEn: 'Switch Dew/Mochi/Pip, time auto-shift, 3 sizes, nickname, and ripple accessories',
-    keywords: '萌宠 宠物 陪伴 澜仔 团子 阿獭 大小 关闭 轮换 配饰 涟漪 活跃度 边框散步 桌面漫游 小动作 pet companion dew mochi otter size accessory patrol roam',
+    keywords: '萌宠 宠物 陪伴 澜仔 团子 阿獭 大小 关闭 轮换 配饰 涟漪 活跃度 安静 气泡 勿扰 探头 边框散步 小动作 pet companion dew mochi otter size accessory quiet bubble dnd corner peek',
   },
   {
     id: 'reduce-motion',

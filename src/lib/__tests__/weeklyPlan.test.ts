@@ -108,4 +108,49 @@ describe('weeklyPlan helpers', () => {
     expect(formatHoursCompact(120)).toBe('2h');
     expect(formatHoursCompact(90)).toBe('1.5h');
   });
+
+  it('collects untimed pending tasks into flexibleTasks and deduplicates completed onboarding seeds (#105)', () => {
+    const model = buildWeeklyPlanDays({
+      logicalToday: '2026-12-20',
+      weekOffset: 0,
+      tasks: [
+        makeTask({
+          id: 't-flex',
+          title: 'Flexible untimed task',
+          scheduledDate: '2026-12-20',
+          startAt: null,
+          dueAt: null,
+        }),
+        makeTask({
+          id: 't-timed',
+          title: 'Timed task',
+          scheduledDate: '2026-12-20',
+          startAt: '2026-12-20T10:00:00.000Z',
+        }),
+        makeTask({
+          id: 'seed-active',
+          title: 'Starter seed',
+          scheduledDate: '2026-12-20',
+          status: 'pending',
+          sourceApp: 'onboarding',
+        }),
+        makeTask({
+          id: 'seed-old-done',
+          title: 'Starter seed',
+          scheduledDate: '2026-12-18',
+          status: 'completed',
+          sourceApp: 'onboarding',
+        }),
+      ],
+      sortMode: 'manual',
+      dailyCapacityMin: 360,
+      locale: 'zh-CN',
+    });
+
+    expect(model.dailyCapacityMin).toBe(360);
+    expect(model.flexibleTasks.map((t) => t.id)).toContain('t-flex');
+    expect(model.flexibleTasks.map((t) => t.id)).not.toContain('t-timed');
+    const fri = model.days.find((d) => d.dateStr === '2026-12-18');
+    expect(fri?.completedTasks.map((t) => t.id)).not.toContain('seed-old-done');
+  });
 });
