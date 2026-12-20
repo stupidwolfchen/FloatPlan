@@ -11,8 +11,6 @@ export interface PlatformCapabilities {
   isDesktop: boolean;
   /** Desktop-only window edge docking & auto-hide */
   edgeDocking: boolean;
-  /** Desktop-only mouse click-through lock */
-  clickThrough: boolean;
   /** Desktop-only OS always-on-top floating window */
   alwaysOnTop: boolean;
   /** Desktop-only OS global keyboard shortcuts */
@@ -49,7 +47,6 @@ export function getPlatformCapabilities(): PlatformCapabilities {
   return {
     isDesktop,
     edgeDocking: isDesktop,
-    clickThrough: isDesktop,
     alwaysOnTop: isDesktop,
     globalShortcuts: isDesktop,
     nativeNotifications: isDesktop,

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowDownToLine,
   ArrowUpRight,
@@ -96,7 +97,12 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   onAddSubtask,
 }) => {
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
-  const [openMenuTaskId, setOpenMenuTaskId] = useState<string | null>(null);
+  const [menuState, setMenuState] = useState<{
+    taskId: string;
+    x: number;
+    y: number;
+    alignRight: boolean;
+  } | null>(null);
   const [subDraft, setSubDraft] = useState('');
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -105,18 +111,22 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   const hasRunning = focusedTasks.some((tk) => tk.focusStartedAt !== null);
 
   useEffect(() => {
-    if (!openMenuTaskId) return;
-    const close = () => setOpenMenuTaskId(null);
+    if (!menuState) return;
+    const close = () => setMenuState(null);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenuTaskId(null);
+      if (e.key === 'Escape') setMenuState(null);
     };
-    window.addEventListener('click', close);
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
     window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('click', close);
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
       window.removeEventListener('keydown', onKey);
     };
-  }, [openMenuTaskId]);
+  }, [menuState]);
 
   useEffect(() => {
     if (!hasRunning) return;
@@ -135,6 +145,31 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
     const bRun = b.focusStartedAt !== null ? 1 : 0;
     return bRun - aRun;
   });
+
+  const openMenuAt = (taskId: string, x: number, y: number, alignRight: boolean) => {
+    setMenuState({ taskId, x, y, alignRight });
+  };
+
+  const activeMenuTask = menuState
+    ? orderedFocused.find((tk) => tk.id === menuState.taskId) ?? null
+    : null;
+
+  const menuWidth = 144;
+  const menuHeight = onDelete ? 76 : 42;
+  const menuLeft = menuState
+    ? Math.max(
+        8,
+        Math.min(
+          menuState.alignRight ? menuState.x - menuWidth : menuState.x,
+          window.innerWidth - menuWidth - 8,
+        ),
+      )
+    : 0;
+  const menuTop = menuState
+    ? menuState.y + menuHeight > window.innerHeight - 8
+      ? Math.max(8, menuState.y - menuHeight - 8)
+      : menuState.y
+    : 0;
 
   return (
     <div className="space-y-1.5 shrink-0">
@@ -217,6 +252,11 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
             return (
               <div
                 key={ft.id}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  openMenuAt(ft.id, e.clientX, e.clientY, false);
+                }}
                 className={`group/frow relative px-3 py-2.5 transition-colors hover:bg-[var(--fp-card-subtle)] ${
                   fState === 'waiting' && !running ? 'opacity-75' : ''
                 } ${isHighlighted ? 'fp-ai-ripple' : ''}`}
@@ -357,58 +397,26 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                     )}
 
                     {/* More menu houses secondary & destructive actions away from Play (#33) */}
-                    <div className="relative">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOpenMenuTaskId((cur) => (cur === ft.id ? null : ft.id));
-                        }}
-                        className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm opacity-60 group-hover/frow:opacity-100 focus-visible:opacity-100"
-                        title={isZh ? '更多操作' : 'More actions'}
-                        aria-label={isZh ? '更多操作' : 'More actions'}
-                        aria-haspopup="menu"
-                        aria-expanded={openMenuTaskId === ft.id}
-                      >
-                        <MoreHorizontal className="w-3.5 h-3.5" />
-                      </button>
-                      {openMenuTaskId === ft.id && (
-                        <div
-                          role="menu"
-                          onClick={(e) => e.stopPropagation()}
-                          className="absolute right-0 top-7 z-30 w-36 rounded-xl glass-surface p-1 shadow-xl flex flex-col gap-0.5 text-[11px] fp-spring-enter"
-                        >
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setOpenMenuTaskId(null);
-                              onStopFocus(ft.id);
-                            }}
-                            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)]"
-                            style={{ color: 'var(--fp-text-2)' }}
-                          >
-                            <ArrowDownToLine className="w-3 h-3" />
-                            <span>{isZh ? '退回待办队列' : 'Return to queue'}</span>
-                          </button>
-                          {onDelete && (
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                setOpenMenuTaskId(null);
-                                onDelete(ft);
-                              }}
-                              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-rose-soft)]"
-                              style={{ color: 'var(--fp-rose)' }}
-                            >
-                              <Trash2 className="w-3 h-3" />
-                              <span>{isZh ? '删除任务' : 'Delete task'}</span>
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (menuState?.taskId === ft.id) {
+                          setMenuState(null);
+                          return;
+                        }
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        openMenuAt(ft.id, rect.right, rect.bottom + 4, true);
+                      }}
+                      className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm opacity-60 group-hover/frow:opacity-100 focus-visible:opacity-100"
+                      title={isZh ? '更多操作' : 'More actions'}
+                      aria-label={isZh ? '更多操作' : 'More actions'}
+                      aria-haspopup="menu"
+                      aria-expanded={menuState?.taskId === ft.id}
+                    >
+                      <MoreHorizontal className="w-3.5 h-3.5" />
+                    </button>
 
                     {running ? (
                       <>
@@ -549,6 +557,54 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
           })}
         </div>
       )}
+
+      {menuState &&
+        activeMenuTask &&
+        createPortal(
+          <div
+            role="menu"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className="fixed z-[95] w-36 rounded-xl p-1 shadow-xl flex flex-col gap-0.5 text-[11px] fp-spring-enter"
+            style={{
+              left: menuLeft,
+              top: menuTop,
+              backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
+              border: '1px solid var(--fp-border)',
+              backdropFilter: 'blur(14px)',
+            }}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuState(null);
+                onStopFocus(activeMenuTask.id);
+              }}
+              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-card-subtle)]"
+              style={{ color: 'var(--fp-text-2)' }}
+            >
+              <ArrowDownToLine className="w-3 h-3" />
+              <span>{isZh ? '退回待办队列' : 'Return to queue'}</span>
+            </button>
+            {onDelete && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuState(null);
+                  onDelete(activeMenuTask);
+                }}
+                className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fp-rose-soft)]"
+                style={{ color: 'var(--fp-rose)' }}
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>{isZh ? '删除任务' : 'Delete task'}</span>
+              </button>
+            )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 };

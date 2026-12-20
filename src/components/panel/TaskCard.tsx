@@ -725,7 +725,9 @@ Click to expand details · Double-click to edit · Right-click for more`
         {/* Hover-Revealed Action Tray (#101): zero title squeeze, zero height jump */}
         {!isRenamingTitle && (
           <div
-            className={`fp-task-hover-tray absolute right-2 top-2 z-20 flex items-center gap-0.5 rounded-xl pl-4 pr-0.5 py-0.5 transition-opacity duration-150 ${
+            className={`fp-task-hover-tray absolute right-0 ${
+              isCompactSingleRow ? 'top-1/2 -translate-y-1/2' : '-top-1'
+            } z-20 flex items-center gap-0.5 rounded-xl pl-4 pr-0.5 py-0.5 transition-opacity duration-150 ${
               contextMenuOpen || isEditing
                 ? 'opacity-100 pointer-events-auto'
                 : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto'
@@ -737,7 +739,7 @@ Click to expand details · Double-click to edit · Right-click for more`
                 e.stopPropagation();
                 openSubtaskInput();
               }}
-              className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-hover-accent"
+              className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm fp-btn-icon-hover-accent"
               title={isZh ? '添加子步骤' : 'Add subtask'}
               aria-label={isZh ? `为「${task.title}」添加子步骤` : `Add subtask to ${task.title}`}
             >
@@ -747,7 +749,7 @@ Click to expand details · Double-click to edit · Right-click for more`
               <button
                 type="button"
                 onClick={() => onAddToFocusQueue(task.id)}
-                className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-hover-accent"
+                className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm fp-btn-icon-hover-accent"
                 title={
                   isZh
                     ? '加入上方专注列表（待命，不打断当前计时）'
@@ -761,7 +763,7 @@ Click to expand details · Double-click to edit · Right-click for more`
             <button
               type="button"
               onClick={() => onToggleFocus(task.id)}
-              className={`fp-hit-target ${
+              className={`fp-hit-target fp-btn-icon-sm ${
                 task.isFocused
                   ? 'fp-btn-icon-soft fp-btn-icon-accent'
                   : 'fp-btn-icon-ghost fp-btn-icon-hover-accent'
@@ -791,7 +793,7 @@ Click to expand details · Double-click to edit · Right-click for more`
                 if (contextMenuOpen) setContextMenuOpen(false);
                 else openMenuAtCard();
               }}
-              className={`fp-hit-target fp-btn-icon-ghost ${
+              className={`fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm ${
                 contextMenuOpen || isEditing ? 'bg-[var(--fp-card-subtle)]' : ''
               }`}
               style={{ color: contextMenuOpen || isEditing ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}

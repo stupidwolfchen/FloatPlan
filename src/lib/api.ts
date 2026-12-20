@@ -42,7 +42,6 @@ export const DEFAULT_SETTINGS: Settings = {
     },
   ],
   shortcutQuickCapture: 'Alt+Space',
-  shortcutClickThrough: 'Alt+L',
   shortcutToggleMode: 'Alt+M',
   remindersMuted: false,
   remindersMutedUntil: null,
@@ -1033,13 +1032,6 @@ const rawApi = {
     }
   },
 
-  async setClickThrough(enabled: boolean): Promise<boolean> {
-    if (isTauriEnv()) {
-      return invokeTauri<boolean>('set_click_through', { enabled });
-    }
-    return enabled;
-  },
-
   async resetPanelSize(): Promise<Settings> {
     if (isTauriEnv()) {
       return invokeTauri<Settings>('reset_panel_size');
@@ -1050,27 +1042,20 @@ const rawApi = {
 
   async updateShortcuts(
     quickCapture: string,
-    clickThrough: string,
     toggleMode: string,
   ): Promise<Settings> {
     if (isTauriEnv()) {
       return invokeTauri<Settings>('update_shortcuts', {
         quickCapture,
-        clickThrough,
         toggleMode,
       });
     }
-    if (
-      quickCapture === clickThrough ||
-      quickCapture === toggleMode ||
-      clickThrough === toggleMode
-    ) {
-      throw new Error('3 个全局快捷键不能重复');
+    if (quickCapture === toggleMode) {
+      throw new Error('2 个全局快捷键不能重复');
     }
     const next: Settings = {
       ...loadDevSettings(),
       shortcutQuickCapture: quickCapture,
-      shortcutClickThrough: clickThrough,
       shortcutToggleMode: toggleMode,
     };
     return saveDevSettings(next);

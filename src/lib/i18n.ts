@@ -46,8 +46,6 @@ export function getMessages(locale: ResolvedLocale) {
       sortSmart: isEn ? 'Smart' : '智能',
       sortManual: isEn ? 'Manual' : '手动',
       sortTitle: isEn ? 'Switch sort mode' : '切换排序',
-      clickThroughTitle: (sc: string) =>
-        isEn ? `Click-through (${sc})` : `鼠标穿透 (${sc})`,
       muteTitleMuted: isEn ? 'Reminders muted' : '已静音',
       muteTitleActive: isEn ? 'Mute reminders' : '静音提醒',
       mute1h: isEn ? '1h' : '静音 1h',
@@ -58,8 +56,6 @@ export function getMessages(locale: ResolvedLocale) {
       settingsTitle: isEn ? 'Settings' : '设置',
       collapseCapsule: isEn ? 'Dock' : '胶囊',
       collapseCapsuleTitle: isEn ? 'Collapse to Capsule' : '收起为胶囊',
-      clickThroughPrefix: isEn ? 'Click-through lock active. Press ' : '已开启鼠标穿透锁定，按 ',
-      clickThroughSuffix: isEn ? ' or tray menu to unlock.' : ' 或托盘菜单解除',
 
       periodicLabel: (min: number) =>
         isEn ? `Periodic · Every ${min}m` : `定期提醒 · 每 ${min} 分钟`,
@@ -371,10 +367,10 @@ export function getMessages(locale: ResolvedLocale) {
         : '含时间胶囊、极速录入与独立提醒浮窗',
       panelSizeLabel: isEn ? 'Main Panel Size' : '主面板尺寸',
       panelSizeHint: isEn ? 'Drag window edges to resize and remember' : '拖拽边缘可自由调整并记忆',
-      resetSizeBtn: isEn ? 'Reset 460×680' : '恢复 460×680',
+      resetSizeBtn: isEn ? 'Reset 520×660' : '恢复 520×660',
       resetSizeNotice: isEn
-        ? 'Restored default window size (460×680)'
-        : '已恢复默认窗口尺寸 (460×680)',
+        ? 'Restored default window size (520×660)'
+        : '已恢复默认窗口尺寸 (520×660)',
 
       remindersStatusTitle: isEn ? 'Alerts & DND' : '提醒与免打扰',
       mutedForever: isEn ? 'Muted' : '持续屏蔽',
@@ -407,7 +403,6 @@ export function getMessages(locale: ResolvedLocale) {
       resetShortcutsBtn: isEn ? 'Defaults' : '恢复默认',
       shortcutLabels: {
         quickCapture: isEn ? 'Quick Capture' : '极速录入浮窗',
-        clickThrough: isEn ? 'Click-Through Lock' : '鼠标穿透锁定',
         toggleMode: isEn ? 'Panel / Capsule' : '切换面板 / 胶囊',
       },
       pressShortcutPrompt: isEn ? 'Press keys...' : '请按下组合键...',

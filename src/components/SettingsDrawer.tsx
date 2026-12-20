@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Bell,
@@ -16,17 +16,14 @@ import {
   Layers,
   Minus,
   MonitorOff,
-  MousePointerClick,
   Plus,
   RefreshCw,
   RotateCcw,
-  Search,
   Sliders,
   Sparkles,
   Terminal,
   Trash2,
   Upload,
-  X,
 } from 'lucide-react';
 import { BUILD_INFO } from '../lib/buildInfo';
 import { getPlatformCapabilities } from '../lib/platform';
@@ -50,6 +47,8 @@ import { CompactTimeSelect } from './TimeRangePicker';
 import {
   loadAppearancePrefs,
   resetAppearancePrefs,
+  resolveActivePetVariant,
+  resolvePetCustomName,
   saveAppearancePrefs,
   subscribeAppearance,
 } from '../lib/appearance';
@@ -64,8 +63,6 @@ interface SettingsDrawerProps {
   backupStatus: BackupStatus;
   logicalToday: string;
   locale: ResolvedLocale;
-  clickThrough?: boolean;
-  onToggleClickThrough?: () => void;
   presentationDnd?: boolean;
   onTogglePresentationDnd?: () => void;
   onSaveSettings: (next: Settings) => Promise<void>;
@@ -81,20 +78,8 @@ interface SettingsDrawerProps {
   initialSectionNonce?: number;
 }
 
-type SettingsTab = 'appearance' | 'capsule' | 'reminders_ai' | 'general';
-type ShortcutSlot = 'quickCapture' | 'clickThrough' | 'toggleMode';
-
-interface SettingSearchEntry {
-  id: string;
-  tab: SettingsTab;
-  anchor: string;
-  titleZh: string;
-  titleEn: string;
-  descZh: string;
-  descEn: string;
-  keywords: string;
-  expand?: 'aiAdvanced' | 'batchImport';
-}
+type SettingsPage = 'home' | 'appearance' | 'pet' | 'capsule' | 'reminders' | 'ai' | 'general';
+type ShortcutSlot = 'quickCapture' | 'toggleMode';
 
 const IS_MAC_PLATFORM =
   typeof navigator !== 'undefined' &&
@@ -105,214 +90,9 @@ const CAPSULE_SIZE_OPTIONS: Array<{
   label: string;
   hint: string;
 }> = [
-  { value: 'compact', label: 'compact', hint: '260×30' },
-  { value: 'standard', label: 'standard', hint: '320×34' },
-  { value: 'large', label: 'large', hint: '380×40' },
-];
-
-const SETTING_SEARCH_INDEX: SettingSearchEntry[] = [
-  {
-    id: 'theme',
-    tab: 'appearance',
-    anchor: 'sec-theme',
-    titleZh: '主题配色与跟随系统',
-    titleEn: 'Theme & System Appearance',
-    descZh: '切换浅色、深色或跟随系统主题',
-    descEn: 'Switch light, dark, or follow system theme',
-    keywords: '主题 配色 深色 浅色 跟随系统 theme dark light system appearance',
-  },
-  {
-    id: 'font',
-    tab: 'appearance',
-    anchor: 'sec-theme',
-    titleZh: '全局字体',
-    titleEn: 'Global Typography',
-    descZh: '选择推荐字体预设或本机系统字体',
-    descEn: 'Pick recommended font presets or local system fonts',
-    keywords: '字体 排版 衬线 等宽 font typography serif mono',
-  },
-  {
-    id: 'pet',
-    tab: 'appearance',
-    anchor: 'sec-pet',
-    titleZh: '桌面陪伴萌宠（选择 / 关闭 / 大小 / 配饰）',
-    titleEn: 'Desktop Companion Pet (Choice / Size / Accessories)',
-    descZh: '切换澜仔/团子/阿獭、按时段轮换、3档大小、昵称与涟漪配饰',
-    descEn: 'Switch Dew/Mochi/Pip, time auto-shift, 3 sizes, nickname, and ripple accessories',
-    keywords: '萌宠 宠物 陪伴 澜仔 团子 阿獭 大小 关闭 轮换 配饰 涟漪 活跃度 安静 气泡 勿扰 探头 边框散步 小动作 pet companion dew mochi otter size accessory quiet bubble dnd corner peek',
-  },
-  {
-    id: 'reduce-motion',
-    tab: 'appearance',
-    anchor: 'sec-motion',
-    titleZh: '减少动效（减弱界面与萌宠动画）',
-    titleEn: 'Reduce Motion (Calm UI & Pet Animations)',
-    descZh: '关闭萌宠呼吸、弹跳与窗口过渡动画，适合专注防分心与低功耗',
-    descEn: 'Disable pet bounce, float, and transition animations for calm focus',
-    keywords: '减少动效 动效 动画 减弱动态效果 静止 reduce motion animation pet calm',
-  },
-  {
-    id: 'opacity',
-    tab: 'appearance',
-    anchor: 'sec-window',
-    titleZh: '窗口与通透度',
-    titleEn: 'Window & Opacity',
-    descZh: '调节主面板与时间胶囊透明度、重置默认面板尺寸',
-    descEn: 'Adjust panel & capsule opacity and reset default window size',
-    keywords: '透明度 通透度 面板尺寸 窗口 opacity window size reset',
-  },
-  {
-    id: 'capsule-size',
-    tab: 'capsule',
-    anchor: 'sec-capsule-size',
-    titleZh: '胶囊尺寸与多任务轮播',
-    titleEn: 'Capsule Size & Auto-Carousel',
-    descZh: '切换紧凑/标准/宽大尺寸、多任务轮播及全屏显示',
-    descEn: 'Adjust capsule size, multi-task carousel, and fullscreen visibility',
-    keywords: '胶囊 尺寸 预览 轮播 全屏置顶 时间轴 勿扰 结界 capsule size preview carousel fullscreen timeline dnd',
-  },
-  {
-    id: 'capsule-timeline-dnd',
-    tab: 'capsule',
-    anchor: 'sec-capsule-timeline-dnd',
-    titleZh: '时间轴底边与勿扰结界',
-    titleEn: 'Timeline Edge & DND Barrier',
-    descZh: '底边显示今日时间轴与迷你日程；勿扰时缩为 9px 细灯条，可选全屏自动勿扰',
-    descEn: 'Day timeline rail with mini schedule; 9px light bar during DND with optional auto-fullscreen',
-    keywords: '时间轴 日程 勿扰 结界 灯条 全屏 自动 timeline schedule dnd barrier light bar fullscreen',
-  },
-  {
-    id: 'click-through',
-    tab: 'capsule',
-    anchor: 'sec-click-through',
-    titleZh: '鼠标穿透',
-    titleEn: 'Mouse Click-Through',
-    descZh: '直接开关窗口鼠标穿透（与顶栏按钮、Alt+L 同步）',
-    descEn: 'Toggle window click-through directly (synced with header & Alt+L)',
-    keywords: '鼠标穿透 穿透 锁定 click-through lock alt+l',
-  },
-  {
-    id: 'edge-hide',
-    tab: 'capsule',
-    anchor: 'sec-edge-hide',
-    titleZh: '贴边自动隐藏与定时轻探',
-    titleEn: 'Edge Auto-Hide & Periodic Peek',
-    descZh: '拖拽胶囊贴边自动隐藏，定时轻探 5 秒不抢焦点',
-    descEn: 'Dock capsule to screen edge and peek softly for 5s without focus steal',
-    keywords: '贴边 自动隐藏 轻探 间隔 edge hide peek dock',
-  },
-  {
-    id: 'sound-dnd',
-    tab: 'reminders_ai',
-    anchor: 'sec-alert-persistent',
-    titleZh: '提示音与投屏免打扰',
-    titleEn: 'Alert Sound & Presentation DND',
-    descZh: '开关提醒提示音、投屏免打扰（与顶栏同步）及弹窗预览',
-    descEn: 'Toggle alert sounds, presentation DND (synced with header), and previews',
-    keywords: '提示音 声音 投屏 免打扰 预览 sound audio presentation dnd mute',
-  },
-  {
-    id: 'temp-mute',
-    tab: 'reminders_ai',
-    anchor: 'sec-temp-mute',
-    titleZh: '临时静音（1h / 2h / 今日 / 持续）',
-    titleEn: 'Temporary Mute (1h / 2h / Today / Always)',
-    descZh: '临时静默所有提醒，与顶栏氛围面板同状态同步倒计时',
-    descEn: 'Temporarily silence alerts with live countdown synced with header',
-    keywords: '临时静音 静音 屏蔽 免打扰 1小时 2小时 今日 持续 mute quiet dnd',
-  },
-  {
-    id: 'periodic',
-    tab: 'reminders_ai',
-    anchor: 'sec-periodic',
-    titleZh: '定期休息提醒',
-    titleEn: 'Periodic Break Rules',
-    descZh: '自定义久坐提醒间隔、生效时段、工作日与午休免打扰时段',
-    descEn: 'Customize break intervals, active hours, weekdays, and quiet hours',
-    keywords: '定期 休息 久坐 提醒 午休 periodic break rest quiet hours',
-  },
-  {
-    id: 'ai-master',
-    tab: 'reminders_ai',
-    anchor: 'sec-ai-master',
-    titleZh: 'AI 小队监工（协作监听）',
-    titleEn: 'AI Squad Monitor (Collab Watch)',
-    descZh: '开启或关闭 AI 协作监听与 6 项降噪联动规则',
-    descEn: 'Toggle AI collaboration monitoring and 6 anti-noise rules',
-    keywords: 'ai 小队 监工 协作 监听 降噪 squad monitor agent claude cursor codex',
-  },
-  {
-    id: 'ai-advanced',
-    tab: 'reminders_ai',
-    anchor: 'sec-ai-advanced',
-    titleZh: 'AI 高级配置（MCP / HTTP / CLI / Token）',
-    titleEn: 'AI Advanced (MCP / HTTP / CLI / Token)',
-    descZh: '本机 MCP 工具探测、IDE 一键配置、Token 与 curl 接口示例',
-    descEn: 'Local MCP tool detection, IDE config, API token, and curl examples',
-    keywords: 'mcp token cli curl http 接口 端口 高级 api port',
-    expand: 'aiAdvanced',
-  },
-  {
-    id: 'language',
-    tab: 'general',
-    anchor: 'sec-general-prefs',
-    titleZh: '界面语言 / 跨日结转 / 开机自启 / 子任务联动',
-    titleEn: 'Language / Rollover / Autostart / Subtasks',
-    descZh: '切换语言（默认自动）、凌晨结转时间、开机自启与子任务自动完成',
-    descEn: 'Language (auto default), day rollover hour, autostart, and subtask completion',
-    keywords: '语言 中文 英文 自动 结转 跨日 开机自启 子任务 language auto rollover autostart subtask',
-  },
-  {
-    id: 'quick-capture-assist',
-    tab: 'general',
-    anchor: 'sec-capture-assist',
-    titleZh: '快速录入辅助（落位预览 / 消歧 / 空档建议）',
-    titleEn: 'Quick Capture Assist (Preview / Disambiguation / Load)',
-    descZh: '实时复述解析结果与提交撤销、含糊时段消歧芯片、冲突检测与负荷空档建议',
-    descEn: 'Live placement summary with undo, fuzzy time chips, and conflict/load slot suggestions',
-    keywords: '录入 落位 预览 消歧 冲突 负荷 空档 capture preview disambiguation conflict slot load',
-  },
-  {
-    id: 'shortcuts',
-    tab: 'general',
-    anchor: 'sec-shortcuts',
-    titleZh: '全局快捷键',
-    titleEn: 'Global Shortcuts',
-    descZh: '自定义快速记录、鼠标穿透、胶囊切换快捷键',
-    descEn: 'Customize quick capture, click-through, and capsule toggle shortcuts',
-    keywords: '快捷键 全局 热键 alt+space alt+l alt+m shortcut hotkey',
-  },
-  {
-    id: 'export-backup',
-    tab: 'general',
-    anchor: 'sec-data-backup',
-    titleZh: '导出与数据备份（Markdown / JSON）',
-    titleEn: 'Export & Data Backup (Markdown / JSON)',
-    descZh: '导出 Markdown 或 JSON、导入备份文件、查看本地 SQLite 状态',
-    descEn: 'Export Markdown/JSON, import backup files, and check SQLite health',
-    keywords: '导出 导入 备份 markdown json sqlite 数据 export import backup data',
-  },
-  {
-    id: 'batch-import',
-    tab: 'general',
-    anchor: 'sec-batch-import',
-    titleZh: '批量粘贴导入',
-    titleEn: 'Batch Paste Import',
-    descZh: '从 Microsoft To Do、备忘录、Markdown 或 CSV 批量导入任务',
-    descEn: 'Bulk import tasks from To Do, notes, Markdown checklists, or CSV',
-    keywords: '批量 粘贴 导入 迁移 csv todo markdown batch paste import migrate',
-    expand: 'batchImport',
-  },
-  {
-    id: 'reset-all',
-    tab: 'general',
-    anchor: 'sec-reset-all',
-    titleZh: '恢复全部默认设置',
-    titleEn: 'Reset All Settings to Defaults',
-    descZh: '将外观、胶囊、提醒、快捷键与通用偏好恢复为出厂默认值',
-    descEn: 'Restore appearance, capsule, alert, shortcut, and general defaults',
-    keywords: '恢复默认 重置 出厂设置 reset default restore',
-  },
+  { value: 'compact', label: 'compact', hint: '268×34' },
+  { value: 'standard', label: 'standard', hint: '332×40' },
+  { value: 'large', label: 'large', hint: '392×46' },
 ];
 
 const GlassToggle: React.FC<{
@@ -385,8 +165,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   backupStatus,
   logicalToday,
   locale,
-  clickThrough = false,
-  onToggleClickThrough,
   presentationDnd = false,
   onTogglePresentationDnd,
   onSaveSettings,
@@ -417,40 +195,34 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       {isZh ? '桌面端效果' : 'Desktop Only'}
     </span>
   ) : null;
-  const [activeTab, setActiveTab] = useState<SettingsTab>(() =>
+  const [activePage, setActivePage] = useState<SettingsPage>(() =>
     initialSection === 'batchImport'
       ? 'general'
       : initialSection === 'ai'
-        ? 'reminders_ai'
-        : 'appearance',
+        ? 'ai'
+        : initialSection === 'pet'
+          ? 'pet'
+          : 'home',
   );
 
   useEffect(() => {
     if (!initialSection) return;
-    let targetTab: SettingsTab = 'appearance';
-    let targetAnchor = 'sec-pet';
     if (initialSection === 'ai') {
-      targetTab = 'reminders_ai';
-      targetAnchor = 'sec-ai-master';
+      setActivePage('ai');
     } else if (initialSection === 'batchImport') {
-      targetTab = 'general';
-      targetAnchor = 'sec-batch-import';
+      setActivePage('general');
       setBatchImportOpen(true);
+    } else if (initialSection === 'pet') {
+      setActivePage('pet');
     }
-    setActiveTab(targetTab);
-    const t = window.setTimeout(() => {
-      const el = document.querySelector(`[data-setting-id="${targetAnchor}"]`);
-      if (el && typeof el.scrollIntoView === 'function') {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }, 80);
-    return () => window.clearTimeout(t);
   }, [initialSection, initialSectionNonce]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [highlightedAnchor, setHighlightedAnchor] = useState<string | null>(null);
+
   const contentScrollRef = useRef<HTMLDivElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const highlightTimerRef = useRef<number | null>(null);
+  const [capsuleAdvancedOpen, setCapsuleAdvancedOpen] = useState(false);
+  const [reminderAdvancedOpen, setReminderAdvancedOpen] = useState(false);
+  const [captureAssistOpen, setCaptureAssistOpen] = useState(false);
+  const [dataBackupOpen, setDataBackupOpen] = useState(false);
+  const [appearancePrefsSnap, setAppearancePrefsSnap] = useState(() => loadAppearancePrefs());
 
   const [notice, setNotice] = useState<string | null>(null);
   const [capsulePreviewStatus, setCapsulePreviewStatus] = useState<'size' | 'edge_peek' | null>(
@@ -508,15 +280,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [captureConflictLoadSuggest, setCaptureConflictLoadSuggest] = useState<boolean>(
     () => loadAppearancePrefs().captureConflictLoadSuggest !== false,
   );
-  const [enableClickThroughLock, setEnableClickThroughLock] = useState<boolean>(
-    () => loadAppearancePrefs().enableClickThroughLock,
-  );
   const [reduceMotion, setReduceMotion] = useState<boolean>(
     () => Boolean(loadAppearancePrefs().reduceMotion),
   );
 
   useEffect(() => {
     return subscribeAppearance((prefs) => {
+      setAppearancePrefsSnap(prefs);
       setCapsuleAutoCarousel(prefs.capsuleAutoCarousel !== false);
       setCapsuleTimelineEnabled(prefs.capsuleTimelineEnabled !== false);
       setCapsuleDndBarrierEnabled(prefs.capsuleDndBarrierEnabled !== false);
@@ -524,27 +294,27 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       setCapturePlacementPreview(prefs.capturePlacementPreview !== false);
       setCaptureDisambiguation(prefs.captureDisambiguation !== false);
       setCaptureConflictLoadSuggest(prefs.captureConflictLoadSuggest !== false);
-      setEnableClickThroughLock(Boolean(prefs.enableClickThroughLock));
       setReduceMotion(Boolean(prefs.reduceMotion));
     });
   }, []);
 
-  // Keep mute remaining countdown live while on Reminders & AI tab
+  // Reset scroll on page switch & keep mute remaining countdown live while on Reminders page
   useEffect(() => {
-    if (activeTab !== 'reminders_ai') return;
+    if (contentScrollRef.current) contentScrollRef.current.scrollTop = 0;
+    if (activePage !== 'reminders') return;
     setNowTick(Date.now());
     const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
     return () => window.clearInterval(id);
-  }, [activeTab]);
+  }, [activePage]);
 
-  // Esc closes SettingsDrawer when not embedded (otherwise only clears active search)
+  // Esc navigates back to settings home first, then closes SettingsDrawer if not embedded
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (recordingSlot) return;
-      if (searchQuery.trim()) {
+      if (activePage !== 'home') {
         e.preventDefault();
-        setSearchQuery('');
+        setActivePage('home');
         return;
       }
       if (embedded || !onClose) return;
@@ -553,7 +323,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
-  }, [recordingSlot, searchQuery, onClose, embedded]);
+  }, [recordingSlot, activePage, onClose, embedded]);
 
   const triggerRealCapsulePreview = (kind: 'size' | 'edge_peek', overrideSize?: CapsuleSize) => {
     const targetSize = overrideSize ?? settings.capsuleSize;
@@ -613,52 +383,17 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         reminderPreviewStatusTimerRef.current = null;
         void api.hideReminderPopup();
       }
-      if (highlightTimerRef.current) {
-        window.clearTimeout(highlightTimerRef.current);
-        highlightTimerRef.current = null;
-      }
       void api.hideCapsulePreview();
     };
   }, []);
 
-  const tabs: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
-    { id: 'appearance', label: isZh ? '外观' : 'Theme', icon: <Sparkles className="w-3 h-3" /> },
-    { id: 'capsule', label: isZh ? '胶囊' : 'Capsule', icon: <Layers className="w-3 h-3" /> },
-    { id: 'reminders_ai', label: isZh ? '提醒与AI' : 'Alerts & AI', icon: <Bell className="w-3 h-3" /> },
-    { id: 'general', label: isZh ? '通用' : 'General', icon: <Sliders className="w-3 h-3" /> },
-  ];
-
-  const tabLabelMap: Record<SettingsTab, string> = {
-    appearance: isZh ? '外观' : 'Theme',
-    capsule: isZh ? '胶囊' : 'Capsule',
-    reminders_ai: isZh ? '提醒与 AI' : 'Alerts & AI',
+  const pageTitleMap: Record<Exclude<SettingsPage, 'home'>, string> = {
+    appearance: isZh ? '外观与主题' : 'Appearance',
+    pet: isZh ? '陪伴萌宠' : 'Companion Pet',
+    capsule: isZh ? '胶囊与窗口' : 'Capsule & Window',
+    reminders: isZh ? '提醒与勿扰' : 'Alerts & DND',
+    ai: isZh ? 'AI 协作小队' : 'AI Squad',
     general: isZh ? '通用与数据' : 'General & Data',
-  };
-
-  const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
-    const tokens = q.split(/\s+/).filter(Boolean);
-    return SETTING_SEARCH_INDEX.filter((item) => {
-      const hay = `${item.titleZh} ${item.titleEn} ${item.descZh} ${item.descEn} ${item.keywords}`.toLowerCase();
-      return tokens.every((tk) => hay.includes(tk));
-    });
-  }, [searchQuery]);
-
-  const jumpToSearchResult = (entry: SettingSearchEntry) => {
-    setActiveTab(entry.tab);
-    if (entry.expand === 'aiAdvanced') setAiAdvancedOpen(true);
-    if (entry.expand === 'batchImport') setBatchImportOpen(true);
-    setSearchQuery('');
-    setHighlightedAnchor(entry.anchor);
-    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
-    highlightTimerRef.current = window.setTimeout(() => setHighlightedAnchor(null), 2200);
-    window.requestAnimationFrame(() => {
-      const el = contentScrollRef.current?.querySelector<HTMLElement>(
-        `[data-setting-id="${entry.anchor}"]`,
-      );
-      el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    });
   };
 
   const updateField = <K extends keyof Settings>(key: K, value: Settings[K]) => {
@@ -694,12 +429,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
       const qc =
         recordingSlot === 'quickCapture' ? nextShortcut : settings.shortcutQuickCapture;
-      const ct =
-        recordingSlot === 'clickThrough' ? nextShortcut : settings.shortcutClickThrough;
       const tm = recordingSlot === 'toggleMode' ? nextShortcut : settings.shortcutToggleMode;
 
       try {
-        const updated = await api.updateShortcuts(qc, ct, tm);
+        const updated = await api.updateShortcuts(qc, tm);
         await onSaveSettings(updated);
         setShortcutFeedback({
           ok: true,
@@ -723,7 +456,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     try {
       const updated = await api.updateShortcuts(
         DEFAULT_SHORTCUTS.quickCapture,
-        DEFAULT_SHORTCUTS.clickThrough,
         DEFAULT_SHORTCUTS.toggleMode,
       );
       await onSaveSettings(updated);
@@ -749,7 +481,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       try {
         await api.updateShortcuts(
           DEFAULT_SHORTCUTS.quickCapture,
-          DEFAULT_SHORTCUTS.clickThrough,
           DEFAULT_SHORTCUTS.toggleMode,
         );
       } catch {
@@ -844,7 +575,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   }, []);
 
   useEffect(() => {
-    if (activeTab !== 'reminders_ai') return;
+    if (activePage !== 'ai') return;
     let cancelled = false;
     api
       .getAiIntegrationInfo()
@@ -864,7 +595,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeTab, settings.aiApiEnabled, settings.aiApiPort, settings.aiApiToken, s.aiLoadError]);
+  }, [activePage, settings.aiApiEnabled, settings.aiApiPort, settings.aiApiToken, s.aiLoadError]);
 
   const handleCopyAiSnippet = async (
     key: 'token' | 'mcp' | 'mcp-cli' | 'curl',
@@ -1012,7 +743,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
   const shortcutItems: Array<{ slot: ShortcutSlot; label: string; value: string }> = [
     { slot: 'quickCapture', label: s.shortcutLabels.quickCapture, value: settings.shortcutQuickCapture },
-    { slot: 'clickThrough', label: s.shortcutLabels.clickThrough, value: settings.shortcutClickThrough },
     { slot: 'toggleMode', label: s.shortcutLabels.toggleMode, value: settings.shortcutToggleMode },
   ];
 
@@ -1026,39 +756,200 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const aiPort = aiInfo?.port ?? settings.aiApiPort;
   const effectiveToken = aiInfo?.token ?? settings.aiApiToken;
 
-  const sectionHighlightClass = (anchor: string) =>
-    highlightedAnchor === anchor
-      ? 'ring-2 ring-[var(--fp-focus-ring)] ring-offset-1 ring-offset-transparent transition-shadow'
-      : '';
+  const petActiveVariant = resolveActivePetVariant(appearancePrefsSnap);
+  const petVariantLabelMap = {
+    dewdrop: isZh ? '澜仔' : 'Dew',
+    cat: isZh ? '团子' : 'Mochi',
+    otter: isZh ? '阿獭' : 'Pip',
+  };
+  const petSummary =
+    appearancePrefsSnap.petMode === 'off'
+      ? isZh
+        ? '已关闭'
+        : 'Off'
+      : `${resolvePetCustomName(appearancePrefsSnap, petActiveVariant) || petVariantLabelMap[petActiveVariant]} · ${
+          (appearancePrefsSnap.petActivity ?? 'lively') === 'quiet'
+            ? isZh
+              ? '安静'
+              : 'Calm'
+            : (appearancePrefsSnap.petActivity ?? 'lively') === 'roam'
+              ? isZh
+                ? '漫游'
+                : 'Roam'
+              : isZh
+                ? '散步'
+                : 'Patrol'
+        }`;
+  const themeModeSummary =
+    appearancePrefsSnap.mode === 'system'
+      ? isZh
+        ? '跟随系统'
+        : 'System'
+      : appearancePrefsSnap.mode === 'dark'
+        ? isZh
+          ? '深色'
+          : 'Dark'
+        : isZh
+          ? '浅色'
+          : 'Light';
+  const capsuleSizeShort =
+    settings.capsuleSize === 'compact'
+      ? isZh
+        ? '紧凑'
+        : 'Compact'
+      : settings.capsuleSize === 'large'
+        ? isZh
+          ? '宽大'
+          : 'Large'
+        : isZh
+          ? '标准'
+          : 'Standard';
+  const activeRuleCount = settings.periodicReminders.filter((r) => r.enabled).length;
+  const homeEntries: Array<{
+    id: Exclude<SettingsPage, 'home'>;
+    icon: React.ReactNode;
+    iconBg: string;
+    iconColor: string;
+    title: string;
+    summary: string;
+  }> = [
+    {
+      id: 'appearance',
+      icon: <Sparkles className="w-4 h-4" />,
+      iconBg: 'var(--fp-accent-soft)',
+      iconColor: 'var(--fp-accent)',
+      title: pageTitleMap.appearance,
+      summary: `${themeModeSummary} · ${Math.round(settings.opacity * 100)}%`,
+    },
+    {
+      id: 'pet',
+      icon: <Sparkles className="w-4 h-4" />,
+      iconBg: 'var(--fp-emerald-soft)',
+      iconColor: 'var(--fp-emerald)',
+      title: pageTitleMap.pet,
+      summary: petSummary,
+    },
+    {
+      id: 'capsule',
+      icon: <Layers className="w-4 h-4" />,
+      iconBg: 'var(--fp-accent-soft)',
+      iconColor: 'var(--fp-accent)',
+      title: pageTitleMap.capsule,
+      summary: `${capsuleSizeShort}${settings.capsuleAutoHide !== false ? (isZh ? ' · 自动贴边' : ' · Auto-hide') : ''}`,
+    },
+    {
+      id: 'reminders',
+      icon: <Bell className="w-4 h-4" />,
+      iconBg: 'var(--fp-amber-soft)',
+      iconColor: 'var(--fp-amber)',
+      title: pageTitleMap.reminders,
+      summary: muteInfo.active
+        ? muteInfo.label
+        : isZh
+          ? `${activeRuleCount} 条周期提醒`
+          : `${activeRuleCount} rules`,
+    },
+    {
+      id: 'ai',
+      icon: <Cpu className="w-4 h-4" />,
+      iconBg: 'var(--fp-card-subtle)',
+      iconColor: 'var(--fp-text-2)',
+      title: pageTitleMap.ai,
+      summary: settings.aiApiEnabled ? (isZh ? '已开启' : 'On') : isZh ? '已关闭' : 'Off',
+    },
+    {
+      id: 'general',
+      icon: <Sliders className="w-4 h-4" />,
+      iconBg: 'var(--fp-card-subtle)',
+      iconColor: 'var(--fp-text-2)',
+      title: pageTitleMap.general,
+      summary: `${
+        settings.language === 'en' ? 'English' : settings.language === 'zh-CN' ? '中文' : isZh ? '自动' : 'Auto'
+      }${settings.autostartEnabled ? (isZh ? ' · 自启' : ' · Autostart') : ''}`,
+    },
+  ];
 
   return (
     <div className="flex-1 flex flex-col min-h-0 fp-surface-enter">
-      {/* Header + Search + 4-Tab Bar */}
-      <div className="space-y-2 pb-2.5 border-b border-[var(--fp-border)] shrink-0">
-        {!embedded && (
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              {onClose && (
+      {/* Drill-down Header */}
+      {activePage !== 'home' ? (
+        <div className="pb-2.5 border-b border-[var(--fp-border)] shrink-0 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActivePage('home')}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium text-[var(--fp-accent)] hover:bg-[var(--fp-accent-soft)] transition-colors shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>{s.title}</span>
+          </button>
+          <span className="text-[13px] font-semibold text-[var(--fp-text)] truncate">
+            {pageTitleMap[activePage]}
+          </span>
+        </div>
+      ) : !embedded ? (
+        <div className="pb-2.5 border-b border-[var(--fp-border)] shrink-0 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-lg hover:bg-[var(--fp-card-subtle)] text-[var(--fp-text)] transition-colors shrink-0"
+                title={`${s.backTitle} (Esc)`}
+                aria-label={s.backTitle}
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            )}
+            <h2 className="font-display text-sm font-semibold text-[var(--fp-text)] shrink-0">
+              {s.title}
+            </h2>
+          </div>
+          <span className="text-[10.5px] font-mono text-[var(--fp-text-3)] shrink-0">
+            {backupStatus.dbOk ? s.dbOk : s.dbErr}
+          </span>
+        </div>
+      ) : null}
+
+      {/* Home List OR Active Sub-page */}
+      <div
+        ref={contentScrollRef}
+        className="flex-1 overflow-y-auto fp-scroll fp-scroll-shadow py-2.5 space-y-2.5 pr-1 text-[12.5px]"
+      >
+        {activePage === 'home' ? (
+          <div className="space-y-3">
+            <div className="rounded-2xl border border-[var(--fp-border)] bg-[var(--fp-card)] overflow-hidden divide-y divide-[var(--fp-border)]">
+              {homeEntries.map((item) => (
                 <button
+                  key={item.id}
                   type="button"
-                  onClick={onClose}
-                  className="p-1.5 rounded-lg hover:bg-[var(--fp-card-subtle)] text-[var(--fp-text)] transition-colors shrink-0"
-                  title={`${s.backTitle} (Esc)`}
-                  aria-label={s.backTitle}
+                  onClick={() => setActivePage(item.id)}
+                  className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
                 >
-                  <ArrowLeft className="w-4 h-4" />
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: item.iconBg, color: item.iconColor }}
+                    >
+                      {item.icon}
+                    </span>
+                    <span className="text-[13px] font-medium text-[var(--fp-text)] truncate">
+                      {item.title}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] text-[var(--fp-text-3)] max-w-[130px] truncate">
+                      {item.summary}
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                  </div>
                 </button>
-              )}
-              <h2 className="font-display text-sm font-semibold text-[var(--fp-text)] shrink-0">
-                {s.title}
-              </h2>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between px-1.5 text-[11px] text-[var(--fp-text-3)]">
               <span
-                className="rounded-md px-1.5 py-0.5 font-mono text-[10px] font-medium shrink-0"
-                style={{
-                  backgroundColor: 'var(--fp-card-subtle)',
-                  border: '1px solid var(--fp-border)',
-                  color: 'var(--fp-text-2)',
-                }}
+                data-testid="settings-build-info"
+                className="font-mono"
               >
                 {BUILD_INFO.label}
               </span>
@@ -1069,157 +960,26 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     onClose?.();
                     onOpenQuickGuide();
                   }}
-                  className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-85 shrink-0"
-                  style={{
-                    backgroundColor: 'var(--fp-accent-soft)',
-                    color: 'var(--fp-accent)',
-                  }}
+                  className="text-[11px] font-medium hover:underline"
+                  style={{ color: 'var(--fp-accent)' }}
                 >
-                  {isZh ? '30 秒速查卡' : 'Quick Guide'}
+                  {isZh ? '使用引导' : 'Quick Guide'}
                 </button>
               )}
             </div>
-            <span className="text-[10.5px] font-mono text-[var(--fp-text-3)] shrink-0">
-              {backupStatus.dbOk ? s.dbOk : s.dbErr}
-            </span>
-          </div>
-        )}
-
-        {/* Settings Search */}
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-[var(--fp-text-3)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            ref={searchInputRef}
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={
-              isZh
-                ? '搜索设置：穿透、导出、免打扰、AI、快捷键…'
-                : 'Search settings: click-through, export, DND, AI…'
-            }
-            aria-label={isZh ? '搜索设置项' : 'Search settings'}
-            className="w-full rounded-xl border border-[var(--fp-border-strong)] bg-[var(--fp-input-bg)] pl-8 pr-7 py-1.5 text-[12px] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:border-[var(--fp-accent-border)] focus:outline-none"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                searchInputRef.current?.focus();
-              }}
-              aria-label={isZh ? '清空搜索' : 'Clear search'}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-[var(--fp-text-3)] hover:text-[var(--fp-text)]"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          )}
-        </div>
-
-        {/* 4-Tab Bar */}
-        <div
-          role="tablist"
-          aria-label={s.title}
-          className="grid grid-cols-4 gap-1 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-1"
-        >
-          {tabs.map((tab, tabIdx) => {
-            const active = activeTab === tab.id && !searchQuery.trim();
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                tabIndex={active || (tabIdx === 0 && Boolean(searchQuery.trim())) ? 0 : -1}
-                onKeyDown={(e) => {
-                  const nextIdx =
-                    e.key === 'ArrowRight'
-                      ? (tabIdx + 1) % tabs.length
-                      : e.key === 'ArrowLeft'
-                        ? (tabIdx - 1 + tabs.length) % tabs.length
-                        : e.key === 'Home'
-                          ? 0
-                          : e.key === 'End'
-                            ? tabs.length - 1
-                            : -1;
-                  if (nextIdx !== -1) {
-                    e.preventDefault();
-                    setSearchQuery('');
-                    setActiveTab(tabs[nextIdx].id);
-                    const tabBtns = e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-                    tabBtns?.[nextIdx]?.focus();
-                  }
-                }}
-                onClick={() => {
-                  setSearchQuery('');
-                  setActiveTab(tab.id);
-                }}
-                className={`inline-flex items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] border border-[var(--fp-accent-border)] shadow-sm'
-                    : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] hover:bg-[var(--fp-card-subtle)] border border-transparent'
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Search Results Overlay OR Tab Content */}
-      <div
-        ref={contentScrollRef}
-        className="flex-1 overflow-y-auto fp-scroll fp-scroll-shadow py-2.5 space-y-2.5 pr-1 text-[12.5px]"
-      >
-        {searchQuery.trim() ? (
-          <div className="space-y-1.5">
-            {searchResults.length === 0 ? (
-              <div className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card)] px-3 py-5 text-center text-[12px] text-[var(--fp-text-3)]">
-                {isZh
-                  ? `未找到与「${searchQuery.trim()}」相关的设置项`
-                  : `No settings matched "${searchQuery.trim()}"`}
-              </div>
-            ) : (
-              searchResults.map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onClick={() => jumpToSearchResult(entry)}
-                  className="w-full text-left rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card)] hover:border-[var(--fp-accent-border)] px-3 py-2.5 transition-colors flex items-center justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[12.5px] font-medium text-[var(--fp-text)]">
-                      {isZh ? entry.titleZh : entry.titleEn}
-                    </div>
-                    <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                      {isZh ? entry.descZh : entry.descEn}
-                    </div>
-                  </div>
-                  <span className="shrink-0 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-1.5 py-0.5 text-[10.5px] text-[var(--fp-text-2)]">
-                    {tabLabelMap[entry.tab]}
-                  </span>
-                </button>
-              ))
-            )}
           </div>
         ) : (
           <>
             {/* 1. 外观：主题、字体、窗口通透度与面板尺寸 */}
-            {activeTab === 'appearance' && (
+            {activePage === 'appearance' && (
               <>
-                <div data-setting-id="sec-theme" className={sectionHighlightClass('sec-theme')}>
+                <div data-setting-id="sec-theme">
                   <ThemeTypographySection locale={locale} />
-                </div>
-
-                <div data-setting-id="sec-pet" className={sectionHighlightClass('sec-pet')}>
-                  <CompanionPetSettingsCard locale={locale} />
                 </div>
 
                 <section
                   data-setting-id="sec-motion"
-                  className={`flex items-center justify-between gap-3 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-motion')}`}
+                  className={`flex items-center justify-between gap-3 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
                 >
                   <div className="min-w-0">
                     <div className="font-medium text-[var(--fp-text)]">
@@ -1243,7 +1003,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
                 <section
                   data-setting-id="sec-window"
-                  className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-window')}`}
+                  className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -1333,12 +1093,18 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </>
             )}
 
-            {/* 2. 胶囊：尺寸预览、轮播、鼠标穿透直接开关、贴边与轻探 */}
-            {activeTab === 'capsule' && (
+            {activePage === 'pet' && (
+              <div data-setting-id="sec-pet">
+                <CompanionPetSettingsCard locale={locale} />
+              </div>
+            )}
+
+            {/* 2. 胶囊：核心选项首屏直出，低频微调收进高级折叠区 */}
+            {activePage === 'capsule' && (
               <>
                 <section
                   data-setting-id="sec-capsule-size"
-                  className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-capsule-size')}`}
+                  className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
                 >
                   <div className="font-medium text-[var(--fp-text)]">
                     {isZh ? '尺寸与轮播' : 'Size & Carousel'}
@@ -1394,14 +1160,60 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       </div>
                     )}
 
+                  </div>
+                </section>
+
+                {/* Edge Auto-Hide core toggle on first screen */}
+                <section
+                  data-setting-id="sec-edge-hide-main"
+                  className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium text-[var(--fp-text)]">
+                      {s.capsuleAutoHideLabel}
+                    </div>
+                    <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                      {s.capsuleAutoHideHint}
+                    </div>
+                  </div>
+                  <GlassToggle
+                    checked={settings.capsuleAutoHide !== false}
+                    ariaLabel={s.capsuleAutoHideLabel}
+                    onChange={(v) => updateField('capsuleAutoHide', v)}
+                  />
+                </section>
+
+                {/* Collapsible Advanced Capsule Options */}
+                <section className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden">
+                  <button
+                    type="button"
+                    aria-expanded={capsuleAdvancedOpen}
+                    onClick={() => setCapsuleAdvancedOpen((o) => !o)}
+                    className="w-full flex items-center justify-between gap-2 p-2.5 text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
+                      {capsuleAdvancedOpen ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                      )}
+                      <span>{isZh ? '高级胶囊选项' : 'Advanced Capsule Options'}</span>
+                    </span>
+                    <span className="text-[10.5px] text-[var(--fp-text-3)] shrink-0">
+                      {isZh ? '轮播 / 时间轴 / 轻探' : 'Carousel / Timeline / Peek'}
+                    </span>
+                  </button>
+                  {capsuleAdvancedOpen && (
+                  <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-2.5">
+                    <div className="space-y-2.5">
                     {/* #40: Inline 1:1 WYSIWYG Live Capsule Preview (syncs live with size, opacity & theme) */}
                     {(() => {
                       const previewDims =
                         settings.capsuleSize === 'compact'
-                          ? { w: 260, h: 30, px: 'px-2.5', text: 'text-[11px]' }
+                          ? { w: 268, h: 34, px: 'px-3', text: 'text-[11.5px]' }
                           : settings.capsuleSize === 'large'
-                            ? { w: 380, h: 40, px: 'px-3.5', text: 'text-[13px]' }
-                            : { w: 320, h: 34, px: 'px-3', text: 'text-[12px]' };
+                            ? { w: 392, h: 46, px: 'px-4', text: 'text-[13.5px]' }
+                            : { w: 332, h: 40, px: 'px-3.5', text: 'text-[12.5px]' };
                       const isLiveTask = Boolean(activePreviewTaskTitle?.trim());
                       const previewTitle = isLiveTask
                         ? activePreviewTaskTitle!.trim()
@@ -1428,22 +1240,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           </div>
                           <div className="flex items-center justify-center py-1 overflow-x-auto">
                             <div
-                              className={`relative overflow-hidden rounded-full glass-capsule ${previewDims.px} flex items-center justify-between gap-2 shrink-0 transition-[width,height] duration-200`}
+                              className={`relative overflow-hidden rounded-[13px] glass-capsule fp-capsule-liquid fp-capsule-aurora fp-capsule-aurora-accent ${previewDims.px} flex items-center justify-between gap-2 shrink-0 transition-[width,height] duration-200`}
                               style={{
                                 width: `min(100%, ${previewDims.w}px)`,
                                 height: `${previewDims.h}px`,
                                 backgroundColor: `rgba(var(--fp-capsule-rgb), ${capsuleOpacity})`,
                                 borderColor: 'var(--fp-accent-border)',
-                                backgroundImage:
-                                  'linear-gradient(96deg, var(--fp-accent-soft) 0%, transparent 60%)',
                               }}
                             >
-                              <div className="flex items-center gap-2 min-w-0 flex-1">
-                                <span className="inline-flex items-end gap-[2px] h-3 shrink-0" aria-hidden="true">
-                                  <span className="fp-eq-bar fp-eq-1" />
-                                  <span className="fp-eq-bar fp-eq-2" />
-                                  <span className="fp-eq-bar fp-eq-3" />
-                                </span>
+                              <div className="relative z-[2] flex items-center gap-2 min-w-0 flex-1">
                                 <span
                                   className={`${previewDims.text} font-medium truncate`}
                                   style={{ color: 'var(--fp-text)' }}
@@ -1452,7 +1257,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                 </span>
                               </div>
                               <span
-                                className="shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium leading-none"
+                                className="relative z-[2] shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium leading-none"
                                 style={{
                                   backgroundColor: isLiveTask ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
                                   color: isLiveTask ? 'var(--fp-accent)' : 'var(--fp-text-2)',
@@ -1484,7 +1289,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         </div>
                       );
                     })()}
-                  </div>
 
                   <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
                     <div className="min-w-0">
@@ -1510,7 +1314,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   {/* #46: Timeline edge & DND barrier */}
                   <div
                     data-setting-id="sec-capsule-timeline-dnd"
-                    className={`pt-2 border-t border-[var(--fp-border)] space-y-2.5 ${sectionHighlightClass('sec-capsule-timeline-dnd')}`}
+                    className={`pt-2 border-t border-[var(--fp-border)] space-y-2.5`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
@@ -1632,63 +1436,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       />
                     </div>
                   )}
-                </section>
-
-                {/* Direct Click-Through Section (#36) */}
-                <section
-                  data-setting-id="sec-click-through"
-                  className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-click-through')}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="inline-flex items-center gap-1.5 font-medium text-[var(--fp-text)]">
-                        <MousePointerClick className="w-3.5 h-3.5 text-[var(--fp-accent)] shrink-0" />
-                        <span>{isZh ? '鼠标穿透' : 'Mouse Click-Through'}</span>
-                        {desktopOnlyBadge}
-                        <kbd className="rounded border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-1 py-0.5 font-mono text-[10px] text-[var(--fp-text-3)]">
-                          {formatShortcutDisplay(settings.shortcutClickThrough)}
-                        </kbd>
-                      </div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {isZh
-                          ? '开启后点击直接穿透窗口操作下层应用，与顶栏按钮和快捷键同状态同步'
-                          : 'Clicks pass through the window to apps beneath; synced with header & shortcut'}
-                      </div>
-                    </div>
-                    <GlassToggle
-                      checked={clickThrough}
-                      disabled={!onToggleClickThrough}
-                      ariaLabel={isZh ? '鼠标穿透开关' : 'Toggle click-through'}
-                      onChange={() => onToggleClickThrough?.()}
-                    />
-                  </div>
-
-                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[var(--fp-text)]">
-                        {isZh ? '顶栏显示穿透锁定按钮' : 'Show Click-Through Button in Header'}
-                      </div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {isZh
-                          ? '次级入口：开启后在主面板顶部工具栏固定显示一键穿透图标'
-                          : 'Secondary shortcut: pin a click-through toggle icon in the top header'}
-                      </div>
-                    </div>
-                    <GlassToggle
-                      checked={enableClickThroughLock}
-                      ariaLabel={isZh ? '顶栏显示穿透锁定按钮' : 'Show click-through button in header'}
-                      onChange={(v) => {
-                        setEnableClickThroughLock(v);
-                        saveAppearancePrefs({ enableClickThroughLock: v });
-                      }}
-                    />
-                  </div>
-                </section>
+                </div>
 
                 {/* Edge Auto-Hide & Periodic Edge Peek */}
                 <section
                   data-setting-id="sec-edge-hide"
-                  className={`space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-edge-hide')}`}
+                  className={`space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
@@ -1765,8 +1518,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           {capsulePreviewStatus === 'edge_peek' && (
                             <div className="text-[11px] text-[var(--fp-accent)]">
                               {isZh
-                                ? '已在屏幕贴边位置演示 5 秒轻探（不抢焦点、鼠标穿透）'
-                                : 'Previewing 5s edge peek (click-through, no focus steal)'}
+                                ? '已在屏幕贴边位置演示 5 秒轻探（不抢焦点）'
+                                : 'Previewing 5s edge peek (no focus steal)'}
                             </div>
                           )}
                         </div>
@@ -1774,11 +1527,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     </div>
                   )}
                 </section>
+                  </div>
+                  )}
+                </section>
               </>
             )}
 
-            {/* 3. 提醒与 AI：提醒偏好/临时静音/定期休息 + AI 小队监工与 MCP 配置 */}
-            {activeTab === 'reminders_ai' && (
+            {/* 3. 提醒与勿扰 */}
+            {activePage === 'reminders' && (
               <>
                 <div className="px-1 fp-section-label">
                   {isZh ? '提醒与免打扰' : 'REMINDERS & DND'}
@@ -1786,7 +1542,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 {/* Persistent Alert Preferences */}
                 <section
                   data-setting-id="sec-alert-persistent"
-                  className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-alert-persistent')}`}
+                  className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
                 >
                   <div className="font-medium text-[var(--fp-text)]">
                     {isZh ? '提醒与免打扰设置' : 'Alerts & Do Not Disturb'}
@@ -1828,7 +1584,22 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     />
                   </div>
 
-                  <div className="space-y-1.5 pt-2 border-t border-[var(--fp-border)]">
+                  <div className="pt-2 border-t border-[var(--fp-border)]">
+                    <button
+                      type="button"
+                      aria-expanded={reminderAdvancedOpen}
+                      onClick={() => setReminderAdvancedOpen((o) => !o)}
+                      className="inline-flex items-center gap-1 text-[11px] text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)] transition-colors"
+                    >
+                      {reminderAdvancedOpen ? (
+                        <ChevronDown className="w-3 h-3" />
+                      ) : (
+                        <ChevronRight className="w-3 h-3" />
+                      )}
+                      <span>{isZh ? '测试预览提醒弹窗' : 'Test Reminder Popups'}</span>
+                    </button>
+                    {reminderAdvancedOpen && (
+                    <div className="space-y-1.5 pt-2">
                     <div className="grid grid-cols-2 gap-1.5">
                       <button
                         type="button"
@@ -1857,12 +1628,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       >
                         {reminderPreviewStatus === 'task'
                           ? isZh
-                            ? '已在时间胶囊位置演示 5 秒任务提醒（不抢焦点、鼠标穿透）'
-                            : 'Previewing 5s task alert at capsule position (click-through, no focus steal)'
+                            ? '已在时间胶囊位置演示 5 秒任务提醒（不抢焦点）'
+                            : 'Previewing 5s task alert at capsule position (no focus steal)'
                           : isZh
-                            ? '已在时间胶囊位置演示 5 秒定期休息提醒（不抢焦点、鼠标穿透）'
-                            : 'Previewing 5s rest reminder at capsule position (click-through, no focus steal)'}
+                            ? '已在时间胶囊位置演示 5 秒定期休息提醒（不抢焦点）'
+                            : 'Previewing 5s rest reminder at capsule position (no focus steal)'}
                       </div>
+                    )}
+                    </div>
                     )}
                   </div>
                 </section>
@@ -1870,7 +1643,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 {/* Separate Temporary Mute Group (#37) */}
                 <section
                   data-setting-id="sec-temp-mute"
-                  className={`space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-temp-mute')}`}
+                  className={`space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -1930,7 +1703,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 {/* Periodic Break Rules */}
                 <section
                   data-setting-id="sec-periodic"
-                  className={`space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-periodic')}`}
+                  className={`space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
                 >
                   <div className="flex items-center justify-between">
                     <div>
@@ -2124,12 +1897,15 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     </div>
                   )}
                 </section>
-                <div className="pt-2 px-1 fp-section-label">
-                  {isZh ? 'AI 小队监工' : 'AI SQUAD MONITOR'}
-                </div>
+              </>
+            )}
+
+            {/* 4. AI 协作小队 */}
+            {activePage === 'ai' && (
+              <>
                 <section
                   data-setting-id="sec-ai-master"
-                  className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-ai-master')}`}
+                  className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium min-w-0">
@@ -2167,7 +1943,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 {/* Single Default-Collapsed Advanced Section: MCP Probe + IDE Config + Token + curl (#38) */}
                 <section
                   data-setting-id="sec-ai-advanced"
-                  className={`rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden ${sectionHighlightClass('sec-ai-advanced')}`}
+                  className={`rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden`}
                 >
                   <button
                     type="button"
@@ -2453,11 +2229,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             )}
 
             {/* 5. 通用与数据：基础偏好、全局快捷键、可见导出与备份、批量导入、全局恢复默认 */}
-            {activeTab === 'general' && (
+            {activePage === 'general' && (
               <>
                 <section
                   data-setting-id="sec-general-prefs"
-                  className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-general-prefs')}`}
+                  className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
@@ -2537,16 +2313,32 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   </div>
                 </section>
 
-                {/* #58: Quick Capture Assist */}
+                {/* #58: Quick Capture Assist (collapsible) */}
                 <section
                   data-setting-id="sec-capture-assist"
-                  className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-capture-assist')}`}
+                  className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden"
                 >
-                  <div className="text-[var(--fp-text)] font-medium">
-                    {isZh ? '快速录入辅助' : 'Quick Capture Assist'}
-                  </div>
-
-                  <div className="pt-1.5 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    aria-expanded={captureAssistOpen}
+                    onClick={() => setCaptureAssistOpen((o) => !o)}
+                    className="w-full flex items-center justify-between gap-2 p-2.5 text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
+                      {captureAssistOpen ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                      )}
+                      <span>{isZh ? '快速录入辅助' : 'Quick Capture Assist'}</span>
+                    </span>
+                    <span className="text-[10.5px] text-[var(--fp-text-3)] shrink-0">
+                      {isZh ? '预览 / 消歧 / 冲突' : 'Preview / Tips'}
+                    </span>
+                  </button>
+                  {captureAssistOpen && (
+                  <div className="px-2.5 pb-2.5 pt-1.5 border-t border-[var(--fp-border)] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-[var(--fp-text)]">
                         {isZh ? '落位预览卡与提交复述' : 'Placement Preview & Undo Summary'}
@@ -2608,12 +2400,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       }}
                     />
                   </div>
+                  </div>
+                  )}
                 </section>
 
                 {/* Global Shortcuts */}
                 <section
                   data-setting-id="sec-shortcuts"
-                  className={`space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-shortcuts')}`}
+                  className={`space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
@@ -2667,20 +2461,32 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   )}
                 </section>
 
-                {/* Always-Visible Data Export & Backup (#35) */}
+                {/* Collapsible Data Export & Backup */}
                 <section
                   data-setting-id="sec-data-backup"
-                  className={`space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-data-backup')}`}
+                  className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden"
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    aria-expanded={dataBackupOpen}
+                    onClick={() => setDataBackupOpen((o) => !o)}
+                    className="w-full flex items-center justify-between gap-2 p-2.5 text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
+                  >
                     <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
+                      {dataBackupOpen ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                      )}
                       <Database className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
                       <span>{s.sqliteTitle}</span>
                     </span>
-                    <span className="text-[11px] text-[var(--fp-accent)]">
+                    <span className="text-[10.5px] text-[var(--fp-text-3)] shrink-0">
                       {s.sqliteStatus(backupStatus.dbOk, backupStatus.backupCount)}
                     </span>
-                  </div>
+                  </button>
+                  {dataBackupOpen && (
+                  <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-2">
                   {backupStatus.lastBackupAt && (
                     <div className="text-[11px] text-[var(--fp-text-3)] font-mono">
                       {s.lastBackup(backupStatus.lastBackupAt)}
@@ -2715,12 +2521,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   {notice && (
                     <div className="text-[11px] text-[var(--fp-accent)] break-all">{notice}</div>
                   )}
+                  </div>
+                  )}
                 </section>
 
                 {/* Collapsible Batch Paste Import */}
                 <section
                   data-setting-id="sec-batch-import"
-                  className={`rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden ${sectionHighlightClass('sec-batch-import')}`}
+                  className={`rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden`}
                 >
                   <button
                     type="button"
@@ -2823,7 +2631,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 {/* Global Reset All Settings (#39) */}
                 <section
                   data-setting-id="sec-reset-all"
-                  className={`space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 ${sectionHighlightClass('sec-reset-all')}`}
+                  className={`space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">

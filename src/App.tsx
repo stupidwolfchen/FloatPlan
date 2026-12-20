@@ -142,7 +142,6 @@ const MainAppView: React.FC = () => {
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
-  const [clickThrough, setClickThrough] = useState(false);
   const [manualPresentationDnd, setManualPresentationDnd] = useState(false);
   const [autoFullscreenDnd, setAutoFullscreenDnd] = useState(false);
   const [capsuleDndBarrierEnabled, setCapsuleDndBarrierEnabled] = useState(
@@ -495,9 +494,6 @@ const MainAppView: React.FC = () => {
           if (!presentationDndRef.current && curSettings?.soundEnabled && !isRemindersMuted(curSettings)) {
             playSoftChime();
           }
-        }).then((u) => unlisteners.push(u));
-        listen<boolean>('click-through-changed', (ev) => {
-          setClickThrough(Boolean(ev.payload));
         }).then((u) => unlisteners.push(u));
         listen<ReminderPopupActionEvent>('reminder-popup-action', (ev) => {
           const act = ev.payload;
@@ -1756,7 +1752,6 @@ const MainAppView: React.FC = () => {
           dataVersion={dataVersion}
           todayFocusedSec={todayFocusedSec}
           locale={locale}
-          clickThrough={clickThrough}
           activePeriodicReminder={activePeriodic}
           activeTaskAlert={activeTaskAlert}
           aiActivities={aiActivities}

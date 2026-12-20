@@ -4,14 +4,14 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
-pub const PANEL_WIDTH: f64 = 460.0;
-pub const PANEL_HEIGHT: f64 = 680.0;
+pub const PANEL_WIDTH: f64 = 520.0;
+pub const PANEL_HEIGHT: f64 = 660.0;
 pub const MIN_PANEL_WIDTH: f64 = 440.0;
 pub const MIN_PANEL_HEIGHT: f64 = 540.0;
 pub const MAX_PANEL_WIDTH: f64 = 720.0;
 pub const MAX_PANEL_HEIGHT: f64 = 960.0;
-pub const CAPSULE_WIDTH: f64 = 320.0;
-pub const CAPSULE_HEIGHT: f64 = 34.0;
+pub const CAPSULE_WIDTH: f64 = 332.0;
+pub const CAPSULE_HEIGHT: f64 = 40.0;
 pub const MIN_CAPSULE_WIDTH: f64 = 210.0;
 pub const MAX_CAPSULE_WIDTH: f64 = 420.0;
 pub const QUICK_CAPTURE_WIDTH: f64 = 540.0;
@@ -45,7 +45,6 @@ pub struct ReminderPopupActionEvent {
     pub is_preview: bool,
 }
 
-pub struct ClickThroughState(pub Mutex<bool>);
 pub struct CapsuleLayoutState(pub Mutex<f64>);
 pub struct CapsuleCollapsedState(pub Mutex<bool>);
 pub struct PassiveEdgePeekState(pub Mutex<bool>);
@@ -176,8 +175,8 @@ pub fn resolve_nearest_dock_edge(
 
 pub fn capsule_dimensions(size: &str) -> (f64, f64) {
     match size {
-        "compact" => (260.0, 30.0),
-        "large" => (380.0, 40.0),
+        "compact" => (268.0, 34.0),
+        "large" => (392.0, 46.0),
         _ => (CAPSULE_WIDTH, CAPSULE_HEIGHT),
     }
 }
@@ -486,16 +485,10 @@ fn apply_passive_peek_window_mode(app: &AppHandle, win: &WebviewWindow, active: 
             *lock = active;
         }
     }
-    let user_click_through = app
-        .try_state::<ClickThroughState>()
-        .and_then(|s| s.0.lock().ok().map(|v| *v))
-        .unwrap_or(false);
     if active {
         let _ = win.set_focusable(false);
-        let _ = win.set_ignore_cursor_events(true);
     } else {
         let _ = win.set_focusable(true);
-        let _ = win.set_ignore_cursor_events(user_click_through);
     }
 }
 
@@ -607,10 +600,12 @@ pub fn clamp_to_bounds(
 ) -> (f64, f64) {
     let (bx, by, bw, bh) = bounds;
     let margin = 12.0;
-    let max_x = (bx + bw - win_w - margin).max(bx + margin);
-    let max_y = (by + bh - win_h - margin).max(by + margin);
-    let clamped_x = x.clamp(bx + margin, max_x);
-    let clamped_y = y.clamp(by + margin + 24.0, max_y);
+    let min_x = bx + margin;
+    let min_y = by + margin + 24.0;
+    let max_x = (bx + bw - win_w - margin).max(min_x);
+    let max_y = (by + bh - win_h - margin).max(min_y);
+    let clamped_x = x.clamp(min_x, max_x);
+    let clamped_y = y.clamp(min_y, max_y);
     (clamped_x, clamped_y)
 }
 
@@ -1378,10 +1373,8 @@ pub fn show_reminder_popup_window(
     let _ = win.set_always_on_top(true);
     if payload.is_preview {
         let _ = win.set_focusable(false);
-        let _ = win.set_ignore_cursor_events(true);
     } else {
         let _ = win.set_focusable(true);
-        let _ = win.set_ignore_cursor_events(false);
     }
     apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
     let _ = win.set_size(LogicalSize::new(
@@ -1464,26 +1457,6 @@ pub fn hide_reminder_popup_window(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-pub fn set_click_through_mode(app: &AppHandle, enabled: bool) -> Result<bool, String> {
-    let win = app
-        .get_webview_window("main")
-        .ok_or_else(|| "main window not found".to_string())?;
-    let is_passive_peeking = app
-        .try_state::<PassiveEdgePeekState>()
-        .and_then(|s| s.0.lock().ok().map(|v| *v))
-        .unwrap_or(false);
-    win.set_ignore_cursor_events(enabled || is_passive_peeking)
-        .map_err(|e| format!("set_ignore_cursor_events: {e}"))?;
-
-    if let Some(state) = app.try_state::<ClickThroughState>() {
-        if let Ok(mut lock) = state.0.lock() {
-            *lock = enabled;
-        }
-    }
-    let _ = app.emit("click-through-changed", enabled);
-    Ok(enabled)
-}
-
 pub fn resolve_capsule_preview_frame(
     settings: &crate::db::Settings,
     capsule_size: &str,
@@ -1559,7 +1532,6 @@ fn ensure_capsule_preview_window(app: &AppHandle) -> Result<WebviewWindow, Strin
     .map_err(|e| format!("create capsule-preview window: {e}"))?;
 
     let _ = win.set_focusable(false);
-    let _ = win.set_ignore_cursor_events(true);
 
     Ok(win)
 }
@@ -1584,7 +1556,6 @@ pub fn show_capsule_preview_window(
 
     let _ = win.set_always_on_top(true);
     let _ = win.set_focusable(false);
-    let _ = win.set_ignore_cursor_events(true);
     apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
     let _ = win.set_size(LogicalSize::new(w, h));
     let _ = win.set_position(LogicalPosition::new(x, y));
@@ -1611,4 +1582,17 @@ pub fn hide_capsule_preview_window(app: &AppHandle) -> Result<(), String> {
         let _ = win.hide();
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clamp_to_bounds;
+
+    #[test]
+    fn clamp_to_bounds_handles_window_taller_or_wider_than_screen() {
+        // Matches macOS menubar inset (by = 25.0) where previously min_y (61.0) > max_y (37.0)
+        let (x, y) = clamp_to_bounds(100.0, 100.0, 1200.0, 900.0, (0.0, 25.0, 1000.0, 800.0));
+        assert_eq!(x, 12.0);
+        assert_eq!(y, 61.0);
+    }
 }

@@ -114,7 +114,6 @@ export interface AppearancePrefs {
   fontPreset: FontPresetId;
   customSystemFont: string;
   capsuleAutoCarousel: boolean;
-  enableClickThroughLock: boolean;
   showFocusStateBadges: boolean;
   aiAmbientFeedback: boolean;
   priorityDisplayStyle: PriorityDisplayStyle;
@@ -329,14 +328,13 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   fontPreset: 'apple',
   customSystemFont: '',
   capsuleAutoCarousel: true,
-  enableClickThroughLock: false,
   showFocusStateBadges: false,
   aiAmbientFeedback: true,
   priorityDisplayStyle: 'code',
   petMode: 'both',
   petVariant: 'dewdrop',
   petSize: 'md',
-  petActivity: 'quiet',
+  petActivity: 'lively',
   petBubbleFrequency: 'low',
   petFollowDnd: true,
   petAutoRotate: false,
@@ -365,14 +363,29 @@ export function getSystemPrefersDark(): boolean {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
+const PET_ACTIVITY_MIGRATED_KEY = 'floatplan_pet_activity_migrated_v1';
+
 export function loadAppearancePrefs(): AppearancePrefs {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_APPEARANCE_PREFS };
     const parsed = JSON.parse(raw) as Partial<AppearancePrefs>;
+    let petActivity = parsed.petActivity ?? DEFAULT_APPEARANCE_PREFS.petActivity;
+    // One-time migration for legacy default 'quiet' persisted before default switched to 'lively'
+    if (localStorage.getItem(PET_ACTIVITY_MIGRATED_KEY) !== '1') {
+      localStorage.setItem(PET_ACTIVITY_MIGRATED_KEY, '1');
+      if (petActivity === 'quiet') {
+        petActivity = 'lively';
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ ...DEFAULT_APPEARANCE_PREFS, ...parsed, petActivity }),
+        );
+      }
+    }
     return {
       ...DEFAULT_APPEARANCE_PREFS,
       ...parsed,
+      petActivity,
       priorityDisplayStyle: 'code',
     };
   } catch {
@@ -733,9 +746,9 @@ export function resolveActivePetVariant(
 /** Map 3-tier petSize setting to clearly distinct full-body pixel heights (#61, #76). */
 export function resolvePetSizePx(size: PetSize | undefined, surface: 'panel' | 'capsule'): number {
   if (surface === 'capsule') {
-    if (size === 'sm') return 28;
-    if (size === 'lg') return 48;
-    return 38;
+    if (size === 'sm') return 36;
+    if (size === 'lg') return 60;
+    return 48;
   }
   if (size === 'sm') return 36;
   if (size === 'lg') return 64;

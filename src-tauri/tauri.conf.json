@@ -15,8 +15,8 @@
       {
         "label": "main",
         "title": "微澜待办 Floating Todo",
-        "width": 460,
-        "height": 680,
+        "width": 520,
+        "height": 660,
         "minWidth": 440,
         "minHeight": 540,
         "maxWidth": 720,

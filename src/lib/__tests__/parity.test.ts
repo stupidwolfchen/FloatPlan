@@ -15,7 +15,6 @@ describe('Tauri/Web parity modules (#92)', () => {
     const caps = getPlatformCapabilities();
     expect(caps.isDesktop).toBe(false);
     expect(caps.globalShortcuts).toBe(false);
-    expect(caps.clickThrough).toBe(false);
     expect(caps.edgeDocking).toBe(false);
     expect(caps.alwaysOnTop).toBe(false);
     expect(getPlatformOs()).toBe('web');

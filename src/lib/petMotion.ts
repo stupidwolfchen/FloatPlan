@@ -344,8 +344,9 @@ export function computePatrolStep(params: {
   else if (r < 0.22) nextDir = (direction * -1) as 1 | -1;
 
   // Step size scales gracefully to rail span so even panel center gap walks visibly
-  const rawMinStep = mood === 'focusing' ? 10 : 16;
-  const rawMaxStep = mood === 'focusing' ? 22 : 34;
+  const isCalmMood = mood === 'focusing' || mood === 'paused' || mood === 'sleepy';
+  const rawMinStep = isCalmMood ? 10 : 16;
+  const rawMaxStep = mood === 'focusing' ? 22 : isCalmMood ? 20 : 34;
   const minStep = Math.min(rawMinStep, Math.max(6, Math.round(span * 0.35)));
   const maxStep = Math.min(rawMaxStep, Math.max(minStep + 4, Math.round(span * 0.8)));
   const step = minStep + r * (maxStep - minStep);
@@ -353,8 +354,15 @@ export function computePatrolStep(params: {
   const targetPct = resolveSafePatrolTarget(rawTarget, minPct, maxPct, avoidZones);
   const actualDist = Math.abs(targetPct - currentPct);
 
-  // Speed: calm steady stroll in focus, bouncy stroll in idle
-  const msPerPct = mood === 'focusing' ? 78 : activity === 'roam' ? 46 : 56;
+  // Speed: calm steady stroll in focus/paused/sleepy, bouncy stroll in idle
+  const msPerPct =
+    mood === 'paused' || mood === 'sleepy'
+      ? 88
+      : mood === 'focusing'
+        ? 78
+        : activity === 'roam'
+          ? 46
+          : 56;
   const durationMs = Math.max(700, Math.round(actualDist * msPerPct));
 
   return { targetPct, nextDirection: nextDir, durationMs };

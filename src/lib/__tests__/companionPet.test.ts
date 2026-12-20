@@ -42,6 +42,7 @@ describe('CompanionPet appearance & mood logic', () => {
     expect(DEFAULT_APPEARANCE_PREFS.petMode).toBe('both');
     expect(DEFAULT_APPEARANCE_PREFS.petVariant).toBe('dewdrop');
     expect(DEFAULT_APPEARANCE_PREFS.petSize).toBe('md');
+    expect(DEFAULT_APPEARANCE_PREFS.petActivity).toBe('lively');
     expect(DEFAULT_APPEARANCE_PREFS.petAutoRotate).toBe(false);
     expect(DEFAULT_APPEARANCE_PREFS.petRippleEnergy).toBe(0);
   });
@@ -72,9 +73,9 @@ describe('CompanionPet appearance & mood logic', () => {
     const cSm = resolvePetSizePx('sm', 'capsule');
     const cMd = resolvePetSizePx('md', 'capsule');
     const cLg = resolvePetSizePx('lg', 'capsule');
-    expect([cSm, cMd, cLg]).toEqual([28, 38, 48]);
-    expect(cMd - cSm).toBeGreaterThanOrEqual(10);
-    expect(cLg - cMd).toBeGreaterThanOrEqual(10);
+    expect([cSm, cMd, cLg]).toEqual([36, 48, 60]);
+    expect(cMd - cSm).toBeGreaterThanOrEqual(12);
+    expect(cLg - cMd).toBeGreaterThanOrEqual(12);
   });
 
   it('prioritizes celebrating > feeding > reminder > ai_waiting > focusing > paused > overdue > sleepy > idle (#69)', () => {

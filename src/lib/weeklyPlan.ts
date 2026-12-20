@@ -109,11 +109,12 @@ export function buildWeeklyPlanDays(params: {
     const dayTasks = tasks.filter(
       (t) => !t.deletedAt && t.status !== 'abandoned' && t.scheduledDate === dateStr,
     );
-    const pendingTasks = sortTasks(
+    const allPendingTasks = sortTasks(
       dayTasks.filter((t) => t.status === 'pending'),
       sortMode,
     );
-    for (const pt of pendingTasks) {
+    const pendingTasks = allPendingTasks.filter((t) => Boolean(t.startAt || t.dueAt));
+    for (const pt of allPendingTasks) {
       if (!pt.startAt && !pt.dueAt) {
         flexibleTasks.push(pt);
       }
@@ -125,15 +126,19 @@ export function buildWeeklyPlanDays(params: {
     );
     const projectedTasks = getProjectedRecurringTasksForDate(tasks, dateStr);
 
-    // Load reflects ONLY remaining pending work (completed tasks contribute 0)
+    // Column load reflects scheduled pending work on this day (untimed items live exclusively in flexibleTasks)
     const pendingMin = pendingTasks.reduce(
+      (sum, t) => sum + (t.estimatedMin && t.estimatedMin > 0 ? t.estimatedMin : 30),
+      0,
+    );
+    const allPendingMin = allPendingTasks.reduce(
       (sum, t) => sum + (t.estimatedMin && t.estimatedMin > 0 ? t.estimatedMin : 30),
       0,
     );
     const loadRatio = Math.min(1, pendingMin / capacity);
 
-    totalPendingCount += pendingTasks.length;
-    totalPendingMin += pendingMin;
+    totalPendingCount += allPendingTasks.length;
+    totalPendingMin += allPendingMin;
 
     return {
       dateStr,
