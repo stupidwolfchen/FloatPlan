@@ -1140,8 +1140,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     opts: { hasAiWaiting: boolean; hideOnToolbar: boolean; forceAwake?: boolean },
   ) => {
     if (!cornerPetActive) return null;
-    const isPeeking = !(petAwake || petForcedAwake || opts.forceAwake);
-    if (capsulePatrolActive) {
+    const isPeeking = petVariant === 'dewdrop' ? false : !(petAwake || petForcedAwake || opts.forceAwake);
+    if (capsulePatrolActive && petVariant !== 'dewdrop') {
       return (
         <div
           aria-hidden={opts.hideOnToolbar || undefined}
@@ -1176,8 +1176,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         aria-hidden={cornerTucked || undefined}
         inert={cornerTucked || undefined}
         className={`pointer-events-none absolute inset-0 overflow-visible ${
-          cornerTucked ? 'opacity-0' : 'opacity-100'
-        }`}
+          petVariant === 'dewdrop' ? 'z-20' : ''
+        } ${cornerTucked ? 'opacity-0' : 'opacity-100'}`}
         style={{
           clipPath: isPeeking ? 'inset(-120px -24px 100% -24px)' : 'inset(-120px -24px -24px -24px)',
           transition:

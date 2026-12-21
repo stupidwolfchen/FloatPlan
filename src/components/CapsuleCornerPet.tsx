@@ -316,14 +316,14 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       aria-label={ariaLabel}
       aria-hidden={hiddenByToolbar || undefined}
       tabIndex={hiddenByToolbar ? -1 : 0}
-      className="group absolute z-0 flex items-center justify-center select-none focus:outline-none cursor-pointer"
+      className={`group absolute ${isDewdrop ? 'z-20' : 'z-0'} flex items-center justify-center select-none focus:outline-none cursor-pointer`}
       style={{
         bottom: 'calc(100% - 4px)',
         ...(mirroredLeft ? { left: '14px' } : { right: '14px' }),
         width: `${petPx}px`,
         height: `${petPx}px`,
         transform: isDewdrop
-          ? `translate3d(0, ${peekTranslateY}px, 0)`
+          ? 'translate3d(0, 0px, 0)'
           : `translate3d(${eyeOffset.x * 0.35}px, ${peekTranslateY}px, 0) rotate(${baseTiltDeg}deg)`,
         opacity: hiddenByToolbar ? 0 : dndHidden ? (hasAiWaiting ? 0.88 : 0.65) : 1,
         pointerEvents: hiddenByToolbar ? 'none' : 'auto',
