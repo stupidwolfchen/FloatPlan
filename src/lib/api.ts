@@ -1,3 +1,10 @@
+function safeRandomUUID(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return safeRandomUUID();
+  }
+  return 'fp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
 import type {
   AiIntegrationInfo,
   AppSnapshot,
@@ -379,7 +386,7 @@ const rawApi = {
     const tasks = loadDevTasks();
     const nextOrder = tasks.reduce((max, t) => Math.max(max, t.manualOrder), -1) + 1;
     const task: Task = {
-      id: crypto.randomUUID(),
+      id: safeRandomUUID(),
       title: input.title.trim(),
       priority: input.priority ?? 'P2',
       estimatedMin: input.estimatedMin ?? null,
@@ -480,7 +487,7 @@ const rawApi = {
           normalizeRecurrence(item.recurrence) === rule,
       );
       if (!alreadyExists) {
-        const nextId = crypto.randomUUID();
+        const nextId = safeRandomUUID();
         const nextOrder = tasks.reduce((max, item) => Math.max(max, item.manualOrder), -1) + 1;
         const nowIso = now.toISOString();
         const shifted = shiftTaskTimestampsToDate(
@@ -507,7 +514,7 @@ const rawApi = {
           completedAt: null,
           deletedAt: null,
           subtasks: updated.subtasks.map((st, sIdx) => ({
-            id: crypto.randomUUID(),
+            id: safeRandomUUID(),
             taskId: nextId,
             title: st.title,
             completed: false,
@@ -781,7 +788,7 @@ const rawApi = {
     const idx = tasks.findIndex((t) => t.id === taskId);
     if (idx === -1) throw new Error('Task not found');
     const sub: Subtask = {
-      id: crypto.randomUUID(),
+      id: safeRandomUUID(),
       taskId,
       title: title.trim(),
       completed: false,
