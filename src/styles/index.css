@@ -2743,10 +2743,67 @@ input:focus-visible {
   animation: fpStarlightBurst 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Thermal guard: never stack expensive CSS backdrop-filter over live WebGL canvas */
+/* Thermal guard: never stack expensive CSS backdrop-filter over live WebGL canvas,
+   and keep container translucent so volumetric emerald WebGL glass shines through */
 .fp-capsule-liquid:has(> canvas[data-webgl-ready="true"]) {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  background: rgba(8, 28, 24, 0.36) !important;
+  border-color: rgba(110, 231, 183, 0.36) !important;
+  box-shadow:
+    0 12px 28px -10px rgba(4, 24, 20, 0.48),
+    0 0 18px -4px rgba(16, 185, 129, 0.24),
+    inset 0 1px 0 rgba(209, 250, 229, 0.34) !important;
+  --fp-text: #f0fdf8;
+  --fp-text-2: rgba(209, 250, 229, 0.84);
+  --fp-text-3: rgba(167, 243, 208, 0.68);
+}
+
+.fp-liquid-panel-card {
+  border-color: rgba(16, 185, 129, 0.22);
+  box-shadow:
+    0 18px 42px -18px rgba(4, 24, 20, 0.32),
+    inset 0 1px 0 rgba(167, 243, 208, 0.28);
+}
+
+@keyframes fpMascotRippleRing {
+  0% {
+    opacity: 0.92;
+    transform: translateX(-50%) scale(0.45);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) scale(1.95);
+  }
+}
+
+.fp-mascot-ripple-ring {
+  position: absolute;
+  bottom: -1px;
+  left: 50%;
+  width: 34px;
+  height: 11px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(110, 231, 183, 0.85);
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.45);
+  pointer-events: none;
+  z-index: 1;
+  animation: fpMascotRippleRing 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fpDewdrop3dJelly {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+  50% {
+    transform: translate3d(0, -1.2px, 0) scale(0.975, 1.03);
+  }
+}
+
+.fp-dewdrop-3d-jelly {
+  transform-origin: 50% 90%;
+  animation: fpDewdrop3dJelly 3.2s ease-in-out infinite;
+  will-change: transform;
 }
 
 /* === v0.2 Quick Capture NLP Semantic Pill Spring Pop === */
@@ -2765,7 +2822,9 @@ input:focus-visible {
   .fp-mascot-float,
   .fp-mascot-spring-pat,
   .fp-mascot-spring-celebrate,
-  .fp-starlight-burst {
+  .fp-starlight-burst,
+  .fp-mascot-ripple-ring,
+  .fp-dewdrop-3d-jelly {
     animation: none !important;
   }
 }

@@ -9,6 +9,7 @@ import {
 import type { ResolvedLocale } from '../lib/i18n';
 import { CompanionPetVisual } from './CompanionPet';
 import { hudStore } from '../stores/hudStore';
+import { useMascotSpring } from '../lib/mascotSpring';
 import lanzai3dPeek from '../assets/pets/lanzai-3d-peek.png';
 import lanzai3dCelebrate from '../assets/pets/lanzai-3d-celebrate.png';
 
@@ -36,17 +37,18 @@ export interface CapsuleCornerPetProps {
 type TactileReaction = 'none' | 'pat' | 'heart' | 'feed';
 
 /**
- * Corner-peeking capsule companion (#66 2026-12-20 final design):
- * - Peeks half-head from the capsule's top-right corner (tilted slightly right),
- *   auto-mirroring to top-left when docked to the right screen edge.
- * - Zero text bubbles: communicates exclusively through posture, depth, and micro-expressions.
- * - Never enters the top hover-toolbar functional zone.
+ * Corner-peeking capsule companion (v0.2 Liquid HUD):
+ * - Peeks from the capsule's top-right rim (auto-mirroring to top-left when right-docked).
+ * - For flagship mascot 澜仔 (dewdrop), drives the 3D translucent crystal water-drop sprite
+ *   with a live second-order soft-body spring engine (volume-conserving squash & stretch,
+ *   pointer lean, hover perk-up, press squish, celebrate leap + 4-point starlight + ripple ring).
+ * - Zero text bubbles: communicates exclusively through fluid posture and micro-expressions.
  */
 export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
   variant,
   mood,
   locale,
-  size = 40,
+  size = 44,
   accessory = 'none',
   dockEdge = 'top',
   dndHidden = false,
@@ -57,11 +59,12 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
 }) => {
   const isZh = locale === 'zh-CN';
   const mirroredLeft = dockEdge === 'right';
-  const petPx = Math.max(32, Math.min(64, Math.round(size)));
+  const petPx = Math.max(36, Math.min(68, Math.round(size)));
 
   const [reaction, setReaction] = useState<TactileReaction>('none');
   const [feedProgress, setFeedProgress] = useState(0); // 0..1 while holding
   const [rippleCount, setRippleCount] = useState(0);
+  const [rippleKey, setRippleKey] = useState(0);
   const [eyeOffset, setEyeOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [blinking, setBlinking] = useState(false);
 
@@ -72,15 +75,51 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
   const holdRafRef = useRef<number | null>(null);
   const fedOnHoldRef = useRef(false);
 
+  const hour = new Date().getHours();
+  const isLateNight = hour >= 22 || hour < 6;
+  const effectiveMood: PetMood =
+    reaction === 'feed'
+      ? 'feeding'
+      : reaction === 'heart' || mood === 'celebrating'
+        ? 'celebrating'
+        : hasAiWaiting || mood === 'ai_waiting'
+          ? 'ai_waiting'
+          : dndHidden
+            ? 'sleepy'
+            : mood;
+
+  const baseTiltDeg =
+    effectiveMood === 'ai_waiting'
+      ? mirroredLeft
+        ? -14
+        : 14
+      : mirroredLeft
+        ? -3
+        : 3;
+
+  const isDewdrop = variant === 'dewdrop';
+  const spring = useMascotSpring({
+    enabled: isDewdrop && !hiddenByToolbar,
+    reduceMotion,
+    calm: effectiveMood === 'focusing',
+    sleepy: dndHidden || effectiveMood === 'sleepy' || effectiveMood === 'paused',
+    baseTiltDeg,
+  });
+
   const triggerReaction = (kind: TactileReaction, durationMs = 1500) => {
     if (reactionTimerRef.current) window.clearTimeout(reactionTimerRef.current);
     setReaction(kind);
     if (kind === 'heart') {
-      hudStore.triggerSurge(1.0, 'complete');
+      spring.impulse('celebrate');
+      setRippleKey((k) => k + 1);
     } else if (kind === 'feed') {
-      hudStore.triggerSurge(0.75, 'feed');
+      spring.impulse('feed');
+      setRippleKey((k) => k + 1);
     } else if (kind === 'pat') {
-      hudStore.triggerSurge(0.35, 'manual');
+      spring.impulse('pat');
+      setRippleKey((k) => k + 1);
+    } else {
+      hudStore.triggerSurge(0.2, 'manual');
     }
     reactionTimerRef.current = window.setTimeout(() => {
       reactionTimerRef.current = null;
@@ -130,10 +169,11 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
     };
   }, [reduceMotion, dndHidden, mood]);
 
-  // Subtle eye-tracking toward pointer when idle/curious
+  // Pointer-tracking lean for 3D water-drop & eye offset for 2D variants
   useEffect(() => {
-    if (reduceMotion || dndHidden || (mood !== 'idle' && mood !== 'ai_waiting')) {
+    if (reduceMotion || dndHidden) {
       setEyeOffset({ x: 0, y: 0 });
+      spring.setLook(0, 0);
       return;
     }
     const onMove = (e: PointerEvent) => {
@@ -145,12 +185,17 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       const dx = e.clientX - cx;
       const dy = e.clientY - cy;
       const dist = Math.hypot(dx, dy) || 1;
-      const maxShift = 2.2;
-      const scale = Math.min(1, dist / 140) * maxShift;
-      setEyeOffset({
-        x: Math.round((dx / dist) * scale * 10) / 10,
-        y: Math.round((dy / dist) * scale * 10) / 10,
-      });
+      const normX = Math.max(-1, Math.min(1, dx / 180));
+      const normY = Math.max(-1, Math.min(1, dy / 140));
+      spring.setLook(normX, normY);
+      if (mood === 'idle' || mood === 'ai_waiting') {
+        const maxShift = 2.2;
+        const scale = Math.min(1, dist / 140) * maxShift;
+        setEyeOffset({
+          x: Math.round((dx / dist) * scale * 10) / 10,
+          y: Math.round((dy / dist) * scale * 10) / 10,
+        });
+      }
     };
     window.addEventListener('pointermove', onMove, { passive: true });
     return () => window.removeEventListener('pointermove', onMove);
@@ -165,6 +210,7 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
   }, []);
 
   const stopHold = () => {
+    spring.setPressed(false);
     holdStartRef.current = null;
     if (holdRafRef.current) {
       window.cancelAnimationFrame(holdRafRef.current);
@@ -176,6 +222,7 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     e.stopPropagation();
+    spring.setPressed(true);
     fedOnHoldRef.current = false;
     holdStartRef.current = performance.now();
     const HOLD_MS = 520;
@@ -220,49 +267,21 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
     }, 220);
   };
 
-  const hour = new Date().getHours();
-  const isLateNight = hour >= 22 || hour < 6;
-  const effectiveMood: PetMood =
-    reaction === 'feed'
-      ? 'feeding'
-      : reaction === 'heart' || mood === 'celebrating'
-        ? 'celebrating'
-        : hasAiWaiting || mood === 'ai_waiting'
-          ? 'ai_waiting'
-          : dndHidden
-            ? 'sleepy'
-            : mood;
-
-  // Stand 100% flush on the capsule top rim in normal modes; duck partially only in DND
+  // Stand flush on the capsule top rim in normal modes; duck partially only in DND
   const peekTranslateY = hiddenByToolbar
     ? 8
     : dndHidden
       ? hasAiWaiting
         ? Math.round(petPx * 0.25)
         : Math.round(petPx * 0.42)
-      : effectiveMood === 'celebrating'
-        ? -3
-        : effectiveMood === 'ai_waiting'
-          ? -2
-          : effectiveMood === 'paused' || effectiveMood === 'sleepy'
-            ? 2
-            : 0;
-
-  const baseTiltDeg = mirroredLeft ? -4 : 4;
-  const tiltDeg =
-    effectiveMood === 'ai_waiting'
-      ? mirroredLeft
-        ? -16
-        : 16
-      : reaction === 'pat'
-        ? mirroredLeft
-          ? -4
-          : 4
-        : baseTiltDeg;
+      : effectiveMood === 'paused' || effectiveMood === 'sleepy'
+        ? 2
+        : 0;
 
   const isCatCelebrate = variant === 'cat' && effectiveMood === 'celebrating';
   const isOtterLantern = variant === 'otter' && (isLateNight || effectiveMood === 'sleepy') && !dndHidden;
-  const isDewdropSprout = variant === 'dewdrop' && effectiveMood === 'focusing' && !dndHidden;
+  const isDewdropSprout = isDewdrop && effectiveMood === 'focusing' && !dndHidden;
+  const isCelebrating3d = isDewdrop && (effectiveMood === 'celebrating' || reaction === 'heart' || reaction === 'feed');
 
   const ringRadius = Math.round(petPx / 2) + 3;
   const ringCirc = 2 * Math.PI * ringRadius;
@@ -284,6 +303,11 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       data-corner={mirroredLeft ? 'top-left' : 'top-right'}
       data-mood={effectiveMood}
       data-dnd={dndHidden ? 'true' : 'false'}
+      onPointerEnter={() => {
+        if (isDewdrop && !hiddenByToolbar && !dndHidden) {
+          spring.impulse('hover');
+        }
+      }}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
       onPointerLeave={stopHold}
@@ -294,11 +318,13 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       tabIndex={hiddenByToolbar ? -1 : 0}
       className="group absolute z-0 flex items-center justify-center select-none focus:outline-none cursor-pointer"
       style={{
-        bottom: 'calc(100% - 2px)',
+        bottom: 'calc(100% - 4px)',
         ...(mirroredLeft ? { left: '14px' } : { right: '14px' }),
         width: `${petPx}px`,
         height: `${petPx}px`,
-        transform: `translate3d(${eyeOffset.x * 0.35}px, ${peekTranslateY}px, 0) rotate(${tiltDeg}deg)`,
+        transform: isDewdrop
+          ? `translate3d(0, ${peekTranslateY}px, 0)`
+          : `translate3d(${eyeOffset.x * 0.35}px, ${peekTranslateY}px, 0) rotate(${baseTiltDeg}deg)`,
         opacity: hiddenByToolbar ? 0 : dndHidden ? (hasAiWaiting ? 0.88 : 0.65) : 1,
         pointerEvents: hiddenByToolbar ? 'none' : 'auto',
         transition: reduceMotion
@@ -306,6 +332,35 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
           : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
       }}
     >
+      {/* Volumetric emerald caustic contact glow anchoring the 3D droplet to the glass rim */}
+      {isDewdrop && !dndHidden && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-0.5 left-1/2 rounded-full"
+          style={{
+            width: `${Math.round(petPx * 0.72)}px`,
+            height: `${Math.max(6, Math.round(petPx * 0.16))}px`,
+            background:
+              'radial-gradient(ellipse at center, rgba(52, 211, 153, 0.72) 0%, rgba(16, 185, 129, 0.28) 55%, rgba(16, 185, 129, 0) 100%)',
+            transform: `translateX(-50%) scale(${spring.pose.glowScale})`,
+            opacity: spring.pose.glowOpacity,
+          }}
+        />
+      )}
+
+      {/* Expanding liquid water ripple ring on tactile reaction */}
+      {isDewdrop && rippleKey > 0 && !reduceMotion && (
+        <span
+          key={rippleKey}
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-0.5 left-1/2 rounded-full fp-mascot-ripple-ring"
+          style={{
+            width: `${Math.round(petPx * 0.82)}px`,
+            height: `${Math.max(10, Math.round(petPx * 0.26))}px`,
+          }}
+        />
+      )}
+
       {/* Long-press feeding progress ring */}
       {feedProgress > 0.04 && (
         <svg
@@ -338,49 +393,49 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
         </svg>
       )}
 
-      {/* Main pet sprite clipped neatly so half-head peeks from the capsule rim */}
-      <span
-        className={`relative inline-flex items-center justify-center overflow-visible ${
-          !reduceMotion && isCatCelebrate
-            ? 'animate-bounce'
-            : !reduceMotion && effectiveMood === 'focusing'
-              ? 'fp-pet-breathe-slow'
-              : ''
-        }`}
-        style={{
-          transform: `translate(${eyeOffset.x}px, ${eyeOffset.y * 0.6}px) scaleY(${blinking ? 0.94 : 1})`,
-          transition: reduceMotion ? 'none' : 'transform 120ms ease-out',
-        }}
-      >
-        {variant === 'dewdrop' ? (
+      {/* Main pet sprite: live second-order soft-body spring transform for 3D crystal 澜仔 */}
+      {isDewdrop ? (
+        <span
+          className="relative inline-flex items-center justify-center overflow-visible"
+          style={{
+            width: `${petPx}px`,
+            height: `${petPx}px`,
+            transformOrigin: '50% 92%',
+            transform: `translate3d(${spring.pose.x}px, ${spring.pose.y}px, 0) rotate(${spring.pose.rot}deg) scale(${
+              (mirroredLeft ? -1 : 1) * spring.pose.scaleX
+            }, ${spring.pose.scaleY * (blinking ? 0.96 : 1)})`,
+            willChange: reduceMotion ? undefined : 'transform',
+          }}
+        >
           <img
-            src={
-              effectiveMood === 'celebrating' || reaction === 'heart' || reaction === 'feed'
-                ? lanzai3dCelebrate
-                : lanzai3dPeek
-            }
+            src={isCelebrating3d ? lanzai3dCelebrate : lanzai3dPeek}
             alt=""
             draggable={false}
             data-testid="lanzai-3d-sprite"
-            className={`select-none pointer-events-none object-contain ${
-              !reduceMotion && (effectiveMood === 'celebrating' || reaction === 'heart' || reaction === 'feed')
-                ? 'fp-mascot-spring-celebrate'
-                : !reduceMotion && reaction === 'pat'
-                  ? 'fp-mascot-spring-pat'
-                  : !reduceMotion && !dndHidden
-                    ? 'fp-mascot-float'
-                    : ''
-            }`}
+            className="select-none pointer-events-none object-contain w-full h-full"
             style={{
-              width: `${petPx}px`,
-              height: `${petPx}px`,
-              transform: mirroredLeft ? 'scaleX(-1)' : undefined,
               filter: dndHidden
-                ? 'drop-shadow(0 2px 6px rgba(6, 78, 59, 0.22))'
-                : 'drop-shadow(0 4px 10px rgba(16, 185, 129, 0.34))',
+                ? 'drop-shadow(0 2px 6px rgba(6, 78, 59, 0.25))'
+                : isCelebrating3d
+                  ? 'drop-shadow(0 6px 14px rgba(52, 211, 153, 0.56)) brightness(1.04)'
+                  : 'drop-shadow(0 5px 12px rgba(16, 185, 129, 0.42))',
             }}
           />
-        ) : (
+        </span>
+      ) : (
+        <span
+          className={`relative inline-flex items-center justify-center overflow-visible ${
+            !reduceMotion && isCatCelebrate
+              ? 'animate-bounce'
+              : !reduceMotion && effectiveMood === 'focusing'
+                ? 'fp-pet-breathe-slow'
+                : ''
+          }`}
+          style={{
+            transform: `translate(${eyeOffset.x}px, ${eyeOffset.y * 0.6}px) scaleY(${blinking ? 0.94 : 1})`,
+            transition: reduceMotion ? 'none' : 'transform 120ms ease-out',
+          }}
+        >
           <CompanionPetVisual
             variant={variant}
             mood={effectiveMood}
@@ -389,10 +444,10 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
             quiet={reduceMotion || dndHidden || effectiveMood === 'focusing'}
             facing={mirroredLeft ? 'right' : 'left'}
           />
-        )}
-      </span>
+        </span>
+      )}
 
-      {/* AI Waiting: exclamation mark + same-side waving cue (left side when top-right, right side when mirrored) */}
+      {/* AI Waiting: exclamation mark */}
       {hasAiWaiting && (
         <span
           aria-hidden="true"
@@ -457,34 +512,34 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
           }`}
           style={{
             backgroundColor: 'var(--fp-emerald)',
-            boxShadow: '0 0 6px var(--fp-emerald)',
+            boxShadow: '0 0 8px var(--fp-emerald)',
           }}
         />
       )}
 
-      {/* Tactile micro-particles (zero prose): heart / pat sparkle / feed +1 ripple */}
+      {/* Tactile micro-particles (zero prose): 4-point gold/emerald starlight burst */}
       {(reaction === 'heart' || effectiveMood === 'celebrating') && (
         <>
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute -top-3 text-[11px] font-bold fp-starlight-burst"
-            style={{ color: reaction === 'heart' ? 'var(--fp-rose)' : 'var(--fp-emerald)' }}
+            className="pointer-events-none absolute -top-3.5 text-[12px] font-bold fp-starlight-burst"
+            style={{ color: reaction === 'heart' ? '#fde68a' : '#6ee7b7' }}
           >
-            {reaction === 'heart' ? '♥' : '✦'}
+            ✦
           </span>
-          {!reduceMotion && variant === 'dewdrop' && (
+          {!reduceMotion && isDewdrop && (
             <>
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute -top-2 -left-2 text-[9px] fp-starlight-burst"
-                style={{ color: '#6ee7b7', animationDelay: '70ms' }}
+                className="pointer-events-none absolute -top-2.5 -left-2.5 text-[10px] fp-starlight-burst"
+                style={{ color: '#6ee7b7', animationDelay: '65ms' }}
               >
                 ✧
               </span>
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute -top-2.5 -right-2 text-[10px] fp-starlight-burst"
-                style={{ color: '#a7f3d0', animationDelay: '130ms' }}
+                className="pointer-events-none absolute -top-3 -right-2.5 text-[11px] fp-starlight-burst"
+                style={{ color: '#fef08a', animationDelay: '125ms' }}
               >
                 ✦
               </span>
@@ -495,8 +550,8 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       {reaction === 'pat' && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -top-2.5 text-[10px]"
-          style={{ color: 'var(--fp-emerald)' }}
+          className="pointer-events-none absolute -top-3 text-[11px] fp-starlight-burst"
+          style={{ color: '#6ee7b7' }}
         >
           ✦
         </span>
@@ -504,11 +559,11 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       {reaction === 'feed' && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -top-3 rounded-full px-1 text-[9px] font-mono font-bold"
+          className="pointer-events-none absolute -top-3.5 rounded-full px-1.5 text-[9px] font-mono font-bold"
           style={{
-            backgroundColor: 'var(--fp-emerald-soft)',
-            color: 'var(--fp-emerald)',
-            border: '1px solid var(--fp-emerald-border)',
+            backgroundColor: 'rgba(16, 185, 129, 0.22)',
+            color: '#a7f3d0',
+            border: '1px solid rgba(110, 231, 183, 0.45)',
           }}
         >
           +1{rippleCount > 0 ? ` · ${rippleCount}` : ''}

@@ -1151,7 +1151,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         )}
         <div
           id="fp-main-panel-card"
-          className={`relative z-10 h-full w-full rounded-[24px] glass-surface fp-panel-watercolor fp-bezel-panel ${
+          className={`relative z-10 h-full w-full rounded-[24px] glass-surface fp-panel-watercolor fp-bezel-panel fp-liquid-panel-card ${
             focusedTasks.some((t) => t.focusStartedAt !== null) ? 'fp-panel-focus-active' : ''
           } p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter`}
         >
@@ -2536,8 +2536,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             )}
 
         {/* Persistent Docked Quick-Capture Bar (replaces floating '+' FAB, zero card overlap) (#101) */}
+        {/* v0.2 Low-power fluid caustics water wave footer inside panel card */}
+        <LiquidWaveCanvas height={54} className="z-[2] rounded-b-[24px]" />
+
         {activeTab !== 'settings' && (
-          <div className="fp-capture-dock shrink-0 -mx-3.5 -mb-3.5 mt-0.5 px-3.5 pt-2 pb-3">
+          <div className="fp-capture-dock relative z-[3] shrink-0 -mx-3.5 -mb-3.5 mt-0.5 px-3.5 pt-2 pb-3">
             <TaskCaptureBar
               variant="inline"
               expandDirection="up"
@@ -2844,8 +2847,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         </div>
       )}
 
-      {/* v0.2 Low-power fluid caustics water wave footer */}
-      <LiquidWaveCanvas height={42} className="z-[1] rounded-b-[inherit]" />
 
       {/* In-Panel Spotlight Quick Capture Modal (⌘K / Ctrl+K & Floating '+' FAB) */}
       {quickCapturePresence.mounted && (
