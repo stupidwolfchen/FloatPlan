@@ -11,7 +11,7 @@
   </p>
 
   <p>
-    <strong><a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">Download v0.1.7 Free</a></strong> ·
+    <strong><a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">Download v0.1.8 Free</a></strong> ·
     <strong><a href="https://stupidwolfchen.github.io/FloatPlan">Try Live Web Demo</a></strong> ·
     <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">Architecture Diagram</a> ·
     <a href="CHANGELOG.md">Changelog</a> ·
@@ -19,28 +19,28 @@
   </p>
 
   <br />
-  <img src="docs/assets/en/floatplan-workflow-demo.gif" alt="Floating Todo end-to-end feature workflow demo" width="520" />
-  <p><sub>Quick Capture → Subtask Ripples → Edge-Peeking Focus Capsule → Calendar &amp; Watercolor Poster → Dark Theme &amp; AI Squad HUD</sub></p>
+  <img src="docs/assets/screenshot-focus-capsule.png" alt="Floating Todo v0.1.8 Focus Capsule" width="460" />
+  <p><sub><strong>Redesigned v0.1.8 Focus Capsule</strong>: live 08:00–22:00 day timeline, focus progress, and zero-copy corner-peeking companion pet above fullscreen Spaces</sub></p>
 </div>
 
 ## Why Floating Todo?
 
 Desktop to-do apps usually fail in one of two ways: **cluttering your workspace or disappearing into the tray until forgotten**. Built with **Rust + Tauri v2 + local SQLite**, Floating Todo solves both while doubling as a multi-agent coding HUD:
 
-- **Anti-Anxiety Edge-Docked Focus (Multi-Window & ADHD Friendly)**: Collapse your list into a translucent Focus Capsule that stays above fullscreen Spaces without stealing focus. Includes periodic caring Edge Peek, `Alt + Space` plain-language Quick Capture, calm 4-tier priorities, screen-on real focus tracking, lunch-break quiet hours (`12:00–13:30`), offline ambient soundscapes, 3 time-aware desktop companion pets, and watermark-free `3:4` / `16:9` watercolor recap posters.
+- **Anti-Anxiety Edge-Docked Focus (Multi-Window & ADHD Friendly)**: Collapse your list into a translucent Focus Capsule that stays above fullscreen Spaces without stealing focus. Version 0.1.8 brings a **unified 4-tab main panel (Tasks / Calendar / Journey / Settings), Weekly Planner with an Anytime flexible tray, and a zero-copy corner-peeking capsule pet**, alongside `Alt + Space` plain-language Quick Capture (with half-open interval conflict detection & weekday disambiguation), screen-on real focus tracking, lunch-break quiet hours (`12:00–13:30`), offline ambient soundscapes, and watermark-free `3:4` / `16:9` watercolor recap posters.
 - **Local-First Refuge After Microsoft To Do's 2027 Retirement**: With Microsoft To Do retiring on **June 30, 2027** (and no Planner replacement for personal accounts), Floating Todo keeps 100% of your data in local SQLite with 7-day automatic snapshots — **zero account, zero subscription, zero cloud lock-in, 100% offline-ready**.
-- **Native Floating HUD for Parallel AI Coding Agents**: Auto-discovers local Claude Code, Cursor, Codex, Antigravity, WorkBuddy, QCode, Trae, and Windsurf sessions to surface *running / waiting-for-approval / done* pulse states at your screen edge with 1-click jump back to the source window — backed by a **13-tool MCP Server (`floatplan mcp`), CLI, local REST API**, and 7 anti-spam toggles.
+- **Native Floating HUD for Parallel AI Coding Agents**: Auto-discovers local Claude Code, Cursor, Codex, Antigravity, WorkBuddy, QCode, Trae, and Windsurf sessions to surface *running / waiting-for-approval / done* pulse states in the panel header and Focus Capsule with 1-click jump back to the source window — backed by a **13-tool MCP Server (`floatplan mcp`), CLI, local REST API**, and 7 anti-spam toggles.
 
 ---
 
 ## Download & Install
 
-> Grab the latest installer from **[GitHub Releases](https://github.com/stupidwolfchen/FloatPlan/releases/latest)** — free, zero-account, and ready out of the box, or try the **[Live Web Demo](https://stupidwolfchen.github.io/FloatPlan)** with zero install.
+> Grab the latest installer from **[GitHub Releases](https://github.com/stupidwolfchen/FloatPlan/releases/latest)** — free, zero-account, and ready out of the box, or try the **[Live Web Demo](https://stupidwolfchen.github.io/FloatPlan)** (built from the exact same codebase) with zero install.
 
-| Platform | Direct Installer (v0.1.7) | First-Launch Tip (Unsigned Open-Source Build) |
+| Platform | Direct Installer (v0.1.8) | First-Launch Tip (Unsigned Open-Source Build) |
 | --- | --- | --- |
-| **macOS** (Apple Silicon & Intel Universal) | [`Floating.Todo_0.1.7_universal.dmg`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.7/Floating.Todo_0.1.7_universal.dmg) | Follow the **3-step Gatekeeper unblock** below (open-source build prior to Apple notarization) |
-| **Windows** (Windows 10 / 11 x64) | [`Floating.Todo_0.1.7_x64-setup.exe`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.7/Floating.Todo_0.1.7_x64-setup.exe) / [`.msi`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.7/Floating.Todo_0.1.7_x64_en-US.msi) | If Windows SmartScreen prompts, click **More info → Run anyway** |
+| **macOS** (Apple Silicon & Intel Universal) | [`Floating.Todo_0.1.8_universal.dmg`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.8/Floating.Todo_0.1.8_universal.dmg) | Follow the **3-step Gatekeeper unblock** below (open-source build prior to Apple notarization) |
+| **Windows** (Windows 10 / 11 x64) | [`Floating.Todo_0.1.8_x64-setup.exe`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.8/Floating.Todo_0.1.8_x64-setup.exe) / [`.msi`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.8/Floating.Todo_0.1.8_x64_en-US.msi) | If Windows SmartScreen prompts, click **More info → Run anyway** |
 
 **macOS First-Launch 3-Step Unblock**:
 1. **Install**: Open the `.dmg` and drag **Floating Todo** into **Applications**.
@@ -52,48 +52,62 @@ Desktop to-do apps usually fail in one of two ways: **cluttering your workspace 
 
 ---
 
-## Core Workflows at a Glance
+## v0.1.8 Real App Screenshots
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/en/demo_01_capsule_switch.gif" alt="Edge-docked Focus Capsule & periodic peek" width="240" /><br />
-      <sub><strong>Edge-Peeking Focus Capsule</strong><br />Floats above fullscreen Spaces without stealing focus</sub>
+      <img src="docs/assets/screenshot-main-panel.png" alt="Floating Todo v0.1.8 Unified 4-Tab Main Panel" width="260" /><br />
+      <sub><strong>Unified 4-Tab Main Panel</strong><br />Top patrolling pet, active focus strip, subtask progress &amp; persistent quick-capture dock</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/en/demo_04_trajectory_theme.gif" alt="Journey insights & watercolor recap poster" width="240" /><br />
-      <sub><strong>Journey &amp; Watercolor Posters</strong><br />Screen-on focus stats &amp; 3:4 / 16:9 share cards</sub>
+      <img src="docs/assets/screenshot-calendar-week.png" alt="Floating Todo v0.1.8 Weekly Planner and Anytime Tray" width="260" /><br />
+      <sub><strong>Weekly Planner &amp; Anytime Tray</strong><br />Day/Full-week toggle, daily hour load bar, cross-day drag rescheduling &amp; flexible inbox</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/en/demo_02_quick_capture_nlp.gif" alt="Alt+Space plain-language Quick Capture" width="240" /><br />
-      <sub><strong>Alt + Space Quick Capture</strong><br />Plain-language parsing synced live with 4-tier priorities</sub>
+      <img src="docs/assets/screenshot-trajectory.png" alt="Floating Todo v0.1.8 Journey Review and Rhythm" width="260" /><br />
+      <sub><strong>Journey &amp; Watercolor Share</strong><br />Screen-on focus stats, P0 completion rate, 7-day rhythm &amp; 1-click recap cards</sub>
     </td>
   </tr>
 </table>
 
 <details>
-<summary><strong>Expand: More Clips (Subtasks / Calendar / 8 Themes) &amp; Global Shortcuts</strong></summary>
+<summary><strong>Expand: Settings Hub, Animated Clips &amp; Default Global Shortcuts</strong></summary>
 
 <br />
 
 <table>
   <tr>
     <td align="center" width="33%">
+      <img src="docs/assets/screenshot-settings.png" alt="Floating Todo v0.1.8 Settings Hub" width="240" /><br />
+      <sub><strong>Streamlined Settings Hub</strong><br />Themes, companion pets, capsule layout, DND reminders, AI Squad &amp; local data</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/en/demo_01_capsule_switch.gif" alt="Edge-docked Focus Capsule & periodic peek" width="240" /><br />
+      <sub><strong>Edge-Peeking Focus Capsule</strong><br />Floats above fullscreen Spaces with timed + anytime mini-schedule</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/en/demo_02_quick_capture_nlp.gif" alt="Alt+Space plain-language Quick Capture" width="240" /><br />
+      <sub><strong>Alt + Space Quick Capture</strong><br />Plain-language parsing with conflict checks &amp; 4-tier priorities</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
       <img src="docs/assets/en/demo_03_subtask_ripple.gif" alt="Subtasks drag reorder and ripple feedback" width="240" /><br />
       <sub><strong>Subtasks &amp; Two-Way Sync</strong><br />Drag-to-reorder steps with auto-complete toggle</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/en/demo_05_calendar_view.gif" alt="Calendar view cross-day scheduling" width="240" /><br />
-      <sub><strong>Calendar &amp; Recurrence</strong><br />Daily/weekday/weekly auto-renew &amp; history view</sub>
+      <img src="docs/assets/en/demo_04_trajectory_theme.gif" alt="Journey insights & watercolor recap poster" width="240" /><br />
+      <sub><strong>Watercolor Recap Posters</strong><br />Export watermark-free 3:4 mobile &amp; 16:9 desktop recap cards</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/en/demo_06_rhythm_and_settings.gif" alt="Focus Board and 8 themes" width="240" /><br />
-      <sub><strong>8 Themes &amp; Companion Pets</strong><br />4-tab Settings, 3 time-aware pets &amp; offline audio</sub>
+      <img src="docs/assets/en/floatplan-workflow-demo.gif" alt="Floating Todo end-to-end feature workflow demo" width="240" /><br />
+      <sub><strong>End-to-End Workflow</strong><br />Capture → Subtasks → Capsule → Recap Poster → AI Squad HUD</sub>
     </td>
   </tr>
 </table>
 
-**Default Global Shortcuts** (customizable in **Settings → General**):
+**Default Global Shortcuts** (customizable in **Settings → General & Data**):
 
 | Shortcut | Action |
 | --- | --- |
@@ -107,9 +121,9 @@ Desktop to-do apps usually fail in one of two ways: **cluttering your workspace 
 
 ## AI Coding Agent HUD: MCP · AI Squad · CLI
 
-Running parallel sessions in Claude Code, Cursor, Codex, Antigravity, WorkBuddy, QCode, Trae, Windsurf, or local scripts? Enable **Settings → AI** to turn Floating Todo into a lightweight **multi-agent desktop supervisor**:
+Running parallel sessions in Claude Code, Cursor, Codex, Antigravity, WorkBuddy, QCode, Trae, Windsurf, or local scripts? Enable **Settings → AI Squad** to turn Floating Todo into a lightweight **multi-agent desktop supervisor**:
 
-- **AI Squad Supervisor (v0.1.7)**: Auto-discovers locally installed AI coding tools and reflects *running / waiting-for-approval / done* states cleanly inside the Focus Capsule, with **7 granular feature-dimension switches** (master switch, auto-discovery, short-turn anti-spam filtering, long-task celebration, etc.).
+- **AI Squad Supervisor**: Auto-discovers locally installed AI coding tools and reflects *running / waiting-for-approval / done* states cleanly in the panel header and Focus Capsule, with **7 granular feature-dimension switches** (master switch, auto-discovery, short-turn anti-spam filtering, long-task celebration, etc.).
 - **Built-in MCP Server (`floatplan mcp`, 13 tools)**: Create/update tasks and subtasks, broadcast live progress or approval requests (`notify_task` with capsule pulse & 1-click jump back to the source window), and pull daily focus recaps & capacity checks (`get_daily_summary`). One-click absolute-path JSON copy is built into Settings:
 
 ```json
@@ -140,6 +154,7 @@ Running parallel sessions in Claude Code, Cursor, Codex, Antigravity, WorkBuddy,
 
 | Version | Date | Highlights |
 | --- | --- | --- |
+| **v0.1.8** | 2026-12-20 | **Redesigned Focus Capsule & Corner-Peeking Pet** (zero-copy top-right expression state machine, auto-mirror on right edge, click-to-pet / double-click hearts / long-press feed, DND auto-hide, timed + anytime mini-schedule split); **unified borders, high-contrast light/dark theme palette & custom system tray icons**; **upgraded Calendar Weekly Planner** (day/full-week toggle, daily hour load bar, cross-day drag rescheduling, and Anytime flexible tray); **hardened Quick Capture NLP** (half-open `[start, start+dur)` conflict detection, bare weekday disambiguation, fuzzy slot stripping); **same-source Tauri + Web Demo build pipeline** and Windows Rust CI fix. |
 | **v0.1.7** | 2026-12-15 | Rebranded to **Floating Todo · 微澜待办**; added **screen-on / unlocked real focus tracking** (macOS & Windows lock/sleep detection), **quiet hours for periodic rest reminders** (default `12:00–13:30` lunch break), **3 time-aware companion pets with 45m/90m milestone sparkles**, **caring Edge Peek & AI Squad supervisor (7 feature toggles)**, streamlined 4-tab Settings, and `460×680` default panel size. |
 | **v0.1.6** | 2026-12-14 | Added `daily_focus_logs` daily focus reset across rollover hour, bidirectional subtask auto-completion, collapsible 7-day Upcoming list, Calendar history view, and full monthly calendar grid with `+1m`; fixed capsule edge-docking lock & snap-back, share modal copy-image overlap, and cross-platform CI hardening. |
 | **v0.1.5** | 2026-12-13 | Streamlined Settings into 4 tabs; unified real-position 1:1 non-activating previews for capsule size, edge-peek, and reminders; redesigned `3:4` & `16:9` watercolor recap posters; fixed hover toolbar wrapping, macOS export/backup deadlocks, and IME candidate visibility. |
@@ -166,6 +181,7 @@ cd FloatPlan
 npm install
 cargo tauri dev                                   # launch desktop app with hot reload
 npm test                                          # frontend unit tests
+npm run build:demo                                # sync single-file Web Demo into docs/index.html
 cargo test --manifest-path src-tauri/Cargo.toml   # Rust backend tests
 cargo tauri build --target universal-apple-darwin # build Universal (Apple Silicon + Intel)
 ```
@@ -182,6 +198,7 @@ cd FloatPlan
 npm install
 cargo tauri dev                                   # launch desktop app with hot reload
 npm test                                          # frontend unit tests
+npm run build:demo                                # sync single-file Web Demo into docs/index.html
 cargo test --manifest-path src-tauri/Cargo.toml   # Rust backend tests
 cargo tauri build                                 # build .exe (NSIS) & .msi installers
 ```

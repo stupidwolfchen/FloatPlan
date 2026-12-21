@@ -11,7 +11,7 @@
   </p>
 
   <p>
-    <strong><a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">立即下载 v0.1.7 安装包</a></strong> ·
+    <strong><a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">立即下载 v0.1.8 安装包</a></strong> ·
     <strong><a href="https://stupidwolfchen.github.io/FloatPlan">免安装在线体验</a></strong> ·
     <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">交互架构图</a> ·
     <a href="CHANGELOG.md">更新日志</a> ·
@@ -19,28 +19,28 @@
   </p>
 
   <br />
-  <img src="docs/assets/floatplan-workflow-demo.gif" alt="微澜待办 Floating Todo 全流程实机演示" width="520" />
-  <p><sub>一句速记 → 子步骤拆解 → 贴边悬浮时间胶囊 → 日历与双版式水彩复盘海报 → 护眼暗色与 AI 小队监工</sub></p>
+  <img src="docs/assets/screenshot-focus-capsule.png" alt="微澜待办 v0.1.8 贴边悬浮时间胶囊" width="460" />
+  <p><sub><strong>v0.1.8 全新悬浮时间胶囊</strong>：08:00–22:00 实时时间轴、专注进度与角落探头零文案萌宠，全屏置顶不抢焦点</sub></p>
 </div>
 
 ## 为什么选择微澜待办？
 
 传统桌面待办总陷在两难里：**摊在桌面太遮挡视线，缩进托盘就彻底遗忘**。微澜待办基于 **Rust + Tauri v2 + 本地 SQLite** 构建，用一套极轻的桌面底座同时承接三类高频需求：
 
-- **反焦虑贴边悬浮（多窗口 & ADHD 友好）**：一键收成屏幕贴边半透明时间胶囊，在全屏桌面（Spaces）上安静置顶不抢焦点，搭配定时关怀轻探（Edge Peek）、`Alt + Space` 一句话速记、柔和 4 档优先级、亮屏非锁屏真实专注统计、午休免打扰（`12:00–13:30`）、离线白噪音、3 款全天时段桌面萌宠（澜仔 / 团子 / 阿獭），下班一键导出无水印 `3:4` / `16:9` 水彩复盘海报。
+- **反焦虑贴边悬浮（多窗口 & ADHD 友好）**：一键收成屏幕贴边半透明时间胶囊，在全屏桌面（Spaces）上安静置顶不抢焦点；v0.1.8 升级为 **统一 4 标签主面板（任务 / 日历 / 轨迹 / 设置）+ 周规划与「随时 · 待安排」灵活托盘 + 胶囊角落探头零文案萌宠**，搭配 `Alt + Space` 一句话速记（支持半开区间冲突检测与裸星期消歧）、亮屏非锁屏真实专注统计、午休免打扰（`12:00–13:30`）、离线白噪音与无水印 `3:4` / `16:9` 水彩复盘海报。
 - **Microsoft To Do 2027 退场后的纯本地避风港**：微软已宣布全平台 Microsoft To Do 将于 **2027 年 6 月 30 日退役** 且个人账号不提供 Planner 替代。微澜待办所有数据 100% 存储在你的本机 SQLite 并自动保留 7 天快照——**零账号、零订阅、零云端锁死、完全离线可用**。
-- **多 AI 编程 Agent 原生悬浮监工 HUD**：同时跑多个 Claude Code、Cursor、Codex、Antigravity、WorkBuddy、QCode、Trae 或 Windsurf 会话时，开启「设置 → AI」即可在胶囊边缘实时呈现「运行中 / 等你确认 / 已完成」并一键跳回源窗口，内置 **13 工具 MCP Server（`floatplan mcp`）+ CLI + 本地 REST API** 与 7 项防刷屏独立开关。
+- **多 AI 编程 Agent 原生悬浮监工 HUD**：同时跑多个 Claude Code、Cursor、Codex、Antigravity、WorkBuddy、QCode、Trae 或 Windsurf 会话时，开启「设置 → AI 协作小队」即可在面板与胶囊边缘实时呈现「运行中 / 等你确认 / 已完成」并一键跳回源窗口，内置 **13 工具 MCP Server（`floatplan mcp`）+ CLI + 本地 REST API** 与 7 项防刷屏独立开关。
 
 ---
 
 ## 快速下载与安装
 
-> 前往 **[GitHub Releases 最新版](https://github.com/stupidwolfchen/FloatPlan/releases/latest)** 下载对应平台安装包，免注册开箱即用；也可以先在 **[在线试玩页](https://stupidwolfchen.github.io/FloatPlan)** 免安装体验。
+> 前往 **[GitHub Releases 最新版](https://github.com/stupidwolfchen/FloatPlan/releases/latest)** 下载对应平台安装包，免注册开箱即用；也可以先在 **[在线试玩页](https://stupidwolfchen.github.io/FloatPlan)** 免安装体验（与桌面端同源构建）。
 
-| 平台 | 直链安装包（v0.1.7） | 首次打开说明（开源未签名提示） |
+| 平台 | 直链安装包（v0.1.8） | 首次打开说明（开源未签名提示） |
 | --- | --- | --- |
-| **macOS**（Apple 芯片 & Intel 通用） | [`Floating.Todo_0.1.7_universal.dmg`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.7/Floating.Todo_0.1.7_universal.dmg) | 按下方 **3 步放行引导** 即可打开（开源免费暂未购买 Apple `$99/年` 公证证书） |
-| **Windows**（Win 10 / 11 x64） | [`Floating.Todo_0.1.7_x64-setup.exe`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.7/Floating.Todo_0.1.7_x64-setup.exe) / [`.msi`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.7/Floating.Todo_0.1.7_x64_en-US.msi) | 若 Windows Defender SmartScreen 弹出提示，点击 **「更多信息 → 仍要运行」** |
+| **macOS**（Apple 芯片 & Intel 通用） | [`Floating.Todo_0.1.8_universal.dmg`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.8/Floating.Todo_0.1.8_universal.dmg) | 按下方 **3 步放行引导** 即可打开（开源免费暂未购买 Apple `$99/年` 公证证书） |
+| **Windows**（Win 10 / 11 x64） | [`Floating.Todo_0.1.8_x64-setup.exe`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.8/Floating.Todo_0.1.8_x64-setup.exe) / [`.msi`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.8/Floating.Todo_0.1.8_x64_en-US.msi) | 若 Windows Defender SmartScreen 弹出提示，点击 **「更多信息 → 仍要运行」** |
 
 **macOS 首次打开 3 步放行引导**（二选一，10 秒搞定）：
 1. **拖入应用**：打开 `.dmg` 后，将 **Floating Todo** 拖进 **「应用程序（Applications）」** 文件夹。
@@ -52,48 +52,62 @@
 
 ---
 
-## 核心场景一眼看懂
+## v0.1.8 实机界面一览
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/demo_01_capsule_switch.gif" alt="贴边悬浮时间胶囊与定时轻探" width="240" /><br />
-      <sub><strong>贴边悬浮时间胶囊</strong><br />全屏置顶不抢焦点，定时轻探与关怀气泡</sub>
+      <img src="docs/assets/screenshot-main-panel.png" alt="微澜待办 v0.1.8 主面板任务视图" width="260" /><br />
+      <sub><strong>4 标签统一主面板</strong><br />顶部萌宠巡逻、并行专注条、子步骤进度与底部常驻智能速记 Dock</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/demo_04_trajectory_theme.gif" alt="专注轨迹与双版式水彩复盘海报" width="240" /><br />
-      <sub><strong>专注轨迹 &amp; 水彩海报</strong><br />亮屏真实统计，一键导出 3:4 / 16:9 无水印海报</sub>
+      <img src="docs/assets/screenshot-calendar-week.png" alt="微澜待办 v0.1.8 日历周规划与随时待安排托盘" width="260" /><br />
+      <sub><strong>周规划 &amp; 随时 · 待安排托盘</strong><br />单日/全周切换、每日容量负荷条，支持跨天拖拽排期与拖回清时间</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/demo_02_quick_capture_nlp.gif" alt="Alt+Space 一句话极速录入" width="240" /><br />
-      <sub><strong>Alt + Space 一句话速记</strong><br />自然语言实时解析时间、周期与 4 档柔和优先级</sub>
+      <img src="docs/assets/screenshot-trajectory.png" alt="微澜待办 v0.1.8 轨迹复盘与微澜节律" width="260" /><br />
+      <sub><strong>微澜回声 &amp; 水彩长卷</strong><br />亮屏真实专注统计、P0 核心完成率、7 日微澜节律与一键图文分享</sub>
     </td>
   </tr>
 </table>
 
 <details>
-<summary><strong>展开查看：更多实机演示（子步骤微澜 / 日历排期 / 8 套护眼主题）与快捷键</strong></summary>
+<summary><strong>展开查看：设置中心实机截图、全流程动态演示与默认快捷键</strong></summary>
 
 <br />
 
 <table>
   <tr>
     <td align="center" width="33%">
+      <img src="docs/assets/screenshot-settings.png" alt="微澜待办 v0.1.8 精简设置中心" width="240" /><br />
+      <sub><strong>精简分组设置中心</strong><br />外观主题、陪伴萌宠、胶囊窗口、提醒勿扰、AI 小队与本地数据</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/demo_01_capsule_switch.gif" alt="贴边悬浮时间胶囊与定时轻探" width="240" /><br />
+      <sub><strong>贴边悬浮时间胶囊</strong><br />全屏置顶不抢焦点，定时轻探与迷你日程双区展开</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/assets/demo_02_quick_capture_nlp.gif" alt="Alt+Space 一句话极速录入" width="240" /><br />
+      <sub><strong>Alt + Space 一句话速记</strong><br />自然语言实时解析时间、周期、冲突检测与 4 档优先级</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
       <img src="docs/assets/demo_03_subtask_ripple.gif" alt="子步骤拖拽与微澜反馈" width="240" /><br />
       <sub><strong>子步骤 &amp; 双向联动</strong><br />拖拽排序，子步骤全勾选自动完成主任务</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/demo_05_calendar_view.gif" alt="日历跨天排期与周期推演" width="240" /><br />
-      <sub><strong>日历排期 &amp; 历史回溯</strong><br />每日/工作日/每周自动续期，支持回看历史记录</sub>
+      <img src="docs/assets/demo_04_trajectory_theme.gif" alt="专注轨迹与双版式水彩复盘海报" width="240" /><br />
+      <sub><strong>双版式水彩复盘海报</strong><br />一键导出 3:4 手机版 / 16:9 电脑版无水印复盘图</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/demo_06_rhythm_and_settings.gif" alt="今日专注看板与 8 套护眼主题" width="240" /><br />
-      <sub><strong>8 套主题 &amp; 桌面萌宠</strong><br />4 页签精简设置、3 款全天时段萌宠与离线白噪音</sub>
+      <img src="docs/assets/floatplan-workflow-demo.gif" alt="微澜待办完整工作流演示" width="240" /><br />
+      <sub><strong>端到端完整演示</strong><br />速记 → 拆解 → 悬浮胶囊 → 复盘海报 → AI 小队监工</sub>
     </td>
   </tr>
 </table>
 
-**默认全局快捷键**（均可在「设置 → 通用」自定义）：
+**默认全局快捷键**（均可在「设置 → 通用与数据」自定义）：
 
 | 快捷键 | 功能 |
 | --- | --- |
@@ -107,9 +121,9 @@
 
 ## AI 编码工具接入：MCP · AI 小队监工 · CLI
 
-写代码时同时开着 Claude Code、Cursor、Codex、Antigravity、WorkBuddy、QCode、Trae、Windsurf 或本地脚本？在 **「设置 → AI」** 开启 AI 协同与 AI 小队后，微澜待办会自动变身你的 **桌面多 Agent 悬浮监工 HUD**：
+写代码时同时开着 Claude Code、Cursor、Codex、Antigravity、WorkBuddy、QCode、Trae、Windsurf 或本地脚本？在 **「设置 → AI 协作小队」** 开启 AI 协同后，微澜待办会自动变身你的 **桌面多 Agent 悬浮监工 HUD**：
 
-- **AI 小队监工（v0.1.7）**：自动探测本机已配置的 AI 编码工具会话，在胶囊边缘以紧凑状态点实时呈现「运行中 / 等你确认 / 已完成」，并按功能维度提供 **7 项独立开关**（总开关、自动探测、短对话静默防打扰、长任务庆祝等），安静协同零刷屏。
+- **AI 小队监工**：自动探测本机已配置的 AI 编码工具会话，在面板顶栏与胶囊边缘以紧凑状态点实时呈现「运行中 / 等你确认 / 已完成」，并按功能维度提供 **7 项独立开关**（总开关、自动探测、短对话静默防打扰、长任务庆祝等），安静协同零刷屏。
 - **内置 MCP Server（`floatplan mcp`，13 个工具）**：支持任务与子步骤增删改查、任务进度与待审批播报（`notify_task`，触发胶囊脉动并支持一键跳回源窗口）、以及每日复盘与精力上限拉取（`get_daily_summary`）；设置页支持一键复制带绝对路径的 MCP JSON 配置：
 
 ```json
@@ -140,6 +154,7 @@
 
 | 版本 | 日期 | 核心更新 |
 | --- | --- | --- |
+| **v0.1.8** | 2026-12-20 | **专注胶囊与角落探头萌宠重设计**（右上角零文案动作表情状态机、贴右自动镜像、单击摸头/双击比心/长按投喂、勿扰自动躲藏、迷你日程拆分「定时日程 + 随时 · 待安排」）；**统一边框与高对比度浅/暗主题色板 + 系统托盘独立操作图标重绘**；**日历周规划升级**（单日/全周切换、每日容量负荷条、跨天拖拽改期与「随时 · 待安排」灵活托盘）；**智能录入语义加固**（半开区间 `[start, start+dur)` 冲突检测、裸星期消歧、模糊时段词剥离）；**Tauri 桌面端与 Web Demo 同源构建**及 Windows Rust 构建修复。 |
 | **v0.1.7** | 2026-12-15 | 品牌焕新为 **微澜待办 · Floating Todo**；上线 **亮屏/非锁屏真实专注统计**（自动识别 macOS/Windows 锁屏与休眠）、**定期休息午休免打扰时段**（默认 `12:00–13:30`）、**桌面萌宠（澜仔 / 团子 / 阿獭）全天 5 时段与 45m/90m 里程碑动效**、**关怀型自动探头 & AI 小队监工（7 项功能开关）**；合并「胶囊与提醒」为 4 页签精简设置，默认面板升级为 `460×680`。 |
 | **v0.1.6** | 2026-12-14 | 新增 `daily_focus_logs` 每日专注时长跨日归零、子任务全完成双向自动联动、今日面板可折叠「未来 7 天规划」、日历历史记录回看及完整月历选择器（含 `+1 月`）；彻底修复胶囊贴边锁死与拖拽回弹，优化分享复制图片与跨平台 CI 发布流水线。 |
 | **v0.1.5** | 2026-12-13 | 精简设置页为 4 个功能页签；统一胶囊尺寸、贴边轻探与提醒的真实位置 1:1 非激活预览；水彩海报升级 `3:4` 手机版与 `16:9` 电脑版；修复三档胶囊悬停栏换行、macOS 导出/备份死锁与输入法遮挡。 |
@@ -166,6 +181,7 @@ cd FloatPlan
 npm install
 cargo tauri dev                                   # 启动热重载桌面端
 npm test                                          # 前端单元测试
+npm run build:demo                                # 同步构建落地页同源 Web Demo
 cargo test --manifest-path src-tauri/Cargo.toml   # Rust 后端测试
 cargo tauri build --target universal-apple-darwin # 构建 Apple Silicon + Intel 通用包
 ```
@@ -182,6 +198,7 @@ cd FloatPlan
 npm install
 cargo tauri dev                                   # 启动热重载桌面端
 npm test                                          # 前端单元测试
+npm run build:demo                                # 同步构建落地页同源 Web Demo
 cargo test --manifest-path src-tauri/Cargo.toml   # Rust 后端测试
 cargo tauri build                                 # 构建 .exe (NSIS) 与 .msi 安装包
 ```
