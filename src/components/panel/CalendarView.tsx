@@ -1022,7 +1022,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               style={{ backgroundColor: 'var(--fp-border)' }}
             >
               <div
-                className="h-full rounded-full transition-all"
+                className="h-full rounded-full transition-[width,background-color] duration-300"
                 style={{
                   width: `${Math.round(col.loadRatio * 100)}%`,
                   backgroundColor: loadColor,
@@ -1300,7 +1300,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       style={{ backgroundColor: 'var(--fp-border)' }}
                     >
                       <div
-                        className="h-full rounded-full transition-all"
+                        className="h-full rounded-full transition-[width,background-color] duration-300"
                         style={{
                           width: `${Math.round(col.loadRatio * 100)}%`,
                           backgroundColor: getLoadColor(col.loadRatio),

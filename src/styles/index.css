@@ -2898,3 +2898,24 @@ input:focus-visible {
     clip-path: none !important;
   }
 }
+
+/* ==================== MILESTONE 4: EDGE-STRADDLING PET DEPTH & 0% IDLE GPU ==================== */
+.fp-pet-edge-straddle {
+  filter: drop-shadow(0 3px 6px rgba(10, 34, 34, 0.24));
+}
+
+:root[data-theme-mode='light'] .fp-pet-edge-straddle {
+  filter: drop-shadow(0 2px 5px rgba(13, 74, 70, 0.16));
+}
+
+:root[data-page-hidden="true"] .fp-ai-dot-breathe,
+:root[data-page-hidden="true"] .fp-ai-dot-breathe::after,
+:root[data-page-hidden="true"] .fp-capsule-aurora::after,
+:root[data-page-hidden="true"] .fp-capsule-prism-active::after,
+:root[data-page-hidden="true"] .fp-pet-walk-bob,
+:root[data-page-hidden="true"] .fp-pet-foot-l,
+:root[data-page-hidden="true"] .fp-pet-arm-wave,
+:root[data-page-hidden="true"] .fp-pet-wave,
+:root[data-page-hidden="true"] .fp-ambient-wave-track.is-rippling svg {
+  animation-play-state: paused !important;
+}

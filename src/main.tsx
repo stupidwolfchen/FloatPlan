@@ -50,6 +50,16 @@ if (isTauriEnv()) {
   });
 }
 
+
+// Pause ambient animations when WebView is hidden/minimized (0% background GPU guardrail)
+if (typeof document !== 'undefined') {
+  const syncPageVisibility = () => {
+    document.documentElement.dataset.pageHidden = document.hidden ? 'true' : 'false';
+  };
+  syncPageVisibility();
+  document.addEventListener('visibilitychange', syncPageVisibility);
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />

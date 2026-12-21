@@ -426,7 +426,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
           window.addEventListener('pointermove', onMove);
           window.addEventListener('pointerup', onUp);
         }}
-        className={`${tucked ? 'pointer-events-none' : 'pointer-events-auto'} absolute bottom-[-2px] ${
+        className={`${tucked ? 'pointer-events-none' : 'pointer-events-auto'} fp-pet-edge-straddle absolute bottom-[-3.5px] ${
           activity === 'roam' && !tucked ? 'cursor-grab active:cursor-grabbing' : ''
         }`}
         style={{
