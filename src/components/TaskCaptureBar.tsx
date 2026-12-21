@@ -1251,7 +1251,7 @@ ${tagLine}`
       {/* Instant Live NLP Semantic Pills (always visible the moment tokens are typed) */}
       {visibleTokens.length > 0 && (
         <div
-          className="pt-1.5 flex items-center gap-1 flex-wrap text-[10.5px] fp-surface-enter"
+          className="pt-1.5 flex items-center gap-1 flex-wrap text-[10.5px] fp-surface-enter fp-nlp-pills-row"
           aria-live="polite"
           aria-label={isZh ? '实时识别的语义标签' : 'Live parsed semantic tags'}
         >
