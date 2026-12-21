@@ -162,17 +162,19 @@ export const WAVE_FRAG = `
     // Back translucent aqua wave
     float h1 = 0.44 + uSurge * 0.10 + waveHeight(uv.x, t, 6.2, 0.5, 0.085 * boost);
     float mask1 = 1.0 - smoothstep(h1 - 0.025, h1 + 0.015, uv.y);
-    float crest1 = exp(-pow((uv.y - h1) * 42.0, 2.0));
+    float d1 = (uv.y - h1) * 42.0;
+    float crest1 = exp(-(d1 * d1));
 
     // Front deeper emerald caustic wave
     float h2 = 0.34 + uSurge * 0.09 + waveHeight(uv.x, -t * 1.28, 8.4, 2.1, 0.075 * boost);
     float mask2 = 1.0 - smoothstep(h2 - 0.02, h2 + 0.012, uv.y);
-    float crest2 = exp(-pow((uv.y - h2) * 52.0, 2.0));
+    float d2 = (uv.y - h2) * 52.0;
+    float crest2 = exp(-(d2 * d2));
 
     // Animated liquid caustics inside water volume
     float c1 = noise(vec2(uv.x * 14.0 + t * 0.5, uv.y * 6.0 - t * 0.35));
     float c2 = noise(vec2(uv.x * 20.0 - t * 0.4, uv.y * 8.0 + t * 0.25));
-    float caustic = pow(c1 * c2, 1.4) * 1.8;
+    float caustic = pow(max(c1 * c2, 0.0001), 1.4) * 1.8;
 
     vec3 backCol = mix(
       vec3(0.18, 0.76, 0.68),
