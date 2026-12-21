@@ -1140,8 +1140,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     opts: { hasAiWaiting: boolean; hideOnToolbar: boolean; forceAwake?: boolean },
   ) => {
     if (!cornerPetActive) return null;
-    const isPeeking = petVariant === 'dewdrop' ? false : !(petAwake || petForcedAwake || opts.forceAwake);
-    if (capsulePatrolActive && petVariant !== 'dewdrop') {
+    const is3dPet = petVariant === 'dewdrop' || petVariant === 'cat' || petVariant === 'otter';
+    const isPeeking = is3dPet ? false : !(petAwake || petForcedAwake || opts.forceAwake);
+    if (capsulePatrolActive && !is3dPet) {
       return (
         <div
           aria-hidden={opts.hideOnToolbar || undefined}
@@ -1176,7 +1177,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         aria-hidden={cornerTucked || undefined}
         inert={cornerTucked || undefined}
         className={`pointer-events-none absolute inset-0 overflow-visible ${
-          petVariant === 'dewdrop' ? 'z-20' : ''
+          is3dPet ? 'z-20' : ''
         } ${cornerTucked ? 'opacity-0' : 'opacity-100'}`}
         style={{
           clipPath: isPeeking ? 'inset(-120px -24px 100% -24px)' : 'inset(-120px -24px -24px -24px)',
@@ -3435,17 +3436,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           className="absolute inset-x-0 bottom-[1px] h-[11px] px-3 flex items-center gap-1.5 cursor-pointer group/timeline z-20"
           title={
             isZh
-              ? `今日时间轴 (${dayTimeline.startLabel}–${dayTimeline.endLabel}) · 当前 ${dayTimeline.nowLabel} (${Math.round(dayTimeline.nowPct)}%) · 点击展开迷你日程`
-              : `Today timeline (${dayTimeline.startLabel}–${dayTimeline.endLabel}) · Now ${dayTimeline.nowLabel} (${Math.round(dayTimeline.nowPct)}%) · Click for schedule`
+              ? `今日时间轴 · 当前 ${dayTimeline.nowLabel} (${Math.round(dayTimeline.nowPct)}%) · 点击展开迷你日程`
+              : `Today timeline · Now ${dayTimeline.nowLabel} (${Math.round(dayTimeline.nowPct)}%) · Click for schedule`
           }
           aria-label={isZh ? '展开今日迷你日程' : 'Toggle today mini schedule'}
         >
-          <span
-            className="pointer-events-none shrink-0 text-[8.5px] font-mono tabular-nums leading-none opacity-80 group-hover/timeline:opacity-100 transition-opacity"
-            style={{ color: 'var(--fp-text-2)' }}
-          >
-            {dayTimeline.startLabel}
-          </span>
           <div
             className="relative flex-1 h-[2.5px] rounded-full overflow-visible transition-[height] group-hover/timeline:h-[4px]"
             style={{
@@ -3499,12 +3494,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               title={isZh ? `当前时间 ${dayTimeline.nowLabel}` : `Now ${dayTimeline.nowLabel}`}
             />
           </div>
-          <span
-            className="pointer-events-none shrink-0 text-[8.5px] font-mono tabular-nums leading-none opacity-80 group-hover/timeline:opacity-100 transition-opacity"
-            style={{ color: 'var(--fp-text-2)' }}
-          >
-            {dayTimeline.endLabel}
-          </span>
         </div>
       ) : (
         <LiveProgressBar

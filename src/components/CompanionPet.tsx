@@ -2,6 +2,10 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 import { createPortal } from 'react-dom';
 import lanzai3dPeek from '../assets/pets/lanzai-3d-peek.png';
 import lanzai3dCelebrate from '../assets/pets/lanzai-3d-celebrate.png';
+import tuanzi3dPeek from '../assets/pets/tuanzi-3d-peek.png';
+import tuanzi3dCelebrate from '../assets/pets/tuanzi-3d-celebrate.png';
+import ata3dPeek from '../assets/pets/ata-3d-peek.png';
+import ata3dCelebrate from '../assets/pets/ata-3d-celebrate.png';
 import {
   PET_ACCESSORIES,
   PET_VARIANTS,
@@ -1333,7 +1337,7 @@ export const DewdropSvg: React.FC<{
 /**
  * 2. Mochi Cat (团子) — Official watercolor SVG asset (viewBox 0 0 100 100, feet y=94) (#73, #76)
  */
-const MochiCatSvg: React.FC<{
+export const MochiCatSvg: React.FC<{
   mood: PetMood;
   accessory?: PetAccessoryId;
   action?: PetMicroAction;
@@ -1531,7 +1535,7 @@ const MochiCatSvg: React.FC<{
 /**
  * 3. Pip Otter (阿獭) — Official watercolor SVG asset (viewBox 0 0 100 100, feet y=94) (#73, #76)
  */
-const PipOtterSvg: React.FC<{
+export const PipOtterSvg: React.FC<{
   mood: PetMood;
   accessory?: PetAccessoryId;
   action?: PetMicroAction;
@@ -1730,7 +1734,7 @@ export const CompanionPetVisual: React.FC<PetVisualProps> = ({
   variant,
   mood,
   size = 24,
-  accessory = 'none',
+  accessory: _accessory = 'none',
   action,
   facing = 'right',
   easterEgg = 'none',
@@ -1763,20 +1767,39 @@ export const CompanionPetVisual: React.FC<PetVisualProps> = ({
           transform: facing === 'left' ? 'scaleX(-1)' : undefined,
         }}
       >
-        {variant === 'dewdrop' && (
-          <img
-            src={mood === 'celebrating' || mood === 'feeding' || action === 'hop' ? lanzai3dCelebrate : lanzai3dPeek}
-            alt=""
-            draggable={false}
-            className={`w-full h-full object-contain select-none pointer-events-none ${quiet ? '' : 'fp-dewdrop-3d-jelly'}`}
-            style={{
-              transformOrigin: '50% 92%',
-              filter: 'drop-shadow(0 4px 10px rgba(16, 185, 129, 0.36))',
-            }}
-          />
-        )}
-        {variant === 'cat' && <MochiCatSvg mood={mood} accessory={accessory} action={action} quiet={quiet} />}
-        {variant === 'otter' && <PipOtterSvg mood={mood} accessory={accessory} action={action} quiet={quiet} />}
+        {(() => {
+          const isHappy = mood === 'celebrating' || mood === 'feeding' || action === 'hop';
+          const src =
+            variant === 'cat'
+              ? isHappy
+                ? tuanzi3dCelebrate
+                : tuanzi3dPeek
+              : variant === 'otter'
+                ? isHappy
+                  ? ata3dCelebrate
+                  : ata3dPeek
+                : isHappy
+                  ? lanzai3dCelebrate
+                  : lanzai3dPeek;
+          const dropShadow =
+            variant === 'cat'
+              ? 'drop-shadow(0 4px 10px rgba(217, 119, 6, 0.34))'
+              : variant === 'otter'
+                ? 'drop-shadow(0 4px 10px rgba(13, 148, 136, 0.36))'
+                : 'drop-shadow(0 4px 10px rgba(16, 185, 129, 0.36))';
+          return (
+            <img
+              src={src}
+              alt=""
+              draggable={false}
+              className={`w-full h-full object-contain select-none pointer-events-none ${quiet ? '' : 'fp-dewdrop-3d-jelly'}`}
+              style={{
+                transformOrigin: '50% 92%',
+                filter: dropShadow,
+              }}
+            />
+          );
+        })()}
       </span>
     </span>
   );

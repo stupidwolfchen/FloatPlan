@@ -12,6 +12,51 @@ import { hudStore } from '../stores/hudStore';
 import { useMascotSpring } from '../lib/mascotSpring';
 import lanzai3dPeek from '../assets/pets/lanzai-3d-peek.png';
 import lanzai3dCelebrate from '../assets/pets/lanzai-3d-celebrate.png';
+import tuanzi3dPeek from '../assets/pets/tuanzi-3d-peek.png';
+import tuanzi3dCelebrate from '../assets/pets/tuanzi-3d-celebrate.png';
+import ata3dPeek from '../assets/pets/ata-3d-peek.png';
+import ata3dCelebrate from '../assets/pets/ata-3d-celebrate.png';
+
+const PET_3D_STYLE: Record<
+  PetVariantId,
+  {
+    peek: string;
+    celebrate: string;
+    glowInner: string;
+    glowOuter: string;
+    shadowNormal: string;
+    shadowCelebrate: string;
+    shadowDnd: string;
+  }
+> = {
+  dewdrop: {
+    peek: lanzai3dPeek,
+    celebrate: lanzai3dCelebrate,
+    glowInner: 'rgba(52, 211, 153, 0.72)',
+    glowOuter: 'rgba(16, 185, 129, 0.28)',
+    shadowNormal: 'drop-shadow(0 5px 12px rgba(16, 185, 129, 0.42))',
+    shadowCelebrate: 'drop-shadow(0 6px 14px rgba(52, 211, 153, 0.56)) brightness(1.04)',
+    shadowDnd: 'drop-shadow(0 2px 6px rgba(6, 78, 59, 0.25))',
+  },
+  cat: {
+    peek: tuanzi3dPeek,
+    celebrate: tuanzi3dCelebrate,
+    glowInner: 'rgba(251, 191, 36, 0.68)',
+    glowOuter: 'rgba(245, 158, 11, 0.26)',
+    shadowNormal: 'drop-shadow(0 5px 12px rgba(217, 119, 6, 0.36))',
+    shadowCelebrate: 'drop-shadow(0 6px 14px rgba(251, 191, 36, 0.54)) brightness(1.04)',
+    shadowDnd: 'drop-shadow(0 2px 6px rgba(120, 53, 15, 0.24))',
+  },
+  otter: {
+    peek: ata3dPeek,
+    celebrate: ata3dCelebrate,
+    glowInner: 'rgba(45, 212, 191, 0.72)',
+    glowOuter: 'rgba(14, 165, 233, 0.26)',
+    shadowNormal: 'drop-shadow(0 5px 12px rgba(13, 148, 136, 0.40))',
+    shadowCelebrate: 'drop-shadow(0 6px 14px rgba(45, 212, 191, 0.56)) brightness(1.04)',
+    shadowDnd: 'drop-shadow(0 2px 6px rgba(15, 76, 92, 0.24))',
+  },
+};
 
 export interface CapsuleCornerPetProps {
   variant: PetVariantId;
@@ -97,9 +142,10 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
         ? -3
         : 3;
 
-  const isDewdrop = variant === 'dewdrop';
+  const is3dMascot = variant === 'dewdrop' || variant === 'cat' || variant === 'otter';
+  const pet3d = PET_3D_STYLE[variant] ?? PET_3D_STYLE.dewdrop;
   const spring = useMascotSpring({
-    enabled: isDewdrop && !hiddenByToolbar,
+    enabled: is3dMascot && !hiddenByToolbar,
     reduceMotion,
     calm: effectiveMood === 'focusing',
     sleepy: dndHidden || effectiveMood === 'sleepy' || effectiveMood === 'paused',
@@ -280,8 +326,8 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
 
   const isCatCelebrate = variant === 'cat' && effectiveMood === 'celebrating';
   const isOtterLantern = variant === 'otter' && (isLateNight || effectiveMood === 'sleepy') && !dndHidden;
-  const isDewdropSprout = isDewdrop && effectiveMood === 'focusing' && !dndHidden;
-  const isCelebrating3d = isDewdrop && (effectiveMood === 'celebrating' || reaction === 'heart' || reaction === 'feed');
+  const isDewdropSprout = variant === 'dewdrop' && effectiveMood === 'focusing' && !dndHidden;
+  const isCelebrating3d = is3dMascot && (effectiveMood === 'celebrating' || reaction === 'heart' || reaction === 'feed');
 
   const ringRadius = Math.round(petPx / 2) + 3;
   const ringCirc = 2 * Math.PI * ringRadius;
@@ -304,7 +350,7 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       data-mood={effectiveMood}
       data-dnd={dndHidden ? 'true' : 'false'}
       onPointerEnter={() => {
-        if (isDewdrop && !hiddenByToolbar && !dndHidden) {
+        if (is3dMascot && !hiddenByToolbar && !dndHidden) {
           spring.impulse('hover');
         }
       }}
@@ -316,13 +362,13 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       aria-label={ariaLabel}
       aria-hidden={hiddenByToolbar || undefined}
       tabIndex={hiddenByToolbar ? -1 : 0}
-      className={`group absolute ${isDewdrop ? 'z-20' : 'z-0'} flex items-center justify-center select-none focus:outline-none cursor-pointer`}
+      className={`group absolute ${is3dMascot ? 'z-20' : 'z-0'} flex items-center justify-center select-none focus:outline-none cursor-pointer`}
       style={{
         bottom: 'calc(100% - 4px)',
         ...(mirroredLeft ? { left: '14px' } : { right: '14px' }),
         width: `${petPx}px`,
         height: `${petPx}px`,
-        transform: isDewdrop
+        transform: is3dMascot
           ? 'translate3d(0, 0px, 0)'
           : `translate3d(${eyeOffset.x * 0.35}px, ${peekTranslateY}px, 0) rotate(${baseTiltDeg}deg)`,
         opacity: hiddenByToolbar ? 0 : dndHidden ? (hasAiWaiting ? 0.88 : 0.65) : 1,
@@ -332,16 +378,15 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
           : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
       }}
     >
-      {/* Volumetric emerald caustic contact glow anchoring the 3D droplet to the glass rim */}
-      {isDewdrop && !dndHidden && (
+      {/* Volumetric caustic contact glow anchoring the 3D crystal mascot to the glass rim */}
+      {is3dMascot && !dndHidden && (
         <span
           aria-hidden="true"
           className="pointer-events-none absolute -bottom-0.5 left-1/2 rounded-full"
           style={{
             width: `${Math.round(petPx * 0.72)}px`,
             height: `${Math.max(6, Math.round(petPx * 0.16))}px`,
-            background:
-              'radial-gradient(ellipse at center, rgba(52, 211, 153, 0.72) 0%, rgba(16, 185, 129, 0.28) 55%, rgba(16, 185, 129, 0) 100%)',
+            background: `radial-gradient(ellipse at center, ${pet3d.glowInner} 0%, ${pet3d.glowOuter} 55%, rgba(16, 185, 129, 0) 100%)`,
             transform: `translateX(-50%) scale(${spring.pose.glowScale})`,
             opacity: spring.pose.glowOpacity,
           }}
@@ -349,7 +394,7 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       )}
 
       {/* Expanding liquid water ripple ring on tactile reaction */}
-      {isDewdrop && rippleKey > 0 && !reduceMotion && (
+      {is3dMascot && rippleKey > 0 && !reduceMotion && (
         <span
           key={rippleKey}
           aria-hidden="true"
@@ -393,8 +438,8 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
         </svg>
       )}
 
-      {/* Main pet sprite: live second-order soft-body spring transform for 3D crystal 澜仔 */}
-      {isDewdrop ? (
+      {/* Main pet sprite: live second-order soft-body spring transform for all 3D crystal mascots */}
+      {is3dMascot ? (
         <span
           className="relative inline-flex items-center justify-center overflow-visible"
           style={{
@@ -408,17 +453,17 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
           }}
         >
           <img
-            src={isCelebrating3d ? lanzai3dCelebrate : lanzai3dPeek}
+            src={isCelebrating3d ? pet3d.celebrate : pet3d.peek}
             alt=""
             draggable={false}
-            data-testid="lanzai-3d-sprite"
+            data-testid={`${variant}-3d-sprite`}
             className="select-none pointer-events-none object-contain w-full h-full"
             style={{
               filter: dndHidden
-                ? 'drop-shadow(0 2px 6px rgba(6, 78, 59, 0.25))'
+                ? pet3d.shadowDnd
                 : isCelebrating3d
-                  ? 'drop-shadow(0 6px 14px rgba(52, 211, 153, 0.56)) brightness(1.04)'
-                  : 'drop-shadow(0 5px 12px rgba(16, 185, 129, 0.42))',
+                  ? pet3d.shadowCelebrate
+                  : pet3d.shadowNormal,
             }}
           />
         </span>
@@ -527,7 +572,7 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
           >
             ✦
           </span>
-          {!reduceMotion && isDewdrop && (
+          {!reduceMotion && is3dMascot && (
             <>
               <span
                 aria-hidden="true"
