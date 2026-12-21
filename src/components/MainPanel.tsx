@@ -54,6 +54,7 @@ import {
   type AiSquadSession,
 } from '../lib/aiSquad';
 import { AiSquadStatusBar } from './panel/AiSquadStatusBar';
+import { LiquidWaveCanvas } from './LiquidCanvas';
 import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import {
@@ -2842,6 +2843,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           </div>
         </div>
       )}
+
+      {/* v0.2 Low-power fluid caustics water wave footer */}
+      <LiquidWaveCanvas height={42} className="z-[1] rounded-b-[inherit]" />
 
       {/* In-Panel Spotlight Quick Capture Modal (⌘K / Ctrl+K & Floating '+' FAB) */}
       {quickCapturePresence.mounted && (
