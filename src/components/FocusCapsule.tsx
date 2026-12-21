@@ -1982,7 +1982,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             boxShadow: '0 0 20px rgba(52, 211, 153, 0.28), var(--glass-shadow)',
           }}
         >
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+          <LiquidCapsuleCanvas
+            priority="P1"
+            progress={1}
+            mouseNorm={capsuleMouse}
+            reduceMotion={prefersReducedMotion || reduceMotion}
+            bloom={1.35}
+          />
+          <div className="relative z-[2] flex items-center gap-2 min-w-0 flex-1">
             <span className="relative flex items-center justify-center shrink-0">
               <SproutBadge size={20} />
               <CompletionSparks active />
@@ -2477,6 +2484,13 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           dockingOut ? 'fp-dock-out' : undockingAnim ? 'fp-undock-spring' : 'fp-surface-enter'
         } ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''}`}
       >
+        <LiquidCapsuleCanvas
+          priority={topPending?.priority ?? 'idle'}
+          progress={hasPending ? 0.38 : 0.76}
+          mouseNorm={capsuleMouse}
+          reduceMotion={prefersReducedMotion || reduceMotion}
+          bloom={0.92}
+        />
         <div
           onClick={handleIdleBodyClick}
           onDoubleClick={(e) => {
@@ -2486,7 +2500,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             setIdleDrawerMode('none');
             handleExpandToPanel();
           }}
-          className={`flex items-center gap-2 min-w-0 flex-1 group/idletitle ${
+          className={`relative z-[2] flex items-center gap-2 min-w-0 flex-1 group/idletitle ${
             hasPending ? 'cursor-pointer' : 'cursor-grab'
           }`}
           title={
@@ -3263,6 +3277,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       />
       <div
         key={primaryTask.id}
+        style={{ position: 'relative', zIndex: 2 }}
         onClick={handlePillTitleClick}
         onDoubleClick={handlePillTitleDoubleClick}
         className={`relative z-[2] flex items-center gap-2 min-w-0 flex-1 cursor-pointer group/captitle ${

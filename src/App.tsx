@@ -431,6 +431,13 @@ const MainAppView: React.FC = () => {
               : prev,
           );
           setModeTransition(null);
+          try {
+            window.dispatchEvent(
+              new CustomEvent('floatplan-window-mode-changed', { detail: { mode: targetMode } }),
+            );
+          } catch {
+            // Ignore in non-DOM environments
+          }
           await refresh();
         } finally {
           setModeTransition(null);
@@ -441,6 +448,36 @@ const MainAppView: React.FC = () => {
     },
     [refresh],
   );
+
+  // Sync windowMode with landing-page host stage and allow host demo buttons to toggle real FocusCapsule <-> MainPanel
+  useEffect(() => {
+    const mode = snapshot?.settings.windowMode;
+    if (!mode) return;
+    try {
+      window.dispatchEvent(
+        new CustomEvent('floatplan-window-mode-changed', { detail: { mode } }),
+      );
+    } catch {
+      // Ignore
+    }
+  }, [snapshot?.settings.windowMode]);
+
+  useEffect(() => {
+    const onDemoSwitch = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ mode?: 'panel' | 'capsule' }>).detail;
+      const target =
+        detail?.mode === 'capsule' || detail?.mode === 'panel'
+          ? detail.mode
+          : snapshot?.settings.windowMode === 'capsule'
+            ? 'panel'
+            : 'capsule';
+      handleSwitchWindowMode(target);
+    };
+    window.addEventListener('floatplan-demo-switch-mode', onDemoSwitch as EventListener);
+    return () => {
+      window.removeEventListener('floatplan-demo-switch-mode', onDemoSwitch as EventListener);
+    };
+  }, [handleSwitchWindowMode, snapshot?.settings.windowMode]);
 
   useEffect(() => {
     void refresh();

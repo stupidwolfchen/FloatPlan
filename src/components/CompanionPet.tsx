@@ -1,5 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import lanzai3dPeek from '../assets/pets/lanzai-3d-peek.png';
+import lanzai3dCelebrate from '../assets/pets/lanzai-3d-celebrate.png';
 import {
   PET_ACCESSORIES,
   PET_VARIANTS,
@@ -1136,7 +1138,7 @@ const MoodPropOverlay: React.FC<{ mood: PetMood; action?: PetMicroAction; quiet?
 /**
  * 1. Dewdrop (澜仔) — Official watercolor SVG asset (viewBox 0 0 100 100, feet y=94) (#73, #76)
  */
-const DewdropSvg: React.FC<{
+export const DewdropSvg: React.FC<{
   mood: PetMood;
   accessory?: PetAccessoryId;
   action?: PetMicroAction;
@@ -1761,7 +1763,18 @@ export const CompanionPetVisual: React.FC<PetVisualProps> = ({
           transform: facing === 'left' ? 'scaleX(-1)' : undefined,
         }}
       >
-        {variant === 'dewdrop' && <DewdropSvg mood={mood} accessory={accessory} action={action} quiet={quiet} />}
+        {variant === 'dewdrop' && (
+          <img
+            src={mood === 'celebrating' || mood === 'feeding' || action === 'hop' ? lanzai3dCelebrate : lanzai3dPeek}
+            alt=""
+            draggable={false}
+            className={`w-full h-full object-contain select-none pointer-events-none ${quiet ? '' : 'fp-dewdrop-3d-jelly'}`}
+            style={{
+              transformOrigin: '50% 92%',
+              filter: 'drop-shadow(0 4px 10px rgba(16, 185, 129, 0.36))',
+            }}
+          />
+        )}
         {variant === 'cat' && <MochiCatSvg mood={mood} accessory={accessory} action={action} quiet={quiet} />}
         {variant === 'otter' && <PipOtterSvg mood={mood} accessory={accessory} action={action} quiet={quiet} />}
       </span>

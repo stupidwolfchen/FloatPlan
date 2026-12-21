@@ -123,7 +123,7 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
       data-testid="liquid-capsule-canvas"
       data-webgl-ready={webglReady ? 'true' : 'false'}
       className={`pointer-events-none absolute inset-0 w-full h-full rounded-[inherit] ${className}`}
-      style={{ opacity: webglReady ? 0.56 : 0 }}
+      style={{ opacity: webglReady ? 0.92 : 0 }}
     />
   );
 };
@@ -228,7 +228,7 @@ export const LiquidWaveCanvas: React.FC<LiquidWaveCanvasProps> = ({
       data-testid="liquid-wave-canvas"
       data-webgl-ready={webglReady ? 'true' : 'false'}
       className={`pointer-events-none absolute inset-x-0 bottom-0 w-full ${className}`}
-      style={{ height: `${height}px`, opacity: webglReady ? 0.72 : 0 }}
+      style={{ height: `${height}px`, opacity: webglReady ? 0.88 : 0 }}
     />
   );
 };
