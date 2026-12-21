@@ -30,7 +30,7 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use window::{
-    apply_macos_fullscreen_overlay_mode, apply_window_mode, finish_capsule_drag_window,
+    apply_hud_mode_window, apply_macos_fullscreen_overlay_mode, apply_window_mode, finish_capsule_drag_window,
     get_capsule_preview_data, get_reminder_popup_data, hide_capsule_preview_window,
     hide_quick_capture_window, hide_reminder_popup_window, reposition_reminder_popup_if_visible,
     reset_panel_size_window, save_current_window_geometry, save_reminder_popup_position_window,
@@ -65,6 +65,17 @@ pub struct ShortcutStateStore(pub Mutex<ActiveShortcuts>);
 
 fn emit_tasks_updated(app: &AppHandle) {
     let _ = app.emit("tasks-updated", ());
+}
+
+#[tauri::command]
+fn hud_set_mode(
+    app: AppHandle,
+    mode: String,
+    width: f64,
+    height: f64,
+    non_activating: bool,
+) -> Result<(), String> {
+    apply_hud_mode_window(&app, &mode, width, height, non_activating)
 }
 
 #[tauri::command]
@@ -1655,6 +1666,7 @@ pub fn run() {
             upsert_ai_squad_event,
             dismiss_ai_squad_session,
             commands::window::open_sub_window,
+            hud_set_mode,
         ])
         .build(tauri::generate_context!())
         .expect("error while building FloatPlan")
