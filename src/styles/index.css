@@ -921,7 +921,29 @@ body,
   }
 
   .fp-check-pop {
+    position: relative;
     animation: check-pop 280ms var(--ease-spring-snappy);
+  }
+
+  .fp-check-pop::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: -3px;
+    border-radius: 9999px;
+    border: 1.5px solid var(--fp-emerald);
+    animation: fp-check-ripple 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes fp-check-ripple {
+    0% {
+      transform: scale(0.6);
+      opacity: 0.72;
+    }
+    100% {
+      transform: scale(2.2);
+      opacity: 0;
+    }
   }
 
   @keyframes check-pop {
@@ -2081,22 +2103,44 @@ input:focus-visible {
   100% { transform: scale(1.34); opacity: 0; }
 }
 
-/* #46 Restrained AI squad micro-dot breathing (only for needs_approval) */
+/* #46 + Liquid Jade Upgrade: GPU-only AI squad micro-dot breathing + concentric ripple (only for needs_approval) */
 @keyframes fp-ai-dot-breathe {
   0%, 100% {
-    transform: scale(0.92);
-    opacity: 0.72;
-    box-shadow: 0 0 0 0 currentColor;
+    transform: scale(0.94);
+    opacity: 0.76;
   }
   50% {
-    transform: scale(1.22);
+    transform: scale(1.24);
     opacity: 1;
-    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.34);
+  }
+}
+
+@keyframes fp-ai-dot-ripple {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.78;
+  }
+  75%, 100% {
+    transform: scale(2.2);
+    opacity: 0;
   }
 }
 
 .fp-ai-dot-breathe {
-  animation: fp-ai-dot-breathe 2.6s ease-in-out infinite;
+  position: relative;
+  animation: fp-ai-dot-breathe 2.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.fp-ai-dot-breathe::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  border: 1.5px solid currentColor;
+  animation: fp-ai-dot-ripple 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2106,7 +2150,8 @@ input:focus-visible {
   }
 }
 
-:root[data-reduce-motion="true"] .fp-ai-dot-breathe {
+:root[data-reduce-motion="true"] .fp-ai-dot-breathe,
+:root[data-reduce-motion="true"] .fp-ai-dot-breathe::after {
   animation: none;
   opacity: 0.95;
 }
@@ -2692,6 +2737,95 @@ input:focus-visible {
   }
   .fp-capsule-liquid:hover,
   .fp-capsule-liquid.glass-capsule-hovered {
+    transform: none;
+  }
+}
+
+
+/* ==================== LIQUID JADE INTERACTION UPGRADE (DESIGN.md) ==================== */
+:root {
+  --fp-wave-back: color-mix(in srgb, var(--fp-accent) 14%, transparent);
+  --fp-wave-front: color-mix(in srgb, var(--fp-emerald) 16%, transparent);
+}
+
+:root[data-theme='forest'] .fp-capsule-liquid,
+:root[data-runtime='tauri'][data-theme='forest'] .glass-capsule.fp-capsule-liquid {
+  border-color: rgba(94, 234, 212, 0.28);
+  background-image:
+    radial-gradient(ellipse 60% 90% at 22% 0%, rgba(94, 234, 212, 0.16), transparent 68%),
+    linear-gradient(145deg, rgba(42, 74, 72, 0.28) 0%, rgba(18, 34, 38, 0.36) 100%);
+  box-shadow:
+    0 12px 30px -10px rgba(10, 28, 30, 0.56),
+    inset 0 1px 0 rgba(204, 251, 241, 0.34),
+    inset 0 -1px 0 rgba(8, 20, 22, 0.55);
+}
+
+:root[data-theme='celadon-light'] {
+  --fp-wave-back: rgba(45, 212, 191, 0.16);
+  --fp-wave-front: rgba(16, 185, 129, 0.18);
+}
+
+.fp-capsule-liquid::before {
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.fp-capsule-liquid:hover::before,
+.fp-capsule-liquid.glass-capsule-hovered::before {
+  transform: translate3d(10px, 0, 0);
+}
+
+/* Event-driven Ambient Water Wave (0% idle GPU; ripples 1.2s only on state change) */
+.fp-ambient-wave-track {
+  position: absolute;
+  left: 0;
+  bottom: -6px;
+  width: 200%;
+  height: 100%;
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+@keyframes fp-wave-ripple-drift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-14%, 0, 0);
+  }
+}
+
+.fp-ambient-wave-track.is-rippling svg {
+  animation: fp-wave-ripple-drift 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Tactile Weekly Workbench Drag Lift & Dashed Jade Drop Zone */
+.fp-weekly-card-dragging {
+  transform: scale(1.03) rotate(-1.5deg);
+  box-shadow:
+    0 16px 32px -12px rgba(13, 148, 136, 0.26),
+    0 0 0 1px color-mix(in srgb, var(--fp-accent) 45%, transparent);
+}
+
+.fp-weekly-drop-target {
+  border: 1.5px dashed var(--fp-accent) !important;
+  background-color: color-mix(in srgb, var(--fp-accent) 10%, transparent);
+  box-shadow: inset 0 0 16px color-mix(in srgb, var(--fp-accent) 16%, transparent);
+}
+
+:root[data-reduce-motion="true"] .fp-ambient-wave-track.is-rippling svg,
+:root[data-reduce-motion="true"] .fp-check-pop::after {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-ai-dot-breathe::after,
+  .fp-ambient-wave-track.is-rippling svg,
+  .fp-check-pop::after {
+    animation: none !important;
+  }
+  .fp-capsule-liquid:hover::before,
+  .fp-capsule-liquid.glass-capsule-hovered::before {
     transform: none;
   }
 }

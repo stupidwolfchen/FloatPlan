@@ -1,3 +1,4 @@
+import { AmbientWaterWave } from './AmbientWaterWave';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -1154,6 +1155,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             focusedTasks.some((t) => t.focusStartedAt !== null) ? 'fp-panel-focus-active' : ''
           } p-3 flex flex-col gap-2 overflow-hidden fp-surface-enter`}
         >
+        <AmbientWaterWave
+          progress={todayTasks.length > 0 ? completedTasks.length / todayTasks.length : 0.18}
+          rippleKey={`${completedTasks.length}-${todayTasks.length}`}
+          reduceMotion={reduceMotion || presentationDnd}
+        />
         {/* Draggable Companion Stats Header (#101) */}
         <header
           onPointerDown={handleHeaderDrag}
