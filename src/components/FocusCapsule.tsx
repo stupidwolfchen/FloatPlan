@@ -53,6 +53,8 @@ import { CompanionPetVisual, resolveAutoPetMood } from './CompanionPet';
 import { EdgePatrolPet } from './EdgePatrolPet';
 import { isRemindersMuted } from '../lib/reminders';
 import { CapsuleCornerPet } from './CapsuleCornerPet';
+import { LiquidCapsuleCanvas } from './LiquidCanvas';
+import { hudStore } from '../stores/hudStore';
 import {
   arbitrateAiSquad,
   buildAiSessionTitle,
@@ -355,6 +357,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   });
   const [aiPulseActive, setAiPulseActive] = useState(false);
   const [celebrating, setCelebrating] = useState<{ taskId: string; title: string } | null>(null);
+  const [capsuleMouse, setCapsuleMouse] = useState<{ x: number; y: number }>({ x: 0.5, y: 0.5 });
   const [spaceSyncTick, setSpaceSyncTick] = useState(0);
   const [idleDrawerMode, setIdleDrawerMode] = useState<'none' | 'pick' | 'capture'>('none');
   const [idleCaptureSubmitting, setIdleCaptureSubmitting] = useState(false);
@@ -1546,6 +1549,13 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   };
 
   const handlePillPointerMove = (e: React.PointerEvent) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      setCapsuleMouse({
+        x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+        y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
+      });
+    }
     const st = pointerDragRef.current;
     if (!st || st.dragged) return;
     if ((e.buttons & 1) === 0) {
@@ -1611,6 +1621,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       window.clearTimeout(celebrateTimerRef.current);
     }
     closeSubtasks(true);
+    hudStore.triggerSurge(1.15, 'complete');
     setCelebrating({ taskId: task.id, title: task.title });
     onToggleComplete(task.id);
     celebrateTimerRef.current = window.setTimeout(() => {
@@ -3237,6 +3248,19 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         borderColor: passivePeeking ? 'var(--fp-amber-border)' : undefined,
       }}
     >
+      <LiquidCapsuleCanvas
+        priority={primaryTask.priority}
+        progress={
+          primaryTask.estimatedMin && primaryTask.estimatedMin > 0
+            ? Math.max(0.12, Math.min(0.96, primaryTask.actualSec / (primaryTask.estimatedMin * 60)))
+            : isRunning
+              ? 0.52
+              : 0.28
+        }
+        mouseNorm={capsuleMouse}
+        reduceMotion={prefersReducedMotion || reduceMotion}
+        bloom={isRunning ? 1.15 : 0.72}
+      />
       <div
         key={primaryTask.id}
         onClick={handlePillTitleClick}
