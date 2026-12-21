@@ -40,6 +40,7 @@ import {
   ONBOARDING_SOURCE_APP,
 } from './lib/onboarding';
 import { FocusCapsule } from './components/FocusCapsule';
+import { hudStore } from './stores/hudStore';
 import { MainPanel } from './components/MainPanel';
 const QuickCaptureWindow = React.lazy(() =>
   import('./components/QuickCaptureWindow').then((m) => ({ default: m.QuickCaptureWindow })),
@@ -1566,6 +1567,7 @@ const MainAppView: React.FC = () => {
       };
     });
     if (completing) {
+      hudStore.triggerSurge(1.1, 'complete');
       const { newlyUnlocked } = earnPetRippleEnergy(2);
       const remainingPending = (prevSnapshot?.todayTasks ?? []).filter(
         (t) => t.status === 'pending' && t.id !== task.id,

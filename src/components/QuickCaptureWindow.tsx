@@ -10,6 +10,8 @@ import {
   type ClipboardSnippet,
 } from '../lib/nlp';
 import { DEFAULT_SHORTCUTS } from '../lib/shortcuts';
+import { LiquidWaveCanvas } from './LiquidCanvas';
+import { hudStore } from '../stores/hudStore';
 import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
 
 export const QuickCaptureWindow: React.FC = () => {
@@ -173,6 +175,7 @@ export const QuickCaptureWindow: React.FC = () => {
       });
       // Only record duplicate guard after creation succeeds so failed saves can be retried immediately (#29)
       lastSubmitRef.current = { title, at: Date.now() };
+      hudStore.triggerSurge(0.95, 'create');
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       setStatusMsg(
@@ -227,9 +230,10 @@ export const QuickCaptureWindow: React.FC = () => {
     <div className="w-full p-2.5 bg-transparent">
       <div
         ref={cardRef}
-        className="w-full max-h-[496px] rounded-[20px] glass-surface fp-window-shell fp-bezel-surface overflow-hidden fp-surface-enter"
+        className="relative w-full max-h-[496px] rounded-[20px] glass-surface fp-window-shell fp-bezel-surface fp-liquid-wave-host overflow-hidden fp-surface-enter"
       >
-        <div className="w-full max-h-[496px] overflow-y-auto fp-scroll px-4 py-3 flex flex-col gap-1.5">
+        <LiquidWaveCanvas height={36} />
+        <div className="relative z-[1] w-full max-h-[496px] overflow-y-auto fp-scroll px-4 py-3 pb-5 flex flex-col gap-1.5">
         {defaultScheduledDate && defaultScheduledDate !== logicalToday && (
           <div
             className="inline-flex self-start items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"

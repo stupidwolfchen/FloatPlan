@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { Settings, Task } from '../../types';
 import { api } from '../../lib/api';
+import { hudStore } from '../../stores/hudStore';
 import type { ResolvedLocale } from '../../lib/i18n';
 import {
   formatRecurrenceWithWeekday,
@@ -206,6 +207,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     if (!taskId) return;
     const task = tasks.find((t) => t.id === taskId);
     if (!task) return;
+    hudStore.triggerSurge(0.85, 'reschedule');
     await handleMoveTaskToDate(task, targetDate);
   };
 
@@ -242,6 +244,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     if (!taskId) return;
     const task = tasks.find((t) => t.id === taskId);
     if (!task) return;
+    hudStore.triggerSurge(0.65, 'reschedule');
     await handleClearTaskTime(task);
   };
 

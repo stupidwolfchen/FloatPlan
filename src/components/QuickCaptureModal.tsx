@@ -3,6 +3,8 @@ import { ListPlus, Sparkles, X } from 'lucide-react';
 import type { Priority, RecurrenceRule, Task } from '../types';
 import type { ResolvedLocale } from '../lib/i18n';
 import { useDialogFocusTrap } from '../lib/useDialogFocusTrap';
+import { LiquidWaveCanvas } from './LiquidCanvas';
+import { hudStore } from '../stores/hudStore';
 import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
 
 interface QuickCaptureModalProps {
@@ -70,6 +72,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
       focusImmediately: payload.focusImmediately,
       placementSummary: payload.placementSummary,
     });
+    hudStore.triggerSurge(0.95, 'create');
     if (!options.keepOpen) {
       onClose();
     }
@@ -90,11 +93,12 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={isZh ? '快速录入任务' : 'Quick capture task'}
-        className={`w-full max-w-[440px] max-h-full rounded-2xl glass-surface fp-bezel-surface overflow-hidden shadow-2xl focus:outline-none ${
+        className={`relative w-full max-w-[440px] max-h-full rounded-2xl glass-surface fp-bezel-surface fp-liquid-wave-host overflow-hidden shadow-2xl focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-spring-enter'
         }`}
       >
-        <div className="w-full max-h-full overflow-y-auto fp-scroll px-4 py-3.5">
+        <LiquidWaveCanvas height={36} />
+        <div className="relative z-[1] w-full max-h-full overflow-y-auto fp-scroll px-4 py-3.5 pb-5">
         {defaultScheduledDate && defaultScheduledDate !== logicalToday && (
           <div
             className="mb-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"

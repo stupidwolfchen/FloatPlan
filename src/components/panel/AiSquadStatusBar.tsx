@@ -252,7 +252,7 @@ export const AiSquadStatusBar: React.FC<AiSquadStatusBarProps> = ({
                   return (
                     <div
                       key={sess.sessionId}
-                      className="rounded-xl px-2.5 py-2 flex items-start justify-between gap-2 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+                      className="rounded-xl px-2.5 py-2 flex items-start justify-between gap-2 text-[11px] transition-all duration-200 hover:bg-[var(--fp-card-subtle)] fp-ai-squad-card"
                       style={{
                         backgroundColor: 'var(--fp-card)',
                         border: '1px solid var(--fp-border)',
@@ -262,7 +262,10 @@ export const AiSquadStatusBar: React.FC<AiSquadStatusBarProps> = ({
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span
                             className="w-2 h-2 rounded-full shrink-0"
-                            style={{ backgroundColor: getAiToolColor(sess.tool) }}
+                            style={{
+                              backgroundColor: getAiToolColor(sess.tool),
+                              boxShadow: `0 0 8px ${getAiToolColor(sess.tool)}`,
+                            }}
                           />
                           <span className="font-semibold shrink-0" style={{ color: 'var(--fp-text)' }}>
                             {getAiToolLabel(sess.tool)}

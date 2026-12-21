@@ -8,6 +8,9 @@ import {
 } from '../lib/appearance';
 import type { ResolvedLocale } from '../lib/i18n';
 import { CompanionPetVisual } from './CompanionPet';
+import { hudStore } from '../stores/hudStore';
+import lanzai3dPeek from '../assets/pets/lanzai-3d-peek.png';
+import lanzai3dCelebrate from '../assets/pets/lanzai-3d-celebrate.png';
 
 export interface CapsuleCornerPetProps {
   variant: PetVariantId;
@@ -72,6 +75,13 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
   const triggerReaction = (kind: TactileReaction, durationMs = 1500) => {
     if (reactionTimerRef.current) window.clearTimeout(reactionTimerRef.current);
     setReaction(kind);
+    if (kind === 'heart') {
+      hudStore.triggerSurge(1.0, 'complete');
+    } else if (kind === 'feed') {
+      hudStore.triggerSurge(0.75, 'feed');
+    } else if (kind === 'pat') {
+      hudStore.triggerSurge(0.35, 'manual');
+    }
     reactionTimerRef.current = window.setTimeout(() => {
       reactionTimerRef.current = null;
       setReaction('none');
@@ -342,14 +352,44 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
           transition: reduceMotion ? 'none' : 'transform 120ms ease-out',
         }}
       >
-        <CompanionPetVisual
-          variant={variant}
-          mood={effectiveMood}
-          size={petPx}
-          accessory={accessory}
-          quiet={reduceMotion || dndHidden || effectiveMood === 'focusing'}
-          facing={mirroredLeft ? 'right' : 'left'}
-        />
+        {variant === 'dewdrop' ? (
+          <img
+            src={
+              effectiveMood === 'celebrating' || reaction === 'heart' || reaction === 'feed'
+                ? lanzai3dCelebrate
+                : lanzai3dPeek
+            }
+            alt=""
+            draggable={false}
+            data-testid="lanzai-3d-sprite"
+            className={`select-none pointer-events-none object-contain ${
+              !reduceMotion && (effectiveMood === 'celebrating' || reaction === 'heart' || reaction === 'feed')
+                ? 'fp-mascot-spring-celebrate'
+                : !reduceMotion && reaction === 'pat'
+                  ? 'fp-mascot-spring-pat'
+                  : !reduceMotion && !dndHidden
+                    ? 'fp-mascot-float'
+                    : ''
+            }`}
+            style={{
+              width: `${petPx}px`,
+              height: `${petPx}px`,
+              transform: mirroredLeft ? 'scaleX(-1)' : undefined,
+              filter: dndHidden
+                ? 'drop-shadow(0 2px 6px rgba(6, 78, 59, 0.22))'
+                : 'drop-shadow(0 4px 10px rgba(16, 185, 129, 0.34))',
+            }}
+          />
+        ) : (
+          <CompanionPetVisual
+            variant={variant}
+            mood={effectiveMood}
+            size={petPx}
+            accessory={accessory}
+            quiet={reduceMotion || dndHidden || effectiveMood === 'focusing'}
+            facing={mirroredLeft ? 'right' : 'left'}
+          />
+        )}
       </span>
 
       {/* AI Waiting: exclamation mark + same-side waving cue (left side when top-right, right side when mirrored) */}
@@ -423,14 +463,34 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       )}
 
       {/* Tactile micro-particles (zero prose): heart / pat sparkle / feed +1 ripple */}
-      {reaction === 'heart' && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-3 text-[11px] font-bold"
-          style={{ color: 'var(--fp-rose)' }}
-        >
-          ♥
-        </span>
+      {(reaction === 'heart' || effectiveMood === 'celebrating') && (
+        <>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-3 text-[11px] font-bold fp-starlight-burst"
+            style={{ color: reaction === 'heart' ? 'var(--fp-rose)' : 'var(--fp-emerald)' }}
+          >
+            {reaction === 'heart' ? '♥' : '✦'}
+          </span>
+          {!reduceMotion && variant === 'dewdrop' && (
+            <>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-2 -left-2 text-[9px] fp-starlight-burst"
+                style={{ color: '#6ee7b7', animationDelay: '70ms' }}
+              >
+                ✧
+              </span>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-2.5 -right-2 text-[10px] fp-starlight-burst"
+                style={{ color: '#a7f3d0', animationDelay: '130ms' }}
+              >
+                ✦
+              </span>
+            </>
+          )}
+        </>
       )}
       {reaction === 'pat' && (
         <span

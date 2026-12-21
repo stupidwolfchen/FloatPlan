@@ -1584,9 +1584,65 @@ pub fn hide_capsule_preview_window(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Compute top-center anchored logical (x, y) coordinates when morphing between
+/// unified v0.2 HUD modes (`capsule`, `capture`, `today`, `week`), clamped inside
+/// the active monitor work area.
+pub fn resolve_hud_mode_geometry(
+    current_x: f64,
+    current_y: f64,
+    current_w: f64,
+    target_w: f64,
+    target_h: f64,
+    bounds: (f64, f64, f64, f64),
+) -> (f64, f64) {
+    let center_x = current_x + current_w * 0.5;
+    let raw_x = center_x - target_w * 0.5;
+    clamp_to_bounds(raw_x, current_y, target_w, target_h, bounds)
+}
+
+/// Apply a v0.2 Liquid HUD mode resize anchored to top-center while preserving
+/// macOS NSPanel non-activating vs IME-safe activating semantics.
+pub fn apply_hud_mode_window(
+    app: &AppHandle,
+    mode: &str,
+    width: f64,
+    height: f64,
+    non_activating: bool,
+) -> Result<(), String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    let target_w = width.clamp(240.0, 1280.0);
+    let target_h = height.clamp(34.0, 960.0);
+    let scale = win.scale_factor().unwrap_or(1.0).max(1.0);
+    let bounds = primary_logical_bounds(&win);
+    let (cur_x, cur_y, cur_w) = match (win.outer_position(), win.outer_size()) {
+        (Ok(pos), Ok(size)) => (
+            pos.x as f64 / scale,
+            pos.y as f64 / scale,
+            size.width as f64 / scale,
+        ),
+        _ => (
+            bounds.0 + (bounds.2 - target_w) * 0.5,
+            bounds.1 + 36.0,
+            target_w,
+        ),
+    };
+    let (next_x, next_y) =
+        resolve_hud_mode_geometry(cur_x, cur_y, cur_w, target_w, target_h, bounds);
+
+    let epoch = MAIN_WINDOW_FRAME_EPOCH.fetch_add(1, Ordering::SeqCst) + 1;
+    let _ = win.set_resizable(mode != "capsule");
+    apply_macos_fullscreen_overlay_mode(&win, true, non_activating);
+    let _ = win.set_size(LogicalSize::new(target_w, target_h));
+    let _ = win.set_position(LogicalPosition::new(next_x, next_y));
+    refresh_macos_window_frame(&win, target_w, target_h, next_x, next_y, Some(epoch));
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::clamp_to_bounds;
+    use super::{clamp_to_bounds, resolve_hud_mode_geometry};
 
     #[test]
     fn clamp_to_bounds_handles_window_taller_or_wider_than_screen() {
@@ -1594,5 +1650,18 @@ mod tests {
         let (x, y) = clamp_to_bounds(100.0, 100.0, 1200.0, 900.0, (0.0, 25.0, 1000.0, 800.0));
         assert_eq!(x, 12.0);
         assert_eq!(y, 61.0);
+    }
+
+    #[test]
+    fn resolve_hud_mode_geometry_anchors_top_center_and_clamps() {
+        let bounds = (0.0, 0.0, 1440.0, 900.0);
+        // Morphing from 332px capsule centered at x=720 (left=554) to 520px capture keeps center at 720 (left=460)
+        let (x, y) = resolve_hud_mode_geometry(554.0, 40.0, 332.0, 520.0, 112.0, bounds);
+        assert!((x - 460.0).abs() < 0.01);
+        assert!((y - 40.0).abs() < 0.01);
+
+        // Near right edge: morphing to 920px week workbench clamps cleanly inside right margin
+        let (wx, _) = resolve_hud_mode_geometry(1100.0, 40.0, 332.0, 920.0, 660.0, bounds);
+        assert!(wx + 920.0 <= 1440.0);
     }
 }
