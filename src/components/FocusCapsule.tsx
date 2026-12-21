@@ -3408,18 +3408,19 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             {dayTimeline.startLabel}
           </span>
           <div
-            className="relative flex-1 h-[2.5px] rounded-full overflow-visible transition-[height] group-hover/timeline:h-[4px]"
+            className="relative flex-1 h-[2.5px] rounded-full overflow-visible"
             style={{
               backgroundColor: 'var(--fp-capsule-tl-track)',
             }}
           >
             <div
-              className="absolute left-0 top-0 bottom-0 rounded-full"
+              className="absolute inset-0 rounded-full origin-left transition-transform duration-500 ease-out group-hover/timeline:scale-y-125"
               style={{
-                width: `${dayTimeline.nowPct}%`,
+                transform: `scaleX(${Math.max(0.01, Math.min(1, dayTimeline.nowPct / 100))})`,
                 backgroundImage: 'var(--fp-capsule-tl-fill)',
-                opacity: 0.95,
+                opacity: 0.96,
                 boxShadow: 'var(--fp-capsule-tl-glow)',
+                willChange: 'transform',
               }}
             />
             {[25, 50, 75].map((pct) => (
@@ -3450,7 +3451,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               />
             ))}
             <span
-              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[7px] h-[7px] rounded-full border-[1.5px]"
+              className="fp-capsule-tl-orb absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[7px] h-[7px] rounded-full border-[1.5px] transition-[left,transform] duration-500 ease-out group-hover/timeline:scale-125"
               style={{
                 left: `calc(max(3.5px, min(100% - 3.5px, ${dayTimeline.nowPct}%)))`,
                 backgroundColor: '#ffffff',

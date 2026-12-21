@@ -912,11 +912,13 @@ body,
   @keyframes fp-enter {
     from {
       opacity: 0;
-      transform: translateY(4px) scale(0.99);
+      transform: translate3d(0, -5px, 0) scale(0.992);
+      clip-path: inset(0 0 14% 0 round 20px);
     }
     to {
       opacity: 1;
-      transform: translateY(0) scale(1);
+      transform: translate3d(0, 0, 0) scale(1);
+      clip-path: inset(0 0 0 0 round 20px);
     }
   }
 
@@ -2861,5 +2863,38 @@ input:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .fp-pill-spring {
     animation: none !important;
+  }
+}
+
+/* ==================== MILESTONE 3: LUMINOUS JADE TIMELINE & ANCHOR UNFOLD ==================== */
+:root[data-theme='forest'] {
+  --fp-capsule-tl-track: rgba(153, 246, 228, 0.16);
+  --fp-capsule-tl-fill: linear-gradient(
+    90deg,
+    rgba(94, 234, 212, 0.45) 0%,
+    rgba(110, 231, 183, 0.92) 65%,
+    rgba(236, 253, 245, 0.98) 100%
+  );
+  --fp-capsule-tl-glow:
+    0 0 8px rgba(94, 234, 212, 0.65),
+    0 0 16px rgba(52, 211, 153, 0.30);
+  --fp-capsule-orb-shadow:
+    0 0 0 2px rgba(94, 234, 212, 0.34),
+    0 0 10px 2px rgba(110, 231, 183, 0.85);
+}
+
+.fp-capsule-tl-orb {
+  will-change: transform;
+}
+
+:root[data-reduce-motion="true"] .fp-surface-enter {
+  animation: none !important;
+  clip-path: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-surface-enter {
+    animation: none !important;
+    clip-path: none !important;
   }
 }
