@@ -703,8 +703,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           setDropDate(null);
           setDropToFlex(false);
         }}
-        className={`fp-bento-card rounded-xl px-2.5 py-2 text-xs transition-all cursor-grab active:cursor-grabbing ${
-          isDragging ? 'opacity-45 ring-2 ring-[var(--fp-accent)]' : ''
+        className={`fp-bento-card rounded-xl px-2.5 py-2 text-xs transition-[transform,opacity,box-shadow,border-color] duration-200 cursor-grab active:cursor-grabbing ${
+          isDragging ? 'opacity-60 fp-weekly-card-dragging' : ''
         }`}
       >
         <div className="flex items-start justify-between gap-2">
@@ -954,8 +954,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           e.preventDefault();
           void handleDropToDate(col.dateStr);
         }}
-        className={`space-y-1.5 rounded-xl transition-all ${
-          isDropTarget || isPastDropAttempt ? 'p-2 border border-dashed' : ''
+        className={`space-y-1.5 rounded-xl transition-[background-color,border-color,box-shadow,padding] duration-150 ${
+          isDropTarget
+            ? 'p-2 fp-weekly-drop-target'
+            : isPastDropAttempt
+              ? 'p-2 border border-dashed'
+              : ''
         }`}
         style={
           isDropTarget
@@ -1249,8 +1253,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       e.preventDefault();
                       void handleDropToDate(col.dateStr);
                     }}
-                    className={`flex flex-col items-center rounded-xl px-1 py-1.5 transition-all ${
-                      isDropTarget || isPastDrop ? 'border border-dashed' : 'border'
+                    className={`flex flex-col items-center rounded-xl px-1 py-1.5 transition-[background-color,border-color,box-shadow,transform] duration-150 ${
+                      isDropTarget
+                        ? 'fp-weekly-drop-target'
+                        : isPastDrop
+                          ? 'border border-dashed'
+                          : 'border'
                     }`}
                     style={{
                       backgroundColor: isPastDrop
@@ -1387,8 +1395,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               e.preventDefault();
               void handleDropToFlexibleTray();
             }}
-            className={`rounded-2xl p-2.5 space-y-2 transition-all shrink-0 ${
-              dropToFlex ? 'border-2 border-dashed' : 'border'
+            className={`rounded-2xl p-2.5 space-y-2 transition-[background-color,border-color,box-shadow] duration-150 shrink-0 ${
+              dropToFlex ? 'fp-weekly-drop-target' : 'border'
             }`}
             style={{
               backgroundColor: dropToFlex ? 'var(--fp-accent-soft)' : 'var(--fp-card)',
@@ -1438,8 +1446,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       setDropDate(null);
                       setDropToFlex(false);
                     }}
-                    className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-[11.5px] cursor-grab active:cursor-grabbing hover:border-[var(--fp-accent-border)] transition-all ${
-                      dragTaskId === task.id ? 'opacity-45 ring-2 ring-[var(--fp-accent)]' : ''
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-[11.5px] cursor-grab active:cursor-grabbing hover:border-[var(--fp-accent-border)] transition-[transform,opacity,box-shadow,border-color] duration-200 ${
+                      dragTaskId === task.id ? 'opacity-60 fp-weekly-card-dragging' : ''
                     }`}
                     style={{
                       backgroundColor: 'var(--fp-card-subtle)',

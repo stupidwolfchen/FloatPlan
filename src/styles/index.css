@@ -2829,3 +2829,37 @@ input:focus-visible {
     transform: none;
   }
 }
+
+/* QuickCapture Semantic Pill Spring Pop & Porcelain Tray */
+@keyframes fp-pill-spring-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0) scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.fp-pill-spring {
+  animation: fp-pill-spring-in 240ms var(--ease-spring-snappy) both;
+  will-change: transform, opacity;
+}
+
+.fp-parsed-tray {
+  border-radius: 12px;
+  padding: 6px 8px;
+  background-color: color-mix(in srgb, var(--fp-accent) 6%, var(--fp-card-subtle));
+  border: 1px solid color-mix(in srgb, var(--fp-accent) 18%, var(--fp-border));
+}
+
+:root[data-reduce-motion="true"] .fp-pill-spring {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-pill-spring {
+    animation: none !important;
+  }
+}

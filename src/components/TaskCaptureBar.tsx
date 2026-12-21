@@ -1251,16 +1251,16 @@ ${tagLine}`
       {/* Instant Live NLP Semantic Pills (always visible the moment tokens are typed) */}
       {visibleTokens.length > 0 && (
         <div
-          className="pt-1.5 flex items-center gap-1 flex-wrap text-[10.5px] fp-surface-enter"
+          className="mt-1.5 fp-parsed-tray flex items-center gap-1 flex-wrap text-[10.5px] fp-surface-enter"
           aria-live="polite"
           aria-label={isZh ? '实时识别的语义标签' : 'Live parsed semantic tags'}
         >
           <span
-            className="inline-flex items-center gap-0.5 pr-0.5 text-[10px] select-none"
-            style={{ color: 'var(--fp-text-3)' }}
+            className="inline-flex items-center gap-0.5 pr-1 text-[10px] font-medium select-none"
+            style={{ color: 'var(--fp-text-2)' }}
           >
             <Sparkles className="w-2.5 h-2.5 text-[var(--fp-accent)]" />
-            <span>{isZh ? '已识别' : 'Parsed'}</span>
+            <span>{isZh ? '已为你识别' : 'Parsed'}</span>
           </span>
           {visibleTokens.map((tok: ParsedToken) => {
             const chipTone =
@@ -1285,10 +1285,11 @@ ${tagLine}`
                       : tok.kind === 'duration'
                         ? Timer
                         : Clock;
+            const stableKey = tok.kind === 'tag' ? tok.id : `sem-${tok.kind}`;
             return (
               <span
-                key={tok.id}
-                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono transition-all fp-surface-enter ${chipTone}`}
+                key={stableKey}
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono tabular-nums transition-[transform,opacity,background-color,border-color] duration-150 fp-pill-spring ${chipTone}`}
                 title={isZh ? '点击 × 取消识别，保留原文' : 'Click × to keep raw text'}
               >
                 <TokenIcon className="w-2.5 h-2.5 shrink-0 opacity-85" />
