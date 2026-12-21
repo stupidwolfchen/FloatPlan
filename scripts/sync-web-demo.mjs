@@ -43,6 +43,7 @@ try {
       outDir: tmpOutDir,
       emptyOutDir: true,
       cssCodeSplit: false,
+      assetsInlineLimit: 102400,
       rollupOptions: {
         output: {
           inlineDynamicImports: true,
