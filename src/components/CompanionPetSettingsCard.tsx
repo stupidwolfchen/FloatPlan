@@ -194,7 +194,7 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
               type="button"
               onClick={() => handleMode(opt.id)}
               title={isZh ? opt.descZh : opt.descEn}
-              className="rounded-lg px-2 py-1.5 text-[11px] font-medium border transition-all text-center"
+              className="rounded-lg px-2 py-1.5 text-[11px] font-medium border transition-[background-color,border-color,color,transform] text-center"
               style={
                 active
                   ? {
@@ -264,7 +264,7 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
                   key={v.id}
                   type="button"
                   onClick={() => handleVariant(v.id)}
-                  className="flex flex-col items-center gap-1 rounded-xl px-2 py-2 border transition-all"
+                  className="flex flex-col items-center gap-1 rounded-xl px-2 py-2 border transition-[background-color,border-color,color,transform]"
                   style={
                     active || isCurrentShift
                       ? {
@@ -452,7 +452,7 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
                           disabled={!unlocked}
                           onClick={() => handleAccessory(acc.id)}
                           title={isZh ? acc.descZh : acc.descEn}
-                          className={`rounded-lg px-1.5 py-1.5 text-[10px] border transition-all flex flex-col items-center gap-0.5 ${
+                          className={`rounded-lg px-1.5 py-1.5 text-[10px] border transition-[background-color,border-color,color,transform] flex flex-col items-center gap-0.5 ${
                             unlocked ? 'cursor-pointer' : 'opacity-55 cursor-not-allowed'
                           }`}
                           style={
