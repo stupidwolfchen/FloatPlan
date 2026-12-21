@@ -3286,19 +3286,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         }`}
         title={primaryTask.attentionMessage ?? primaryTask.title}
       >
-        {primaryTask.priority === 'P0' && (
-          <span
-            className="shrink-0 rounded px-1 py-[1px] text-[9px] font-mono font-semibold leading-none"
-            style={{
-              backgroundColor: 'var(--fp-rose-soft)',
-              border: '1px solid var(--fp-rose-border)',
-              color: 'var(--fp-rose)',
-            }}
-            title={isZh ? 'P0 最高优先级' : 'P0 Top Priority'}
-          >
-            P0
-          </span>
-        )}
         <span
           className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/captitle:text-[var(--fp-accent)]`}
           style={{ color: isRunning ? 'var(--fp-text)' : 'var(--fp-text-2)' }}
@@ -3875,22 +3862,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                   {item.title}
                 </span>
               </div>
-              <span
-                className="shrink-0 text-[9.5px] font-mono px-1 rounded"
-                style={{
-                  color: isCurrent
-                    ? 'var(--fp-accent)'
-                    : isDone
-                      ? 'var(--fp-text-3)'
-                      : item.priority === 'P0'
-                        ? 'var(--fp-rose)'
-                        : item.priority === 'P1'
-                          ? 'var(--fp-amber)'
-                          : 'var(--fp-text-3)',
-                }}
-              >
-                {isCurrent ? (isZh ? '专注中' : 'Active') : item.priority}
-              </span>
+              {isCurrent && (
+                <span
+                  className="shrink-0 text-[9.5px] font-mono px-1 rounded"
+                  style={{ color: 'var(--fp-accent)' }}
+                >
+                  {isZh ? '专注中' : 'Active'}
+                </span>
+              )}
             </button>
           );
         };
