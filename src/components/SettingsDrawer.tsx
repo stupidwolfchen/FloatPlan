@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { LiquidCapsuleCanvas } from './LiquidCanvas';
+import { hudStore } from '../stores/hudStore';
 import {
   ArrowLeft,
   Bell,
@@ -45,7 +47,9 @@ import { AiSquadSettingsCard } from './AiSquadSettingsCard';
 import { AI_TOOL_COLORS, buildIdeMcpConfig, type McpIdeTarget } from '../lib/aiSquad';
 import { CompactTimeSelect } from './TimeRangePicker';
 import {
+  CAPSULE_SHADER_STYLES,
   loadAppearancePrefs,
+  type CapsuleShaderStyle,
   resetAppearancePrefs,
   resolveActivePetVariant,
   resolvePetCustomName,
@@ -259,6 +263,16 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [nowTick, setNowTick] = useState(() => Date.now());
   const copyTimerRef = useRef<number | null>(null);
 
+  const [capsuleStyle, setCapsuleStyle] = useState<CapsuleShaderStyle>(
+    () => loadAppearancePrefs().capsuleStyle ?? 'jade',
+  );
+  const [capsuleTiltEnabled, setCapsuleTiltEnabled] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleTiltEnabled !== false,
+  );
+  const [capsuleSoundReactive, setCapsuleSoundReactive] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleSoundReactive !== false,
+  );
+  const [previewHovered, setPreviewHovered] = useState(false);
   const [capsuleAutoCarousel, setCapsuleAutoCarousel] = useState<boolean>(
     () => loadAppearancePrefs().capsuleAutoCarousel,
   );
@@ -288,6 +302,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     return subscribeAppearance((prefs) => {
       setAppearancePrefsSnap(prefs);
       setCapsuleAutoCarousel(prefs.capsuleAutoCarousel !== false);
+      setCapsuleStyle(prefs.capsuleStyle ?? 'jade');
+      setCapsuleTiltEnabled(prefs.capsuleTiltEnabled !== false);
+      setCapsuleSoundReactive(prefs.capsuleSoundReactive !== false);
       setCapsuleTimelineEnabled(prefs.capsuleTimelineEnabled !== false);
       setCapsuleDndBarrierEnabled(prefs.capsuleDndBarrierEnabled !== false);
       setCapsuleDndAutoFullscreen(Boolean(prefs.capsuleDndAutoFullscreen));
@@ -1173,6 +1190,63 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   </div>
                 </section>
 
+                {/* v0.3 Capsule Optical Material Picker (4 orthogonal WebGL styles) */}
+                <section
+                  data-setting-id="sec-capsule-optics-style"
+                  className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-[var(--fp-text)]">
+                      {isZh ? '胶囊光学材质' : 'Capsule Optical Material'}
+                    </span>
+                    <span className="text-[10.5px] text-[var(--fp-text-3)]">
+                      {isZh ? '与 8 套主题正交组合' : 'Pairs with all 8 themes'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {CAPSULE_SHADER_STYLES.map((opt) => {
+                      const active = capsuleStyle === opt.id;
+                      const swatchBg =
+                        opt.id === 'mercury'
+                          ? 'linear-gradient(120deg, #1e293b 0%, #64748b 50%, #e2e8f0 100%)'
+                          : opt.id === 'aurora'
+                            ? 'linear-gradient(120deg, #0f766e 0%, #38bdf8 52%, #818cf8 100%)'
+                            : opt.id === 'nebula'
+                              ? 'linear-gradient(120deg, #0f172a 0%, #0e7490 55%, #2dd4bf 100%)'
+                              : 'linear-gradient(120deg, #064e3b 0%, #0f766e 52%, #34d399 100%)';
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setCapsuleStyle(opt.id);
+                            saveAppearancePrefs({ capsuleStyle: opt.id });
+                            hudStore.triggerCapsuleRipple(0.5, 0.5, 0.85, 'tap');
+                          }}
+                          className={`text-left rounded-lg border p-2 transition-colors ${
+                            active
+                              ? 'bg-[var(--fp-accent-soft)] border-[var(--fp-accent-border)]'
+                              : 'bg-[var(--fp-card-subtle)] border-[var(--fp-border)] hover:border-[var(--fp-border-strong)]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/30"
+                              style={{ background: swatchBg }}
+                            />
+                            <span className="text-[11.5px] font-medium text-[var(--fp-text)] truncate">
+                              {isZh ? opt.nameZh : opt.nameEn}
+                            </span>
+                          </div>
+                          <div className="mt-1 text-[10px] leading-snug text-[var(--fp-text-3)] line-clamp-1">
+                            {isZh ? opt.descZh : opt.descEn}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
                 {/* Edge Auto-Hide core toggle on first screen */}
                 <section
                   data-setting-id="sec-edge-hide-main"
@@ -1250,7 +1324,34 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           </div>
                           <div className="flex items-center justify-center py-1 overflow-x-auto">
                             <div
-                              className={`relative overflow-hidden rounded-[13px] glass-capsule fp-capsule-liquid fp-capsule-aurora fp-capsule-aurora-accent ${previewDims.px} flex items-center justify-between gap-2 shrink-0 transition-[width,height] duration-200`}
+                              onPointerEnter={() => setPreviewHovered(true)}
+                              onPointerLeave={() => {
+                                setPreviewHovered(false);
+                                hudStore.setCapsulePointer(0.5, 0.5, false);
+                              }}
+                              onPointerMove={(e) => {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                if (rect.width > 0 && rect.height > 0) {
+                                  hudStore.setCapsulePointer(
+                                    (e.clientX - rect.left) / rect.width,
+                                    (e.clientY - rect.top) / rect.height,
+                                    true,
+                                  );
+                                }
+                              }}
+                              onClick={(e) => {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                if (rect.width > 0 && rect.height > 0) {
+                                  hudStore.triggerCapsuleRipple(
+                                    (e.clientX - rect.left) / rect.width,
+                                    (e.clientY - rect.top) / rect.height,
+                                    1.0,
+                                    'tap',
+                                  );
+                                }
+                              }}
+                              title={isZh ? '滑动体验折光高光，点击试玩水波涟漪' : 'Hover for refraction, click for ripples'}
+                              className={`relative overflow-hidden rounded-[13px] glass-capsule fp-capsule-liquid fp-capsule-aurora fp-capsule-aurora-accent ${previewDims.px} flex items-center justify-between gap-2 shrink-0 cursor-pointer transition-[width,height] duration-200`}
                               style={{
                                 width: `min(100%, ${previewDims.w}px)`,
                                 height: `${previewDims.h}px`,
@@ -1258,6 +1359,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                 borderColor: 'var(--fp-accent-border)',
                               }}
                             >
+                              <LiquidCapsuleCanvas
+                                priority="P2"
+                                progress={0.62}
+                                bloom={1.15}
+                                styleId={capsuleStyle}
+                                hovered={previewHovered}
+                              />
+                              <span className="fp-capsule-prism-sweep" aria-hidden="true" />
                               <div className="relative z-[2] flex items-center gap-2 min-w-0 flex-1">
                                 <span
                                   className={`${previewDims.text} font-medium truncate`}
@@ -1317,6 +1426,48 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       onChange={(v) => {
                         setCapsuleAutoCarousel(v);
                         saveAppearancePrefs({ capsuleAutoCarousel: v });
+                      }}
+                    />
+                  </div>
+
+                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[var(--fp-text)]">
+                        {isZh ? '3D 悬停微倾斜' : '3D Hover Micro-Tilt'}
+                      </div>
+                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                        {isZh
+                          ? '悬停时呈现克制水晶立体倾角与微视差，拖拽或展开抽屉时自动归零'
+                          : 'Subtle 3D crystal tilt on hover; auto-zeros while dragging or expanded'}
+                      </div>
+                    </div>
+                    <GlassToggle
+                      checked={capsuleTiltEnabled}
+                      ariaLabel={isZh ? '3D 悬停微倾斜' : '3D Hover Micro-Tilt'}
+                      onChange={(v) => {
+                        setCapsuleTiltEnabled(v);
+                        saveAppearancePrefs({ capsuleTiltEnabled: v });
+                      }}
+                    />
+                  </div>
+
+                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[var(--fp-text)]">
+                        {isZh ? '白噪音光学联动' : 'Ambient Audio Optics'}
+                      </div>
+                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                        {isZh
+                          ? '开启雨声/溪流/森林白噪音时，胶囊实时呈现微雨滴、水流漂移与斑驳光呼吸'
+                          : 'Sync capsule optics with rain, stream, and forest ambient audio'}
+                      </div>
+                    </div>
+                    <GlassToggle
+                      checked={capsuleSoundReactive}
+                      ariaLabel={isZh ? '白噪音光学联动' : 'Ambient Audio Optics'}
+                      onChange={(v) => {
+                        setCapsuleSoundReactive(v);
+                        saveAppearancePrefs({ capsuleSoundReactive: v });
                       }}
                     />
                   </div>
