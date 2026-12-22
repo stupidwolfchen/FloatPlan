@@ -10,6 +10,7 @@ import type { ResolvedLocale } from '../lib/i18n';
 import { CompanionPetVisual } from './CompanionPet';
 import { hudStore } from '../stores/hudStore';
 import { useMascotSpring } from '../lib/mascotSpring';
+import { RiveMascot } from './RiveMascot';
 import lanzai3dPeek from '../assets/pets/lanzai-3d-peek.png';
 import lanzai3dCelebrate from '../assets/pets/lanzai-3d-celebrate.png';
 import tuanzi3dPeek from '../assets/pets/tuanzi-3d-peek.png';
@@ -112,6 +113,10 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
   const [rippleKey, setRippleKey] = useState(0);
   const [eyeOffset, setEyeOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [blinking, setBlinking] = useState(false);
+  const [lookNorm, setLookNorm] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isHovering, setIsHovering] = useState(false);
+  const [isPressing, setIsPressing] = useState(false);
+  const [riveNonces, setRiveNonces] = useState({ celebrate: 0, pat: 0, feed: 0 });
 
   const rootRef = useRef<HTMLButtonElement>(null);
   const reactionTimerRef = useRef<number | null>(null);
@@ -159,14 +164,17 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
     const petOriginY = 0.06;
     if (kind === 'heart') {
       spring.impulse('celebrate');
+      setRiveNonces((n) => ({ ...n, celebrate: n.celebrate + 1 }));
       hudStore.triggerCapsuleRipple(petOriginX, petOriginY, 0.9, 'pet');
       setRippleKey((k) => k + 1);
     } else if (kind === 'feed') {
       spring.impulse('feed');
+      setRiveNonces((n) => ({ ...n, feed: n.feed + 1 }));
       hudStore.triggerCapsuleRipple(petOriginX, petOriginY, 1.05, 'pet');
       setRippleKey((k) => k + 1);
     } else if (kind === 'pat') {
       spring.impulse('pat');
+      setRiveNonces((n) => ({ ...n, pat: n.pat + 1 }));
       hudStore.triggerCapsuleRipple(petOriginX, petOriginY, 0.55, 'pet');
       setRippleKey((k) => k + 1);
     } else {
@@ -225,6 +233,7 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
     if (reduceMotion || dndHidden) {
       setEyeOffset({ x: 0, y: 0 });
       spring.setLook(0, 0);
+      setLookNorm({ x: 0, y: 0 });
       return;
     }
     const onMove = (e: PointerEvent) => {
@@ -239,6 +248,7 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       const normX = Math.max(-1, Math.min(1, dx / 180));
       const normY = Math.max(-1, Math.min(1, dy / 140));
       spring.setLook(normX, normY);
+      setLookNorm({ x: normX, y: normY });
       if (mood === 'idle' || mood === 'ai_waiting') {
         const maxShift = 2.2;
         const scale = Math.min(1, dist / 140) * maxShift;
@@ -355,14 +365,15 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       data-mood={effectiveMood}
       data-dnd={dndHidden ? 'true' : 'false'}
       onPointerEnter={() => {
+        setIsHovering(true);
         if (is3dMascot && !hiddenByToolbar && !dndHidden) {
           spring.impulse('hover');
         }
       }}
-      onPointerDown={handlePointerDown}
-      onPointerUp={handlePointerUp}
-      onPointerLeave={stopHold}
-      onPointerCancel={stopHold}
+      onPointerDown={(e) => { setIsPressing(true); handlePointerDown(e); }}
+      onPointerUp={(e) => { setIsPressing(false); handlePointerUp(e); }}
+      onPointerLeave={() => { setIsHovering(false); setIsPressing(false); stopHold(); }}
+      onPointerCancel={() => { setIsHovering(false); setIsPressing(false); stopHold(); }}
       onClick={(e) => e.stopPropagation()}
       aria-label={ariaLabel}
       aria-hidden={hiddenByToolbar || undefined}
@@ -457,19 +468,39 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
             willChange: reduceMotion ? undefined : 'transform',
           }}
         >
-          <img
-            src={isCelebrating3d ? pet3d.celebrate : pet3d.peek}
-            alt=""
-            draggable={false}
-            data-testid={`${variant}-3d-sprite`}
-            className="select-none pointer-events-none object-contain w-full h-full"
-            style={{
-              filter: dndHidden
-                ? pet3d.shadowDnd
-                : isCelebrating3d
-                  ? pet3d.shadowCelebrate
-                  : pet3d.shadowNormal,
+          <RiveMascot
+            variant={variant}
+            mood={effectiveMood}
+            lookX={lookNorm.x}
+            lookY={lookNorm.y}
+            mirroredLeft={mirroredLeft}
+            isHover={isHovering}
+            isPressed={isPressing}
+            celebrateNonce={riveNonces.celebrate}
+            patNonce={riveNonces.pat}
+            feedNonce={riveNonces.feed}
+            size={petPx}
+            reduceMotion={reduceMotion}
+            onLandImpact={() => {
+              hudStore.triggerCapsuleRipple(mirroredLeft ? 0.14 : 0.86, 0.06, 0.9, 'pet');
+              setRippleKey((k) => k + 1);
             }}
+            fallback={
+              <img
+                src={isCelebrating3d ? pet3d.celebrate : pet3d.peek}
+                alt=""
+                draggable={false}
+                data-testid={`${variant}-3d-sprite`}
+                className="select-none pointer-events-none object-contain w-full h-full"
+                style={{
+                  filter: dndHidden
+                    ? pet3d.shadowDnd
+                    : isCelebrating3d
+                      ? pet3d.shadowCelebrate
+                      : pet3d.shadowNormal,
+                }}
+              />
+            }
           />
         </span>
       ) : (

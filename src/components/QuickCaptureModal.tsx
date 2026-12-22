@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ListPlus, Sparkles, X } from 'lucide-react';
 import type { Priority, RecurrenceRule, Task } from '../types';
 import type { ResolvedLocale } from '../lib/i18n';
@@ -6,6 +6,8 @@ import { useDialogFocusTrap } from '../lib/useDialogFocusTrap';
 import { LiquidWaveCanvas } from './LiquidCanvas';
 import { hudStore } from '../stores/hudStore';
 import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
+import { CapsuleCornerPet } from './CapsuleCornerPet';
+import { loadAppearancePrefs, subscribeAppearance, type PetMood } from '../lib/appearance';
 
 interface QuickCaptureModalProps {
   open: boolean;
@@ -53,6 +55,9 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
 }) => {
   const isZh = locale === 'zh-CN';
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [petPrefs, setPetPrefs] = useState(() => loadAppearancePrefs());
+  const [petMood, setPetMood] = useState<PetMood>('idle');
+  useEffect(() => subscribeAppearance(() => setPetPrefs(loadAppearancePrefs())), []);
   useDialogFocusTrap(open && !exiting, dialogRef, onClose);
   if (!open) return null;
 
@@ -73,6 +78,8 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
       placementSummary: payload.placementSummary,
     });
     hudStore.triggerSurge(0.95, 'create');
+    setPetMood('celebrating');
+    window.setTimeout(() => setPetMood('idle'), 1400);
     if (!options.keepOpen) {
       onClose();
     }
@@ -80,20 +87,31 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
 
   return (
     <div
-      className={`absolute top-[52px] inset-x-0 bottom-0 z-40 flex items-start justify-center pt-5 px-3 fp-capture-backdrop ${
+      className={`absolute top-[52px] inset-x-0 bottom-0 z-40 flex items-start justify-center pt-11 px-3 fp-capture-backdrop ${
         exiting ? 'fp-backdrop-exit' : 'fp-backdrop-enter'
       }`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
+      <div className="relative w-full max-w-[440px] max-h-full">
+        {petPrefs.petMode !== 'off' && (
+          <CapsuleCornerPet
+            variant={petPrefs.petVariant}
+            mood={petMood}
+            locale={locale}
+            size={46}
+            accessory={petPrefs.petAccessory}
+            reduceMotion={petPrefs.reduceMotion}
+          />
+        )}
       <div
         ref={dialogRef}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={isZh ? '快速录入任务' : 'Quick capture task'}
-        className={`relative w-full max-w-[440px] max-h-full rounded-2xl glass-surface fp-bezel-surface fp-liquid-wave-host overflow-hidden shadow-2xl focus:outline-none ${
+        className={`relative w-full max-h-full rounded-2xl glass-surface fp-bezel-surface fp-liquid-wave-host overflow-hidden shadow-2xl focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-spring-enter'
         }`}
       >
@@ -164,6 +182,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
           onCapture={handleUnifiedCapture}
         />
         </div>
+      </div>
       </div>
     </div>
   );

@@ -1,0 +1,235 @@
+{
+  "artboard": {
+    "name": "Main",
+    "width": 512,
+    "height": 512,
+    "rimBaselineY": 400
+  },
+  "stateMachine": {
+    "name": "PetSM",
+    "inputs": [
+      {
+        "name": "mood",
+        "type": "number",
+        "values": {
+          "idle": 0,
+          "focusing": 1,
+          "ai_waiting": 2,
+          "sleepy": 3,
+          "paused": 4,
+          "overdue": 5
+        }
+      },
+      {
+        "name": "lookX",
+        "type": "number",
+        "range": [
+          -100,
+          100
+        ]
+      },
+      {
+        "name": "lookY",
+        "type": "number",
+        "range": [
+          -100,
+          100
+        ]
+      },
+      {
+        "name": "dockSide",
+        "type": "number",
+        "values": {
+          "topRight": 0,
+          "topLeft": 1
+        }
+      },
+      {
+        "name": "isHover",
+        "type": "boolean"
+      },
+      {
+        "name": "isPressed",
+        "type": "boolean"
+      },
+      {
+        "name": "trigCelebrate",
+        "type": "trigger"
+      },
+      {
+        "name": "trigPat",
+        "type": "trigger"
+      },
+      {
+        "name": "trigFeed",
+        "type": "trigger"
+      },
+      {
+        "name": "trigBlink",
+        "type": "trigger"
+      }
+    ],
+    "events": [
+      "onJumpApex",
+      "onLandImpact"
+    ]
+  },
+  "layers": [
+    {
+      "file": "sprout_left.png",
+      "anchor": [
+        232,
+        134
+      ],
+      "pivot": [
+        0.85,
+        0.88
+      ],
+      "z": 1
+    },
+    {
+      "file": "sprout_right.png",
+      "anchor": [
+        278,
+        132
+      ],
+      "pivot": [
+        0.15,
+        0.88
+      ],
+      "z": 2
+    },
+    {
+      "file": "body_blank.png",
+      "anchor": [
+        256,
+        286
+      ],
+      "pivot": [
+        0.5,
+        0.88
+      ],
+      "z": 3
+    },
+    {
+      "file": "cheek_blush.png",
+      "anchor": [
+        256,
+        318
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "z": 4
+    },
+    {
+      "file": "face_eyes_open.png",
+      "anchor": [
+        256,
+        294
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "z": 5
+    },
+    {
+      "file": "face_eyes_happy.png",
+      "anchor": [
+        256,
+        294
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "z": 5
+    },
+    {
+      "file": "face_eyes_sleep.png",
+      "anchor": [
+        256,
+        294
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "z": 5
+    },
+    {
+      "file": "mouth_smile.png",
+      "anchor": [
+        256,
+        326
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "z": 6
+    },
+    {
+      "file": "mouth_open.png",
+      "anchor": [
+        256,
+        328
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "z": 6
+    },
+    {
+      "file": "hand_left.png",
+      "anchor": [
+        172,
+        386
+      ],
+      "pivot": [
+        0.75,
+        0.3
+      ],
+      "z": 7
+    },
+    {
+      "file": "hand_right.png",
+      "anchor": [
+        340,
+        386
+      ],
+      "pivot": [
+        0.25,
+        0.3
+      ],
+      "z": 8
+    },
+    {
+      "file": "fx_sparkles.png",
+      "anchor": [
+        120,
+        180
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "z": 9
+    },
+    {
+      "file": "fx_droplets.png",
+      "anchor": [
+        392,
+        196
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "z": 10
+    }
+  ]
+}

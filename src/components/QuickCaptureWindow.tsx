@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import type { Task } from '../types';
 import { api, consumeQuickCaptureLaunchContext, isTauriEnv } from '../lib/api';
-import { subscribeAppearance } from '../lib/appearance';
+import { loadAppearancePrefs, subscribeAppearance, type PetMood } from '../lib/appearance';
 import { getMessages, resolveLocale, type ResolvedLocale } from '../lib/i18n';
 import {
   detectClipboardSnippet,
@@ -13,6 +13,7 @@ import { DEFAULT_SHORTCUTS } from '../lib/shortcuts';
 import { LiquidWaveCanvas } from './LiquidCanvas';
 import { hudStore } from '../stores/hudStore';
 import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
+import { CapsuleCornerPet } from './CapsuleCornerPet';
 
 export const QuickCaptureWindow: React.FC = () => {
   const [logicalToday, setLogicalToday] = useState(() => api.getDefaultLogicalToday());
@@ -28,6 +29,8 @@ export const QuickCaptureWindow: React.FC = () => {
   const [defaultFocusImmediately, setDefaultFocusImmediately] = useState(false);
   const [launchNonce, setLaunchNonce] = useState(0);
   const [prefillRequest, setPrefillRequest] = useState<{ text: string; nonce: number } | null>(null);
+  const [petPrefs, setPetPrefs] = useState(() => loadAppearancePrefs());
+  const [petMood, setPetMood] = useState<PetMood>('idle');
   const inputRef = useRef<HTMLInputElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const lastHeightRef = useRef<number>(0);
@@ -37,7 +40,8 @@ export const QuickCaptureWindow: React.FC = () => {
     const el = cardRef.current;
     if (!el) return;
     // Outer wrapper has p-2.5 (10px top + 10px bottom = 20px) for soft shadow headroom.
-    const nextHeight = Math.ceil(el.getBoundingClientRect().height) + 20;
+    const extraHeadroom = petPrefs.petMode !== 'off' ? 52 : 20;
+    const nextHeight = Math.ceil(el.getBoundingClientRect().height) + extraHeadroom;
     if (Math.abs(nextHeight - lastHeightRef.current) <= 1) return;
     lastHeightRef.current = nextHeight;
     void api.setQuickCaptureHeight(nextHeight);
@@ -59,7 +63,7 @@ export const QuickCaptureWindow: React.FC = () => {
   };
 
   useEffect(() => {
-    return subscribeAppearance(() => {});
+    return subscribeAppearance(() => setPetPrefs(loadAppearancePrefs()));
   }, []);
 
   useEffect(() => {
@@ -176,6 +180,8 @@ export const QuickCaptureWindow: React.FC = () => {
       // Only record duplicate guard after creation succeeds so failed saves can be retried immediately (#29)
       lastSubmitRef.current = { title, at: Date.now() };
       hudStore.triggerSurge(0.95, 'create');
+      setPetMood('celebrating');
+      window.setTimeout(() => setPetMood('idle'), 1400);
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       setStatusMsg(
@@ -227,7 +233,18 @@ export const QuickCaptureWindow: React.FC = () => {
   };
 
   return (
-    <div className="w-full p-2.5 bg-transparent">
+    <div className={`w-full px-2.5 pb-2.5 bg-transparent ${petPrefs.petMode !== 'off' ? "pt-10" : "pt-2.5"}`}>
+      <div className="relative w-full">
+        {petPrefs.petMode !== 'off' && (
+          <CapsuleCornerPet
+            variant={petPrefs.petVariant}
+            mood={petMood}
+            locale={locale}
+            size={46}
+            accessory={petPrefs.petAccessory}
+            reduceMotion={petPrefs.reduceMotion}
+          />
+        )}
       <div
         ref={cardRef}
         className="relative w-full max-h-[496px] rounded-[20px] glass-surface fp-window-shell fp-bezel-surface fp-liquid-wave-host overflow-hidden fp-surface-enter"
@@ -303,6 +320,7 @@ export const QuickCaptureWindow: React.FC = () => {
           </div>
         )}
         </div>
+      </div>
       </div>
     </div>
   );
