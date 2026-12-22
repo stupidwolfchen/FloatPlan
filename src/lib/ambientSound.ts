@@ -43,6 +43,9 @@ function savePrefs(prefs: StoredSoundPrefs): void {
 class AmbientSoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private freqBuf = new Uint8Array(32);
+  private visualSignalOut: { kindCode: 0 | 1 | 2 | 3; energy: number } = { kindCode: 0, energy: 0 };
   private activeNodes: AudioNode[] = [];
   private activeSources: AudioScheduledSourceNode[] = [];
   private state: AmbientSoundState;
@@ -96,6 +99,7 @@ class AmbientSoundEngine {
     const oldSources = this.activeSources;
     const oldNodes = this.activeNodes;
     this.masterGain = null;
+    this.analyser = null;
     this.activeSources = [];
     this.activeNodes = [];
 
@@ -193,7 +197,17 @@ class AmbientSoundEngine {
     master.gain.linearRampToValueAtTime(effectiveVol, now + 0.35);
     master.connect(ctx.destination);
 
-    const nodes: AudioNode[] = [master];
+    let analyser: AnalyserNode | null = null;
+    try {
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      analyser.smoothingTimeConstant = 0.86;
+      master.connect(analyser);
+    } catch {
+      analyser = null;
+    }
+
+    const nodes: AudioNode[] = analyser ? [master, analyser] : [master];
     const sources: AudioScheduledSourceNode[] = [];
 
     if (kind === 'rain') {
@@ -290,6 +304,7 @@ class AmbientSoundEngine {
     }
 
     this.masterGain = master;
+    this.analyser = analyser;
     this.activeNodes = nodes;
     this.activeSources = sources;
   }
@@ -328,6 +343,29 @@ class AmbientSoundEngine {
       this.masterGain.gain.linearRampToValueAtTime(target, now + 0.2);
     }
     this.emit();
+  }
+
+  /**
+   * Zero-allocation bypass FFT visual signal sampler for WebGL shader reactivity.
+   */
+  sampleVisualSignal(): { kindCode: 0 | 1 | 2 | 3; energy: number } {
+    const out = this.visualSignalOut;
+    if (this.state.kind === 'off' || this.state.mutedByDnd || !this.analyser) {
+      out.kindCode = 0;
+      out.energy = 0;
+      return out;
+    }
+    this.analyser.getByteFrequencyData(this.freqBuf);
+    let sum = 0;
+    const bins = Math.min(16, this.freqBuf.length);
+    for (let i = 0; i < bins; i += 1) {
+      sum += this.freqBuf[i];
+    }
+    const raw = bins > 0 ? sum / (bins * 255) : 0;
+    out.kindCode =
+      this.state.kind === 'rain' ? 1 : this.state.kind === 'stream' ? 2 : 3;
+    out.energy = Math.min(1, Math.max(0, raw * 2.2 * (0.45 + 0.55 * this.state.volume)));
+    return out;
   }
 }
 

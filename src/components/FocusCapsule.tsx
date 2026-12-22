@@ -42,6 +42,7 @@ import {
   shouldShowFocusState,
   subscribeAppearance,
   subscribePetEvent,
+  type CapsuleShaderStyle,
   type PetAccessoryId,
   type PetActivityLevel,
   type PetDisplayMode,
@@ -54,6 +55,8 @@ import { EdgePatrolPet } from './EdgePatrolPet';
 import { isRemindersMuted } from '../lib/reminders';
 import { CapsuleCornerPet } from './CapsuleCornerPet';
 import { LiquidCapsuleCanvas } from './LiquidCanvas';
+import { ambientSound } from '../lib/ambientSound';
+import { useCapsuleTilt } from '../lib/capsuleTilt';
 import { hudStore } from '../stores/hudStore';
 import {
   arbitrateAiSquad,
@@ -307,6 +310,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [measuredBottomExtra, setMeasuredBottomExtra] = useState(0);
   const [toolbarCloseBuffered, setToolbarCloseBuffered] = useState(false);
   const bottomTrayRef = useRef<HTMLDivElement>(null);
+  const pillSurfaceRef = useRef<HTMLDivElement>(null);
+  const pillContentRef = useRef<HTMLDivElement>(null);
+  const [carouselDir, setCarouselDir] = useState<1 | -1>(1);
   const toolbarBufferTimerRef = useRef<number | null>(null);
   const dndBarPointerDownRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
@@ -324,6 +330,15 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   );
   const [capsuleTimelineEnabled, setCapsuleTimelineEnabled] = useState<boolean>(
     () => loadAppearancePrefs().capsuleTimelineEnabled !== false,
+  );
+  const [capsuleStyle, setCapsuleStyle] = useState<CapsuleShaderStyle>(
+    () => loadAppearancePrefs().capsuleStyle ?? 'jade',
+  );
+  const [capsuleTiltEnabled, setCapsuleTiltEnabled] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleTiltEnabled !== false,
+  );
+  const [capsuleSoundReactive, setCapsuleSoundReactive] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleSoundReactive !== false,
   );
   const [capsuleDndBarrierEnabled, setCapsuleDndBarrierEnabled] = useState<boolean>(
     () => loadAppearancePrefs().capsuleDndBarrierEnabled !== false,
@@ -357,7 +372,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   });
   const [aiPulseActive, setAiPulseActive] = useState(false);
   const [celebrating, setCelebrating] = useState<{ taskId: string; title: string } | null>(null);
-  const [capsuleMouse, setCapsuleMouse] = useState<{ x: number; y: number }>({ x: 0.5, y: 0.5 });
   const [spaceSyncTick, setSpaceSyncTick] = useState(0);
   const [idleDrawerMode, setIdleDrawerMode] = useState<'none' | 'pick' | 'capture'>('none');
   const [idleCaptureSubmitting, setIdleCaptureSubmitting] = useState(false);
@@ -530,6 +544,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       setAutoCarousel(prefs.capsuleAutoCarousel);
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
       setCapsuleTimelineEnabled(prefs.capsuleTimelineEnabled !== false);
+      setCapsuleStyle(prefs.capsuleStyle ?? 'jade');
+      setCapsuleTiltEnabled(prefs.capsuleTiltEnabled !== false);
+      setCapsuleSoundReactive(prefs.capsuleSoundReactive !== false);
       setCapsuleDndBarrierEnabled(prefs.capsuleDndBarrierEnabled !== false);
       setPetMode(prefs.petMode);
       setPetVariant(resolveActivePetVariant(prefs));
@@ -574,6 +591,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   }, [aiSquadPrefs.aiSquadEnabled, aiSquadPrefs.aiSquadQuietFilter]);
 
   const aiSquadArb = arbitrateAiSquad(aiSquadSessions, aiSquadPrefs);
+  const aiVisualMode = React.useMemo(
+    () => ({
+      running: aiSquadArb.activeCount > 0 ? 1 : 0,
+      alert: aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0 ? 1 : 0,
+    }),
+    [aiSquadArb.activeCount, aiSquadArb.pendingApprovalCount, aiSquadArb.failedCount],
+  );
+  const sampleAmbientVisual = React.useCallback(() => ambientSound.sampleVisualSignal(), []);
   const visibleAiSessions = React.useMemo(() => {
     if (!aiSquadPrefs.aiSquadEnabled || !aiSquadPrefs.aiSquadCapsuleHud) return [];
     const filtered = aiSquadPrefs.aiSquadQuietFilter
@@ -610,6 +635,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       Date.now() - latestAiActivity.timestamp < 3000;
     if (!isFresh) return;
     setAiPulseActive(true);
+    hudStore.triggerCapsuleRipple(0.92, 0.5, 0.75, 'ai');
     const tid = window.setTimeout(() => setAiPulseActive(false), 2200);
     return () => window.clearTimeout(tid);
   }, [latestAiActivity?.id, latestAiActivity?.timestamp]);
@@ -703,6 +729,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
   const cycleCarousel = (step: 1 | -1) => {
     if (visibleFocused.length <= 1) return;
+    setCarouselDir(step);
     const nextIdx = (activeIndex + step + visibleFocused.length) % visibleFocused.length;
     selectTaskForPreview(visibleFocused[nextIdx]);
   };
@@ -1264,6 +1291,16 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       (primaryTask && (quickSwitchOpen || showSwitcherList || subtasksOpen || passivePeeking)),
   );
 
+  useCapsuleTilt(pillSurfaceRef, pillContentRef, {
+    enabled:
+      capsuleTiltEnabled &&
+      !hasBottomPopover &&
+      !collapsed &&
+      !prefersReducedMotion &&
+      !reduceMotion,
+    draggingRef,
+  });
+
   // Measure real bottom drawer/popover height to eliminate OS window hard-clipping
   useEffect(() => {
     const el = bottomTrayRef.current;
@@ -1552,10 +1589,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const handlePillPointerMove = (e: React.PointerEvent) => {
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
-      setCapsuleMouse({
-        x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
-        y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
-      });
+      hudStore.setCapsulePointer(
+        (e.clientX - rect.left) / rect.width,
+        (e.clientY - rect.top) / rect.height,
+        true,
+      );
     }
     const st = pointerDragRef.current;
     if (!st || st.dragged) return;
@@ -1577,6 +1615,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         }, 360);
       });
     }
+  };
+
+  const handlePillPointerLeave = () => {
+    hudStore.setCapsulePointer(0.5, 0.5, false);
   };
 
   const handlePillPointerUp = () => {
@@ -1622,6 +1664,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       window.clearTimeout(celebrateTimerRef.current);
     }
     closeSubtasks(true);
+    hudStore.triggerCompletionDash(900);
+    hudStore.triggerCapsuleRipple(0.5, 0.5, 1.25, 'complete');
     hudStore.triggerSurge(1.15, 'complete');
     setCelebrating({ taskId: task.id, title: task.title });
     onToggleComplete(task.id);
@@ -1656,44 +1700,64 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         ? 'items-start justify-center pt-[1px]'
         : 'items-center justify-start pl-[1px]';
 
+    const edgeDots = (visibleFocused.length > 0 ? visibleFocused : [null]).slice(0, 3);
+    const primaryBladeColor = resolveEdgeHandleColor(
+      edgeDots[0],
+      edgeDots[0] ? isTaskOverdue(edgeDots[0]) : false,
+    );
     return (
       <div
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        onClick={() => void triggerUndockExpand(false)}
-        className={`group h-full w-full bg-transparent flex ${alignClass} cursor-pointer select-none`}
-        title={c.hoverToExpandTitle}
+        className={`pointer-events-none h-full w-full bg-transparent flex ${alignClass} select-none`}
       >
         <div
+          onMouseEnter={handleMouseEnter}
+          onMouseLeave={handleMouseLeave}
+          onClick={() => void triggerUndockExpand(false)}
           data-dock-edge={dockEdge}
-          className={`fp-edge-handle-in glass-capsule flex items-center justify-center gap-1 transition-[width,height,background-color,border-color,opacity,transform] duration-200 ease-out ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''} ${
-            isTop
-              ? 'h-[14px] min-h-[14px] group-hover:h-[16px] w-[92px] rounded-b-xl px-2 flex-row'
-              : `w-[14px] min-w-[14px] group-hover:w-[16px] h-[82px] ${isRight ? 'rounded-l-xl' : 'rounded-r-xl'} py-2 flex-col`
-          }`}
+          title={c.hoverToExpandTitle}
+          className={`group pointer-events-auto relative flex items-center justify-center cursor-pointer ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''} ${
+            isTop ? 'h-[11px] hover:h-[18px] w-[104px]' : 'w-[10px] hover:w-[20px] h-[88px]'
+          } transition-[width,height] duration-180 ease-out`}
         >
-          <div className={`flex ${isTop ? 'flex-row' : 'flex-col'} items-center gap-[3px]`}>
-            {(visibleFocused.length > 0 ? visibleFocused : [null]).slice(0, 3).map((t, i) => {
+          <svg
+            aria-hidden="true"
+            viewBox={isTop ? '0 0 104 20' : '0 0 22 88'}
+            className="fp-edge-bulge-blade pointer-events-none absolute inset-0 w-full h-full overflow-visible"
+            data-edge={dockEdge}
+            preserveAspectRatio="none"
+          >
+            <path
+              d={
+                isTop
+                  ? 'M 4 0 L 100 0 Q 92 14 52 15 Q 12 14 4 0 Z'
+                  : isRight
+                    ? 'M 22 4 L 22 84 Q 8 76 7 44 Q 8 12 22 4 Z'
+                    : 'M 0 4 L 0 84 Q 14 76 15 44 Q 14 12 0 4 Z'
+              }
+              fill="var(--fp-capsule-bg, rgba(16, 32, 30, 0.86))"
+              stroke={primaryBladeColor}
+              strokeOpacity="0.55"
+              strokeWidth="1.2"
+            />
+          </svg>
+          <div
+            className={`relative z-10 flex ${isTop ? 'flex-row' : 'flex-col'} items-center gap-[3px] ${
+              isTop ? 'pb-[2px]' : isRight ? 'pl-[3px]' : 'pr-[3px]'
+            }`}
+          >
+            {edgeDots.map((t, i) => {
               const color = resolveEdgeHandleColor(t, t ? isTaskOverdue(t) : false);
               return (
                 <span
                   key={t?.id ?? `idle-${i}`}
                   className={`rounded-full ${prefersReducedMotion ? '' : 'fp-edge-glow'} ${
-                    isTop ? 'h-[4px] w-[16px]' : 'w-[4px] h-[16px]'
+                    isTop ? 'h-[3px] w-[14px]' : 'w-[3px] h-[14px]'
                   }`}
-                  style={{ backgroundColor: color }}
+                  style={{ backgroundColor: color, boxShadow: `0 0 6px ${color}` }}
                 />
               );
             })}
           </div>
-          {!isTop && (
-            <span
-              className="text-[8px] leading-none opacity-0 group-hover:opacity-90 transition-opacity"
-              style={{ color: 'var(--fp-text-2)' }}
-            >
-              {isRight ? '‹' : '›'}
-            </span>
-          )}
         </div>
       </div>
     );
@@ -1986,7 +2050,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           <LiquidCapsuleCanvas
             priority="P1"
             progress={1}
-            mouseNorm={capsuleMouse}
             reduceMotion={prefersReducedMotion || reduceMotion}
             bloom={1.35}
           />
@@ -2476,6 +2539,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         onMouseEnter={() => setPillOrToolbarHovered(true)}
         onPointerDown={handlePillPointerDown}
         onPointerMove={handlePillPointerMove}
+        onPointerLeave={handlePillPointerLeave}
         onPointerUp={handlePillPointerUp}
         onPointerCancel={handlePillPointerUp}
         onContextMenu={(e) => {
@@ -2493,7 +2557,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         <LiquidCapsuleCanvas
           priority={topPending?.priority ?? 'idle'}
           progress={hasPending ? 0.38 : 0.76}
-          mouseNorm={capsuleMouse}
           reduceMotion={prefersReducedMotion || reduceMotion}
           bloom={0.92}
         />
@@ -3237,10 +3300,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         },
       )}
     <div
+      ref={pillSurfaceRef}
       data-dock-edge={dockEdge}
       onMouseEnter={() => setPillOrToolbarHovered(true)}
       onPointerDown={handlePillPointerDown}
       onPointerMove={handlePillPointerMove}
+        onPointerLeave={handlePillPointerLeave}
       onPointerUp={handlePillPointerUp}
       onPointerCancel={handlePillPointerUp}
       onContextMenu={(e) => {
@@ -3289,23 +3354,36 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       <LiquidCapsuleCanvas
         priority={primaryTask.priority}
         progress={
-          primaryTask.estimatedMin && primaryTask.estimatedMin > 0
-            ? Math.max(0.12, Math.min(0.96, primaryTask.actualSec / (primaryTask.estimatedMin * 60)))
-            : isRunning
-              ? 0.52
-              : 0.28
+          capsuleTimelineEnabled
+            ? Math.max(0.04, Math.min(0.98, dayTimeline.nowPct / 100))
+            : primaryTask.estimatedMin && primaryTask.estimatedMin > 0
+              ? Math.max(0.12, Math.min(0.96, primaryTask.actualSec / (primaryTask.estimatedMin * 60)))
+              : isRunning
+                ? 0.52
+                : 0.28
         }
-        mouseNorm={capsuleMouse}
         reduceMotion={prefersReducedMotion || reduceMotion}
         bloom={isRunning ? 1.15 : 0.72}
+        styleId={capsuleStyle}
+        hovered={hovered || keyboardFocused}
+        todayFocusedSec={todayFocusedSec}
+        aiVisualMode={aiVisualMode}
+        soundReactive={capsuleSoundReactive}
+        sampleSoundSignal={sampleAmbientVisual}
       />
+      <span className="fp-capsule-prism-sweep" aria-hidden="true" />
       <div
+        ref={pillContentRef}
         key={primaryTask.id}
         style={{ position: 'relative', zIndex: 2 }}
         onClick={handlePillTitleClick}
         onDoubleClick={handlePillTitleDoubleClick}
         className={`relative z-[2] flex items-center gap-2 min-w-0 flex-1 cursor-pointer group/captitle ${
-          prefersReducedMotion ? '' : 'fp-carousel-fade'
+          prefersReducedMotion || reduceMotion
+            ? ''
+            : carouselDir > 0
+              ? 'fp-carousel-blur-up'
+              : 'fp-carousel-blur-down'
         }`}
         title={primaryTask.attentionMessage ?? primaryTask.title}
       >
@@ -3469,20 +3547,25 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           aria-label={isZh ? '展开今日迷你日程' : 'Toggle today mini schedule'}
         >
           <div
-            className="relative flex-1 h-[2.5px] rounded-full overflow-visible transition-[height] group-hover/timeline:h-[4px]"
+            className="relative flex-1 h-[3px] rounded-full overflow-visible transition-[height,background-color] group-hover/timeline:h-[4.5px]"
             style={{
-              backgroundColor: 'var(--fp-capsule-tl-track)',
+              backgroundColor:
+                prefersReducedMotion || reduceMotion
+                  ? 'var(--fp-capsule-tl-track)'
+                  : 'transparent',
             }}
           >
-            <div
-              className="absolute left-0 top-0 bottom-0 rounded-full"
-              style={{
-                width: `${dayTimeline.nowPct}%`,
-                backgroundImage: 'var(--fp-capsule-tl-fill)',
-                opacity: 0.95,
-                boxShadow: 'var(--fp-capsule-tl-glow)',
-              }}
-            />
+            {(prefersReducedMotion || reduceMotion) && (
+              <div
+                className="absolute left-0 top-0 bottom-0 rounded-full"
+                style={{
+                  width: `${dayTimeline.nowPct}%`,
+                  backgroundImage: 'var(--fp-capsule-tl-fill)',
+                  opacity: 0.95,
+                  boxShadow: 'var(--fp-capsule-tl-glow)',
+                }}
+              />
+            )}
             {[25, 50, 75].map((pct) => (
               <span
                 key={`grid-${pct}`}
@@ -3522,14 +3605,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             />
           </div>
         </div>
-      ) : (
+      ) : (prefersReducedMotion || reduceMotion) ? (
         <LiveProgressBar
           task={primaryTask}
           isUrgent={isUrgent}
           accentColor={capsuleAccentColor}
           suppressAmbientShimmer={petMode === 'both' || petMode === 'capsule'}
         />
-      )}
+      ) : null}
     </div>
     </div>
   );
@@ -3602,6 +3685,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           {!subtasksOpen && floatingToolbarInner}
         </div>
       )}
+      <div
+        className="fp-capsule-island-shell"
+        data-expanded={
+          quickSwitchOpen || showSwitcherList || subtasksOpen || showAiPeekCard
+            ? 'true'
+            : 'false'
+        }
+      >
       {pillBar}
       {toolbarPlacement === 'bottom' && !subtasksOpen && floatingToolbarInner && (
         <div className="w-full shrink-0 flex items-start justify-center pt-[6px]">
@@ -3609,7 +3700,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         </div>
       )}
 
-      <div ref={bottomTrayRef} className="w-full shrink-0 flex flex-col">
+      <div ref={bottomTrayRef} data-island-tray="true" className="w-full shrink-0 flex flex-col">
       {aiSupervisorPeekCard}
 
       {dndExitSummary && !showAiPeekCard && (
@@ -4364,6 +4455,7 @@ Click to preview · Use ▶/⏸ to start/pause timer`
           )}
         </div>
       )}
+      </div>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import { hudStore, type SurgeEvent } from '../stores/hudStore';
+import type { CapsuleShaderStyle } from '../lib/appearance';
 
 export const CALM_FRAME_INTERVAL_MS = 1000 / 30;
 export const BURST_FRAME_INTERVAL_MS = 1000 / 60;
@@ -15,11 +16,8 @@ export const QUAD_VERT = `
 `;
 
 /**
- * Volumetric emerald frosted glass capsule with:
- * - Subtle dual-layer liquid caustics inside jade glass body
- * - Interactive cursor specular sheen
- * - Fresnel top/bottom rim highlights
- * - Priority-linked bottom luminous rail + gliding comet orb + circular stardust
+ * Volumetric capsule shader palettes for all 8 built-in themes (4 light + 4 dark).
+ * Carefully tuned so center text maintains WCAG AAA readability across all 4 styles.
  */
 export interface CapsuleThemeShaderPalette {
   baseDark: [number, number, number];
@@ -97,6 +95,41 @@ export function resolveCapsuleThemePalette(themeId?: string | null): CapsuleThem
   return CAPSULE_THEME_PALETTES.forest;
 }
 
+export function resolveCapsuleStyleCode(style?: CapsuleShaderStyle | string | null): number {
+  switch (style) {
+    case 'mercury':
+      return 1.0;
+    case 'aurora':
+      return 2.0;
+    case 'nebula':
+      return 3.0;
+    case 'jade':
+    default:
+      return 0.0;
+  }
+}
+
+/**
+ * Anti-anxiety progressive focus flow tier mapped from todayFocusedSec:
+ * 0m -> 0.0, 25m -> 0.35, 45m -> 0.70, 90m+ -> 1.0
+ */
+export function computeFlowTier(todayFocusedSec: number): number {
+  const sec = Math.max(0, Number.isFinite(todayFocusedSec) ? todayFocusedSec : 0);
+  if (sec >= 90 * 60) return 1.0;
+  if (sec >= 45 * 60) return 0.7;
+  if (sec >= 25 * 60) return 0.35;
+  return 0.0;
+}
+
+/**
+ * CAPSULE_FRAG v2:
+ * - Rounded-box SDF beveled glass refraction + subtle RGB micro-dispersion + centerGuard
+ * - 4 orthogonal optical material styles (0=jade, 1=mercury, 2=aurora, 3=nebula)
+ * - Dual-slot localized circular ripples (uRipple0, uRipple1)
+ * - Ambient audio reactivity (uSoundKind, uSoundEnergy)
+ * - AI right-edge optical pulse (uAiMode)
+ * - Progressive Flow Aura (uFlowTier) & Completion Comet Dash (uDash)
+ */
 export const CAPSULE_FRAG = `
   precision mediump float;
   varying vec2 vUv;
@@ -112,6 +145,16 @@ export const CAPSULE_FRAG = `
   uniform vec3 uRimTint;
   uniform vec3 uRailTint;
   uniform float uIsLight;
+  uniform float uStyle;
+  uniform float uRadiusPx;
+  uniform float uHover;
+  uniform vec4 uRipple0;
+  uniform vec4 uRipple1;
+  uniform float uFlowTier;
+  uniform float uSoundKind;
+  uniform float uSoundEnergy;
+  uniform vec2 uAiMode;
+  uniform float uDash;
 
   float hash(vec2 p) {
     return fract(sin(dot(p, vec2(41.1, 289.7))) * 43758.5453);
@@ -128,58 +171,219 @@ export const CAPSULE_FRAG = `
     );
   }
 
+  float sdRoundedBox(vec2 p, vec2 b, float r) {
+    vec2 q = abs(p) - b + r;
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+  }
+
+  vec2 evalRipple(vec2 uv, vec2 aspect, vec4 rip, out float ringOut) {
+    ringOut = 0.0;
+    if (rip.w <= 0.01 || rip.z < 0.0 || rip.z > 2.2) return vec2(0.0);
+    vec2 delta = (uv - rip.xy) * aspect;
+    float d = length(delta);
+    float front = rip.z * 1.45;
+    float ring = exp(-pow((d - front) * 14.0, 2.0)) * exp(-rip.z * 2.4) * rip.w;
+    ringOut = ring;
+    vec2 dir = delta / max(d, 0.001);
+    return dir * clamp(ring * 0.014, -0.012, 0.012);
+  }
+
   void main() {
     vec2 uv = vUv;
+    vec2 res = max(uRes, vec2(1.0));
+    vec2 aspect = vec2(res.x / res.y, 1.0);
     float t = uTime;
 
-    // 1. Gem-Liquid dual-layer organic caustics with center readability protection band
-    float caustic = noise(vec2(uv.x * 5.8 - t * 0.45, uv.y * 2.6 + sin(uv.x * 4.5 + t * 0.60) * 0.35));
-    float caustic2 = noise(vec2(uv.x * 11.5 + t * 0.36, uv.y * 4.2 - cos(uv.x * 3.8 - t * 0.40) * 0.28));
-    vec3 col = mix(uBaseDark, uBaseMid, smoothstep(0.06, 0.94, uv.x * 0.48 + caustic * 0.52));
+    // 1. Rounded-box SDF, analytical edge normal & beveled glass refraction
+    vec2 px = (uv - 0.5) * res;
+    vec2 halfBox = res * 0.5;
+    float rPx = clamp(uRadiusPx, 4.0, min(halfBox.x, halfBox.y));
+    float edgeDist = sdRoundedBox(px, halfBox, rPx);
 
-    float centerGuard = 1.0 - smoothstep(0.0, 0.34, abs(uv.y - 0.54)) * 0.42;
-    float causticEnergy = pow(max(caustic * caustic2, 0.0001), 1.42);
-    if (uIsLight > 0.5) {
-      // Luminous porcelain-crystal refraction (keeps dark ink WCAG AAA crisp)
-      col = mix(col, mix(vec3(1.0), uRimTint, 0.24), causticEnergy * 0.36);
+    vec2 eps = vec2(1.5, 0.0);
+    vec2 edgeN = normalize(vec2(
+      sdRoundedBox(px + eps.xy, halfBox, rPx) - sdRoundedBox(px - eps.xy, halfBox, rPx),
+      sdRoundedBox(px + eps.yx, halfBox, rPx) - sdRoundedBox(px - eps.yx, halfBox, rPx)
+    ) + vec2(0.0001));
+
+    float bevelW = max(8.0, min(res.y * 0.28, 16.0));
+    float bevel = smoothstep(-bevelW, 0.0, edgeDist);
+
+    // Center text protection band: keeps central typography distortion-free (WCAG AAA)
+    float centerGuard = 1.0 - smoothstep(0.0, 0.34, abs(uv.y - 0.54)) * 0.45;
+    float edgeMask = 1.0 - centerGuard * 0.72;
+
+    // Dual-slot localized circular ripples
+    float ring0 = 0.0;
+    float ring1 = 0.0;
+    vec2 ripDisp = evalRipple(uv, aspect, uRipple0, ring0) + evalRipple(uv, aspect, uRipple1, ring1);
+    float totalRing = clamp(ring0 + ring1, 0.0, 1.4);
+
+    // Ambient audio flow modifiers (0=off, 1=rain, 2=stream, 3=forest)
+    float streamDrift = (uSoundKind > 1.5 && uSoundKind < 2.5) ? (uSoundEnergy * 0.45) : 0.0;
+    vec2 uvRefract = uv + edgeN * (bevel * 0.018 * edgeMask) + ripDisp * (0.45 + 0.55 * edgeMask);
+    vec2 uvChromaR = uvRefract + edgeN * (0.004 * bevel);
+    vec2 uvChromaB = uvRefract - edgeN * (0.004 * bevel);
+
+    // 2. Four orthogonal optical material styles
+    vec3 col = mix(uBaseDark, uBaseMid, smoothstep(0.08, 0.92, uvRefract.x * 0.52 + 0.24));
+
+    if (uStyle < 0.5) {
+      // Style 0: Liquid Jade (volumetric dual-layer caustics + beveled glass refraction)
+      float flowX = t * (0.42 + streamDrift);
+      float cR = noise(vec2(uvChromaR.x * 5.6 - flowX, uvChromaR.y * 2.5 + sin(uvChromaR.x * 4.4 + t * 0.58) * 0.34));
+      float cG = noise(vec2(uvRefract.x * 5.6 - flowX, uvRefract.y * 2.5 + sin(uvRefract.x * 4.4 + t * 0.58) * 0.34));
+      float cB = noise(vec2(uvChromaB.x * 5.6 - flowX, uvChromaB.y * 2.5 + sin(uvChromaB.x * 4.4 + t * 0.58) * 0.34));
+      float c2 = noise(vec2(uvRefract.x * 11.2 + t * (0.34 + streamDrift * 0.6), uvRefract.y * 4.0 - cos(uvRefract.x * 3.6 - t * 0.38) * 0.26));
+      col = mix(uBaseDark, uBaseMid, smoothstep(0.06, 0.94, uvRefract.x * 0.48 + cG * 0.52));
+      vec3 causticRgb = pow(max(vec3(cR, cG, cB) * c2, vec3(0.0001)), vec3(1.42));
+      if (uIsLight > 0.5) {
+        col = mix(col, mix(vec3(1.0), uRimTint, 0.22), dot(causticRgb, vec3(0.333)) * 0.34);
+      } else {
+        col += mix(uBaseMid * 1.55, uRimTint, 0.46) * causticRgb * 0.42 * (0.68 + 0.32 * (1.0 - centerGuard));
+      }
+    } else if (uStyle < 1.5) {
+      // Style 1: Liquid Mercury (brushed mirror flow + dual-peak sharp metallic Fresnel rim)
+      float brush1 = noise(vec2(uvRefract.x * 3.2 - t * (0.28 + streamDrift * 0.5), uvRefract.y * 14.0));
+      float brush2 = noise(vec2(uvRefract.x * 6.4 + t * 0.22, uvRefract.y * 22.0));
+      float sheenWave = sin((uvRefract.x * 4.5 + uvRefract.y * 1.6) - t * 0.85) * 0.5 + 0.5;
+      float metallic = pow(sheenWave, 3.0) * 0.55 + (brush1 * 0.65 + brush2 * 0.35) * 0.45;
+      vec3 chromeBase = mix(uBaseDark, uBaseMid, smoothstep(0.1, 0.9, brush1));
+      vec3 metalTint = uIsLight > 0.5 ? mix(vec3(0.98, 0.99, 1.0), uRimTint, 0.14) : mix(vec3(0.68, 0.76, 0.86), uRimTint, 0.28);
+      if (uIsLight > 0.5) {
+        col = mix(chromeBase, metalTint, metallic * 0.42 * (0.6 + 0.4 * edgeMask));
+      } else {
+        col = chromeBase + metalTint * metallic * 0.30 * (0.55 + 0.45 * edgeMask);
+      }
+      // Dual-peak sharp metallic bevel ridge
+      float metalRidge = pow(bevel, 1.8) * (0.65 + 0.35 * sin(uv.x * 12.0 - t * 1.4));
+      col = uIsLight > 0.5
+        ? mix(col, vec3(1.0), metalRidge * 0.38)
+        : col + mix(vec3(0.85, 0.92, 1.0), uRimTint, 0.32) * metalRidge * 0.34;
+    } else if (uStyle < 2.5) {
+      // Style 2: Aurora Silk (3 soft low-frequency drifting silk bands)
+      float b1 = sin(uvRefract.x * 3.6 + t * (0.48 + streamDrift * 0.5) + sin(uvRefract.y * 2.4) * 0.8) * 0.5 + 0.5;
+      float b2 = sin(uvRefract.x * 5.2 - t * 0.36 + uvRefract.y * 3.1 + 1.8) * 0.5 + 0.5;
+      float b3 = cos(uvRefract.x * 2.5 + t * 0.28 - uvRefract.y * 2.0 + 3.4) * 0.5 + 0.5;
+      vec3 silkA = mix(uRimTint, uAccent, 0.35);
+      vec3 silkB = mix(uRailTint, vec3(0.62, 0.84, 1.0), 0.32);
+      float bandEnergy = (b1 * 0.45 + b2 * 0.35 + b3 * 0.20);
+      if (uIsLight > 0.5) {
+        col = mix(uBaseDark, uBaseMid, 0.45);
+        col = mix(col, mix(vec3(1.0), mix(silkA, silkB, b2), 0.38), bandEnergy * 0.36);
+      } else {
+        col = mix(uBaseDark, uBaseMid, 0.55);
+        col += mix(silkA, silkB, b2) * pow(bandEnergy, 1.55) * 0.38 * (0.62 + 0.38 * edgeMask);
+      }
     } else {
-      // Deep volumetric gem-liquid emerald/sapphire caustics
-      col += mix(uBaseMid * 1.65, uRimTint, 0.48) * causticEnergy * 0.44 * (0.68 + 0.32 * (1.0 - centerGuard));
+      // Style 3: Bioluminescent Nebula (calm micro-flow + cursor-reactive bioluminescent motes)
+      float drift = noise(vec2(uvRefract.x * 4.2 - t * (0.18 + streamDrift * 0.4), uvRefract.y * 2.8 + t * 0.12));
+      col = mix(uBaseDark, uBaseMid, smoothstep(0.12, 0.88, drift * 0.72 + uvRefract.x * 0.28));
+      vec2 nebGrid = vec2(uvRefract.x * 16.0 - t * 0.35, uvRefract.y * 4.2);
+      vec2 nId = floor(nebGrid);
+      vec2 nF = fract(nebGrid) - 0.5;
+      float nRnd = hash(nId);
+      if (nRnd > 0.74) {
+        vec2 nPos = vec2(hash(nId + 3.7) - 0.5, hash(nId + 9.2) - 0.5) * 0.42;
+        float dMote = length(nF - nPos);
+        float nearMouse = exp(-length((uv - uMouse) * aspect) * 3.2);
+        float moteGlow = exp(-dMote * 11.0) * (0.45 + 0.55 * sin(t * 2.8 + nRnd * 40.0)) * (0.75 + nearMouse * 0.9);
+        if (uIsLight > 0.5) {
+          col = mix(col, uRimTint, moteGlow * 0.32);
+        } else {
+          col += mix(uRimTint, vec3(0.72, 0.96, 1.0), 0.45) * moteGlow * 0.58 * uBloom;
+        }
+      }
     }
 
-    // 2. Interactive cursor optical specular glass sheen
+    // 3. Ambient Sound Micro-Effects (Rain micro-drops / Forest dappled light)
+    if (uSoundEnergy > 0.02) {
+      if (uSoundKind > 0.5 && uSoundKind < 1.5) {
+        // Rain: subtle quantized micro-droplet rings
+        float slot = floor(t * 1.8);
+        vec2 dropPos = vec2(hash(vec2(slot, 1.7)), 0.18 + hash(vec2(slot, 4.3)) * 0.64);
+        float dropAge = fract(t * 1.8);
+        float dDrop = length((uv - dropPos) * aspect);
+        float dropRing = exp(-pow((dDrop - dropAge * 0.32) * 34.0, 2.0)) * (1.0 - dropAge) * uSoundEnergy;
+        col += mix(uRimTint, vec3(1.0), 0.5) * dropRing * (uIsLight > 0.5 ? 0.14 : 0.24);
+      } else if (uSoundKind > 2.5) {
+        // Forest: slow dappled sunlight breathing
+        float dapple = noise(vec2(uv.x * 3.8 + t * 0.12, uv.y * 2.2 - t * 0.08));
+        float breath = (0.5 + 0.5 * sin(t * 0.9)) * uSoundEnergy;
+        col += mix(uRimTint, vec3(0.95, 0.98, 0.85), 0.45) * smoothstep(0.55, 0.9, dapple) * breath * (uIsLight > 0.5 ? 0.08 : 0.14);
+      }
+    }
+
+    // 4. Interactive cursor specular sheen & cursor-tracked SDF Fresnel bevel highlight
+    float hoverBoost = 0.72 + 0.46 * uHover;
     float dMouse = length((uv - uMouse) * vec2(2.7, 1.0));
     if (uIsLight > 0.5) {
-      col = mix(col, mix(vec3(1.0), uRimTint, 0.22), exp(-dMouse * 4.0) * 0.38);
+      col = mix(col, mix(vec3(1.0), uRimTint, 0.20), exp(-dMouse * 4.0) * 0.34 * hoverBoost);
     } else {
-      col += mix(uRimTint, mix(vec3(0.85, 0.98, 1.0), uAccent, 0.35), 0.32) * exp(-dMouse * 4.1) * 0.26;
+      col += mix(uRimTint, mix(vec3(0.85, 0.98, 1.0), uAccent, 0.35), 0.32) * exp(-dMouse * 4.1) * 0.26 * hoverBoost;
     }
 
-    // 3. Prismatic chromatic rim dispersion (strictly outer edges so text band stays crisp)
-    float topRim = pow(smoothstep(0.87, 1.0, uv.y), 2.5);
-    float botRim = pow(smoothstep(0.21, 0.0, uv.y), 2.2);
-    float sideRim = pow(smoothstep(0.92, 1.0, abs(uv.x - 0.5) * 2.0), 2.2);
+    vec2 lightDir = normalize(vec2(uMouse.x - 0.5, (uMouse.y - 0.5) * 1.8) + vec2(0.0, 0.65));
+    float fresnelDir = clamp(dot(edgeN, lightDir) * 0.5 + 0.5, 0.0, 1.0);
+    float bevelRim = pow(bevel, 2.2) * (0.42 + 0.58 * fresnelDir) * hoverBoost;
     vec3 prism = vec3(
-      0.55 + 0.45 * sin(uv.x * 8.0 + t * 1.1),
-      0.75 + 0.25 * sin(uv.x * 8.0 + t * 1.1 + 2.0),
-      0.85 + 0.15 * sin(uv.x * 8.0 + t * 1.1 + 4.0)
+      0.58 + 0.42 * sin(uv.x * 7.5 + t * 1.05),
+      0.76 + 0.24 * sin(uv.x * 7.5 + t * 1.05 + 2.0),
+      0.86 + 0.14 * sin(uv.x * 7.5 + t * 1.05 + 4.0)
     );
     if (uIsLight > 0.5) {
-      col = mix(col, mix(vec3(1.0), prism * uRimTint + 0.35, 0.45), (topRim * 0.72 + sideRim * 0.45) * 0.36);
-      col = mix(col, mix(uBaseMid, uRimTint, 0.36), botRim * 0.30);
+      col = mix(col, mix(vec3(1.0), prism * uRimTint + 0.35, 0.42), bevelRim * 0.34);
     } else {
-      col += mix(uRimTint, prism, 0.42) * (topRim * 0.62 + sideRim * 0.55) * 0.38;
-      col += mix(uRailTint, uAccent, 0.25) * botRim * 0.30;
+      col += mix(uRimTint, prism, 0.40) * bevelRim * 0.36;
     }
 
-    // 4. Bottom luminous fluid comet energy rail (y ~ 0.12)
+    // 5. Progressive Anti-Anxiety Flow Aura (uFlowTier: 25m/45m/90m)
+    if (uFlowTier > 0.05) {
+      float flowWave = 0.55 + 0.45 * sin(uv.x * 6.2831 - t * 0.75 + uv.y * 3.1415);
+      float flowRim = pow(bevel, 2.6) * flowWave * uFlowTier;
+      vec3 flowCol = mix(uRimTint, vec3(0.75, 0.96, 1.0), 0.35);
+      if (uIsLight > 0.5) {
+        col = mix(col, flowCol, flowRim * 0.26);
+      } else {
+        col += flowCol * flowRim * 0.32 * uBloom;
+      }
+    }
+
+    // 6. Localized Ripple Crest Illumination
+    if (totalRing > 0.005) {
+      vec3 ripCol = mix(uRimTint, vec3(1.0), 0.45);
+      if (uIsLight > 0.5) {
+        col = mix(col, ripCol, clamp(totalRing * 0.26, 0.0, 0.42));
+      } else {
+        col += ripCol * totalRing * 0.32;
+      }
+    }
+
+    // 7. AI Squad Right-Edge Optical Pulse (uAiMode.x=running, uAiMode.y=alert)
+    if (uAiMode.x > 0.01) {
+      float rightEdge = smoothstep(0.82, 1.0, uv.x);
+      float feedFlow = exp(-abs(uv.y - 0.16) * 16.0) * rightEdge * (0.65 + 0.35 * sin(t * 3.2 - uv.x * 16.0));
+      col += mix(uRimTint, vec3(0.45, 0.96, 0.92), 0.4) * feedFlow * uAiMode.x * (uIsLight > 0.5 ? 0.26 : 0.46);
+    }
+    if (uAiMode.y > 0.01) {
+      float alertZone = smoothstep(0.76, 1.0, uv.x);
+      float alertPulse = (0.55 + 0.45 * sin(t * 3.6)) * alertZone * uAiMode.y;
+      vec3 amberCol = vec3(0.96, 0.62, 0.06);
+      if (uIsLight > 0.5) {
+        col = mix(col, amberCol, alertPulse * 0.24);
+      } else {
+        col += amberCol * alertPulse * 0.36;
+      }
+    }
+
+    // 8. Bottom unified luminous comet energy rail (y ~ 0.12) + Completion Dash (uDash)
     float railY = 0.12;
     float pad = 0.055;
     float inRail = smoothstep(pad - 0.01, pad, uv.x) * (1.0 - smoothstep(1.0 - pad, 1.0 - pad + 0.01, uv.x));
     float dy = abs(uv.y - railY);
-    vec3 railCol = mix(uRailTint, uAccent, 0.22);
+    vec3 dashGold = vec3(0.98, 0.84, 0.36);
+    vec3 railCol = mix(mix(uRailTint, uAccent, 0.22), dashGold, uDash * 0.48);
 
-    // Track line
     float track = exp(-dy * 88.0) * inRail;
     if (uIsLight > 0.5) {
       col = mix(col, railCol, track * 0.32);
@@ -187,35 +391,35 @@ export const CAPSULE_FRAG = `
       col += railCol * track * 0.34;
     }
 
-    // Progress lit beam
-    float progX = mix(pad, 1.0 - pad, clamp(uProgress, 0.12, 0.96));
+    float effectiveProgress = mix(clamp(uProgress, 0.06, 0.98), 0.98, uDash);
+    float progX = mix(pad, 1.0 - pad, effectiveProgress);
     float inProg = inRail * (1.0 - smoothstep(progX - 0.01, progX + 0.01, uv.x));
     float beamCore = exp(-dy * 72.0) * inProg;
     float beamHalo = exp(-dy * 18.0) * inProg;
     if (uIsLight > 0.5) {
       col = mix(col, railCol, clamp(beamHalo * 0.28 + beamCore * 0.84, 0.0, 0.90));
     } else {
-      col += railCol * beamHalo * 0.44 * uBloom;
-      col += mix(vec3(0.90, 0.99, 1.0), railCol, 0.32) * beamCore * 0.90 * uBloom;
+      col += railCol * beamHalo * (0.44 + uDash * 0.35) * uBloom;
+      col += mix(vec3(0.90, 0.99, 1.0), railCol, 0.32) * beamCore * (0.90 + uDash * 0.35) * uBloom;
     }
 
-    // Gliding comet orb with luminous fluid tail
-    float cometX = mix(pad, 1.0 - pad, fract(t * (0.24 + uSurge * 0.18)));
-    vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
+    // Gliding comet orb (accelerates into full-rail sprint during uDash > 0)
+    float cometPhase = uDash > 0.01 ? clamp(uDash * 1.15, 0.0, 1.0) : fract(t * (0.28 + uSurge * 0.22));
+    float cometX = mix(pad, 1.0 - pad, cometPhase);
     float dComet = length((uv - vec2(cometX, railY)) * aspect);
     float tailDist = cometX - uv.x;
-    float cometTail = step(0.0, tailDist) * exp(-tailDist * 11.5) * exp(-dy * 26.0) * inRail;
+    float cometTail = step(0.0, tailDist) * exp(-tailDist * (11.5 - uDash * 5.0)) * exp(-dy * 26.0) * inRail;
     if (uIsLight > 0.5) {
       float cometMask = clamp(cometTail * 0.65 + exp(-dComet * 10.0) * 0.48 + exp(-dComet * 32.0) * 0.90, 0.0, 0.94);
       col = mix(col, mix(railCol, vec3(1.0), 0.35), cometMask);
     } else {
-      float cometBloom = cometTail * 0.85 + exp(-dComet * 10.0) * 0.80 + exp(-dComet * 34.0) * 1.25;
-      col += mix(railCol, vec3(0.92, 1.0, 0.98), 0.38) * cometBloom * uBloom;
+      float cometBloom = cometTail * (0.85 + uDash * 0.55) + exp(-dComet * 10.0) * 0.80 + exp(-dComet * 34.0) * 1.25;
+      col += mix(railCol, vec3(0.94, 1.0, 0.98), 0.38) * cometBloom * uBloom;
     }
 
     // Anchor progress orb with breathing halo
     float dOrb = length((uv - vec2(progX, railY)) * aspect);
-    float pulse = 0.88 + 0.22 * sin(t * 3.4) + uSurge * 0.72;
+    float pulse = 0.88 + 0.22 * sin(t * 3.4) + uSurge * 0.72 + uDash * 0.55;
     if (uIsLight > 0.5) {
       float orbMask = clamp((exp(-dOrb * 12.0) * 0.44 + exp(-dOrb * 38.0) * 0.92) * pulse, 0.0, 0.96);
       col = mix(col, mix(railCol, vec3(1.0), 0.42), orbMask);
@@ -241,7 +445,7 @@ export const CAPSULE_FRAG = `
       }
     }
 
-    // 5. Ripple Surge Wave Sweep (sweeps across capsule on morph / completion / click)
+    // 9. Ripple Surge Wave Sweep
     if (uSurge > 0.01) {
       float waveX = 1.22 - uSurge * 1.44;
       float wave = exp(-abs(uv.x - waveX) * 8.5) * uSurge;

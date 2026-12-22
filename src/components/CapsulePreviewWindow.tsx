@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, isTauriEnv } from '../lib/api';
-import { applyAppearanceToDom, loadAppearancePrefs } from '../lib/appearance';
+import { applyAppearanceToDom, loadAppearancePrefs, type CapsuleShaderStyle } from '../lib/appearance';
+import { LiquidCapsuleCanvas } from './LiquidCanvas';
 import type { CapsulePreviewPayload, CapsuleSize } from '../types';
 
 const SIZE_SPECS: Record<
@@ -40,6 +41,7 @@ export const CapsulePreviewWindow: React.FC = () => {
   const [payload, setPayload] = useState<CapsulePreviewPayload | null>(null);
   const [phase, setPhase] = useState<'docked' | 'peeking' | 'retracting'>('peeking');
   const [exiting, setExiting] = useState(false);
+  const [capsuleStyle, setCapsuleStyle] = useState<CapsuleShaderStyle>(() => loadAppearancePrefs().capsuleStyle ?? 'jade');
   const timersRef = useRef<number[]>([]);
 
   const clearTimers = () => {
@@ -51,7 +53,11 @@ export const CapsulePreviewWindow: React.FC = () => {
 
   useEffect(() => {
     applyAppearanceToDom(loadAppearancePrefs());
-    const onStorage = () => applyAppearanceToDom(loadAppearancePrefs());
+    const onStorage = () => {
+      const p = loadAppearancePrefs();
+      applyAppearanceToDom(p);
+      setCapsuleStyle(p.capsuleStyle ?? 'jade');
+    };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
@@ -149,19 +155,26 @@ export const CapsulePreviewWindow: React.FC = () => {
           exiting ? 'fp-preview-exit' : ''
         }`}
       >
-        <div
-          className={
-            isTop
-              ? 'h-[6px] w-[42px] rounded-b-full transition-[width,height,background-color,opacity] duration-300'
-              : isRight
-                ? 'w-[6px] h-[30px] rounded-l-full transition-[width,height,background-color,opacity] duration-300'
-                : 'w-[6px] h-[30px] rounded-r-full transition-[width,height,background-color,opacity] duration-300'
-          }
-          style={{
-            backgroundColor: 'var(--fp-accent)',
-            boxShadow: '0 0 10px var(--fp-accent-soft)',
-          }}
-        />
+        <svg
+          aria-hidden="true"
+          viewBox={isTop ? '0 0 104 20' : '0 0 22 88'}
+          className={isTop ? 'h-[14px] w-[96px]' : 'w-[14px] h-[84px]'}
+          preserveAspectRatio="none"
+        >
+          <path
+            d={
+              isTop
+                ? 'M 4 0 L 100 0 Q 92 14 52 15 Q 12 14 4 0 Z'
+                : isRight
+                  ? 'M 22 4 L 22 84 Q 8 76 7 44 Q 8 12 22 4 Z'
+                  : 'M 0 4 L 0 84 Q 14 76 15 44 Q 14 12 0 4 Z'
+            }
+            fill="var(--fp-capsule-bg, rgba(16, 32, 30, 0.88))"
+            stroke="var(--fp-accent)"
+            strokeOpacity="0.65"
+            strokeWidth="1.2"
+          />
+        </svg>
       </div>
     );
   }
@@ -186,6 +199,14 @@ export const CapsulePreviewWindow: React.FC = () => {
           borderColor: payload.kind === 'edge_peek' ? 'rgba(245, 158, 11, 0.45)' : undefined,
         }}
       >
+        <LiquidCapsuleCanvas
+          priority={payload.kind === 'edge_peek' ? 'P1' : 'P2'}
+          progress={0.65}
+          bloom={1.12}
+          styleId={capsuleStyle}
+          hovered={true}
+        />
+        <span className="fp-capsule-prism-sweep" aria-hidden="true" />
         {payload.kind !== 'edge_peek' && (
           <div className="pointer-events-none absolute inset-x-0 bottom-[2px] h-[10px] px-3 flex items-center gap-1.5 z-20">
             <span className="shrink-0 text-[8.5px] font-mono tabular-nums leading-none opacity-80" style={{ color: 'var(--fp-text-2)' }}>
