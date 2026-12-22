@@ -1768,7 +1768,12 @@ export const CompanionPetVisual: React.FC<PetVisualProps> = ({
         }}
       >
         {(() => {
-          const isHappy = mood === 'celebrating' || mood === 'feeding' || action === 'hop';
+          const isHappy =
+            mood === 'celebrating' ||
+            mood === 'petted' ||
+            mood === 'feeding' ||
+            action === 'hop';
+          const isSleepy = mood === 'sleepy' || mood === 'paused' || action === 'nap';
           const src =
             variant === 'cat'
               ? isHappy
@@ -1782,22 +1787,82 @@ export const CompanionPetVisual: React.FC<PetVisualProps> = ({
                   ? lanzai3dCelebrate
                   : lanzai3dPeek;
           const dropShadow =
-            variant === 'cat'
-              ? 'drop-shadow(0 4px 10px rgba(217, 119, 6, 0.34))'
-              : variant === 'otter'
-                ? 'drop-shadow(0 4px 10px rgba(13, 148, 136, 0.36))'
-                : 'drop-shadow(0 4px 10px rgba(16, 185, 129, 0.36))';
+            mood === 'petted'
+              ? 'drop-shadow(0 5px 12px rgba(251, 113, 133, 0.45))'
+              : mood === 'focusing'
+                ? 'drop-shadow(0 4px 12px rgba(16, 185, 129, 0.52))'
+                : variant === 'cat'
+                  ? 'drop-shadow(0 4px 10px rgba(217, 119, 6, 0.34))'
+                  : variant === 'otter'
+                    ? 'drop-shadow(0 4px 10px rgba(13, 148, 136, 0.36))'
+                    : 'drop-shadow(0 4px 10px rgba(16, 185, 129, 0.36))';
           return (
-            <img
-              src={src}
-              alt=""
-              draggable={false}
-              className={`w-full h-full object-contain select-none pointer-events-none ${quiet ? '' : 'fp-dewdrop-3d-jelly'}`}
-              style={{
-                transformOrigin: '50% 92%',
-                filter: dropShadow,
-              }}
-            />
+            <span className="relative inline-flex items-center justify-center w-full h-full">
+              <img
+                src={src}
+                alt=""
+                draggable={false}
+                className={`w-full h-full object-contain select-none pointer-events-none ${
+                  quiet
+                    ? ''
+                    : mood === 'petted'
+                      ? 'fp-mascot-spring-pat'
+                      : mood === 'celebrating'
+                        ? 'fp-mascot-spring-celebrate'
+                        : 'fp-dewdrop-3d-jelly'
+                }`}
+                style={{
+                  transformOrigin: '50% 92%',
+                  filter: dropShadow,
+                }}
+              />
+              {mood === 'petted' && (
+                <span
+                  className={`pointer-events-none absolute -top-1.5 -right-1 text-[11px] leading-none font-bold text-[#fb7185] drop-shadow ${
+                    quiet ? '' : 'fp-pet-heart'
+                  }`}
+                  aria-hidden="true"
+                >
+                  ♥
+                </span>
+              )}
+              {mood === 'celebrating' && (
+                <span
+                  className={`pointer-events-none absolute -top-2 -right-1 text-[11px] leading-none font-bold text-[#fbbf24] drop-shadow ${
+                    quiet ? '' : 'fp-pet-heart'
+                  }`}
+                  aria-hidden="true"
+                >
+                  ✦
+                </span>
+              )}
+              {mood === 'ai_waiting' && (
+                <span
+                  className="pointer-events-none absolute -top-1.5 -right-1 rounded-full px-1 py-[1px] text-[9px] leading-none font-bold bg-[#f59e0b] text-white shadow"
+                  aria-hidden="true"
+                >
+                  ⚡
+                </span>
+              )}
+              {mood === 'reminder' && (
+                <span
+                  className="pointer-events-none absolute -top-1.5 -right-1 w-3.5 h-3.5 rounded-full inline-flex items-center justify-center text-[9px] leading-none font-extrabold bg-[#f59e0b] text-white shadow"
+                  aria-hidden="true"
+                >
+                  !
+                </span>
+              )}
+              {isSleepy && mood !== 'petted' && mood !== 'celebrating' && mood !== 'ai_waiting' && (
+                <span
+                  className={`pointer-events-none absolute -top-1.5 -right-1 text-[9px] leading-none font-bold text-[#94a3b8] ${
+                    quiet ? '' : 'fp-pet-zzz'
+                  }`}
+                  aria-hidden="true"
+                >
+                  zZ
+                </span>
+              )}
+            </span>
           );
         })()}
       </span>
