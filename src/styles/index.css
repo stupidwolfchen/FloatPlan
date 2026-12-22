@@ -1141,33 +1141,112 @@ svg.lucide {
 }
 
 .fp-mode-exit-to-capsule {
-  animation: fp-mode-exit-to-capsule 115ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  animation: fp-mode-exit-to-capsule 185ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
   transform-origin: center top;
   pointer-events: none;
+  will-change: transform, opacity;
 }
 
 @keyframes fp-mode-exit-to-capsule {
-  from {
+  0% {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: scale(1, 1) translateY(0);
   }
-  to {
+  45% {
+    opacity: 0.72;
+    transform: scale(0.96, 0.88) translateY(-8px);
+  }
+  100% {
     opacity: 0;
-    transform: scale(0.955) translateY(-6px);
+    transform: scale(0.90, 0.72) translateY(-16px);
   }
 }
 
 .fp-mode-exit-to-panel {
-  animation: fp-mode-exit-to-panel 85ms ease-out forwards;
+  animation: fp-mode-exit-to-panel 110ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: center top;
   pointer-events: none;
+  will-change: transform, opacity;
 }
 
 @keyframes fp-mode-exit-to-panel {
-  from {
+  0% {
     opacity: 1;
+    transform: scale(1, 1);
+  }
+  55% {
+    opacity: 0.92;
+    transform: scale(0.968, 0.935);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04, 1.18) translateY(4px);
+  }
+}
+
+/* 450ms Liquid Morph Entrances (Capsule jelly settle & Panel liquid bloom) */
+.fp-liquid-enter-capsule {
+  animation: fp-liquid-enter-capsule 450ms cubic-bezier(0.22, 1.24, 0.36, 1) both;
+  transform-origin: center top;
+  will-change: transform, opacity;
+}
+
+@keyframes fp-liquid-enter-capsule {
+  0% {
+    opacity: 0;
+    transform: scale(0.92, 1.22) translateY(8px);
+  }
+  48% {
+    opacity: 1;
+    transform: scale(1.042, 0.915) translateY(-1px);
+  }
+  76% {
+    opacity: 1;
+    transform: scale(0.988, 1.028) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1, 1) translateY(0);
+  }
+}
+
+.fp-liquid-enter-panel {
+  animation: fp-liquid-enter-panel 450ms cubic-bezier(0.22, 1.12, 0.36, 1) both;
+  transform-origin: center top;
+  will-change: transform, opacity;
+}
+
+@keyframes fp-liquid-enter-panel {
+  0% {
+    opacity: 0;
+    transform: scale(0.93, 0.74) translateY(-14px);
+  }
+  62% {
+    opacity: 1;
+    transform: scale(1.008, 1.012) translateY(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1, 1) translateY(0);
+  }
+}
+
+.fp-liquid-enter-panel #fp-main-panel-card > * {
+  animation: fp-panel-child-stagger 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fp-liquid-enter-panel #fp-main-panel-card > *:nth-child(2) { animation-delay: 45ms; }
+.fp-liquid-enter-panel #fp-main-panel-card > *:nth-child(3) { animation-delay: 90ms; }
+.fp-liquid-enter-panel #fp-main-panel-card > *:nth-child(4) { animation-delay: 135ms; }
+.fp-liquid-enter-panel #fp-main-panel-card > *:nth-child(5) { animation-delay: 170ms; }
+
+@keyframes fp-panel-child-stagger {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
   to {
-    opacity: 0;
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -1241,6 +1320,9 @@ svg.lucide {
   .fp-view-switch,
   .fp-mode-exit-to-capsule,
   .fp-mode-exit-to-panel,
+  .fp-liquid-enter-capsule,
+  .fp-liquid-enter-panel,
+  .fp-liquid-enter-panel #fp-main-panel-card > *,
   .fp-backdrop-enter,
   .fp-backdrop-exit,
   .fp-modal-exit,
@@ -2369,61 +2451,21 @@ input:focus-visible {
     inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
-.fp-bezel-surface::after,
-#fp-main-panel-card.fp-bezel-panel::after {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  z-index: 40;
-  background: linear-gradient(
-    138deg,
-    rgba(255, 255, 255, 0.34) 0%,
-    rgba(255, 255, 255, 0.13) 24%,
-    rgba(255, 255, 255, 0.025) 54%,
-    rgba(255, 255, 255, 0.07) 82%,
-    rgba(255, 255, 255, 0.16) 100%
-  );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
+/* Safe optical bezel highlight without full-card mask-composite overlay (prevents white-sheet GPU compositing bug #115) */
+#fp-main-panel-card.fp-bezel-panel.fp-panel-focus-active {
+  border-color: color-mix(in srgb, var(--fp-accent) 36%, rgba(255, 255, 255, 0.18));
+  box-shadow:
+    0 14px 36px -14px rgba(0, 0, 0, 0.54),
+    0 0 0 1px color-mix(in srgb, var(--fp-accent) 20%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--fp-accent) 32%, rgba(255, 255, 255, 0.24));
 }
 
-:root[data-theme-mode='light'] .fp-bezel-surface::after,
-:root[data-theme-mode='light'] #fp-main-panel-card.fp-bezel-panel::after {
-  background: linear-gradient(
-    138deg,
-    rgba(255, 255, 255, 0.98) 0%,
-    rgba(255, 255, 255, 0.68) 26%,
-    rgba(15, 23, 42, 0.04) 55%,
-    rgba(255, 255, 255, 0.42) 84%,
-    rgba(255, 255, 255, 0.82) 100%
-  );
-}
-
-#fp-main-panel-card.fp-bezel-panel.fp-panel-focus-active::after {
-  background: linear-gradient(
-    138deg,
-    color-mix(in srgb, var(--fp-accent) 42%, rgba(255, 255, 255, 0.45)) 0%,
-    rgba(255, 255, 255, 0.14) 26%,
-    rgba(255, 255, 255, 0.025) 54%,
-    rgba(255, 255, 255, 0.08) 82%,
-    color-mix(in srgb, var(--fp-emerald) 24%, rgba(255, 255, 255, 0.16)) 100%
-  );
-}
-
-:root[data-theme-mode='light'] #fp-main-panel-card.fp-bezel-panel.fp-panel-focus-active::after {
-  background: linear-gradient(
-    138deg,
-    color-mix(in srgb, var(--fp-accent) 34%, white) 0%,
-    rgba(255, 255, 255, 0.72) 26%,
-    rgba(15, 23, 42, 0.04) 55%,
-    rgba(255, 255, 255, 0.44) 84%,
-    color-mix(in srgb, var(--fp-emerald) 22%, white) 100%
-  );
+:root[data-theme-mode='light'] #fp-main-panel-card.fp-bezel-panel.fp-panel-focus-active {
+  border-color: color-mix(in srgb, var(--fp-accent) 30%, rgba(15, 23, 42, 0.14));
+  box-shadow:
+    0 8px 20px -8px rgba(15, 23, 42, 0.18),
+    0 0 0 1px color-mix(in srgb, var(--fp-accent) 16%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
 /* Focus Capsule Theme-Linked Monochrome Harmony & Velvety Glass */
@@ -2502,13 +2544,13 @@ input:focus-visible {
   content: '';
   pointer-events: none;
   position: absolute;
-  inset: 1px 2px auto 2px;
-  height: 44%;
-  border-radius: 12px 12px 52% 52% / 12px 12px 26% 26%;
+  inset: 1px 6px auto 6px;
+  height: 16%;
+  border-radius: 10px 10px 40% 40% / 10px 10px 20% 20%;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.09) 0%,
-    rgba(255, 255, 255, 0.02) 60%,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0.015) 55%,
     rgba(255, 255, 255, 0) 100%
   );
   z-index: 1;
@@ -2517,8 +2559,8 @@ input:focus-visible {
 :root[data-theme-mode='light'] .fp-capsule-liquid::before {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, calc(var(--capsule-opacity) * 0.30)) 0%,
-    rgba(255, 255, 255, calc(var(--capsule-opacity) * 0.08)) 60%,
+    rgba(255, 255, 255, calc(var(--capsule-opacity) * 0.18)) 0%,
+    rgba(255, 255, 255, calc(var(--capsule-opacity) * 0.04)) 55%,
     rgba(255, 255, 255, 0) 100%
   );
 }
@@ -2970,4 +3012,47 @@ input:focus-visible {
 .fp-liquid-wave-host:has(> canvas[data-webgl-ready="true"]) {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+/* === Gem-Liquid Capsule Prismatic Sweep & Elevated Hover Glow === */
+.fp-capsule-liquid {
+  overflow: hidden;
+}
+.fp-capsule-liquid::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  top: -35%;
+  left: -65%;
+  width: 46%;
+  height: 170%;
+  background: linear-gradient(
+    108deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.03) 30%,
+    rgba(167, 243, 208, 0.20) 48%,
+    rgba(255, 255, 255, 0.28) 52%,
+    rgba(125, 211, 252, 0.16) 57%,
+    transparent 78%
+  );
+  transform: translateX(0) skewX(-18deg);
+  opacity: 0;
+  z-index: 3;
+}
+.fp-capsule-liquid:hover::after,
+.fp-capsule-liquid.glass-capsule-hovered::after,
+.fp-liquid-enter-capsule .fp-capsule-liquid::after {
+  animation: fp-prism-sweep 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes fp-prism-sweep {
+  0% { transform: translateX(0%) skewX(-18deg); opacity: 0; }
+  18% { opacity: 1; }
+  82% { opacity: 0.85; }
+  100% { transform: translateX(460%) skewX(-18deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fp-capsule-liquid::after {
+    animation: none !important;
+    display: none;
+  }
 }

@@ -184,8 +184,8 @@ export const AiSquadStatusBar: React.FC<AiSquadStatusBarProps> = ({
             style={{
               top: popoverPos.top,
               right: popoverPos.right,
-              backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
-              backdropFilter: 'blur(16px)',
+              backgroundColor: 'var(--fp-panel-solid, rgba(var(--fp-surface-rgb), 0.98))',
+              color: 'var(--fp-text)',
             }}
           >
             {/* Header */}

@@ -447,6 +447,9 @@ describe('CompanionPet appearance & mood logic', () => {
       const afterSwitchBackCat = saveAppearancePrefs({ petVariant: 'cat', petAutoRotate: false });
       expect(resolvePetCustomName(afterSwitchBackCat, 'cat')).toBe('小团团');
       expect(afterSwitchBackCat.petName).toBe('小团团');
+
+      const capsuleOnly = saveAppearancePrefs({ petMode: 'capsule' });
+      expect(capsuleOnly.petMode).toBe('capsule');
     } finally {
       Object.defineProperty(globalThis, 'localStorage', { value: origLocalStorage, configurable: true });
       if (origWindow === undefined) {

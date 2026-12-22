@@ -12,7 +12,7 @@ export type DarkThemeId = 'graphite' | 'apple-dark' | 'obsidian' | 'forest';
 export type ThemeId = LightThemeId | DarkThemeId;
 
 export type FontPresetId = 'apple' | 'modern' | 'humanist' | 'serif' | 'mono' | 'custom';
-export type PetDisplayMode = 'off' | 'panel' | 'both';
+export type PetDisplayMode = 'off' | 'capsule' | 'panel' | 'both';
 export type PetVariantId = 'dewdrop' | 'cat' | 'otter';
 export type PetSize = 'sm' | 'md' | 'lg';
 export type PetActivityLevel = 'quiet' | 'lively' | 'roam';
