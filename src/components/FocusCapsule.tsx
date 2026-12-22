@@ -1060,7 +1060,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   ]);
 
   const capsulePetSizePx = resolvePetSizePx(petSize, 'capsule');
-  const cornerPetActive = petMode === 'both';
+  const cornerPetActive = petMode === 'both' || petMode === 'capsule';
   const cornerPetDndHidden = Boolean(
     petFollowDnd && (presentationDnd || isRemindersMuted(settings)),
   );
@@ -1899,7 +1899,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           style={{ borderColor: 'var(--fp-accent-border)' }}
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            {petMode === 'both' && !presentationDnd ? (
+            {(petMode === 'both' || petMode === 'capsule') && !presentationDnd ? (
               <CompanionPetVisual
                 variant={petVariant}
                 mood="reminder"
@@ -2518,6 +2518,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         >
           {hasPending ? (
             <>
+              <span
+                className="w-[6px] h-[6px] rounded-full shrink-0 opacity-75"
+                style={{ backgroundColor: 'var(--fp-accent)' }}
+                aria-hidden="true"
+              />
               <span
                 className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/idletitle:text-[var(--fp-accent)]`}
                 style={{ color: 'var(--fp-text)' }}
@@ -3288,6 +3293,23 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         title={primaryTask.attentionMessage ?? primaryTask.title}
       >
         <span
+          className={`w-[6px] h-[6px] rounded-full shrink-0 ${
+            isRunning && !prefersReducedMotion && !reduceMotion ? 'animate-pulse' : ''
+          }`}
+          style={{
+            backgroundColor:
+              fState === 'needs_attention'
+                ? 'var(--fp-rose)'
+                : isRunning
+                  ? 'var(--fp-emerald)'
+                  : 'var(--fp-amber)',
+            boxShadow: isRunning
+              ? '0 0 6px var(--fp-emerald-soft, rgba(16, 185, 129, 0.45))'
+              : undefined,
+          }}
+          aria-hidden="true"
+        />
+        <span
           className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/captitle:text-[var(--fp-accent)]`}
           style={{ color: isRunning ? 'var(--fp-text)' : 'var(--fp-text-2)' }}
         >
@@ -3488,7 +3510,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           task={primaryTask}
           isUrgent={isUrgent}
           accentColor={capsuleAccentColor}
-          suppressAmbientShimmer={petMode === 'both'}
+          suppressAmbientShimmer={petMode === 'both' || petMode === 'capsule'}
         />
       )}
     </div>

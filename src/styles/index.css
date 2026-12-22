@@ -2369,61 +2369,21 @@ input:focus-visible {
     inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
-.fp-bezel-surface::after,
-#fp-main-panel-card.fp-bezel-panel::after {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  z-index: 40;
-  background: linear-gradient(
-    138deg,
-    rgba(255, 255, 255, 0.34) 0%,
-    rgba(255, 255, 255, 0.13) 24%,
-    rgba(255, 255, 255, 0.025) 54%,
-    rgba(255, 255, 255, 0.07) 82%,
-    rgba(255, 255, 255, 0.16) 100%
-  );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
+/* Safe optical bezel highlight without full-card mask-composite overlay (prevents white-sheet GPU compositing bug #115) */
+#fp-main-panel-card.fp-bezel-panel.fp-panel-focus-active {
+  border-color: color-mix(in srgb, var(--fp-accent) 36%, rgba(255, 255, 255, 0.18));
+  box-shadow:
+    0 14px 36px -14px rgba(0, 0, 0, 0.54),
+    0 0 0 1px color-mix(in srgb, var(--fp-accent) 20%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--fp-accent) 32%, rgba(255, 255, 255, 0.24));
 }
 
-:root[data-theme-mode='light'] .fp-bezel-surface::after,
-:root[data-theme-mode='light'] #fp-main-panel-card.fp-bezel-panel::after {
-  background: linear-gradient(
-    138deg,
-    rgba(255, 255, 255, 0.98) 0%,
-    rgba(255, 255, 255, 0.68) 26%,
-    rgba(15, 23, 42, 0.04) 55%,
-    rgba(255, 255, 255, 0.42) 84%,
-    rgba(255, 255, 255, 0.82) 100%
-  );
-}
-
-#fp-main-panel-card.fp-bezel-panel.fp-panel-focus-active::after {
-  background: linear-gradient(
-    138deg,
-    color-mix(in srgb, var(--fp-accent) 42%, rgba(255, 255, 255, 0.45)) 0%,
-    rgba(255, 255, 255, 0.14) 26%,
-    rgba(255, 255, 255, 0.025) 54%,
-    rgba(255, 255, 255, 0.08) 82%,
-    color-mix(in srgb, var(--fp-emerald) 24%, rgba(255, 255, 255, 0.16)) 100%
-  );
-}
-
-:root[data-theme-mode='light'] #fp-main-panel-card.fp-bezel-panel.fp-panel-focus-active::after {
-  background: linear-gradient(
-    138deg,
-    color-mix(in srgb, var(--fp-accent) 34%, white) 0%,
-    rgba(255, 255, 255, 0.72) 26%,
-    rgba(15, 23, 42, 0.04) 55%,
-    rgba(255, 255, 255, 0.44) 84%,
-    color-mix(in srgb, var(--fp-emerald) 22%, white) 100%
-  );
+:root[data-theme-mode='light'] #fp-main-panel-card.fp-bezel-panel.fp-panel-focus-active {
+  border-color: color-mix(in srgb, var(--fp-accent) 30%, rgba(15, 23, 42, 0.14));
+  box-shadow:
+    0 8px 20px -8px rgba(15, 23, 42, 0.18),
+    0 0 0 1px color-mix(in srgb, var(--fp-accent) 16%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
 /* Focus Capsule Theme-Linked Monochrome Harmony & Velvety Glass */
@@ -2502,13 +2462,13 @@ input:focus-visible {
   content: '';
   pointer-events: none;
   position: absolute;
-  inset: 1px 2px auto 2px;
-  height: 44%;
-  border-radius: 12px 12px 52% 52% / 12px 12px 26% 26%;
+  inset: 1px 6px auto 6px;
+  height: 16%;
+  border-radius: 10px 10px 40% 40% / 10px 10px 20% 20%;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.09) 0%,
-    rgba(255, 255, 255, 0.02) 60%,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0.015) 55%,
     rgba(255, 255, 255, 0) 100%
   );
   z-index: 1;
@@ -2517,8 +2477,8 @@ input:focus-visible {
 :root[data-theme-mode='light'] .fp-capsule-liquid::before {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, calc(var(--capsule-opacity) * 0.30)) 0%,
-    rgba(255, 255, 255, calc(var(--capsule-opacity) * 0.08)) 60%,
+    rgba(255, 255, 255, calc(var(--capsule-opacity) * 0.18)) 0%,
+    rgba(255, 255, 255, calc(var(--capsule-opacity) * 0.04)) 55%,
     rgba(255, 255, 255, 0) 100%
   );
 }

@@ -762,12 +762,22 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     cat: isZh ? '团子' : 'Mochi',
     otter: isZh ? '阿獭' : 'Pip',
   };
+  const petModeSuffix =
+    appearancePrefsSnap.petMode === 'capsule'
+      ? isZh
+        ? ' · 仅胶囊'
+        : ' · Capsule'
+      : appearancePrefsSnap.petMode === 'panel'
+        ? isZh
+          ? ' · 仅面板'
+          : ' · Panel'
+        : '';
   const petSummary =
     appearancePrefsSnap.petMode === 'off'
       ? isZh
         ? '已关闭'
         : 'Off'
-      : `${resolvePetCustomName(appearancePrefsSnap, petActiveVariant) || petVariantLabelMap[petActiveVariant]} · ${
+      : `${resolvePetCustomName(appearancePrefsSnap, petActiveVariant) || petVariantLabelMap[petActiveVariant]}${petModeSuffix} · ${
           (appearancePrefsSnap.petActivity ?? 'lively') === 'quiet'
             ? isZh
               ? '安静'

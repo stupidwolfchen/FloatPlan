@@ -41,6 +41,13 @@ const MODE_OPTIONS: Array<{
     descEn: 'Full companion in both panel and capsule',
   },
   {
+    id: 'capsule',
+    labelZh: '仅悬浮胶囊',
+    labelEn: 'Capsule Only',
+    descZh: '只在悬浮时间胶囊上陪伴，主面板保持极简',
+    descEn: 'Show only on the floating capsule; keep main panel minimal',
+  },
+  {
     id: 'panel',
     labelZh: '仅主面板',
     labelEn: 'Panel Only',
@@ -185,7 +192,7 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
       </div>
 
       {/* Display Mode Switcher */}
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-2 gap-1.5">
         {MODE_OPTIONS.map((opt) => {
           const active = prefs.petMode === opt.id;
           return (

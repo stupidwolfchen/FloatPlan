@@ -153,15 +153,15 @@ export const CAPSULE_FRAG = `
       col += mix(uRimTint, uAccent, 0.20) * exp(-dMouse * 4.5) * 0.18;
     }
 
-    // Fresnel top & bottom curved glass rim specular
-    float topRim = smoothstep(0.76, 1.0, uv.y);
-    float botRim = smoothstep(0.24, 0.0, uv.y);
+    // Fresnel top & bottom curved glass rim specular (kept strictly on outer edge so text band stays crisp)
+    float topRim = smoothstep(0.88, 1.0, uv.y);
+    float botRim = smoothstep(0.22, 0.0, uv.y);
     if (uIsLight > 0.5) {
-      col = mix(col, vec3(1.0), pow(topRim, 2.2) * 0.58);
-      col = mix(col, mix(uBaseMid, uRimTint, 0.24), pow(botRim, 2.2) * 0.26);
+      col = mix(col, vec3(1.0), pow(topRim, 2.6) * 0.26);
+      col = mix(col, mix(uBaseMid, uRimTint, 0.24), pow(botRim, 2.2) * 0.24);
     } else {
-      col += mix(vec3(0.86, 0.94, 1.0), uRimTint, 0.35) * pow(topRim, 2.6) * 0.24;
-      col += mix(uRimTint, uAccent, 0.28) * pow(botRim, 2.2) * 0.18;
+      col += mix(vec3(0.86, 0.94, 1.0), uRimTint, 0.45) * pow(topRim, 3.0) * 0.14;
+      col += mix(uRimTint, uAccent, 0.28) * pow(botRim, 2.2) * 0.16;
     }
 
     // Bottom luminous energy rail (y ~ 0.13)
@@ -232,7 +232,8 @@ export const CAPSULE_FRAG = `
       }
     }
 
-    gl_FragColor = vec4(col, uIsLight > 0.5 ? 0.94 : 0.90);
+    float capAlpha = uIsLight > 0.5 ? 0.95 : 0.92;
+    gl_FragColor = vec4(col * capAlpha, capAlpha);
   }
 `;
 
@@ -318,7 +319,8 @@ export const WAVE_FRAG = `
     col += vec3(1.0, 1.0, 1.0) * crest2 * 0.88;
     alpha = max(alpha, crest2 * 0.88);
 
-    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
+    float finalAlpha = clamp(alpha, 0.0, 0.95);
+    gl_FragColor = vec4(col * finalAlpha, finalAlpha);
   }
 `;
 
@@ -371,7 +373,7 @@ export function createShaderSurface(
       depth: false,
       stencil: false,
       preserveDrawingBuffer: false,
-      premultipliedAlpha: false,
+      premultipliedAlpha: true,
       powerPreference: 'low-power',
     });
   } catch {
