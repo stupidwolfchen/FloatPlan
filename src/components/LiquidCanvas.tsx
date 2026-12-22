@@ -4,6 +4,7 @@ import {
   WAVE_FRAG,
   computeCanvasPixelSize,
   createShaderSurface,
+  resolveCapsuleThemePalette,
   shaderScheduler,
 } from '../engine/shaderEngine';
 import {
@@ -58,6 +59,11 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
       'uBloom',
       'uSurge',
       'uAccent',
+      'uBaseDark',
+      'uBaseMid',
+      'uRimTint',
+      'uRailTint',
+      'uIsLight',
     ]);
     if (!surface) {
       setWebglReady(false);
@@ -85,6 +91,11 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
 
       const cur = propsRef.current;
       const accent = resolvePriorityAccentRgb(cur.priority);
+      const themeId =
+        typeof document !== 'undefined'
+          ? document.documentElement.getAttribute('data-theme')
+          : null;
+      const palette = resolveCapsuleThemePalette(themeId);
       if (uniforms.uTime) gl.uniform1f(uniforms.uTime, elapsedSec);
       if (uniforms.uRes) gl.uniform2f(uniforms.uRes, w, h);
       if (uniforms.uMouse) gl.uniform2f(uniforms.uMouse, cur.mouseNorm.x, 1.0 - cur.mouseNorm.y);
@@ -92,6 +103,11 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
       if (uniforms.uBloom) gl.uniform1f(uniforms.uBloom, cur.bloom);
       if (uniforms.uSurge) gl.uniform1f(uniforms.uSurge, surge);
       if (uniforms.uAccent) gl.uniform3f(uniforms.uAccent, accent[0], accent[1], accent[2]);
+      if (uniforms.uBaseDark) gl.uniform3f(uniforms.uBaseDark, palette.baseDark[0], palette.baseDark[1], palette.baseDark[2]);
+      if (uniforms.uBaseMid) gl.uniform3f(uniforms.uBaseMid, palette.baseMid[0], palette.baseMid[1], palette.baseMid[2]);
+      if (uniforms.uRimTint) gl.uniform3f(uniforms.uRimTint, palette.rimTint[0], palette.rimTint[1], palette.rimTint[2]);
+      if (uniforms.uRailTint) gl.uniform3f(uniforms.uRailTint, palette.railTint[0], palette.railTint[1], palette.railTint[2]);
+      if (uniforms.uIsLight) gl.uniform1f(uniforms.uIsLight, palette.isLight ? 1.0 : 0.0);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     });
