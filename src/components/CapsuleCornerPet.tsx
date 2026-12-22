@@ -11,6 +11,7 @@ import { CompanionPetVisual } from './CompanionPet';
 import { hudStore } from '../stores/hudStore';
 import { useMascotSpring } from '../lib/mascotSpring';
 import { RiveMascot } from './RiveMascot';
+import { ArticulatedMascot } from './ArticulatedMascot';
 import lanzai3dPeek from '../assets/pets/lanzai-3d-peek.png';
 import lanzai3dCelebrate from '../assets/pets/lanzai-3d-celebrate.png';
 import tuanzi3dPeek from '../assets/pets/tuanzi-3d-peek.png';
@@ -105,7 +106,7 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
 }) => {
   const isZh = locale === 'zh-CN';
   const mirroredLeft = dockEdge === 'right';
-  const petPx = Math.max(36, Math.min(68, Math.round(size)));
+  const petPx = Math.max(30, Math.min(54, Math.round(size)));
 
   const [reaction, setReaction] = useState<TactileReaction>('none');
   const [feedProgress, setFeedProgress] = useState(0); // 0..1 while holding
@@ -486,19 +487,24 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
               setRippleKey((k) => k + 1);
             }}
             fallback={
-              <img
-                src={isCelebrating3d ? pet3d.celebrate : pet3d.peek}
-                alt=""
-                draggable={false}
-                data-testid={`${variant}-3d-sprite`}
-                className="select-none pointer-events-none object-contain w-full h-full"
-                style={{
-                  filter: dndHidden
+              <ArticulatedMascot
+                variant={variant}
+                mood={effectiveMood}
+                lookX={lookNorm.x}
+                lookY={lookNorm.y}
+                isHover={isHovering}
+                isPressed={isPressing}
+                celebrating={isCelebrating3d}
+                dndHidden={dndHidden}
+                size={petPx}
+                reduceMotion={reduceMotion}
+                filterStyle={
+                  dndHidden
                     ? pet3d.shadowDnd
                     : isCelebrating3d
                       ? pet3d.shadowCelebrate
-                      : pet3d.shadowNormal,
-                }}
+                      : pet3d.shadowNormal
+                }
               />
             }
           />

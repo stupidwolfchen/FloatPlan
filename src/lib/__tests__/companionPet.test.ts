@@ -62,20 +62,20 @@ describe('CompanionPet appearance & mood logic', () => {
     ).toBe('otter');
   });
 
-  it('maps 3-tier petSize to enlarged full-body desktop sizes with 52px default (#61, #76, #80)', () => {
+  it('maps 3-tier petSize to balanced full-body desktop sizes with 40px capsule / 44px panel defaults', () => {
     const pSm = resolvePetSizePx('sm', 'panel');
     const pMd = resolvePetSizePx('md', 'panel');
     const pLg = resolvePetSizePx('lg', 'panel');
-    expect([pSm, pMd, pLg]).toEqual([36, 52, 64]);
-    expect(pMd - pSm).toBeGreaterThanOrEqual(12);
-    expect(pLg - pMd).toBeGreaterThanOrEqual(12);
+    expect([pSm, pMd, pLg]).toEqual([36, 44, 54]);
+    expect(pMd - pSm).toBeGreaterThanOrEqual(8);
+    expect(pLg - pMd).toBeGreaterThanOrEqual(8);
 
     const cSm = resolvePetSizePx('sm', 'capsule');
     const cMd = resolvePetSizePx('md', 'capsule');
     const cLg = resolvePetSizePx('lg', 'capsule');
-    expect([cSm, cMd, cLg]).toEqual([36, 48, 60]);
-    expect(cMd - cSm).toBeGreaterThanOrEqual(12);
-    expect(cLg - cMd).toBeGreaterThanOrEqual(12);
+    expect([cSm, cMd, cLg]).toEqual([32, 40, 48]);
+    expect(cMd - cSm).toBeGreaterThanOrEqual(8);
+    expect(cLg - cMd).toBeGreaterThanOrEqual(8);
   });
 
   it('prioritizes celebrating > feeding > reminder > ai_waiting > focusing > paused > overdue > sleepy > idle (#69)', () => {

@@ -100,7 +100,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
             variant={petPrefs.petVariant}
             mood={petMood}
             locale={locale}
-            size={46}
+            size={40}
             accessory={petPrefs.petAccessory}
             reduceMotion={petPrefs.reduceMotion}
           />
