@@ -107,6 +107,47 @@ export const PET_VARIANTS: PetVariantOption[] = [
 ];
 
 
+export type CapsuleShaderStyle = 'jade' | 'mercury' | 'aurora' | 'nebula';
+
+export interface CapsuleShaderStyleOption {
+  id: CapsuleShaderStyle;
+  nameZh: string;
+  nameEn: string;
+  descZh: string;
+  descEn: string;
+}
+
+export const CAPSULE_SHADER_STYLES: CapsuleShaderStyleOption[] = [
+  {
+    id: 'jade',
+    nameZh: '液态翡翠',
+    nameEn: 'Liquid Jade',
+    descZh: '深邃双层焦散 + 玻璃倒角折射',
+    descEn: 'Volumetric caustics with beveled glass refraction',
+  },
+  {
+    id: 'mercury',
+    nameZh: '液态钛金',
+    nameEn: 'Liquid Mercury',
+    descZh: '拉丝镜面流纹 + 锐利菲涅耳金属棱光',
+    descEn: 'Brushed mirror flow with sharp metallic Fresnel rim',
+  },
+  {
+    id: 'aurora',
+    nameZh: '丝绸极光',
+    nameEn: 'Aurora Silk',
+    descZh: '多层柔光极光幕缓慢流淌',
+    descEn: 'Soft multi-band silk aurora drifting gently',
+  },
+  {
+    id: 'nebula',
+    nameZh: '深海星云',
+    nameEn: 'Bioluminescent',
+    descZh: '微流场浮游荧光星尘，随光标聚散',
+    descEn: 'Bioluminescent micro-stardust responding to cursor',
+  },
+];
+
 export interface AppearancePrefs {
   mode: AppearanceMode;
   preferredLight: LightThemeId;
@@ -142,6 +183,9 @@ export interface AppearancePrefs {
   capturePlacementPreview: boolean;
   captureDisambiguation: boolean;
   captureConflictLoadSuggest: boolean;
+  capsuleStyle: CapsuleShaderStyle;
+  capsuleTiltEnabled: boolean;
+  capsuleSoundReactive: boolean;
 }
 
 export interface ThemeOption<T extends ThemeId = ThemeId> {
@@ -356,6 +400,9 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   capturePlacementPreview: true,
   captureDisambiguation: true,
   captureConflictLoadSuggest: true,
+  capsuleStyle: 'jade',
+  capsuleTiltEnabled: true,
+  capsuleSoundReactive: true,
 };
 
 export function getSystemPrefersDark(): boolean {
@@ -498,6 +545,7 @@ export function applyAppearanceToDom(prefs: AppearancePrefs): {
   root.setAttribute('data-theme-mode', resolved.isDark ? 'dark' : 'light');
   root.setAttribute('data-font', prefs.fontPreset);
   root.setAttribute('data-reduce-motion', prefs.reduceMotion ? 'true' : 'false');
+  root.dataset.capsuleStyle = prefs.capsuleStyle ?? 'jade';
   root.style.colorScheme = resolved.isDark ? 'dark' : 'light';
 
   const stacks = resolveFontStacks(prefs);

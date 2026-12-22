@@ -357,7 +357,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   });
   const [aiPulseActive, setAiPulseActive] = useState(false);
   const [celebrating, setCelebrating] = useState<{ taskId: string; title: string } | null>(null);
-  const [capsuleMouse, setCapsuleMouse] = useState<{ x: number; y: number }>({ x: 0.5, y: 0.5 });
   const [spaceSyncTick, setSpaceSyncTick] = useState(0);
   const [idleDrawerMode, setIdleDrawerMode] = useState<'none' | 'pick' | 'capture'>('none');
   const [idleCaptureSubmitting, setIdleCaptureSubmitting] = useState(false);
@@ -1552,10 +1551,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const handlePillPointerMove = (e: React.PointerEvent) => {
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
-      setCapsuleMouse({
-        x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
-        y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
-      });
+      hudStore.setCapsulePointer(
+        (e.clientX - rect.left) / rect.width,
+        (e.clientY - rect.top) / rect.height,
+        true,
+      );
     }
     const st = pointerDragRef.current;
     if (!st || st.dragged) return;
@@ -1577,6 +1577,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         }, 360);
       });
     }
+  };
+
+  const handlePillPointerLeave = () => {
+    hudStore.setCapsulePointer(0.5, 0.5, false);
   };
 
   const handlePillPointerUp = () => {
@@ -1986,7 +1990,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           <LiquidCapsuleCanvas
             priority="P1"
             progress={1}
-            mouseNorm={capsuleMouse}
             reduceMotion={prefersReducedMotion || reduceMotion}
             bloom={1.35}
           />
@@ -2476,6 +2479,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         onMouseEnter={() => setPillOrToolbarHovered(true)}
         onPointerDown={handlePillPointerDown}
         onPointerMove={handlePillPointerMove}
+        onPointerLeave={handlePillPointerLeave}
         onPointerUp={handlePillPointerUp}
         onPointerCancel={handlePillPointerUp}
         onContextMenu={(e) => {
@@ -2493,7 +2497,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         <LiquidCapsuleCanvas
           priority={topPending?.priority ?? 'idle'}
           progress={hasPending ? 0.38 : 0.76}
-          mouseNorm={capsuleMouse}
           reduceMotion={prefersReducedMotion || reduceMotion}
           bloom={0.92}
         />
@@ -3241,6 +3244,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       onMouseEnter={() => setPillOrToolbarHovered(true)}
       onPointerDown={handlePillPointerDown}
       onPointerMove={handlePillPointerMove}
+        onPointerLeave={handlePillPointerLeave}
       onPointerUp={handlePillPointerUp}
       onPointerCancel={handlePillPointerUp}
       onContextMenu={(e) => {
@@ -3289,16 +3293,18 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       <LiquidCapsuleCanvas
         priority={primaryTask.priority}
         progress={
-          primaryTask.estimatedMin && primaryTask.estimatedMin > 0
-            ? Math.max(0.12, Math.min(0.96, primaryTask.actualSec / (primaryTask.estimatedMin * 60)))
-            : isRunning
-              ? 0.52
-              : 0.28
+          capsuleTimelineEnabled
+            ? Math.max(0.04, Math.min(0.98, dayTimeline.nowPct / 100))
+            : primaryTask.estimatedMin && primaryTask.estimatedMin > 0
+              ? Math.max(0.12, Math.min(0.96, primaryTask.actualSec / (primaryTask.estimatedMin * 60)))
+              : isRunning
+                ? 0.52
+                : 0.28
         }
-        mouseNorm={capsuleMouse}
         reduceMotion={prefersReducedMotion || reduceMotion}
         bloom={isRunning ? 1.15 : 0.72}
       />
+      <span className="fp-capsule-prism-sweep" aria-hidden="true" />
       <div
         key={primaryTask.id}
         style={{ position: 'relative', zIndex: 2 }}
@@ -3469,20 +3475,25 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           aria-label={isZh ? '展开今日迷你日程' : 'Toggle today mini schedule'}
         >
           <div
-            className="relative flex-1 h-[2.5px] rounded-full overflow-visible transition-[height] group-hover/timeline:h-[4px]"
+            className="relative flex-1 h-[3px] rounded-full overflow-visible transition-[height,background-color] group-hover/timeline:h-[4.5px]"
             style={{
-              backgroundColor: 'var(--fp-capsule-tl-track)',
+              backgroundColor:
+                prefersReducedMotion || reduceMotion
+                  ? 'var(--fp-capsule-tl-track)'
+                  : 'transparent',
             }}
           >
-            <div
-              className="absolute left-0 top-0 bottom-0 rounded-full"
-              style={{
-                width: `${dayTimeline.nowPct}%`,
-                backgroundImage: 'var(--fp-capsule-tl-fill)',
-                opacity: 0.95,
-                boxShadow: 'var(--fp-capsule-tl-glow)',
-              }}
-            />
+            {(prefersReducedMotion || reduceMotion) && (
+              <div
+                className="absolute left-0 top-0 bottom-0 rounded-full"
+                style={{
+                  width: `${dayTimeline.nowPct}%`,
+                  backgroundImage: 'var(--fp-capsule-tl-fill)',
+                  opacity: 0.95,
+                  boxShadow: 'var(--fp-capsule-tl-glow)',
+                }}
+              />
+            )}
             {[25, 50, 75].map((pct) => (
               <span
                 key={`grid-${pct}`}
@@ -3522,14 +3533,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             />
           </div>
         </div>
-      ) : (
+      ) : (prefersReducedMotion || reduceMotion) ? (
         <LiveProgressBar
           task={primaryTask}
           isUrgent={isUrgent}
           accentColor={capsuleAccentColor}
           suppressAmbientShimmer={petMode === 'both' || petMode === 'capsule'}
         />
-      )}
+      ) : null}
     </div>
     </div>
   );

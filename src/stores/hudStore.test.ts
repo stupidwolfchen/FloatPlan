@@ -75,4 +75,66 @@ describe('hudStore', () => {
     hudStore.setAiWaitingCount(2.9);
     expect(hudStore.getState().aiWaitingCount).toBe(2);
   });
+
+  it('updates capsule pointer without triggering React state subscribers', () => {
+    const stateListener = vi.fn();
+    const pointerListener = vi.fn();
+    const unsubState = hudStore.subscribe(stateListener);
+    const unsubPointer = hudStore.subscribePointer(pointerListener);
+
+    hudStore.setCapsulePointer(1.4, -0.2, true);
+    expect(stateListener).not.toHaveBeenCalled();
+    expect(pointerListener).toHaveBeenCalledTimes(1);
+    expect(hudStore.getCapsulePointer()).toEqual({ x: 1, y: 0, inside: true });
+
+    hudStore.setCapsulePointer(0.25, 0.75, false);
+    expect(stateListener).not.toHaveBeenCalled();
+    expect(hudStore.getCapsulePointer()).toEqual({ x: 0.25, y: 0.75, inside: false });
+
+    unsubState();
+    unsubPointer();
+  });
+
+  it('writes consecutive capsule ripples into 2-slot ring buffer without React re-renders', () => {
+    const stateListener = vi.fn();
+    const surgeListener = vi.fn();
+    const unsubState = hudStore.subscribe(stateListener);
+    const unsubSurge = hudStore.subscribeSurge(surgeListener);
+
+    hudStore.triggerCapsuleRipple(0.14, 0.06, 0.9, 'pet');
+    hudStore.triggerCapsuleRipple(0.92, 0.5, 0.75, 'ai');
+
+    const slots = hudStore.getCapsuleRipples();
+    expect(stateListener).not.toHaveBeenCalled();
+    expect(surgeListener).toHaveBeenCalledTimes(2);
+    expect(slots[0].kind).toBe('pet');
+    expect(slots[0].x).toBeCloseTo(0.14, 4);
+    expect(slots[1].kind).toBe('ai');
+    expect(slots[1].x).toBeCloseTo(0.92, 4);
+
+    // 3rd ripple overwrites slot 0
+    hudStore.triggerCapsuleRipple(0.5, 0.5, 1.25, 'complete');
+    expect(slots[0].kind).toBe('complete');
+    expect(slots[1].kind).toBe('ai');
+
+    unsubState();
+    unsubSurge();
+  });
+
+  it('tracks completion dash progress and expires back to 0', () => {
+    const stateListener = vi.fn();
+    const unsubState = hudStore.subscribe(stateListener);
+
+    expect(hudStore.getCompletionDashProgress()).toBe(0);
+    hudStore.triggerCompletionDash(900);
+    expect(stateListener).not.toHaveBeenCalled();
+
+    const now = performance.now();
+    const mid = hudStore.getCompletionDashProgress(now + 450);
+    expect(mid).toBeGreaterThan(0.35);
+    expect(mid).toBeLessThan(0.7);
+    expect(hudStore.getCompletionDashProgress(now + 1200)).toBe(0);
+
+    unsubState();
+  });
 });

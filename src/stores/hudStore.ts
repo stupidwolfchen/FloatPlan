@@ -33,6 +33,24 @@ export interface SurgeEvent {
   timestamp: number;
 }
 
+export type CapsuleRippleKind = 'tap' | 'pet' | 'complete' | 'ai';
+
+export interface CapsulePointerState {
+  /** Normalized horizontal coordinate [0..1] */
+  x: number;
+  /** Normalized vertical coordinate [0..1] (top=0, bottom=1) */
+  y: number;
+  inside: boolean;
+}
+
+export interface CapsuleRippleSlot {
+  x: number;
+  y: number;
+  t0Ms: number;
+  strength: number;
+  kind: CapsuleRippleKind;
+}
+
 export type PriorityAccentKey = Priority | 'idle';
 
 export interface PriorityAccentRgb {
@@ -61,6 +79,19 @@ export interface HudState {
 
 type Listener = () => void;
 type SurgeListener = (event: SurgeEvent) => void;
+type PointerListener = (pointer: Readonly<CapsulePointerState>) => void;
+
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0.5;
+  return Math.max(0, Math.min(1, value));
+}
+
+function nowPerfMs(): number {
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
+}
 
 function detectSystemReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -82,8 +113,19 @@ let state: HudState = {
   lastSurge: null,
 };
 
+// Non-reactive high-frequency channels (ZERO React setState / emitState)
+const capsulePointer: CapsulePointerState = { x: 0.5, y: 0.5, inside: false };
+const rippleSlots: [CapsuleRippleSlot, CapsuleRippleSlot] = [
+  { x: 0.5, y: 0.5, t0Ms: -1e9, strength: 0, kind: 'tap' },
+  { x: 0.5, y: 0.5, t0Ms: -1e9, strength: 0, kind: 'tap' },
+];
+let rippleWriteIndex = 0;
+let completionDashStartMs = -1e9;
+let completionDashDurationMs = 900;
+
 const listeners = new Set<Listener>();
 const surgeListeners = new Set<SurgeListener>();
+const pointerListeners = new Set<PointerListener>();
 
 function emitState() {
   for (const listener of listeners) {
@@ -124,6 +166,13 @@ async function syncNativeHudMode(mode: HudMode, spec: HudModeSpec): Promise<void
   }
 }
 
+function rippleKindToSurgeSource(kind: CapsuleRippleKind): SurgeSource {
+  if (kind === 'complete') return 'complete';
+  if (kind === 'pet') return 'feed';
+  if (kind === 'ai') return 'ai_ping';
+  return 'manual';
+}
+
 export const hudStore = {
   getState: getSnapshot,
   subscribe,
@@ -134,6 +183,78 @@ export const hudStore = {
     return () => {
       surgeListeners.delete(listener);
     };
+  },
+
+  /** Subscribe to normalized capsule pointer updates without React re-renders */
+  subscribePointer(listener: PointerListener): () => void {
+    pointerListeners.add(listener);
+    return () => {
+      pointerListeners.delete(listener);
+    };
+  },
+
+  /** Update normalized capsule pointer in-place (zero React re-renders) */
+  setCapsulePointer(x: number, y: number, inside: boolean): void {
+    capsulePointer.x = clamp01(x);
+    capsulePointer.y = clamp01(y);
+    capsulePointer.inside = Boolean(inside);
+    for (const listener of pointerListeners) {
+      listener(capsulePointer);
+    }
+  },
+
+  /** Read-only view of the latest normalized capsule pointer */
+  getCapsulePointer(): Readonly<CapsulePointerState> {
+    return capsulePointer;
+  },
+
+  /**
+   * Inject a localized ripple into the 2-slot ring buffer without React re-renders.
+   * Also wakes shaderScheduler into 60fps burst via surgeListeners.
+   */
+  triggerCapsuleRipple(
+    x: number,
+    y: number,
+    strength = 1.0,
+    kind: CapsuleRippleKind = 'tap',
+  ): void {
+    const slot = rippleSlots[rippleWriteIndex];
+    slot.x = clamp01(x);
+    slot.y = clamp01(y);
+    slot.t0Ms = nowPerfMs();
+    slot.strength = Math.max(0.15, Math.min(1.5, Number.isFinite(strength) ? strength : 1.0));
+    slot.kind = kind;
+    rippleWriteIndex = (rippleWriteIndex + 1) % 2;
+
+    const burstIntensity = Math.max(0.25, Math.min(1.5, slot.strength * 0.65));
+    const event: SurgeEvent = {
+      intensity: burstIntensity,
+      source: rippleKindToSurgeSource(kind),
+      timestamp: Date.now(),
+    };
+    for (const listener of surgeListeners) {
+      listener(event);
+    }
+  },
+
+  /** Zero-allocation read-only access to the 2-slot ripple ring buffer */
+  getCapsuleRipples(): readonly [CapsuleRippleSlot, CapsuleRippleSlot] {
+    return rippleSlots;
+  },
+
+  /** Trigger a high-speed comet completion dash along the bottom luminous rail */
+  triggerCompletionDash(durationMs = 900): void {
+    completionDashStartMs = nowPerfMs();
+    completionDashDurationMs = Math.max(200, Math.min(3000, Number.isFinite(durationMs) ? durationMs : 900));
+  },
+
+  /** Return completion dash progress in [0..1]; returns 0 when inactive or expired */
+  getCompletionDashProgress(nowMs: number = nowPerfMs()): number {
+    const elapsed = nowMs - completionDashStartMs;
+    if (elapsed < 0 || elapsed >= completionDashDurationMs) {
+      return 0;
+    }
+    return Math.max(0, Math.min(1, elapsed / completionDashDurationMs));
   },
 
   setMode(mode: HudMode, options?: { syncNative?: boolean }): void {
@@ -199,6 +320,14 @@ export const hudStore = {
       lowPowerMode: false,
       lastSurge: null,
     };
+    capsulePointer.x = 0.5;
+    capsulePointer.y = 0.5;
+    capsulePointer.inside = false;
+    rippleSlots[0] = { x: 0.5, y: 0.5, t0Ms: -1e9, strength: 0, kind: 'tap' };
+    rippleSlots[1] = { x: 0.5, y: 0.5, t0Ms: -1e9, strength: 0, kind: 'tap' };
+    rippleWriteIndex = 0;
+    completionDashStartMs = -1e9;
+    completionDashDurationMs = 900;
     emitState();
   },
 };
