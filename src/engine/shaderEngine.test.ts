@@ -5,6 +5,8 @@ import {
   CAPSULE_FRAG,
   LOW_POWER_FRAME_INTERVAL_MS,
   WAVE_FRAG,
+  computeFlowTier,
+  resolveCapsuleStyleCode,
   resolveCapsuleThemePalette,
   computeCanvasPixelSize,
   computeTargetFrameIntervalMs,
@@ -27,9 +29,20 @@ describe('shaderEngine low-power scheduling & resolution clamping', () => {
     expect(computeCanvasPixelSize(0, 0, 1.0, 0.75, 1.25)).toEqual([1, 1]);
   });
 
-  it('includes priority accent uniform and circular stardust in CAPSULE_FRAG and surge in WAVE_FRAG', () => {
+  it('includes priority accent uniform, circular stardust, and v2 optical uniforms in CAPSULE_FRAG and surge in WAVE_FRAG', () => {
     expect(CAPSULE_FRAG).toContain('uniform vec3 uAccent;');
     expect(CAPSULE_FRAG).toContain('exp(-dStar * 14.0)');
+    expect(CAPSULE_FRAG).toContain('sdRoundedBox');
+    expect(CAPSULE_FRAG).toContain('uniform float uStyle;');
+    expect(CAPSULE_FRAG).toContain('uniform float uRadiusPx;');
+    expect(CAPSULE_FRAG).toContain('uniform float uHover;');
+    expect(CAPSULE_FRAG).toContain('uniform vec4 uRipple0;');
+    expect(CAPSULE_FRAG).toContain('uniform vec4 uRipple1;');
+    expect(CAPSULE_FRAG).toContain('uniform float uFlowTier;');
+    expect(CAPSULE_FRAG).toContain('uniform float uSoundKind;');
+    expect(CAPSULE_FRAG).toContain('uniform float uSoundEnergy;');
+    expect(CAPSULE_FRAG).toContain('uniform vec2 uAiMode;');
+    expect(CAPSULE_FRAG).toContain('uniform float uDash;');
     expect(WAVE_FRAG).toContain('uniform float uSurge;');
   });
 
@@ -46,5 +59,19 @@ describe('shaderEngine low-power scheduling & resolution clamping', () => {
       expect(p.isLight).toBe(false);
       expect(p.baseDark[0]).toBeLessThan(0.25);
     }
+  });
+
+  it('maps the 4 orthogonal capsule shader styles and progressive focus flow tiers', () => {
+    expect(resolveCapsuleStyleCode('jade')).toBe(0);
+    expect(resolveCapsuleStyleCode('mercury')).toBe(1);
+    expect(resolveCapsuleStyleCode('aurora')).toBe(2);
+    expect(resolveCapsuleStyleCode('nebula')).toBe(3);
+    expect(resolveCapsuleStyleCode(undefined)).toBe(0);
+
+    expect(computeFlowTier(0)).toBe(0);
+    expect(computeFlowTier(24 * 60)).toBe(0);
+    expect(computeFlowTier(25 * 60)).toBe(0.35);
+    expect(computeFlowTier(45 * 60)).toBe(0.7);
+    expect(computeFlowTier(90 * 60)).toBe(1.0);
   });
 });
