@@ -1,0 +1,25 @@
+{
+  "artboard": {
+    "name": "Main",
+    "width": 512,
+    "height": 512,
+    "rimBaselineY": 400
+  },
+  "stateMachine": "PetSM",
+  "layers": [
+    "tail.png",
+    "ear_left.png",
+    "ear_right.png",
+    "body_blank.png",
+    "arm_left.png",
+    "arm_right.png",
+    "cheek_blush.png",
+    "face_eyes_open.png",
+    "face_eyes_happy.png",
+    "face_eyes_sleep.png",
+    "mouth_smile.png",
+    "mouth_open.png",
+    "paw_left.png",
+    "paw_right.png"
+  ]
+}
