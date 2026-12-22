@@ -5,6 +5,7 @@ import {
   CAPSULE_FRAG,
   LOW_POWER_FRAME_INTERVAL_MS,
   WAVE_FRAG,
+  resolveCapsuleThemePalette,
   computeCanvasPixelSize,
   computeTargetFrameIntervalMs,
 } from './shaderEngine';
@@ -30,5 +31,20 @@ describe('shaderEngine low-power scheduling & resolution clamping', () => {
     expect(CAPSULE_FRAG).toContain('uniform vec3 uAccent;');
     expect(CAPSULE_FRAG).toContain('exp(-dStar * 14.0)');
     expect(WAVE_FRAG).toContain('uniform float uSurge;');
+  });
+
+  it('resolves distinct high-contrast capsule shader palettes for all 8 built-in themes', () => {
+    const lightIds = ['apple-light', 'silver-mist', 'warm-paper', 'celadon-light'];
+    const darkIds = ['graphite', 'apple-dark', 'obsidian', 'forest'];
+    for (const id of lightIds) {
+      const p = resolveCapsuleThemePalette(id);
+      expect(p.isLight).toBe(true);
+      expect(p.baseDark[0]).toBeGreaterThan(0.8);
+    }
+    for (const id of darkIds) {
+      const p = resolveCapsuleThemePalette(id);
+      expect(p.isLight).toBe(false);
+      expect(p.baseDark[0]).toBeLessThan(0.25);
+    }
   });
 });

@@ -21,6 +21,82 @@ export const QUAD_VERT = `
  * - Fresnel top/bottom rim highlights
  * - Priority-linked bottom luminous rail + gliding comet orb + circular stardust
  */
+export interface CapsuleThemeShaderPalette {
+  baseDark: [number, number, number];
+  baseMid: [number, number, number];
+  rimTint: [number, number, number];
+  railTint: [number, number, number];
+  isLight: boolean;
+}
+
+const CAPSULE_THEME_PALETTES: Record<string, CapsuleThemeShaderPalette> = {
+  // 4 Light Themes (high-luminance frosted porcelain/crystal glass for dark high-contrast ink)
+  'apple-light': {
+    baseDark: [0.955, 0.949, 0.933],
+    baseMid: [0.902, 0.892, 0.870],
+    rimTint: [0.145, 0.388, 0.922],
+    railTint: [0.145, 0.388, 0.922],
+    isLight: true,
+  },
+  'silver-mist': {
+    baseDark: [0.949, 0.965, 0.984],
+    baseMid: [0.875, 0.910, 0.950],
+    rimTint: [0.000, 0.443, 0.890],
+    railTint: [0.000, 0.443, 0.890],
+    isLight: true,
+  },
+  'warm-paper': {
+    baseDark: [0.969, 0.953, 0.910],
+    baseMid: [0.918, 0.886, 0.820],
+    rimTint: [0.059, 0.463, 0.431],
+    railTint: [0.059, 0.463, 0.431],
+    isLight: true,
+  },
+  'celadon-light': {
+    baseDark: [0.925, 0.961, 0.949],
+    baseMid: [0.850, 0.918, 0.895],
+    rimTint: [0.051, 0.580, 0.533],
+    railTint: [0.051, 0.580, 0.533],
+    isLight: true,
+  },
+  // 4 Dark Themes (deep volumetric glass tuned for >10:1 light text readability)
+  graphite: {
+    baseDark: [0.105, 0.105, 0.125],
+    baseMid: [0.175, 0.178, 0.212],
+    rimTint: [0.376, 0.647, 0.980],
+    railTint: [0.376, 0.647, 0.980],
+    isLight: false,
+  },
+  'apple-dark': {
+    baseDark: [0.055, 0.062, 0.086],
+    baseMid: [0.115, 0.135, 0.188],
+    rimTint: [0.220, 0.630, 1.000],
+    railTint: [0.040, 0.518, 1.000],
+    isLight: false,
+  },
+  obsidian: {
+    baseDark: [0.062, 0.092, 0.152],
+    baseMid: [0.108, 0.175, 0.278],
+    rimTint: [0.220, 0.741, 0.973],
+    railTint: [0.220, 0.741, 0.973],
+    isLight: false,
+  },
+  forest: {
+    baseDark: [0.024, 0.118, 0.108],
+    baseMid: [0.052, 0.228, 0.198],
+    rimTint: [0.204, 0.827, 0.600],
+    railTint: [0.176, 0.831, 0.749],
+    isLight: false,
+  },
+};
+
+export function resolveCapsuleThemePalette(themeId?: string | null): CapsuleThemeShaderPalette {
+  if (themeId && CAPSULE_THEME_PALETTES[themeId]) {
+    return CAPSULE_THEME_PALETTES[themeId];
+  }
+  return CAPSULE_THEME_PALETTES.forest;
+}
+
 export const CAPSULE_FRAG = `
   precision mediump float;
   varying vec2 vUv;
@@ -31,6 +107,11 @@ export const CAPSULE_FRAG = `
   uniform float uBloom;
   uniform float uSurge;
   uniform vec3 uAccent;
+  uniform vec3 uBaseDark;
+  uniform vec3 uBaseMid;
+  uniform vec3 uRimTint;
+  uniform vec3 uRailTint;
+  uniform float uIsLight;
 
   float hash(vec2 p) {
     return fract(sin(dot(p, vec2(41.1, 289.7))) * 43758.5453);
@@ -51,25 +132,37 @@ export const CAPSULE_FRAG = `
     vec2 uv = vUv;
     float t = uTime;
 
-    // Deep volumetric jade glass body
-    vec3 jadeDark = vec3(0.018, 0.135, 0.125);
-    vec3 jadeMid  = vec3(0.042, 0.285, 0.245);
-    vec3 jadeEdge = mix(vec3(0.095, 0.46, 0.39), uAccent, 0.22);
-
     float caustic = noise(vec2(uv.x * 6.5 - t * 0.42, uv.y * 2.8 + sin(uv.x * 5.0 + t * 0.55) * 0.35));
     float caustic2 = noise(vec2(uv.x * 11.0 + t * 0.32, uv.y * 4.0));
-    vec3 col = mix(jadeDark, jadeMid, smoothstep(0.1, 0.95, uv.x * 0.55 + caustic * 0.55));
-    col += jadeEdge * pow(caustic * caustic2, 1.5) * 0.42;
+    vec3 col = mix(uBaseDark, uBaseMid, smoothstep(0.08, 0.94, uv.x * 0.52 + caustic * 0.48));
+
+    float causticEnergy = pow(max(caustic * caustic2, 0.0001), 1.5);
+    if (uIsLight > 0.5) {
+      // Subtle frosted porcelain refraction (keeps dark ink ultra-crisp)
+      col = mix(col, mix(vec3(1.0), uRimTint, 0.16), causticEnergy * 0.30);
+    } else {
+      // Deep volumetric glass caustics (clamped so light text remains >10:1 readable)
+      col += mix(uBaseMid * 1.45, uRimTint, 0.32) * causticEnergy * 0.28;
+    }
 
     // Interactive cursor specular glass sheen
     float dMouse = length((uv - uMouse) * vec2(2.8, 1.0));
-    col += mix(vec3(0.32, 0.95, 0.84), uAccent, 0.25) * exp(-dMouse * 4.5) * 0.22;
+    if (uIsLight > 0.5) {
+      col = mix(col, mix(vec3(1.0), uRimTint, 0.18), exp(-dMouse * 4.2) * 0.36);
+    } else {
+      col += mix(uRimTint, uAccent, 0.20) * exp(-dMouse * 4.5) * 0.18;
+    }
 
     // Fresnel top & bottom curved glass rim specular
     float topRim = smoothstep(0.76, 1.0, uv.y);
     float botRim = smoothstep(0.24, 0.0, uv.y);
-    col += vec3(0.72, 1.0, 0.95) * pow(topRim, 2.6) * 0.28;
-    col += mix(vec3(0.22, 0.90, 0.78), uAccent, 0.32) * pow(botRim, 2.2) * 0.20;
+    if (uIsLight > 0.5) {
+      col = mix(col, vec3(1.0), pow(topRim, 2.2) * 0.58);
+      col = mix(col, mix(uBaseMid, uRimTint, 0.24), pow(botRim, 2.2) * 0.26);
+    } else {
+      col += mix(vec3(0.86, 0.94, 1.0), uRimTint, 0.35) * pow(topRim, 2.6) * 0.24;
+      col += mix(uRimTint, uAccent, 0.28) * pow(botRim, 2.2) * 0.18;
+    }
 
     // Bottom luminous energy rail (y ~ 0.13)
     float railY = 0.13;
@@ -77,47 +170,69 @@ export const CAPSULE_FRAG = `
     float inRail = smoothstep(pad - 0.01, pad, uv.x) * (1.0 - smoothstep(1.0 - pad, 1.0 - pad + 0.01, uv.x));
     float dy = abs(uv.y - railY);
 
-    vec3 railTint = mix(vec3(0.28, 0.98, 0.84), uAccent, 0.48);
+    vec3 railCol = mix(uRailTint, uAccent, 0.22);
 
     // Subtle track line
     float track = exp(-dy * 95.0) * inRail;
-    col += railTint * track * 0.26;
+    if (uIsLight > 0.5) {
+      col = mix(col, railCol, track * 0.28);
+    } else {
+      col += railCol * track * 0.26;
+    }
 
     // Progress lit beam
     float progX = mix(pad, 1.0 - pad, clamp(uProgress, 0.12, 0.96));
     float inProg = inRail * (1.0 - smoothstep(progX - 0.01, progX + 0.01, uv.x));
     float beamCore = exp(-dy * 80.0) * inProg;
     float beamHalo = exp(-dy * 18.0) * inProg;
-    col += railTint * beamHalo * 0.36 * uBloom;
-    col += mix(vec3(0.84, 1.0, 0.96), uAccent, 0.22) * beamCore * 0.82 * uBloom;
+    if (uIsLight > 0.5) {
+      col = mix(col, railCol, clamp(beamHalo * 0.24 + beamCore * 0.78, 0.0, 0.88));
+    } else {
+      col += railCol * beamHalo * 0.32 * uBloom;
+      col += mix(vec3(0.90, 0.98, 1.0), railCol, 0.35) * beamCore * 0.78 * uBloom;
+    }
 
     // Gliding comet orb sweeping continuously along rail
     float cometX = mix(pad, 1.0 - pad, fract(t * 0.26));
     vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
     float dComet = length((uv - vec2(cometX, railY)) * aspect);
-    float cometBloom = exp(-dComet * 10.5) * 0.88 + exp(-dComet * 36.0) * 1.25;
-    col += mix(vec3(0.42, 1.0, 0.90), uAccent, 0.35) * cometBloom * uBloom;
+    if (uIsLight > 0.5) {
+      float cometMask = clamp(exp(-dComet * 11.0) * 0.45 + exp(-dComet * 34.0) * 0.85, 0.0, 0.92);
+      col = mix(col, mix(railCol, vec3(1.0), 0.35), cometMask);
+    } else {
+      float cometBloom = exp(-dComet * 10.5) * 0.72 + exp(-dComet * 36.0) * 1.10;
+      col += mix(railCol, vec3(0.92, 0.98, 1.0), 0.35) * cometBloom * uBloom;
+    }
 
     // Anchor progress orb with breathing halo
     float dOrb = length((uv - vec2(progX, railY)) * aspect);
     float pulse = 0.85 + 0.20 * sin(t * 3.4) + uSurge * 0.65;
-    float orbGlow = (exp(-dOrb * 12.0) * 0.82 + exp(-dOrb * 42.0) * 1.35) * pulse;
-    col += mix(vec3(0.65, 1.0, 0.94), uAccent, 0.25) * orbGlow * uBloom;
+    if (uIsLight > 0.5) {
+      float orbMask = clamp((exp(-dOrb * 13.0) * 0.42 + exp(-dOrb * 40.0) * 0.90) * pulse, 0.0, 0.95);
+      col = mix(col, mix(railCol, vec3(1.0), 0.42), orbMask);
+    } else {
+      float orbGlow = (exp(-dOrb * 12.0) * 0.72 + exp(-dOrb * 42.0) * 1.20) * pulse;
+      col += mix(railCol, vec3(0.95, 1.0, 1.0), 0.35) * orbGlow * uBloom;
+    }
 
     // Silky circular glowing micro-stardust motes along lower rail
     vec2 starGrid = vec2(uv.x * 26.0 - t * 0.85, uv.y * 5.0);
     vec2 starId = floor(starGrid);
     vec2 starF = fract(starGrid) - 0.5;
     float starRnd = hash(starId);
-    if (starRnd > 0.82 && uv.y < 0.46) {
+    if (starRnd > 0.82 && uv.y < 0.44) {
       vec2 jitter = vec2(hash(starId + 7.1) - 0.5, hash(starId + 13.7) - 0.5) * 0.45;
       float dStar = length(starF - jitter);
       float dotGlow = exp(-dStar * 14.0);
       float tw = 0.4 + 0.6 * sin(t * 4.2 + starRnd * 80.0);
-      col += vec3(0.75, 1.0, 0.95) * dotGlow * tw * 0.65 * uBloom;
+      if (uIsLight > 0.5) {
+        col = mix(col, railCol, dotGlow * tw * 0.38);
+      } else {
+        col += mix(vec3(0.85, 0.96, 1.0), railCol, 0.4) * dotGlow * tw * 0.55 * uBloom;
+      }
     }
 
-    gl_FragColor = vec4(col, 0.88);
+    gl_FragColor = vec4(col, uIsLight > 0.5 ? 0.94 : 0.90);
   }
 `;
 

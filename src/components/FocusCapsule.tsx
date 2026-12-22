@@ -2019,7 +2019,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 setCelebrating(null);
                 onUndoComplete(id);
               }}
-              className="shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium border transition-colors hover:text-[var(--fp-accent)]"
+              className="relative z-[2] shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium border transition-colors hover:text-[var(--fp-accent)]"
               style={{
                 backgroundColor: 'var(--fp-card-subtle)',
                 borderColor: 'var(--fp-border-strong)',
@@ -2059,7 +2059,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     const overflowCount = Math.max(0, visibleAiSessions.length - displaySessions.length);
     return (
       <div
-        className="shrink-0 inline-flex items-center gap-1.5 pl-1.5 ml-0.5"
+        className="relative z-[2] shrink-0 inline-flex items-center gap-1.5 pl-1.5 ml-0.5"
         style={{ borderLeft: '1px solid var(--fp-border-strong)' }}
         onMouseLeave={() => {
           setAiPillHovered(false);
@@ -2522,7 +2522,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/idletitle:text-[var(--fp-accent)]`}
                 style={{ color: 'var(--fp-text)' }}
               >
-                <span className="opacity-65 mr-1">{isZh ? '待开始 ·' : 'Next ·'}</span>
+                <span className="opacity-75 mr-1">{isZh ? '待开始 ·' : 'Next ·'}</span>
                 {topPending?.title}
               </span>
             </>
@@ -2556,10 +2556,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         {/* Subtle pending count indicator only; Start & New actions live in the floating hover toolbar */}
         {hasPending && sortedPending.length > 1 && (
           <span
-            className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-mono tabular-nums leading-none"
+            className="relative z-[2] shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-mono font-medium tabular-nums leading-none"
             style={{
               backgroundColor: 'var(--fp-card-subtle)',
-              color: 'var(--fp-text-3)',
+              border: '1px solid var(--fp-border)',
+              color: 'var(--fp-text-2)',
             }}
             title={
               isZh
