@@ -56,6 +56,7 @@ import { isRemindersMuted } from '../lib/reminders';
 import { CapsuleCornerPet } from './CapsuleCornerPet';
 import { LiquidCapsuleCanvas } from './LiquidCanvas';
 import { ambientSound } from '../lib/ambientSound';
+import { useCapsuleTilt } from '../lib/capsuleTilt';
 import { hudStore } from '../stores/hudStore';
 import {
   arbitrateAiSquad,
@@ -309,6 +310,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [measuredBottomExtra, setMeasuredBottomExtra] = useState(0);
   const [toolbarCloseBuffered, setToolbarCloseBuffered] = useState(false);
   const bottomTrayRef = useRef<HTMLDivElement>(null);
+  const pillSurfaceRef = useRef<HTMLDivElement>(null);
+  const pillContentRef = useRef<HTMLDivElement>(null);
+  const [carouselDir, setCarouselDir] = useState<1 | -1>(1);
   const toolbarBufferTimerRef = useRef<number | null>(null);
   const dndBarPointerDownRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
   const [poppedSubId, setPoppedSubId] = useState<string | null>(null);
@@ -595,7 +599,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     [aiSquadArb.activeCount, aiSquadArb.pendingApprovalCount, aiSquadArb.failedCount],
   );
   const sampleAmbientVisual = React.useCallback(() => ambientSound.sampleVisualSignal(), []);
-  void capsuleTiltEnabled;
   const visibleAiSessions = React.useMemo(() => {
     if (!aiSquadPrefs.aiSquadEnabled || !aiSquadPrefs.aiSquadCapsuleHud) return [];
     const filtered = aiSquadPrefs.aiSquadQuietFilter
@@ -726,6 +729,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
   const cycleCarousel = (step: 1 | -1) => {
     if (visibleFocused.length <= 1) return;
+    setCarouselDir(step);
     const nextIdx = (activeIndex + step + visibleFocused.length) % visibleFocused.length;
     selectTaskForPreview(visibleFocused[nextIdx]);
   };
@@ -1287,6 +1291,16 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       (primaryTask && (quickSwitchOpen || showSwitcherList || subtasksOpen || passivePeeking)),
   );
 
+  useCapsuleTilt(pillSurfaceRef, pillContentRef, {
+    enabled:
+      capsuleTiltEnabled &&
+      !hasBottomPopover &&
+      !collapsed &&
+      !prefersReducedMotion &&
+      !reduceMotion,
+    draggingRef,
+  });
+
   // Measure real bottom drawer/popover height to eliminate OS window hard-clipping
   useEffect(() => {
     const el = bottomTrayRef.current;
@@ -1686,44 +1700,64 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         ? 'items-start justify-center pt-[1px]'
         : 'items-center justify-start pl-[1px]';
 
+    const edgeDots = (visibleFocused.length > 0 ? visibleFocused : [null]).slice(0, 3);
+    const primaryBladeColor = resolveEdgeHandleColor(
+      edgeDots[0],
+      edgeDots[0] ? isTaskOverdue(edgeDots[0]) : false,
+    );
     return (
       <div
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        onClick={() => void triggerUndockExpand(false)}
-        className={`group h-full w-full bg-transparent flex ${alignClass} cursor-pointer select-none`}
-        title={c.hoverToExpandTitle}
+        className={`pointer-events-none h-full w-full bg-transparent flex ${alignClass} select-none`}
       >
         <div
+          onMouseEnter={handleMouseEnter}
+          onMouseLeave={handleMouseLeave}
+          onClick={() => void triggerUndockExpand(false)}
           data-dock-edge={dockEdge}
-          className={`fp-edge-handle-in glass-capsule flex items-center justify-center gap-1 transition-[width,height,background-color,border-color,opacity,transform] duration-200 ease-out ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''} ${
-            isTop
-              ? 'h-[14px] min-h-[14px] group-hover:h-[16px] w-[92px] rounded-b-xl px-2 flex-row'
-              : `w-[14px] min-w-[14px] group-hover:w-[16px] h-[82px] ${isRight ? 'rounded-l-xl' : 'rounded-r-xl'} py-2 flex-col`
-          }`}
+          title={c.hoverToExpandTitle}
+          className={`group pointer-events-auto relative flex items-center justify-center cursor-pointer ${aiPulseActive ? 'fp-capsule-ai-pulse' : ''} ${
+            isTop ? 'h-[11px] hover:h-[18px] w-[104px]' : 'w-[10px] hover:w-[20px] h-[88px]'
+          } transition-[width,height] duration-180 ease-out`}
         >
-          <div className={`flex ${isTop ? 'flex-row' : 'flex-col'} items-center gap-[3px]`}>
-            {(visibleFocused.length > 0 ? visibleFocused : [null]).slice(0, 3).map((t, i) => {
+          <svg
+            aria-hidden="true"
+            viewBox={isTop ? '0 0 104 20' : '0 0 22 88'}
+            className="fp-edge-bulge-blade pointer-events-none absolute inset-0 w-full h-full overflow-visible"
+            data-edge={dockEdge}
+            preserveAspectRatio="none"
+          >
+            <path
+              d={
+                isTop
+                  ? 'M 4 0 L 100 0 Q 92 14 52 15 Q 12 14 4 0 Z'
+                  : isRight
+                    ? 'M 22 4 L 22 84 Q 8 76 7 44 Q 8 12 22 4 Z'
+                    : 'M 0 4 L 0 84 Q 14 76 15 44 Q 14 12 0 4 Z'
+              }
+              fill="var(--fp-capsule-bg, rgba(16, 32, 30, 0.86))"
+              stroke={primaryBladeColor}
+              strokeOpacity="0.55"
+              strokeWidth="1.2"
+            />
+          </svg>
+          <div
+            className={`relative z-10 flex ${isTop ? 'flex-row' : 'flex-col'} items-center gap-[3px] ${
+              isTop ? 'pb-[2px]' : isRight ? 'pl-[3px]' : 'pr-[3px]'
+            }`}
+          >
+            {edgeDots.map((t, i) => {
               const color = resolveEdgeHandleColor(t, t ? isTaskOverdue(t) : false);
               return (
                 <span
                   key={t?.id ?? `idle-${i}`}
                   className={`rounded-full ${prefersReducedMotion ? '' : 'fp-edge-glow'} ${
-                    isTop ? 'h-[4px] w-[16px]' : 'w-[4px] h-[16px]'
+                    isTop ? 'h-[3px] w-[14px]' : 'w-[3px] h-[14px]'
                   }`}
-                  style={{ backgroundColor: color }}
+                  style={{ backgroundColor: color, boxShadow: `0 0 6px ${color}` }}
                 />
               );
             })}
           </div>
-          {!isTop && (
-            <span
-              className="text-[8px] leading-none opacity-0 group-hover:opacity-90 transition-opacity"
-              style={{ color: 'var(--fp-text-2)' }}
-            >
-              {isRight ? '‹' : '›'}
-            </span>
-          )}
         </div>
       </div>
     );
@@ -3266,6 +3300,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         },
       )}
     <div
+      ref={pillSurfaceRef}
       data-dock-edge={dockEdge}
       onMouseEnter={() => setPillOrToolbarHovered(true)}
       onPointerDown={handlePillPointerDown}
@@ -3338,12 +3373,17 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       />
       <span className="fp-capsule-prism-sweep" aria-hidden="true" />
       <div
+        ref={pillContentRef}
         key={primaryTask.id}
         style={{ position: 'relative', zIndex: 2 }}
         onClick={handlePillTitleClick}
         onDoubleClick={handlePillTitleDoubleClick}
         className={`relative z-[2] flex items-center gap-2 min-w-0 flex-1 cursor-pointer group/captitle ${
-          prefersReducedMotion ? '' : 'fp-carousel-fade'
+          prefersReducedMotion || reduceMotion
+            ? ''
+            : carouselDir > 0
+              ? 'fp-carousel-blur-up'
+              : 'fp-carousel-blur-down'
         }`}
         title={primaryTask.attentionMessage ?? primaryTask.title}
       >
@@ -3645,6 +3685,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           {!subtasksOpen && floatingToolbarInner}
         </div>
       )}
+      <div
+        className="fp-capsule-island-shell"
+        data-expanded={
+          quickSwitchOpen || showSwitcherList || subtasksOpen || showAiPeekCard
+            ? 'true'
+            : 'false'
+        }
+      >
       {pillBar}
       {toolbarPlacement === 'bottom' && !subtasksOpen && floatingToolbarInner && (
         <div className="w-full shrink-0 flex items-start justify-center pt-[6px]">
@@ -3652,7 +3700,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         </div>
       )}
 
-      <div ref={bottomTrayRef} className="w-full shrink-0 flex flex-col">
+      <div ref={bottomTrayRef} data-island-tray="true" className="w-full shrink-0 flex flex-col">
       {aiSupervisorPeekCard}
 
       {dndExitSummary && !showAiPeekCard && (
@@ -4407,6 +4455,7 @@ Click to preview · Use ▶/⏸ to start/pause timer`
           )}
         </div>
       )}
+      </div>
       </div>
     </div>
   );

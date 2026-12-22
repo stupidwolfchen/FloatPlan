@@ -110,10 +110,10 @@ pub struct CapsulePreviewPayload {
 pub struct CapsulePreviewState(pub Mutex<Option<CapsulePreviewPayload>>);
 
 pub const EDGE_DOCK_THRESHOLD: f64 = 24.0;
-pub const COLLAPSED_SIDE_W: f64 = 14.0;
-pub const COLLAPSED_SIDE_H: f64 = 96.0;
-pub const COLLAPSED_TOP_W: f64 = 128.0;
-pub const COLLAPSED_TOP_H: f64 = 14.0;
+pub const COLLAPSED_SIDE_W: f64 = 24.0;
+pub const COLLAPSED_SIDE_H: f64 = 108.0;
+pub const COLLAPSED_TOP_W: f64 = 136.0;
+pub const COLLAPSED_TOP_H: f64 = 22.0;
 
 pub fn resolve_capsule_dock(
     x: f64,
