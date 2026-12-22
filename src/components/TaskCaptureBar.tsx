@@ -211,6 +211,9 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     setUseTomorrowDue(false);
     setAttachedNote(null);
     setRangeOpenSynced(false);
+    if (!keepBatchCount && collapsibleControls) {
+      setFocused(false);
+    }
     if (draftKey) {
       preservedDraftStore.delete(draftKey);
     }
@@ -1099,7 +1102,7 @@ ${tagLine}`
 
   const isExpandUp = expandDirection === 'up' && !isOverlay;
   const showPlacementPreview =
-    (isOverlay || isExpandUp) && capturePlacementPreview && raw.trim().length > 0 && controlsOpen;
+    (isOverlay || isExpandUp) && capturePlacementPreview && raw.trim().length > 0 && controlsOpen && !submitting;
 
   const primaryInputRow = (
     <div className="flex items-center gap-1.5">

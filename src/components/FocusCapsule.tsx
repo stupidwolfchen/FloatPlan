@@ -2321,12 +2321,17 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       }
     };
 
-    const idleHoverToolbarInner = showHoverToolbar ? (
+    const idleHoverToolbarInner = showHoverToolbar && idleDrawerMode === 'none' ? (
         <div
           onMouseEnter={() => setPillOrToolbarHovered(true)}
           className={`relative z-40 h-[30px] max-w-full overflow-hidden flex-nowrap rounded-[11px] glass-capsule glass-capsule-hovered fp-bezel-surface flex items-center shadow-lg fp-spring-enter ${
             isCompact ? 'px-1.5 gap-0.5' : 'px-2 gap-1'
           }`}
+          style={{
+            backgroundColor: 'var(--fp-panel-solid, rgba(var(--fp-surface-rgb), 0.96))',
+            borderColor: 'var(--fp-border-strong)',
+            color: 'var(--fp-text)',
+          }}
         >
           <span
             className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-mono tabular-nums font-medium shrink-0 whitespace-nowrap leading-none"
@@ -2670,6 +2675,11 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             role="menu"
             aria-label={isZh ? '胶囊快捷菜单' : 'Capsule menu'}
             className="mt-1 rounded-2xl glass-capsule glass-capsule-hovered fp-bezel-surface p-1.5 flex flex-col gap-0.5 text-[11px] fp-spring-enter"
+            style={{
+              backgroundColor: 'var(--fp-panel-solid, rgba(var(--fp-surface-rgb), 0.97))',
+              borderColor: 'var(--fp-border-strong)',
+              color: 'var(--fp-text)',
+            }}
           >
             {hasPending && topPending && (
               <button
@@ -2753,7 +2763,14 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         )}
 
         {idleDrawerMode === 'pick' && (
-          <div className="mt-1 min-h-0 flex-1 overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered fp-bezel-surface p-2 flex flex-col gap-1.5 fp-spring-enter">
+          <div
+            className="mt-1 min-h-0 flex-1 overflow-hidden rounded-2xl glass-capsule glass-capsule-hovered fp-bezel-surface p-2 flex flex-col gap-1.5 fp-spring-enter"
+            style={{
+              backgroundColor: 'var(--fp-panel-solid, rgba(var(--fp-surface-rgb), 0.97))',
+              borderColor: 'var(--fp-border-strong)',
+              color: 'var(--fp-text)',
+            }}
+          >
             <div
               className="flex items-center justify-between text-[10px] px-1 shrink-0"
               style={{ color: 'var(--fp-text-3)' }}

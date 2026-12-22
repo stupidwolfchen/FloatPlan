@@ -413,7 +413,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       onPushUndo?.(
         'action',
         created.title,
-        payload.placementSummary || fallbackSummary,
+        payload.placementSummary
+          ? (isZh
+              ? payload.placementSummary.replace(/^将记到/, '已记到').replace(/^将创建：?/, '已创建：')
+              : payload.placementSummary.replace(/^Will add/, 'Added'))
+          : fallbackSummary,
         async () => {
           await api.softDeleteTask(created.id);
           await onRefresh();
@@ -1147,7 +1151,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </button>
             ) : (
               <div
-                className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 overflow-visible"
                 style={{
                   backgroundColor: 'var(--fp-accent-soft)',
                   border: '1px solid var(--fp-accent-border)',
