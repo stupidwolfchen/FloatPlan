@@ -132,87 +132,96 @@ export const CAPSULE_FRAG = `
     vec2 uv = vUv;
     float t = uTime;
 
-    float caustic = noise(vec2(uv.x * 6.5 - t * 0.42, uv.y * 2.8 + sin(uv.x * 5.0 + t * 0.55) * 0.35));
-    float caustic2 = noise(vec2(uv.x * 11.0 + t * 0.32, uv.y * 4.0));
-    vec3 col = mix(uBaseDark, uBaseMid, smoothstep(0.08, 0.94, uv.x * 0.52 + caustic * 0.48));
+    // 1. Gem-Liquid dual-layer organic caustics with center readability protection band
+    float caustic = noise(vec2(uv.x * 5.8 - t * 0.45, uv.y * 2.6 + sin(uv.x * 4.5 + t * 0.60) * 0.35));
+    float caustic2 = noise(vec2(uv.x * 11.5 + t * 0.36, uv.y * 4.2 - cos(uv.x * 3.8 - t * 0.40) * 0.28));
+    vec3 col = mix(uBaseDark, uBaseMid, smoothstep(0.06, 0.94, uv.x * 0.48 + caustic * 0.52));
 
-    float causticEnergy = pow(max(caustic * caustic2, 0.0001), 1.5);
+    float centerGuard = 1.0 - smoothstep(0.0, 0.34, abs(uv.y - 0.54)) * 0.42;
+    float causticEnergy = pow(max(caustic * caustic2, 0.0001), 1.42);
     if (uIsLight > 0.5) {
-      // Subtle frosted porcelain refraction (keeps dark ink ultra-crisp)
-      col = mix(col, mix(vec3(1.0), uRimTint, 0.16), causticEnergy * 0.30);
+      // Luminous porcelain-crystal refraction (keeps dark ink WCAG AAA crisp)
+      col = mix(col, mix(vec3(1.0), uRimTint, 0.24), causticEnergy * 0.36);
     } else {
-      // Deep volumetric glass caustics (clamped so light text remains >10:1 readable)
-      col += mix(uBaseMid * 1.45, uRimTint, 0.32) * causticEnergy * 0.28;
+      // Deep volumetric gem-liquid emerald/sapphire caustics
+      col += mix(uBaseMid * 1.65, uRimTint, 0.48) * causticEnergy * 0.44 * (0.68 + 0.32 * (1.0 - centerGuard));
     }
 
-    // Interactive cursor specular glass sheen
-    float dMouse = length((uv - uMouse) * vec2(2.8, 1.0));
+    // 2. Interactive cursor optical specular glass sheen
+    float dMouse = length((uv - uMouse) * vec2(2.7, 1.0));
     if (uIsLight > 0.5) {
-      col = mix(col, mix(vec3(1.0), uRimTint, 0.18), exp(-dMouse * 4.2) * 0.36);
+      col = mix(col, mix(vec3(1.0), uRimTint, 0.22), exp(-dMouse * 4.0) * 0.38);
     } else {
-      col += mix(uRimTint, uAccent, 0.20) * exp(-dMouse * 4.5) * 0.18;
+      col += mix(uRimTint, mix(vec3(0.85, 0.98, 1.0), uAccent, 0.35), 0.32) * exp(-dMouse * 4.1) * 0.26;
     }
 
-    // Fresnel top & bottom curved glass rim specular (kept strictly on outer edge so text band stays crisp)
-    float topRim = smoothstep(0.88, 1.0, uv.y);
-    float botRim = smoothstep(0.22, 0.0, uv.y);
+    // 3. Prismatic chromatic rim dispersion (strictly outer edges so text band stays crisp)
+    float topRim = pow(smoothstep(0.87, 1.0, uv.y), 2.5);
+    float botRim = pow(smoothstep(0.21, 0.0, uv.y), 2.2);
+    float sideRim = pow(smoothstep(0.92, 1.0, abs(uv.x - 0.5) * 2.0), 2.2);
+    vec3 prism = vec3(
+      0.55 + 0.45 * sin(uv.x * 8.0 + t * 1.1),
+      0.75 + 0.25 * sin(uv.x * 8.0 + t * 1.1 + 2.0),
+      0.85 + 0.15 * sin(uv.x * 8.0 + t * 1.1 + 4.0)
+    );
     if (uIsLight > 0.5) {
-      col = mix(col, vec3(1.0), pow(topRim, 2.6) * 0.26);
-      col = mix(col, mix(uBaseMid, uRimTint, 0.24), pow(botRim, 2.2) * 0.24);
+      col = mix(col, mix(vec3(1.0), prism * uRimTint + 0.35, 0.45), (topRim * 0.72 + sideRim * 0.45) * 0.36);
+      col = mix(col, mix(uBaseMid, uRimTint, 0.36), botRim * 0.30);
     } else {
-      col += mix(vec3(0.86, 0.94, 1.0), uRimTint, 0.45) * pow(topRim, 3.0) * 0.14;
-      col += mix(uRimTint, uAccent, 0.28) * pow(botRim, 2.2) * 0.16;
+      col += mix(uRimTint, prism, 0.42) * (topRim * 0.62 + sideRim * 0.55) * 0.38;
+      col += mix(uRailTint, uAccent, 0.25) * botRim * 0.30;
     }
 
-    // Bottom luminous energy rail (y ~ 0.13)
-    float railY = 0.13;
+    // 4. Bottom luminous fluid comet energy rail (y ~ 0.12)
+    float railY = 0.12;
     float pad = 0.055;
     float inRail = smoothstep(pad - 0.01, pad, uv.x) * (1.0 - smoothstep(1.0 - pad, 1.0 - pad + 0.01, uv.x));
     float dy = abs(uv.y - railY);
-
     vec3 railCol = mix(uRailTint, uAccent, 0.22);
 
-    // Subtle track line
-    float track = exp(-dy * 95.0) * inRail;
+    // Track line
+    float track = exp(-dy * 88.0) * inRail;
     if (uIsLight > 0.5) {
-      col = mix(col, railCol, track * 0.28);
+      col = mix(col, railCol, track * 0.32);
     } else {
-      col += railCol * track * 0.26;
+      col += railCol * track * 0.34;
     }
 
     // Progress lit beam
     float progX = mix(pad, 1.0 - pad, clamp(uProgress, 0.12, 0.96));
     float inProg = inRail * (1.0 - smoothstep(progX - 0.01, progX + 0.01, uv.x));
-    float beamCore = exp(-dy * 80.0) * inProg;
+    float beamCore = exp(-dy * 72.0) * inProg;
     float beamHalo = exp(-dy * 18.0) * inProg;
     if (uIsLight > 0.5) {
-      col = mix(col, railCol, clamp(beamHalo * 0.24 + beamCore * 0.78, 0.0, 0.88));
+      col = mix(col, railCol, clamp(beamHalo * 0.28 + beamCore * 0.84, 0.0, 0.90));
     } else {
-      col += railCol * beamHalo * 0.32 * uBloom;
-      col += mix(vec3(0.90, 0.98, 1.0), railCol, 0.35) * beamCore * 0.78 * uBloom;
+      col += railCol * beamHalo * 0.44 * uBloom;
+      col += mix(vec3(0.90, 0.99, 1.0), railCol, 0.32) * beamCore * 0.90 * uBloom;
     }
 
-    // Gliding comet orb sweeping continuously along rail
-    float cometX = mix(pad, 1.0 - pad, fract(t * 0.26));
+    // Gliding comet orb with luminous fluid tail
+    float cometX = mix(pad, 1.0 - pad, fract(t * (0.24 + uSurge * 0.18)));
     vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0);
     float dComet = length((uv - vec2(cometX, railY)) * aspect);
+    float tailDist = cometX - uv.x;
+    float cometTail = step(0.0, tailDist) * exp(-tailDist * 11.5) * exp(-dy * 26.0) * inRail;
     if (uIsLight > 0.5) {
-      float cometMask = clamp(exp(-dComet * 11.0) * 0.45 + exp(-dComet * 34.0) * 0.85, 0.0, 0.92);
+      float cometMask = clamp(cometTail * 0.65 + exp(-dComet * 10.0) * 0.48 + exp(-dComet * 32.0) * 0.90, 0.0, 0.94);
       col = mix(col, mix(railCol, vec3(1.0), 0.35), cometMask);
     } else {
-      float cometBloom = exp(-dComet * 10.5) * 0.72 + exp(-dComet * 36.0) * 1.10;
-      col += mix(railCol, vec3(0.92, 0.98, 1.0), 0.35) * cometBloom * uBloom;
+      float cometBloom = cometTail * 0.85 + exp(-dComet * 10.0) * 0.80 + exp(-dComet * 34.0) * 1.25;
+      col += mix(railCol, vec3(0.92, 1.0, 0.98), 0.38) * cometBloom * uBloom;
     }
 
     // Anchor progress orb with breathing halo
     float dOrb = length((uv - vec2(progX, railY)) * aspect);
-    float pulse = 0.85 + 0.20 * sin(t * 3.4) + uSurge * 0.65;
+    float pulse = 0.88 + 0.22 * sin(t * 3.4) + uSurge * 0.72;
     if (uIsLight > 0.5) {
-      float orbMask = clamp((exp(-dOrb * 13.0) * 0.42 + exp(-dOrb * 40.0) * 0.90) * pulse, 0.0, 0.95);
+      float orbMask = clamp((exp(-dOrb * 12.0) * 0.44 + exp(-dOrb * 38.0) * 0.92) * pulse, 0.0, 0.96);
       col = mix(col, mix(railCol, vec3(1.0), 0.42), orbMask);
     } else {
-      float orbGlow = (exp(-dOrb * 12.0) * 0.72 + exp(-dOrb * 42.0) * 1.20) * pulse;
-      col += mix(railCol, vec3(0.95, 1.0, 1.0), 0.35) * orbGlow * uBloom;
+      float orbGlow = (exp(-dOrb * 11.5) * 0.78 + exp(-dOrb * 40.0) * 1.28) * pulse;
+      col += mix(railCol, vec3(0.95, 1.0, 1.0), 0.38) * orbGlow * uBloom;
     }
 
     // Silky circular glowing micro-stardust motes along lower rail
@@ -220,19 +229,26 @@ export const CAPSULE_FRAG = `
     vec2 starId = floor(starGrid);
     vec2 starF = fract(starGrid) - 0.5;
     float starRnd = hash(starId);
-    if (starRnd > 0.82 && uv.y < 0.44) {
+    if (starRnd > 0.80 && uv.y < 0.44) {
       vec2 jitter = vec2(hash(starId + 7.1) - 0.5, hash(starId + 13.7) - 0.5) * 0.45;
       float dStar = length(starF - jitter);
       float dotGlow = exp(-dStar * 14.0);
-      float tw = 0.4 + 0.6 * sin(t * 4.2 + starRnd * 80.0);
+      float tw = 0.42 + 0.58 * sin(t * 4.2 + starRnd * 80.0);
       if (uIsLight > 0.5) {
-        col = mix(col, railCol, dotGlow * tw * 0.38);
+        col = mix(col, railCol, dotGlow * tw * 0.44);
       } else {
-        col += mix(vec3(0.85, 0.96, 1.0), railCol, 0.4) * dotGlow * tw * 0.55 * uBloom;
+        col += mix(vec3(0.86, 0.98, 1.0), railCol, 0.38) * dotGlow * tw * 0.68 * uBloom;
       }
     }
 
-    float capAlpha = uIsLight > 0.5 ? 0.95 : 0.92;
+    // 5. Ripple Surge Wave Sweep (sweeps across capsule on morph / completion / click)
+    if (uSurge > 0.01) {
+      float waveX = 1.22 - uSurge * 1.44;
+      float wave = exp(-abs(uv.x - waveX) * 8.5) * uSurge;
+      col += mix(uRimTint, vec3(1.0), 0.45) * wave * (uIsLight > 0.5 ? 0.34 : 0.48);
+    }
+
+    float capAlpha = uIsLight > 0.5 ? 0.96 : 0.94;
     gl_FragColor = vec4(col * capAlpha, capAlpha);
   }
 `;

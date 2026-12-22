@@ -164,6 +164,7 @@ const MainAppView: React.FC = () => {
   const dndSeenAiRef = useRef<Map<string, string>>(new Map());
   const [dndExitSummary, setDndExitSummary] = useState<string | null>(null);
   const [modeTransition, setModeTransition] = useState<'to-capsule' | 'to-panel' | null>(null);
+  const [modeEnterAnim, setModeEnterAnim] = useState<'capsule' | 'panel' | null>(null);
   const onboardingCheckedRef = useRef(false);
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null);
   const undoStackRef = useRef<UndoToast[]>([]);
@@ -411,10 +412,12 @@ const MainAppView: React.FC = () => {
       if (windowModeSwitchInFlightRef.current) return;
       const task = (async () => {
         try {
-          if (!prefersReducedMotion()) {
+          const reduced = prefersReducedMotion();
+          hudStore.triggerSurge(1.0);
+          if (!reduced) {
             setModeTransition(targetMode === 'capsule' ? 'to-capsule' : 'to-panel');
             await new Promise<void>((resolve) =>
-              window.setTimeout(resolve, targetMode === 'capsule' ? 55 : 50),
+              window.setTimeout(resolve, targetMode === 'capsule' ? 165 : 95),
             );
           }
           await api.setWindowMode(targetMode);
@@ -431,6 +434,13 @@ const MainAppView: React.FC = () => {
               : prev,
           );
           setModeTransition(null);
+          if (!reduced) {
+            setModeEnterAnim(targetMode);
+            hudStore.triggerSurge(1.0);
+            window.setTimeout(() => {
+              setModeEnterAnim((cur) => (cur === targetMode ? null : cur));
+            }, 470);
+          }
           try {
             window.dispatchEvent(
               new CustomEvent('floatplan-window-mode-changed', { detail: { mode: targetMode } }),
@@ -1737,7 +1747,11 @@ const MainAppView: React.FC = () => {
       ? 'h-full w-full fp-mode-exit-to-capsule'
       : modeTransition === 'to-panel'
         ? 'h-full w-full fp-mode-exit-to-panel'
-        : 'h-full w-full';
+        : modeEnterAnim === 'capsule'
+          ? 'h-full w-full fp-liquid-enter-capsule'
+          : modeEnterAnim === 'panel'
+            ? 'h-full w-full fp-liquid-enter-panel'
+            : 'h-full w-full';
 
   return (
     <div className="relative h-full w-full bg-transparent">
