@@ -794,13 +794,13 @@ export function resolveActivePetVariant(
 /** Map 3-tier petSize setting to clearly distinct full-body pixel heights (#61, #76). */
 export function resolvePetSizePx(size: PetSize | undefined, surface: 'panel' | 'capsule'): number {
   if (surface === 'capsule') {
-    if (size === 'sm') return 36;
-    if (size === 'lg') return 60;
-    return 48;
+    if (size === 'sm') return 32;
+    if (size === 'lg') return 48;
+    return 40;
   }
   if (size === 'sm') return 36;
-  if (size === 'lg') return 64;
-  return 52;
+  if (size === 'lg') return 54;
+  return 44;
 }
 
 /** Return unlocked accessories based on monotonic Ripple Energy (#64). */

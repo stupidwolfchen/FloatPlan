@@ -240,7 +240,7 @@ export const QuickCaptureWindow: React.FC = () => {
             variant={petPrefs.petVariant}
             mood={petMood}
             locale={locale}
-            size={46}
+            size={40}
             accessory={petPrefs.petAccessory}
             reduceMotion={petPrefs.reduceMotion}
           />
