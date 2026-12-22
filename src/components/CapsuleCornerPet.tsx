@@ -155,14 +155,19 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
   const triggerReaction = (kind: TactileReaction, durationMs = 1500) => {
     if (reactionTimerRef.current) window.clearTimeout(reactionTimerRef.current);
     setReaction(kind);
+    const petOriginX = mirroredLeft ? 0.14 : 0.86;
+    const petOriginY = 0.06;
     if (kind === 'heart') {
       spring.impulse('celebrate');
+      hudStore.triggerCapsuleRipple(petOriginX, petOriginY, 0.9, 'pet');
       setRippleKey((k) => k + 1);
     } else if (kind === 'feed') {
       spring.impulse('feed');
+      hudStore.triggerCapsuleRipple(petOriginX, petOriginY, 1.05, 'pet');
       setRippleKey((k) => k + 1);
     } else if (kind === 'pat') {
       spring.impulse('pat');
+      hudStore.triggerCapsuleRipple(petOriginX, petOriginY, 0.55, 'pet');
       setRippleKey((k) => k + 1);
     } else {
       hudStore.triggerSurge(0.2, 'manual');

@@ -42,6 +42,7 @@ import {
   shouldShowFocusState,
   subscribeAppearance,
   subscribePetEvent,
+  type CapsuleShaderStyle,
   type PetAccessoryId,
   type PetActivityLevel,
   type PetDisplayMode,
@@ -54,6 +55,7 @@ import { EdgePatrolPet } from './EdgePatrolPet';
 import { isRemindersMuted } from '../lib/reminders';
 import { CapsuleCornerPet } from './CapsuleCornerPet';
 import { LiquidCapsuleCanvas } from './LiquidCanvas';
+import { ambientSound } from '../lib/ambientSound';
 import { hudStore } from '../stores/hudStore';
 import {
   arbitrateAiSquad,
@@ -325,6 +327,15 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [capsuleTimelineEnabled, setCapsuleTimelineEnabled] = useState<boolean>(
     () => loadAppearancePrefs().capsuleTimelineEnabled !== false,
   );
+  const [capsuleStyle, setCapsuleStyle] = useState<CapsuleShaderStyle>(
+    () => loadAppearancePrefs().capsuleStyle ?? 'jade',
+  );
+  const [capsuleTiltEnabled, setCapsuleTiltEnabled] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleTiltEnabled !== false,
+  );
+  const [capsuleSoundReactive, setCapsuleSoundReactive] = useState<boolean>(
+    () => loadAppearancePrefs().capsuleSoundReactive !== false,
+  );
   const [capsuleDndBarrierEnabled, setCapsuleDndBarrierEnabled] = useState<boolean>(
     () => loadAppearancePrefs().capsuleDndBarrierEnabled !== false,
   );
@@ -529,6 +540,9 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       setAutoCarousel(prefs.capsuleAutoCarousel);
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
       setCapsuleTimelineEnabled(prefs.capsuleTimelineEnabled !== false);
+      setCapsuleStyle(prefs.capsuleStyle ?? 'jade');
+      setCapsuleTiltEnabled(prefs.capsuleTiltEnabled !== false);
+      setCapsuleSoundReactive(prefs.capsuleSoundReactive !== false);
       setCapsuleDndBarrierEnabled(prefs.capsuleDndBarrierEnabled !== false);
       setPetMode(prefs.petMode);
       setPetVariant(resolveActivePetVariant(prefs));
@@ -573,6 +587,15 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   }, [aiSquadPrefs.aiSquadEnabled, aiSquadPrefs.aiSquadQuietFilter]);
 
   const aiSquadArb = arbitrateAiSquad(aiSquadSessions, aiSquadPrefs);
+  const aiVisualMode = React.useMemo(
+    () => ({
+      running: aiSquadArb.activeCount > 0 ? 1 : 0,
+      alert: aiSquadArb.pendingApprovalCount > 0 || aiSquadArb.failedCount > 0 ? 1 : 0,
+    }),
+    [aiSquadArb.activeCount, aiSquadArb.pendingApprovalCount, aiSquadArb.failedCount],
+  );
+  const sampleAmbientVisual = React.useCallback(() => ambientSound.sampleVisualSignal(), []);
+  void capsuleTiltEnabled;
   const visibleAiSessions = React.useMemo(() => {
     if (!aiSquadPrefs.aiSquadEnabled || !aiSquadPrefs.aiSquadCapsuleHud) return [];
     const filtered = aiSquadPrefs.aiSquadQuietFilter
@@ -609,6 +632,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       Date.now() - latestAiActivity.timestamp < 3000;
     if (!isFresh) return;
     setAiPulseActive(true);
+    hudStore.triggerCapsuleRipple(0.92, 0.5, 0.75, 'ai');
     const tid = window.setTimeout(() => setAiPulseActive(false), 2200);
     return () => window.clearTimeout(tid);
   }, [latestAiActivity?.id, latestAiActivity?.timestamp]);
@@ -1626,6 +1650,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       window.clearTimeout(celebrateTimerRef.current);
     }
     closeSubtasks(true);
+    hudStore.triggerCompletionDash(900);
+    hudStore.triggerCapsuleRipple(0.5, 0.5, 1.25, 'complete');
     hudStore.triggerSurge(1.15, 'complete');
     setCelebrating({ taskId: task.id, title: task.title });
     onToggleComplete(task.id);
@@ -3303,6 +3329,12 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         }
         reduceMotion={prefersReducedMotion || reduceMotion}
         bloom={isRunning ? 1.15 : 0.72}
+        styleId={capsuleStyle}
+        hovered={hovered || keyboardFocused}
+        todayFocusedSec={todayFocusedSec}
+        aiVisualMode={aiVisualMode}
+        soundReactive={capsuleSoundReactive}
+        sampleSoundSignal={sampleAmbientVisual}
       />
       <span className="fp-capsule-prism-sweep" aria-hidden="true" />
       <div
