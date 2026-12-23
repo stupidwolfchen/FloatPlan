@@ -1,6 +1,17 @@
 import type { Task } from '../types';
 import type { ResolvedLocale } from './i18n';
 
+/**
+ * Dual-hotspot gesture debounce thresholds for the floating capsule.
+ * Pet hotspot events must stopPropagation so clicking the pet never triggers capsule/panel actions.
+ */
+export const CAPSULE_GESTURE = {
+  PET_HOVER_DELAY_MS: 150,
+  PET_LONG_PRESS_MS: 500,
+  CAPSULE_HOVER_DELAY_MS: 250,
+  DOUBLE_CLICK_MAX_MS: 280,
+} as const;
+
 function formatCompactMinutes(totalMin: number): string {
   if (totalMin < 60) return `${totalMin}m`;
   const h = Math.floor(totalMin / 60);
