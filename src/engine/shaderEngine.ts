@@ -418,7 +418,7 @@ export const CAPSULE_FRAG = `
       }
     }
 
-    // 8. Bottom unified luminous comet energy rail (y ~ 0.12) + Completion Dash (uDash)
+    // 8. Calm static bottom progress rail (y ~ 0.12) & static anchor dot (gliding comet trail removed)
     float railY = 0.12;
     float pad = 0.055;
     float inRail = smoothstep(pad - 0.01, pad, uv.x) * (1.0 - smoothstep(1.0 - pad, 1.0 - pad + 0.01, uv.x));
@@ -426,48 +426,32 @@ export const CAPSULE_FRAG = `
     vec3 dashGold = vec3(0.98, 0.84, 0.36);
     vec3 railCol = mix(mix(uRailTint, uAccent, 0.22), dashGold, uDash * 0.48);
 
-    float track = exp(-dy * 88.0) * inRail;
+    float track = exp(-dy * 92.0) * inRail;
     if (uIsLight > 0.5) {
-      col = mix(col, railCol, track * 0.32);
+      col = mix(col, railCol, track * 0.26);
     } else {
-      col += railCol * track * 0.34;
+      col += railCol * track * 0.28;
     }
 
     float effectiveProgress = mix(clamp(uProgress, 0.06, 0.98), 0.98, uDash);
     float progX = mix(pad, 1.0 - pad, effectiveProgress);
     float inProg = inRail * (1.0 - smoothstep(progX - 0.01, progX + 0.01, uv.x));
-    float beamCore = exp(-dy * 72.0) * inProg;
-    float beamHalo = exp(-dy * 18.0) * inProg;
+    float beamCore = exp(-dy * 78.0) * inProg;
     if (uIsLight > 0.5) {
-      col = mix(col, railCol, clamp(beamHalo * 0.28 + beamCore * 0.84, 0.0, 0.90));
+      col = mix(col, railCol, clamp(beamCore * 0.78, 0.0, 0.85));
     } else {
-      col += railCol * beamHalo * (0.44 + uDash * 0.35) * uBloom;
-      col += mix(vec3(0.90, 0.99, 1.0), railCol, 0.32) * beamCore * (0.90 + uDash * 0.35) * uBloom;
+      col += mix(vec3(0.90, 0.99, 1.0), railCol, 0.35) * beamCore * (0.76 + uDash * 0.30) * uBloom;
     }
 
-    // Gliding comet orb (accelerates into full-rail sprint during uDash > 0)
-    float cometPhase = uDash > 0.01 ? clamp(uDash * 1.15, 0.0, 1.0) : fract(t * (0.28 + uSurge * 0.22));
-    float cometX = mix(pad, 1.0 - pad, cometPhase);
-    float dComet = length((uv - vec2(cometX, railY)) * aspect);
-    float tailDist = cometX - uv.x;
-    float cometTail = step(0.0, tailDist) * exp(-tailDist * (11.5 - uDash * 5.0)) * exp(-dy * 26.0) * inRail;
-    if (uIsLight > 0.5) {
-      float cometMask = clamp(cometTail * 0.65 + exp(-dComet * 10.0) * 0.48 + exp(-dComet * 32.0) * 0.90, 0.0, 0.94);
-      col = mix(col, mix(railCol, vec3(1.0), 0.35), cometMask);
-    } else {
-      float cometBloom = cometTail * (0.85 + uDash * 0.55) + exp(-dComet * 10.0) * 0.80 + exp(-dComet * 34.0) * 1.25;
-      col += mix(railCol, vec3(0.94, 1.0, 0.98), 0.38) * cometBloom * uBloom;
-    }
-
-    // Anchor progress orb with breathing halo
+    // Static anchor progress dot (no gliding comet tail or continuous breathing oscillation)
     float dOrb = length((uv - vec2(progX, railY)) * aspect);
-    float pulse = 0.88 + 0.22 * sin(t * 3.4) + uSurge * 0.72 + uDash * 0.55;
+    float anchorStrength = 0.85 + uDash * 0.35;
     if (uIsLight > 0.5) {
-      float orbMask = clamp((exp(-dOrb * 12.0) * 0.44 + exp(-dOrb * 38.0) * 0.92) * pulse, 0.0, 0.96);
-      col = mix(col, mix(railCol, vec3(1.0), 0.42), orbMask);
+      float orbMask = clamp((exp(-dOrb * 18.0) * 0.26 + exp(-dOrb * 42.0) * 0.88) * anchorStrength, 0.0, 0.92);
+      col = mix(col, mix(railCol, vec3(1.0), 0.35), orbMask);
     } else {
-      float orbGlow = (exp(-dOrb * 11.5) * 0.78 + exp(-dOrb * 40.0) * 1.28) * pulse;
-      col += mix(railCol, vec3(0.95, 1.0, 1.0), 0.38) * orbGlow * uBloom;
+      float orbGlow = (exp(-dOrb * 18.0) * 0.36 + exp(-dOrb * 42.0) * 1.05) * anchorStrength;
+      col += mix(railCol, vec3(0.95, 1.0, 1.0), 0.35) * orbGlow * uBloom;
     }
 
     // Silky circular glowing micro-stardust motes along lower rail
