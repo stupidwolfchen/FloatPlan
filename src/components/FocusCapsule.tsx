@@ -3083,18 +3083,20 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             <button
               type="button"
               onClick={() => cycleCarousel(-1)}
-              className="inline-flex items-center justify-center p-0.5 rounded-full shrink-0 hover:bg-[var(--fp-card-subtle)]"
+              className="fp-hit-target inline-flex items-center justify-center w-6 h-6 rounded-full shrink-0 hover:bg-[var(--fp-card-subtle)] transition-colors"
               style={{ color: 'var(--fp-text-2)' }}
-              aria-label="Previous task"
+              title={isZh ? '上一个专注任务' : 'Previous task'}
+              aria-label={isZh ? '上一个专注任务' : 'Previous task'}
             >
               <ChevronLeft className="w-3 h-3" />
             </button>
             <button
               type="button"
               onClick={() => cycleCarousel(1)}
-              className="inline-flex items-center justify-center p-0.5 rounded-full shrink-0 hover:bg-[var(--fp-card-subtle)]"
+              className="fp-hit-target inline-flex items-center justify-center w-6 h-6 rounded-full shrink-0 hover:bg-[var(--fp-card-subtle)] transition-colors"
               style={{ color: 'var(--fp-text-2)' }}
-              aria-label="Next task"
+              title={isZh ? '下一个专注任务' : 'Next task'}
+              aria-label={isZh ? '下一个专注任务' : 'Next task'}
             >
               <ChevronRight className="w-3 h-3" />
             </button>

@@ -309,9 +309,9 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
       }
     }
 
-    // Peak golden window
-    let bestWin: { spec: TimeWindowSpec; share: number } | null = null;
-    if (sumDone >= 2) {
+    // Peak golden window (require >= 5 completed items to avoid noisy small-sample claims)
+    let bestWin: { spec: TimeWindowSpec; share: number; count: number; total: number } | null = null;
+    if (sumDone >= 5) {
       let bestId = '';
       let bestCnt = 0;
       for (const [id, cnt] of windowCounts.entries()) {
@@ -321,8 +321,8 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
         }
       }
       const spec = TIME_WINDOWS.find((w) => w.id === bestId);
-      if (spec && bestCnt > 0) {
-        bestWin = { spec, share: Math.round((bestCnt / sumDone) * 100) };
+      if (spec && bestCnt >= 2) {
+        bestWin = { spec, share: Math.round((bestCnt / sumDone) * 100), count: bestCnt, total: sumDone };
       }
     }
 
@@ -427,8 +427,8 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
     if (peakWindow) {
       parts.push(
         isZh
-          ? `你在 ${peakWindow.spec.range}（${peakWindow.spec.labelZh}）产出最稳，完成了 ${peakWindow.share}% 的事项`
-          : `Your steadiest flow is ${peakWindow.spec.range} (${peakWindow.share}% of completions)`,
+          ? `你在 ${peakWindow.spec.range}（${peakWindow.spec.labelZh}）产出最稳，完成 ${peakWindow.count}/${peakWindow.total} 项（${peakWindow.share}%）`
+          : `Steadiest flow in ${peakWindow.spec.range} (${peakWindow.count}/${peakWindow.total}, ${peakWindow.share}%)`,
       );
     }
     if (highPriorityDone > 0) {
@@ -771,6 +771,9 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                     title={`${b.shortLabel} · ${formatFocusedDuration(b.focusedSec, locale)} · ${
                       isZh ? `完成 ${b.completedTasks.length} 项` : `${b.completedTasks.length} done`
                     }`}
+                    aria-label={`${b.shortLabel} ${formatFocusedDuration(b.focusedSec, locale)} ${
+                      isZh ? `完成 ${b.completedTasks.length} 项` : `${b.completedTasks.length} done`
+                    }`}
                   >
                     <div className="h-7 flex items-center justify-center">
                       <span
@@ -850,6 +853,9 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                             : 'none',
                       }}
                       title={`${b.shortLabel} (${isZh ? '周' + b.weekdayLabel : b.weekdayLabel}) · ${formatFocusedDuration(b.focusedSec, locale)} · ${
+                        isZh ? `完成 ${b.completedTasks.length} 项` : `${b.completedTasks.length} done`
+                      }`}
+                      aria-label={`${b.shortLabel} ${formatFocusedDuration(b.focusedSec, locale)} ${
                         isZh ? `完成 ${b.completedTasks.length} 项` : `${b.completedTasks.length} done`
                       }`}
                     >
