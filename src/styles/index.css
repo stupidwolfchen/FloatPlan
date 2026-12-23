@@ -2790,6 +2790,11 @@ input:focus-visible {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+/* Avoid muddying live WebGL capsule optics with an extra CSS aurora wash layer */
+.fp-capsule-liquid:has(> canvas[data-webgl-ready="true"]).fp-capsule-aurora::after {
+  opacity: 0;
+  animation: none;
+}
 
 /* === 8-Theme High-Contrast Time Capsule Palettes (WCAG AAA text legibility) === */
 /* 1. 暖瓷白 (apple-light) */
@@ -3029,9 +3034,9 @@ input:focus-visible {
     108deg,
     transparent 0%,
     rgba(255, 255, 255, 0.03) 30%,
-    rgba(167, 243, 208, 0.20) 48%,
-    rgba(255, 255, 255, 0.28) 52%,
-    rgba(125, 211, 252, 0.16) 57%,
+    color-mix(in srgb, var(--fp-accent) 18%, transparent) 48%,
+    rgba(255, 255, 255, 0.22) 52%,
+    color-mix(in srgb, var(--fp-accent) 12%, transparent) 58%,
     transparent 78%
   );
   transform: translateX(0) skewX(-18deg);
@@ -3039,8 +3044,7 @@ input:focus-visible {
   z-index: 3;
 }
 .fp-capsule-liquid:hover > .fp-capsule-prism-sweep,
-.fp-capsule-liquid.glass-capsule-hovered > .fp-capsule-prism-sweep,
-.fp-liquid-enter-capsule .fp-capsule-liquid > .fp-capsule-prism-sweep {
+.fp-capsule-liquid.glass-capsule-hovered > .fp-capsule-prism-sweep {
   animation: fp-prism-sweep 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 @keyframes fp-prism-sweep {
@@ -3062,36 +3066,76 @@ input:focus-visible {
 }
 
 
-/* === v0.3 Per-Style Static CSS Fallbacks (Reduced Motion / No-WebGL) === */
+/* === v0.3 Per-Style Theme-Aware Static CSS Fallbacks (Reduced Motion / No-WebGL) === */
 .fp-capsule-fallback {
-  background: linear-gradient(108deg, rgba(8, 52, 46, 0.34) 0%, rgba(16, 98, 84, 0.24) 55%, rgba(16, 185, 129, 0.16) 100%);
+  background: linear-gradient(
+    108deg,
+    color-mix(in srgb, var(--fp-accent) 10%, transparent) 0%,
+    color-mix(in srgb, var(--fp-accent) 16%, transparent) 55%,
+    rgba(255, 255, 255, 0.05) 100%
+  );
 }
 :root[data-capsule-style='mercury'] .fp-capsule-fallback,
 .fp-capsule-fallback[data-capsule-style='mercury'] {
-  background: linear-gradient(112deg, rgba(30, 41, 59, 0.42) 0%, rgba(100, 116, 139, 0.26) 48%, rgba(203, 213, 225, 0.20) 100%);
+  background: linear-gradient(
+    112deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    color-mix(in srgb, var(--fp-accent) 10%, transparent) 50%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
 }
 :root[data-capsule-style='aurora'] .fp-capsule-fallback,
 .fp-capsule-fallback[data-capsule-style='aurora'] {
-  background: linear-gradient(115deg, rgba(15, 118, 110, 0.30) 0%, rgba(56, 189, 248, 0.24) 52%, rgba(129, 140, 248, 0.22) 100%);
+  background: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--fp-accent) 14%, transparent) 0%,
+    color-mix(in srgb, var(--fp-accent) 22%, rgba(255, 255, 255, 0.08)) 52%,
+    color-mix(in srgb, var(--fp-accent) 12%, transparent) 100%
+  );
 }
 :root[data-capsule-style='nebula'] .fp-capsule-fallback,
 .fp-capsule-fallback[data-capsule-style='nebula'] {
-  background: linear-gradient(118deg, rgba(15, 23, 42, 0.46) 0%, rgba(14, 116, 144, 0.28) 54%, rgba(45, 212, 191, 0.20) 100%);
+  background: linear-gradient(
+    118deg,
+    rgba(0, 0, 0, 0.08) 0%,
+    color-mix(in srgb, var(--fp-accent) 16%, transparent) 54%,
+    color-mix(in srgb, var(--fp-accent) 10%, transparent) 100%
+  );
 }
 :root[data-theme-mode='light'] .fp-capsule-fallback {
-  background: linear-gradient(108deg, rgba(236, 253, 245, 0.85) 0%, rgba(209, 250, 229, 0.62) 55%, rgba(167, 243, 208, 0.40) 100%);
+  background: linear-gradient(
+    108deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    color-mix(in srgb, var(--fp-accent) 9%, transparent) 55%,
+    rgba(255, 255, 255, 0.16) 100%
+  );
 }
 :root[data-theme-mode='light'][data-capsule-style='mercury'] .fp-capsule-fallback,
 :root[data-theme-mode='light'] .fp-capsule-fallback[data-capsule-style='mercury'] {
-  background: linear-gradient(112deg, rgba(248, 250, 252, 0.90) 0%, rgba(226, 232, 240, 0.72) 52%, rgba(203, 213, 225, 0.56) 100%);
+  background: linear-gradient(
+    112deg,
+    rgba(255, 255, 255, 0.44) 0%,
+    color-mix(in srgb, var(--fp-accent) 6%, rgba(148, 163, 184, 0.14)) 52%,
+    rgba(255, 255, 255, 0.28) 100%
+  );
 }
 :root[data-theme-mode='light'][data-capsule-style='aurora'] .fp-capsule-fallback,
 :root[data-theme-mode='light'] .fp-capsule-fallback[data-capsule-style='aurora'] {
-  background: linear-gradient(115deg, rgba(240, 253, 250, 0.88) 0%, rgba(224, 242, 254, 0.72) 50%, rgba(238, 242, 255, 0.66) 100%);
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0.30) 0%,
+    color-mix(in srgb, var(--fp-accent) 13%, transparent) 50%,
+    rgba(255, 255, 255, 0.22) 100%
+  );
 }
 :root[data-theme-mode='light'][data-capsule-style='nebula'] .fp-capsule-fallback,
 :root[data-theme-mode='light'] .fp-capsule-fallback[data-capsule-style='nebula'] {
-  background: linear-gradient(118deg, rgba(240, 249, 255, 0.88) 0%, rgba(207, 250, 254, 0.66) 54%, rgba(204, 251, 241, 0.52) 100%);
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, 0.26) 0%,
+    color-mix(in srgb, var(--fp-accent) 11%, transparent) 54%,
+    rgba(255, 255, 255, 0.18) 100%
+  );
 }
 
 

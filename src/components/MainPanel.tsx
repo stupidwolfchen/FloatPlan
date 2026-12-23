@@ -36,14 +36,18 @@ import {
   resolveActivePetVariant,
   resolvePetCustomName,
   resolveActiveTheme,
+  resolvePetSizePx,
   saveAppearancePrefs,
   subscribeAppearance,
   type AppearanceMode,
   type PetAccessoryId,
+  type PetActivityLevel,
   type PetDisplayMode,
+  type PetSize,
   type PetVariantId,
 } from '../lib/appearance';
 import { CompanionPetButton, resolveAutoPetMood } from './CompanionPet';
+import { EdgePatrolPet } from './EdgePatrolPet';
 import {
   dismissAiSquadSession,
   listAiSquadSessions,
@@ -260,6 +264,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [petVariant, setPetVariant] = useState<PetVariantId>(
     () => resolveActivePetVariant(loadAppearancePrefs()),
   );
+  const [petSize, setPetSize] = useState<PetSize>(
+    () => loadAppearancePrefs().petSize ?? 'md',
+  );
+  const [petActivity, setPetActivity] = useState<PetActivityLevel>(
+    () => loadAppearancePrefs().petActivity ?? 'lively',
+  );
   const [petName, setPetName] = useState<string>(() => {
     const p0 = loadAppearancePrefs();
     return resolvePetCustomName(p0, resolveActivePetVariant(p0));
@@ -341,6 +351,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
       setPetMode(prefs.petMode);
       setPetVariant(resolveActivePetVariant(prefs));
+      setPetSize(prefs.petSize ?? 'md');
+      setPetActivity(prefs.petActivity ?? 'lively');
       setPetName(resolvePetCustomName(prefs, resolveActivePetVariant(prefs)));
       setReduceMotion(Boolean(prefs.reduceMotion));
       setAiSquadEnabled(prefs.aiSquadEnabled !== false);
@@ -1110,14 +1122,38 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
 
   const showPetInPanel = petMode === 'panel' || petMode === 'both';
+  const panelPetSizePx = resolvePetSizePx(petSize, 'panel');
+  const panelEdgePatrolActive =
+    showPetInPanel &&
+    !presentationDnd &&
+    !reduceMotion &&
+    (petActivity === 'lively' || petActivity === 'roam');
 
   return (
     <div
       className={`relative h-full w-full min-w-[392px] min-h-[520px] bg-transparent flex flex-col ${
         isTauriEnv() ? 'px-2 pb-2 pt-1' : 'p-1'
       }`}
+      style={{
+        paddingTop: panelEdgePatrolActive ? `${panelPetSizePx + 4}px` : undefined,
+      }}
     >
       <div className="relative flex-1 min-h-0 w-full overflow-visible">
+        {panelEdgePatrolActive && (
+          <EdgePatrolPet
+            variant={petVariant}
+            mood={panelPetMood}
+            locale={locale}
+            size={panelPetSizePx}
+            accessory={petAccessory}
+            petName={petName}
+            focusedSec={todayFocusedSec}
+            activity={petActivity}
+            surface="panel"
+            quiet={false}
+            onOpenSettings={() => openSettingsSection('pet')}
+          />
+        )}
         <div
           id="fp-main-panel-card"
           className={`relative z-10 h-full w-full rounded-[24px] glass-surface fp-panel-watercolor fp-bezel-panel fp-liquid-panel-card ${
@@ -1135,7 +1171,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           title={t.headerTitleTooltip}
         >
           <div className="flex items-center gap-2 min-w-0">
-            {!showPetInPanel ? (
+            {!showPetInPanel || panelEdgePatrolActive ? (
               <button
                 type="button"
                 onClick={() => openSettingsSection('pet')}
