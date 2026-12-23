@@ -394,3 +394,65 @@
   color: var(--poster-ink);
   border: 1px solid var(--poster-border);
 }
+
+/* --------------------------------------------------------------------------
+   6. v0.1.8 / v0.3 交接语义别名、局部深色终端容器与排版微雕
+   -------------------------------------------------------------------------- */
+:root {
+  --bg-surface-subtle: var(--bg-surface-sunken);
+  --text-muted: var(--text-tertiary);
+  --accent-celadon: var(--brand-primary);
+  --accent-celadon-hover: var(--brand-hover);
+  --accent-celadon-soft: rgba(27, 107, 99, 0.08);
+  --accent-celadon-contrast: var(--text-on-brand);
+
+  --radius-kbd: 4px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-stage: 20px;
+  --radius-pill: 9999px;
+
+  --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-normal: 220ms;
+}
+
+.theme-terminal {
+  color-scheme: dark;
+  --bg-canvas: #0B0E11;
+  --bg-surface: #13181D;
+  --bg-surface-subtle: #1A2128;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+
+  --text-primary: #F1F5F4;
+  --text-secondary: #9BA8A5;
+  --text-muted: #6E7D7A;
+
+  --accent-celadon: #4FD1C5;
+  --accent-celadon-hover: #38B2AC;
+  --accent-celadon-soft: rgba(79, 209, 197, 0.12);
+  --accent-celadon-contrast: #071716;
+
+  --glass-bg: rgba(19, 24, 29, 0.76);
+  --glass-border: rgba(255, 255, 255, 0.10);
+  --glass-shadow: 0 16px 40px rgba(0, 0, 0, 0.36);
+
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+html {
+  text-autospace: normal;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

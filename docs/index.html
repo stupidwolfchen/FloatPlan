@@ -1523,6 +1523,215 @@
           grid-template-columns: 1fr;
         }
       }
+
+      /* === v0.1.8 / v0.3 Handoff: Tokens, Bento Grid, .theme-terminal & Install Tabs === */
+      html {
+        text-autospace: normal;
+        -webkit-font-smoothing: antialiased;
+      }
+      .tabular-nums {
+        font-variant-numeric: tabular-nums;
+      }
+      .theme-terminal {
+        color-scheme: dark;
+        --bg-canvas: #0B0E11;
+        --bg-surface: #13181D;
+        --bg-surface-subtle: #1A2128;
+        --border-subtle: rgba(255, 255, 255, 0.08);
+        --text-primary: #F1F5F4;
+        --text-secondary: #9BA8A5;
+        --text-muted: #6E7D7A;
+        --accent-celadon: #4FD1C5;
+        --accent-celadon-hover: #38B2AC;
+        --accent-celadon-soft: rgba(79, 209, 197, 0.12);
+        --accent-celadon-contrast: #071716;
+        --glass-bg: rgba(19, 24, 29, 0.76);
+        --glass-border: rgba(255, 255, 255, 0.10);
+        --glass-shadow: 0 16px 40px rgba(0, 0, 0, 0.36);
+        background: var(--bg-canvas);
+        color: var(--text-primary);
+      }
+      .lp-bento-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .lp-bento-card {
+        margin: 0;
+        background: var(--lp-surface, #ffffff);
+        border: 1px solid var(--lp-border, #e2e5e1);
+        border-radius: 12px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      .lp-bento-card.is-hero-cell {
+        grid-column: span 2;
+        grid-row: span 2;
+      }
+      .lp-bento-card.is-wide-cell {
+        grid-column: span 2;
+      }
+      .lp-bento-media {
+        position: relative;
+        width: 100%;
+        flex: 1;
+        min-height: 160px;
+        background: #f0f1ed;
+        overflow: hidden;
+      }
+      .lp-bento-card.is-hero-cell .lp-bento-media {
+        aspect-ratio: 16 / 10;
+      }
+      .lp-bento-card.is-wide-cell .lp-bento-media {
+        aspect-ratio: 21 / 9;
+      }
+      .lp-bento-media video,
+      .lp-bento-media img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .lp-bento-card figcaption {
+        padding: 12px 14px;
+        font-size: 13px;
+        line-height: 1.55;
+        color: var(--lp-text-2, #4e5956);
+        border-top: 1px solid var(--lp-border, #e2e5e1);
+      }
+      .lp-bento-card figcaption strong {
+        color: var(--lp-text, #161b1a);
+      }
+      .lp-ai-section {
+        border-radius: 20px;
+        padding: 44px 36px;
+        margin: 24px auto;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .lp-ai-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+        gap: 24px;
+        align-items: stretch;
+      }
+      .lp-ai-hud-card {
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-border);
+        border-radius: 14px;
+        padding: 18px;
+        box-shadow: var(--glass-shadow);
+        backdrop-filter: blur(20px) saturate(160%);
+        -webkit-backdrop-filter: blur(20px) saturate(160%);
+      }
+      .lp-ai-hud-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--accent-celadon);
+        background: var(--accent-celadon-soft);
+        padding: 4px 10px;
+        border-radius: 9999px;
+        margin-bottom: 12px;
+      }
+      .lp-ai-hud-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--bg-surface-subtle);
+        border: 1px solid var(--border-subtle);
+        font-size: 12.5px;
+      }
+      .lp-ai-sql {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: #080b0d;
+        border: 1px solid var(--border-subtle);
+        color: #b7ebe5;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11.5px;
+        line-height: 1.55;
+        overflow-x: auto;
+      }
+      .lp-mcp-panel {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 14px;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .lp-mcp-pre {
+        margin: 0;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: #080b0d;
+        border: 1px solid var(--border-subtle);
+        color: #d8e6e4;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        line-height: 1.6;
+        overflow-x: auto;
+      }
+      .lp-install-tabs {
+        display: inline-flex;
+        gap: 6px;
+        padding: 4px;
+        border-radius: 10px;
+        background: #f0f1ed;
+        border: 1px solid #e2e5e1;
+        margin-bottom: 16px;
+      }
+      .lp-install-tab {
+        border: 0;
+        background: transparent;
+        color: #4e5956;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 7px 14px;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .lp-install-tab.is-active {
+        background: #ffffff;
+        color: #161b1a;
+        box-shadow: 0 1px 3px rgba(22, 27, 26, 0.08);
+      }
+      .lp-install-pane {
+        display: none;
+      }
+      .lp-install-pane.is-active {
+        display: block;
+      }
+      @media (max-width: 768px) {
+        .lp-bento-grid,
+        .lp-ai-grid {
+          grid-template-columns: 1fr;
+        }
+        .lp-bento-card.is-hero-cell,
+        .lp-bento-card.is-wide-cell {
+          grid-column: span 1;
+          grid-row: span 1;
+        }
+        .lp-ai-section {
+          padding: 28px 18px;
+        }
+      }
+      @media (prefers-reduced-transparency: reduce) {
+        .lp-ai-hud-card {
+          background: var(--bg-surface);
+          backdrop-filter: none;
+          -webkit-backdrop-filter: none;
+        }
+      }
     </style>
   </head>
   <body>
@@ -1530,15 +1739,13 @@
       <div class="lp-container lp-nav-inner">
         <a class="lp-brand" href="#top">
           <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='3' y1='2' x2='25' y2='26' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%232563EB'/%3E%3Cstop offset='100%25' stop-color='%2310B981'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='1.5' y='1.5' width='25' height='25' rx='7.5' fill='url(%23g)'/%3E%3Crect x='6' y='8' width='16' height='5.6' rx='2.8' fill='%23fff' fill-opacity='.96'/%3E%3Ccircle cx='9.2' cy='10.8' r='1.55' fill='url(%23g)'/%3E%3Crect x='6' y='15.8' width='11.2' height='4.2' rx='2.1' fill='%23fff' fill-opacity='.62'/%3E%3Ccircle cx='20.2' cy='17.9' r='2.1' fill='%23fff' fill-opacity='.88'/%3E%3C/svg%3E" width="26" height="26" alt="微澜待办 Floating Todo" style="border-radius:7px;" />
-          <span>微澜待办 · Floating Todo</span>
-          <span class="lp-badge-ver">v0.2.0</span>
+          <span>微澜待办</span>
         </a>
         <nav class="lp-nav-links" aria-label="页面导航">
-          <a href="#features">核心亮点</a>
-          <a href="#pets">桌面萌宠</a>
-          <a href="#migration">To Do 迁移</a>
-          <a href="#install">下载与安装</a>
-          <a href="diagram.html">交互架构图</a>
+          <a href="#top">实机体验</a>
+          <a href="#pets">光学与萌宠</a>
+          <a href="#ai-supervisor">AI 监工</a>
+          <a href="#migration">迁移与下载</a>
         </nav>
         <div class="lp-nav-actions">
           <a class="lp-btn lp-btn-star" href="https://github.com/stupidwolfchen/FloatPlan" target="_blank" rel="noopener noreferrer">
@@ -1555,52 +1762,30 @@
       <section class="lp-hero">
         <div class="lp-container lp-hero-grid">
           <div>
-            <div class="lp-eyebrow">v0.2.0 语义化三主题 &amp; 胶囊光学 · MIT 开源免费 · 纯本地 SQLite · macOS &amp; Windows</div>
-            <div class="lp-persona-tabs" role="tablist" aria-label="按使用场景切换介绍">
-              <button type="button" class="lp-persona-tab is-active" role="tab" aria-selected="true" data-persona="focus">日常专注 / ADHD</button>
-              <button type="button" class="lp-persona-tab" role="tab" aria-selected="false" data-persona="ai">多 AI 编程监工</button>
-              <button type="button" class="lp-persona-tab" role="tab" aria-selected="false" data-persona="todo">Microsoft To Do 替代</button>
-            </div>
-            <h1 class="lp-h1" id="lp-hero-h1">贴在屏幕边缘的轻量待办，<br />不占屏、忘不掉。</h1>
-            <p class="lp-lead" id="lp-hero-lead">
-              全新 <strong>v0.2.0 青瓷 / 晨雾 / 霓光三主题 &amp; 胶囊光学</strong>：三套浅深语义化色板与低功耗 WebGL 悬浮胶囊实时联动，沉静进度轨贴边不抢焦点；搭配 <strong>Alt + Space</strong> 速记窗萌宠栖息、水彩绘本三萌宠「澜仔 / 团子 / 阿獭」与展陈暖纸复盘海报，告别红点压迫与发烫焦虑。
+            <div class="lp-eyebrow">v0.3 光学与萌宠体验版 · 在线抢先试玩</div>
+            <h1 class="lp-h1" id="lp-hero-h1" style="font-size:clamp(34px,4.2vw,52px);font-weight:500;line-height:1.15;">贴在屏幕边缘的轻量待办，<br />不占屏、忘不掉。</h1>
+            <p class="lp-lead" id="lp-hero-lead" style="font-size:16px;font-weight:400;line-height:1.6;">
+              纯本地 SQLite 悬浮待办与专注胶囊，搭配光学折射、水彩萌宠与 AI 编程监工。
             </p>
-            <ul class="lp-hero-points" id="lp-hero-points">
-              <li>青瓷 / 晨雾 / 霓光三套浅深语义化主题与低功耗 WebGL 胶囊光学实时同步，首帧零闪烁</li>
-              <li>沉静底部进度轨 + 环境音 FFT 声纹呼吸与 AI 边缘脉冲，零红点零徽章纯净专注</li>
-              <li>水彩绘本三萌宠（澜仔 / 团子 / 阿獭）贴边零文案陪伴 + Rive 状态机与速记窗栖息</li>
-            </ul>
-            <div class="lp-hero-mcp" id="lp-hero-mcp">
-              <code id="lp-hero-mcp-code">{"mcpServers":{"weilan-floating-todo":{"command":"floatplan","args":["mcp"]}}}</code>
-              <button type="button" class="lp-copy-btn" id="lp-copy-mcp">复制 MCP</button>
-            </div>
             <div class="lp-cta-row">
               <a class="lp-btn lp-btn-primary lp-btn-lg" id="lp-primary-dl" href="https://github.com/stupidwolfchen/FloatPlan/releases/latest" target="_blank" rel="noopener noreferrer">
-                免费下载 v0.2.0（macOS / Windows）
+                免费下载 v0.1.8 稳定版
               </a>
-              <a class="lp-btn lp-btn-star lp-btn-lg" href="https://github.com/stupidwolfchen/FloatPlan" target="_blank" rel="noopener noreferrer">
-                <span>⭐ Star on GitHub</span>
-                <span class="lp-star-count" id="lp-star-count" style="display:none;"></span>
+              <a class="lp-btn lp-btn-star lp-btn-lg" href="#lp-desk-stage">
+                <span>↓ 在线试玩 v0.3 桌面沙盒</span>
               </a>
             </div>
-            <div class="lp-dl-mirrors" id="lp-dl-mirrors">
-              <span>下载慢？</span>
-              <a id="lp-mirror-dl" href="https://gh-proxy.com/https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.2.0/Floating.Todo_0.2.0_universal.dmg" target="_blank" rel="noopener noreferrer">国内加速直链</a>
+            <div class="lp-dl-mirrors" id="lp-dl-mirrors" style="font-size:13px;">
+              <a href="#screenshots">查看 v0.3 预览进度</a>
+              <span class="lp-dl-sep">·</span>
+              <a id="lp-mirror-dl" href="https://gh-proxy.com/https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.2.0/Floating.Todo_0.2.0_universal.dmg" target="_blank" rel="noopener noreferrer">国内加速镜像</a>
               <span class="lp-dl-sep">·</span>
               <a id="lp-alt-os-dl" href="https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.2.0/Floating.Todo_0.2.0_x64-setup.exe" target="_blank" rel="noopener noreferrer">Windows (.exe)</a>
-              <span class="lp-dl-sep">·</span>
-              <a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest" target="_blank" rel="noopener noreferrer">全部版本</a>
-              <span class="lp-dl-sep" id="lp-mac-tip-sep" style="display:none;">·</span>
-              <a href="#install" id="lp-mac-tip-link" class="lp-mac-tip-link" style="display:none;">macOS 3 步放行引导 ↓</a>
+              <span class="lp-dl-sep" id="lp-mac-tip-sep">·</span>
+              <a href="#install" id="lp-mac-tip-link" class="lp-mac-tip-link">macOS 首次打开引导</a>
             </div>
             <div class="lp-trust">
-              <span id="lp-trust-stars" style="display:none;"><i class="lp-trust-dot"></i>GitHub <strong id="lp-trust-stars-num"></strong> Stars</span>
-              <span><i class="lp-trust-dot"></i>零账号 · 零云端 · 零订阅</span>
-              <span><i class="lp-trust-dot"></i>Rust + Tauri v2 极速轻量</span>
-              <span><i class="lp-trust-dot"></i>本地 SQLite 7 天自动快照</span>
-            </div>
-            <div class="lp-mini-note" id="lp-hero-note">
-              <strong>右侧已同步至 v0.2.0 同源实机预览：</strong>可在「设置 → 外观」自由切换青瓷 / 晨雾 / 霓光三套浅深主题与水彩三萌宠（澜仔 / 团子 / 阿獭），体验沉静光学胶囊、Alt + Space 速记窗萌宠栖息、宽屏七列周看板与玻璃态 AI 小队状态条。所有操作仅保存在本地浏览器，无需注册。
+              <span><i class="lp-trust-dot"></i>MIT 开源免费 · 零账号纯本地 · Rust + Tauri v2 · macOS &amp; Windows</span>
             </div>
           </div>
 
@@ -1803,26 +1988,81 @@
       <section class="lp-section" id="screenshots">
         <div class="lp-container">
           <div class="lp-section-head">
-            <h2>桌面端多窗口界面一览</h2>
-            <p>以下截图均基于 <strong>v0.2.0</strong> 最新版实机录制，顶部右侧预览区与桌面客户端 100% 同源构建，可直接在线体验。</p>
+            <h2>Bento 核心体验展区</h2>
+            <p>复用当前实机素材呈现液态岛形变、速记窗、水彩复盘卡与七列周规划看板；视频加载异常时自动回退静态首帧。</p>
           </div>
-          <figure class="lp-shot-featured">
-            <img src="assets/screenshot-focus-capsule.png" alt="微澜待办 v0.2.0 光学悬浮时间胶囊与沉静底部进度轨" loading="lazy" />
-            <figcaption><strong>光学悬浮时间胶囊（v0.2.0）：</strong>全屏置顶不抢焦点，内置青瓷 / 晨雾 / 霓光低功耗 WebGL 光学质感、沉静静态进度轨、08:00–22:00 实时时间轴与角落零文案水彩萌宠，悬停即可展开「定时日程 + 随时 · 待安排」双区迷你日程。</figcaption>
-          </figure>
-          <div class="lp-shot-grid">
-            <figure class="lp-shot-card">
-              <img src="assets/screenshot-main-panel.png" alt="微澜待办 v0.2.0 四标签统一主面板" loading="lazy" />
-              <figcaption><strong>统一 4 标签主面板：</strong>任务 / 日历 / 轨迹 / 设置一键切换，顶部萌宠巡逻与并行专注条，底部常驻自然语言速记 Dock。</figcaption>
+          <div class="lp-bento-grid">
+            <figure class="lp-bento-card is-hero-cell">
+              <div class="lp-bento-media">
+                <video id="lp-bento-video" autoplay muted loop playsinline preload="metadata" poster="assets/screenshot-focus-capsule.png">
+                  <source src="assets/floatplan-intro.mp4" type="video/mp4" />
+                </video>
+                <img id="lp-bento-poster-fallback" src="assets/screenshot-focus-capsule.png" alt="微澜待办液态岛形变与专注贴边预览" style="display:none;" />
+              </div>
+              <figcaption><strong>液态岛形变与专注贴边（2×2）：</strong>悬浮胶囊贴边置顶不抢焦点，光学折射与沉静底部进度轨平滑联动，支持轻触涟漪与双热区防误触。</figcaption>
             </figure>
-            <figure class="lp-shot-card">
-              <img src="assets/screenshot-calendar-week.png" alt="微澜待办 v0.2.0 日历周规划与随时待安排托盘" loading="lazy" />
-              <figcaption><strong>周规划 &amp; 随时 · 待安排：</strong>单日聚焦与全周视图自由切换，实时显示每日容量负荷条，支持跨天拖拽改期与未定日期灵活托盘。</figcaption>
+            <figure class="lp-bento-card">
+              <div class="lp-bento-media">
+                <img src="assets/screenshot-quick-capture.png" alt="Alt+Space 液态速记窗" loading="lazy" />
+              </div>
+              <figcaption><strong>Alt + Space 液态速记（1×1）：</strong>居中毛玻璃输入框，自然语言即时解析时间与优先级。</figcaption>
             </figure>
-            <figure class="lp-shot-card">
-              <img src="assets/screenshot-trajectory.png" alt="微澜待办 v0.2.0 轨迹复盘与微澜节律" loading="lazy" />
-              <figcaption><strong>微澜回声 &amp; 展陈暖纸海报：</strong>亮屏真实专注统计、P0 核心完成率与 7 日微澜节律，一键导出锁定暖纸色板（#F9F7F2）的无水印复盘海报。</figcaption>
+            <figure class="lp-bento-card">
+              <div class="lp-bento-media">
+                <img src="assets/screenshot-trajectory.png" alt="水彩亮屏复盘卡" loading="lazy" />
+              </div>
+              <figcaption><strong>水彩亮屏复盘卡（1×1）：</strong>真实专注时长采用 <span class="tabular-nums">tabular-nums</span> 等宽对齐，暖纸色调无水印导出。</figcaption>
             </figure>
+            <figure class="lp-bento-card is-wide-cell">
+              <div class="lp-bento-media">
+                <img src="assets/screenshot-calendar-week.png" alt="七列周规划看板" loading="lazy" />
+              </div>
+              <figcaption><strong>七列周规划看板（2×1）：</strong>单列宽度充足无折行，展示 P0–P3 轻量光带与跨天拖拽改期。</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="lp-section" id="ai-supervisor">
+        <div class="lp-container">
+          <div class="lp-ai-section theme-terminal">
+            <div class="lp-section-head" style="margin-bottom:24px;">
+              <h2 style="color:var(--text-primary);">AI 监工专节 · 三阶无打扰确认</h2>
+              <p style="color:var(--text-secondary);">局部深色终端反差展示玻璃态 HUD 与 MCP 接入配置，等待确认时仅在边缘柔和脉冲，不弹大窗抢焦点。</p>
+            </div>
+            <div class="lp-ai-grid">
+              <div class="lp-ai-hud-card">
+                <div class="lp-ai-hud-badge">● 一阶 → 二阶 → 三阶渐进展开</div>
+                <div class="lp-ai-hud-bar">
+                  <span>⚡ Claude Code · 变更 1 张本地表（已自动备份）</span>
+                  <span class="tabular-nums" style="color:var(--text-muted);">42s</span>
+                </div>
+                <pre class="lp-ai-sql">ALTER TABLE focus_logs ADD COLUMN focus_state TEXT DEFAULT 'focusing';
+-- 回滚路径：本地 SQLite 已自动备份至 .bak</pre>
+                <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+                  <span style="font-size:12px;font-weight:600;color:var(--accent-celadon-contrast);background:var(--accent-celadon);padding:6px 12px;border-radius:8px;">批准并回跳 ⌘⏎</span>
+                  <span style="font-size:12px;color:var(--text-secondary);border:1px solid var(--border-subtle);padding:6px 12px;border-radius:8px;">查看 SQL</span>
+                  <span style="font-size:12px;color:var(--text-muted);padding:6px 10px;">稍后</span>
+                </div>
+              </div>
+              <div class="lp-mcp-panel">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <strong style="font-size:13px;color:var(--text-primary);">MCP 接入配置（一键复制）</strong>
+                  <button type="button" class="lp-copy-btn" id="lp-copy-mcp-section">复制 MCP JSON</button>
+                </div>
+                <pre class="lp-mcp-pre" id="lp-mcp-section-code">{
+  "mcpServers": {
+    "weilan-floating-todo": {
+      "command": "floatplan",
+      "args": ["mcp"]
+    }
+  }
+}</pre>
+                <div style="font-size:12px;color:var(--text-secondary);line-height:1.6;">
+                  支持 Claude Code、Cursor、Codex 等 11 款编码工具，内置 13 个任务/专注/复盘工具与本机回环 API。
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -1875,7 +2115,11 @@
             <h2>快速下载与首次打开说明</h2>
             <p>开源社区免费发布，尚未购买商业签名证书，首次启动按下方提示放行即可安心使用。</p>
           </div>
-          <div class="lp-install-grid">
+          <div class="lp-install-tabs" role="tablist" aria-label="切换安装包平台">
+            <button type="button" class="lp-install-tab is-active" role="tab" aria-selected="true" data-install-tab="mac">macOS</button>
+            <button type="button" class="lp-install-tab" role="tab" aria-selected="false" data-install-tab="win">Windows</button>
+          </div>
+          <div class="lp-install-pane is-active" data-install-pane="mac">
             <div class="lp-card">
               <span class="lp-card-tag">macOS Universal · 3 步放行引导</span>
               <h3>Apple 芯片 &amp; Intel 通用（.dmg）</h3>
@@ -1890,9 +2134,11 @@
               </ol>
               <div class="lp-code-box">
                 <code id="lp-mac-cmd">xattr -cr "/Applications/Floating Todo.app"</code>
-                <button type="button" class="lp-copy-btn" id="lp-copy-cmd">复制</button>
+                <button type="button" class="lp-copy-btn" id="lp-copy-cmd">复制命令</button>
               </div>
             </div>
+          </div>
+          <div class="lp-install-pane" data-install-pane="win">
             <div class="lp-card">
               <span class="lp-card-tag">Windows x64</span>
               <h3>Windows 10 / 11 安装包（.exe / .msi）</h3>
@@ -1909,7 +2155,7 @@
     </main>
 
     <div class="lp-fs-backdrop" id="lp-fs-backdrop" aria-hidden="true"></div>
-    <button type="button" class="lp-fs-close" id="lp-fs-close">✕ 退出全屏试玩</button>
+    <button type="button" class="lp-fs-close" id="lp-fs-close">Esc 退出全屏</button>
 
     <footer class="lp-footer">
       <div class="lp-container lp-footer-inner">
@@ -1955,13 +2201,48 @@
         });
         var copyBtn = document.getElementById('lp-copy-cmd');
         var cmdEl = document.getElementById('lp-mac-cmd');
-        if (copyBtn && cmdEl && navigator.clipboard) {
+        if (copyBtn && cmdEl) {
           copyBtn.addEventListener('click', function () {
-            navigator.clipboard.writeText(cmdEl.textContent || '').then(function () {
-              copyBtn.textContent = '已复制';
-              setTimeout(function () { copyBtn.textContent = '复制'; }, 1800);
+            copyBtn.textContent = '✓ 已复制终端命令';
+            if (navigator.clipboard) {
+              navigator.clipboard.writeText(cmdEl.textContent || '').catch(function () {});
+            }
+            setTimeout(function () { copyBtn.textContent = '复制命令'; }, 2000);
+          });
+        }
+        var copyMcpSecBtn = document.getElementById('lp-copy-mcp-section');
+        var mcpSecCodeEl = document.getElementById('lp-mcp-section-code');
+        if (copyMcpSecBtn && mcpSecCodeEl) {
+          copyMcpSecBtn.addEventListener('click', function () {
+            copyMcpSecBtn.textContent = '✓ 已复制 MCP';
+            if (navigator.clipboard) {
+              navigator.clipboard.writeText(mcpSecCodeEl.textContent || '').catch(function () {});
+            }
+            setTimeout(function () { copyMcpSecBtn.textContent = '复制 MCP JSON'; }, 2000);
+          });
+        }
+        var installTabs = document.querySelectorAll('[data-install-tab]');
+        var installPanes = document.querySelectorAll('[data-install-pane]');
+        installTabs.forEach(function (tab) {
+          tab.addEventListener('click', function () {
+            var target = tab.getAttribute('data-install-tab');
+            installTabs.forEach(function (t) {
+              var active = t === tab;
+              t.classList.toggle('is-active', active);
+              t.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            installPanes.forEach(function (p) {
+              p.classList.toggle('is-active', p.getAttribute('data-install-pane') === target);
             });
           });
+        });
+        var bentoVideo = document.getElementById('lp-bento-video');
+        var bentoFallback = document.getElementById('lp-bento-poster-fallback');
+        if (bentoVideo && bentoFallback) {
+          bentoVideo.addEventListener('error', function () {
+            bentoVideo.style.display = 'none';
+            bentoFallback.style.display = 'block';
+          }, true);
         }
 
         // Ensure v0.2 Liquid Emerald HUD defaults on landing page & auto-clean any legacy demo tasks missing actualSec
