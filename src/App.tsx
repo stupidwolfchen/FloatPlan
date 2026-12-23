@@ -152,6 +152,10 @@ const MainAppView: React.FC = () => {
     () => Boolean(loadAppearancePrefs().capsuleDndAutoFullscreen),
   );
   const presentationDnd = manualPresentationDnd || autoFullscreenDnd;
+  const [pendingSettingsJump, setPendingSettingsJump] = useState<{
+    section?: 'batchImport' | 'pet' | 'ai' | 'capsule';
+    nonce: number;
+  }>({ section: undefined, nonce: 0 });
   const presentationDndRef = useRef(false);
   presentationDndRef.current = presentationDnd;
   const prevDndRef = useRef(false);
@@ -174,9 +178,6 @@ const MainAppView: React.FC = () => {
   const [copiedError, setCopiedError] = useState(false);
   const [activePeriodic, setActivePeriodic] = useState<PeriodicReminder | null>(null);
   const [activeTaskAlert, setActiveTaskAlert] = useState<InlineTaskAlert | null>(null);
-  const [aiAmbientFeedback, setAiAmbientFeedback] = useState<boolean>(
-    () => loadAppearancePrefs().aiAmbientFeedback,
-  );
   const [aiActivities, setAiActivities] = useState<AiActivityEvent[]>([]);
   const [activeAiRibbon, setActiveAiRibbon] = useState<AiActivityEvent | null>(null);
   const [aiRibbonPaused, setAiRibbonPaused] = useState(false);
@@ -214,14 +215,6 @@ const MainAppView: React.FC = () => {
   const handleUndoAiActivityRef = useRef<(ev: AiActivityEvent) => Promise<void>>(async () => {});
   const latestSettingsRef = useRef<Settings | null>(null);
   latestSettingsRef.current = snapshot?.settings ?? null;
-  const aiAmbientRef = useRef<boolean>(aiAmbientFeedback);
-  aiAmbientRef.current = aiAmbientFeedback;
-
-  useEffect(() => {
-    return subscribeAppearance((prefs) => {
-      setAiAmbientFeedback(prefs.aiAmbientFeedback !== false);
-    });
-  }, []);
 
   const rolloverHour = snapshot?.settings.rolloverHour ?? 4;
   const locale = resolveLocale(snapshot?.settings.language);
@@ -305,7 +298,6 @@ const MainAppView: React.FC = () => {
         timestamp: Date.now(),
       };
       setAiActivities((prev) => [ev, ...prev].slice(0, 12));
-      if (!aiAmbientRef.current) return;
       if (ev.taskId && (ev.kind === 'created' || ev.kind === 'completed')) {
         const toastText = ev.detail || ev.title;
         showUndoRef.current(
@@ -1780,6 +1772,10 @@ const MainAppView: React.FC = () => {
           onFocusAlertTask={(id) => void handleFocusAlertTask(id)}
           onDeferAlertTask={(id) => void handleDeferAlertTask(id)}
           onExpandPanel={() => handleSwitchWindowMode('panel')}
+          onOpenCapsuleSettings={() => {
+            setPendingSettingsJump((prev) => ({ section: 'capsule', nonce: prev.nonce + 1 }));
+            void handleSwitchWindowMode('panel');
+          }}
           onToggleFocus={(id) => void handleToggleFocus(id)}
           onStopFocus={(id) => void handleStopFocus(id)}
           onToggleComplete={(id) => {
@@ -1846,6 +1842,7 @@ const MainAppView: React.FC = () => {
           onReportError={(err, retry) =>
             showError(err instanceof Error ? err.message : String(err), retry)
           }
+          externalSettingsJump={pendingSettingsJump}
         />
       )}
       </div>

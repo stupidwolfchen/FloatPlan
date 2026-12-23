@@ -46,6 +46,7 @@ pub struct ReminderPopupActionEvent {
 }
 
 pub struct CapsuleLayoutState(pub Mutex<f64>);
+pub struct PanelHeadroomState(pub Mutex<f64>);
 pub struct CapsuleCollapsedState(pub Mutex<bool>);
 pub struct PassiveEdgePeekState(pub Mutex<bool>);
 
@@ -629,7 +630,9 @@ pub fn save_current_window_geometry(
             .and_then(|s| s.0.lock().ok().map(|v| *v))
             .unwrap_or(0.0)
     } else {
-        0.0
+        app.try_state::<PanelHeadroomState>()
+            .and_then(|s| s.0.lock().ok().map(|v| *v))
+            .unwrap_or(0.0)
     };
     let pos_opt = win.outer_position().ok().map(|pos| {
         (
@@ -639,7 +642,7 @@ pub fn save_current_window_geometry(
     });
     let size_opt = win.inner_size().ok().and_then(|sz| {
         let raw_w = (sz.width as f64 / scale).round();
-        let raw_h = (sz.height as f64 / scale).round();
+        let raw_h = ((sz.height as f64 / scale) - top_extra).round();
         // Guard against persisting a transient capsule-sized frame as panel geometry
         if raw_w < MIN_PANEL_WIDTH - 20.0 || raw_h < MIN_PANEL_HEIGHT - 20.0 {
             return None;
@@ -714,6 +717,11 @@ pub fn apply_window_mode(
 
     if let Some(layout_state) = app.try_state::<CapsuleLayoutState>() {
         if let Ok(mut lock) = layout_state.0.lock() {
+            *lock = 0.0;
+        }
+    }
+    if let Some(panel_hr) = app.try_state::<PanelHeadroomState>() {
+        if let Ok(mut lock) = panel_hr.0.lock() {
             *lock = 0.0;
         }
     }
@@ -815,7 +823,12 @@ pub fn reset_panel_size_window(app: &AppHandle, db: &Database) -> Result<crate::
 
     if saved.window_mode == "panel" {
         if let Some(win) = app.get_webview_window("main") {
-            let _ = win.set_size(LogicalSize::new(PANEL_WIDTH, PANEL_HEIGHT));
+            let extra = app
+                .try_state::<PanelHeadroomState>()
+                .and_then(|st| st.0.lock().ok().map(|v| *v))
+                .unwrap_or(0.0);
+            let target_h = PANEL_HEIGHT + extra;
+            let _ = win.set_size(LogicalSize::new(PANEL_WIDTH, target_h));
             if let Ok(pos) = win.outer_position() {
                 let scale = win.scale_factor().unwrap_or(1.0);
                 let bounds = primary_logical_bounds(&win);
@@ -823,7 +836,7 @@ pub fn reset_panel_size_window(app: &AppHandle, db: &Database) -> Result<crate::
                     pos.x as f64 / scale,
                     pos.y as f64 / scale,
                     PANEL_WIDTH,
-                    PANEL_HEIGHT,
+                    target_h,
                     bounds,
                 );
                 let _ = win.set_position(LogicalPosition::new(cx, cy));
@@ -980,6 +993,92 @@ pub fn set_capsule_collapsed_window(
         let _ = app.emit("capsule-collapsed-changed", false);
         Ok(false)
     }
+}
+
+/// Expand or collapse transparent top headroom above the main panel card so the
+/// companion pet can roam outside the top border without shrinking panel card height.
+pub fn set_panel_headroom_window(
+    app: &AppHandle,
+    db: &Database,
+    top_extra: f64,
+) -> Result<f64, String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+
+    let settings = db.get_settings().unwrap_or_default();
+    if settings.window_mode == "capsule" {
+        return Ok(0.0);
+    }
+
+    let target_extra = top_extra.clamp(0.0, 96.0);
+    let prev_extra = app
+        .try_state::<PanelHeadroomState>()
+        .and_then(|s| s.0.lock().ok().map(|v| *v))
+        .unwrap_or(0.0);
+
+    if (prev_extra - target_extra).abs() <= 0.5 {
+        return Ok(prev_extra);
+    }
+    if is_user_dragging() {
+        return Ok(prev_extra);
+    }
+
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let bounds = primary_logical_bounds(&win);
+    let (bx, by, bw, bh) = bounds;
+
+    let (cur_w, cur_h) = win
+        .inner_size()
+        .map(|sz| (sz.width as f64 / scale, sz.height as f64 / scale))
+        .unwrap_or((PANEL_WIDTH, PANEL_HEIGHT + prev_extra));
+    let (cur_x, cur_y) = win
+        .outer_position()
+        .map(|pos| (pos.x as f64 / scale, pos.y as f64 / scale))
+        .unwrap_or((bx + bw - cur_w - 24.0, by + 52.0));
+
+    let card_w = cur_w.clamp(MIN_PANEL_WIDTH, MAX_PANEL_WIDTH);
+    let card_h = (cur_h - prev_extra).clamp(MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT);
+    let card_y = cur_y + prev_extra;
+
+    // Keep the card at its exact screen Y whenever there is room above; if near top edge, clamp cleanly
+    let max_fit_extra = (bh - card_h - 32.0).max(0.0);
+    let applied_extra = target_extra.min(max_fit_extra);
+    let new_h = card_h + applied_extra;
+    let raw_y = card_y - applied_extra;
+    let new_y = raw_y.clamp(by + 24.0, (by + bh - new_h - 8.0).max(by + 24.0));
+    let new_x = cur_x.clamp(bx + 4.0, (bx + bw - card_w - 4.0).max(bx + 4.0));
+
+    let _ = win.set_min_size(Some(LogicalSize::new(
+        MIN_PANEL_WIDTH,
+        MIN_PANEL_HEIGHT + applied_extra,
+    )));
+    let _ = win.set_max_size(Some(LogicalSize::new(
+        MAX_PANEL_WIDTH,
+        MAX_PANEL_HEIGHT + applied_extra,
+    )));
+
+    let frame_epoch = next_main_window_frame_epoch();
+    mark_programmatic_move(240);
+    #[cfg(target_os = "macos")]
+    {
+        refresh_macos_window_frame(&win, card_w, new_h, new_x, new_y, Some(frame_epoch));
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        win.set_size(LogicalSize::new(card_w, new_h))
+            .map_err(|e| format!("set_panel_headroom size: {e}"))?;
+        let _ = win.set_position(LogicalPosition::new(new_x, new_y));
+        let _ = frame_epoch;
+    }
+
+    if let Some(panel_hr) = app.try_state::<PanelHeadroomState>() {
+        if let Ok(mut lock) = panel_hr.0.lock() {
+            *lock = applied_extra;
+        }
+    }
+
+    Ok(applied_extra)
 }
 
 pub fn set_capsule_layout_window(

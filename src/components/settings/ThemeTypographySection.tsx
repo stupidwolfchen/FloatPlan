@@ -143,19 +143,19 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
     <div className="space-y-2.5">
       {/* Appearance Mode + Circular Dual-Tone Theme Swatches */}
       <section className="space-y-2 rounded-xl fp-bento-card p-2.5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
             <div className="font-medium text-xs" style={{ color: 'var(--fp-text)' }}>
               {isZh ? '主题配色' : 'Theme'}
             </div>
-            <div className="text-[11px] leading-snug" style={{ color: 'var(--fp-text-3)' }}>
+            <div className="text-[11px] leading-snug truncate" style={{ color: 'var(--fp-text-3)' }}>
               {isZh
                 ? `${activeThemeObj.nameZh} · ${activeThemeObj.descZh}`
                 : `${activeThemeObj.nameEn} · ${activeThemeObj.descEn}`}
             </div>
           </div>
           <div
-            className="inline-flex items-center gap-0.5 rounded-lg p-0.5"
+            className="inline-flex items-center gap-0.5 rounded-lg p-0.5 shrink-0 flex-nowrap"
             style={{
               backgroundColor: 'var(--fp-card-subtle)',
               border: '1px solid var(--fp-border)',
@@ -168,14 +168,14 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
                   key={m.id}
                   type="button"
                   onClick={() => update({ mode: m.id })}
-                  className="inline-flex items-center justify-center gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-medium transition-[background-color,border-color,color]"
+                  className="inline-flex items-center justify-center gap-1 rounded-md px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap shrink-0 transition-[background-color,border-color,color]"
                   style={{
                     backgroundColor: active ? 'var(--fp-card)' : 'transparent',
                     color: active ? 'var(--fp-accent)' : 'var(--fp-text-2)',
                     boxShadow: active ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
                   }}
                 >
-                  {m.icon}
+                  <span className="shrink-0">{m.icon}</span>
                   <span>{m.label}</span>
                 </button>
               );

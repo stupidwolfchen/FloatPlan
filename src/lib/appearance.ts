@@ -155,9 +155,6 @@ export interface AppearancePrefs {
   fontPreset: FontPresetId;
   customSystemFont: string;
   capsuleAutoCarousel: boolean;
-  showFocusStateBadges: boolean;
-  aiAmbientFeedback: boolean;
-  priorityDisplayStyle: PriorityDisplayStyle;
   petMode: PetDisplayMode;
   petVariant: PetVariantId;
   petSize: PetSize;
@@ -372,9 +369,6 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   fontPreset: 'apple',
   customSystemFont: '',
   capsuleAutoCarousel: true,
-  showFocusStateBadges: false,
-  aiAmbientFeedback: true,
-  priorityDisplayStyle: 'code',
   petMode: 'both',
   petVariant: 'dewdrop',
   petSize: 'md',
@@ -433,7 +427,6 @@ export function loadAppearancePrefs(): AppearancePrefs {
       ...DEFAULT_APPEARANCE_PREFS,
       ...parsed,
       petActivity,
-      priorityDisplayStyle: 'code',
     };
   } catch {
     return { ...DEFAULT_APPEARANCE_PREFS };
@@ -474,7 +467,6 @@ export function saveAppearancePrefs(patch: Partial<AppearancePrefs>): Appearance
     ...patch,
     petNames: mergedNames,
     petName: resolvedActiveName,
-    priorityDisplayStyle: 'code',
   };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -687,7 +679,7 @@ export function shouldShowFocusState(
     sourcePid?: number | null;
     sourceCwd?: string | null;
   },
-  showAll: boolean,
+  showAll = false,
 ): boolean {
   if (showAll) return true;
   if (task.focusState && task.focusState !== 'focusing') return true;

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Lock, Sparkles } from 'lucide-react';
+import { GlassToggle } from './settings/SettingsControls';
 import {
   getUnlockedPetAccessories,
   loadAppearancePrefs,
@@ -343,6 +344,13 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
                 );
               })}
             </div>
+            {prefs.reduceMotion && (
+              <div className="text-[10px] text-[var(--fp-amber)] leading-snug pt-0.5">
+                {isZh
+                  ? '已开启「外观 → 减少动效」，边缘巡逻与弹跳动画暂不生效'
+                  : 'Reduce Motion is enabled in Appearance; edge patrol and bounce animations are paused'}
+              </div>
+            )}
           </div>
 
           {/* 3-tier Size + Full-Width Custom Nickname (#89) */}
@@ -494,24 +502,23 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
                 </div>
 
                 {/* DND Linkage & Bubble Frequency */}
-                <label className="flex items-center justify-between gap-2 cursor-pointer pt-1" style={{ borderTop: '1px solid var(--fp-border)' }}>
+                <div className="flex items-center justify-between gap-2 pt-1.5" style={{ borderTop: '1px solid var(--fp-border)' }}>
                   <div className="min-w-0">
                     <div className="text-[11px] font-medium text-[var(--fp-text)]">
-                      {isZh ? '萌宠勿扰联动' : 'Follow Quiet Hours & DND'}
+                      {isZh ? '免打扰时静默萌宠' : 'Quiet Pet During DND'}
                     </div>
                     <div className="text-[10px] text-[var(--fp-text-3)]">
                       {isZh
-                        ? '勿扰时胶囊萌宠下沉静默，仅透出 AI 待确认提示'
-                        : 'Tucks into capsule rim during DND'}
+                        ? '开启投屏免打扰或临时静音时隐藏萌宠，仅透出 AI 待确认提示'
+                        : 'Hide pet during Presentation DND or Temporary Mute'}
                     </div>
                   </div>
-                  <input
-                    type="checkbox"
+                  <GlassToggle
                     checked={prefs.petFollowDnd !== false}
-                    onChange={(e) => setPrefs(saveAppearancePrefs({ petFollowDnd: e.target.checked }))}
-                    className="accent-[var(--fp-accent)] shrink-0"
+                    ariaLabel={isZh ? '免打扰时静默萌宠' : 'Quiet Pet During DND'}
+                    onChange={(v) => setPrefs(saveAppearancePrefs({ petFollowDnd: v }))}
                   />
-                </label>
+                </div>
 
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-[11px] font-medium text-[var(--fp-text)]">

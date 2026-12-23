@@ -164,6 +164,7 @@ interface MainPanelProps {
     action: () => Promise<void>,
   ) => void;
   onReportError?: (err: unknown, retry?: () => Promise<void>) => void;
+  externalSettingsJump?: { section?: 'batchImport' | 'pet' | 'ai' | 'capsule'; nonce: number };
 }
 
 
@@ -223,19 +224,24 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   onReplayOnboardingTasks,
   onPushUndo,
   onReportError,
+  externalSettingsJump,
 }) => {
   void activeAiRibbon; void onDismissAiRibbon; void onPauseAiRibbon; void onUndoAiActivity;
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
   const [activeTab, setActiveTab] = useState<'tasks' | 'calendar' | 'trajectory' | 'settings'>('tasks');
   const [settingsJump, setSettingsJump] = useState<{
-    section?: 'batchImport' | 'pet' | 'ai';
+    section?: 'batchImport' | 'pet' | 'ai' | 'capsule';
     nonce: number;
   }>({ section: undefined, nonce: 0 });
-  const openSettingsSection = (section?: 'batchImport' | 'pet' | 'ai') => {
+  const openSettingsSection = (section?: 'batchImport' | 'pet' | 'ai' | 'capsule') => {
     setSettingsJump((prev) => ({ section, nonce: prev.nonce + 1 }));
     setActiveTab('settings');
   };
+  useEffect(() => {
+    if (!externalSettingsJump?.nonce) return;
+    openSettingsSection(externalSettingsJump.section);
+  }, [externalSettingsJump?.nonce, externalSettingsJump?.section]);
   const [aiSquadEnabled, setAiSquadEnabled] = useState<boolean>(
     () => loadAppearancePrefs().aiSquadEnabled !== false,
   );
@@ -254,9 +260,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   );
   const [isDarkTheme, setIsDarkTheme] = useState<boolean>(
     () => resolveActiveTheme(loadAppearancePrefs()).isDark,
-  );
-  const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
-    () => loadAppearancePrefs().showFocusStateBadges,
   );
   const [petMode, setPetMode] = useState<PetDisplayMode>(
     () => loadAppearancePrefs().petMode,
@@ -348,7 +351,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     return subscribeAppearance((prefs, resolved) => {
       setAppearanceMode(prefs.mode);
       setIsDarkTheme(resolved.isDark);
-      setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
       setPetMode(prefs.petMode);
       setPetVariant(resolveActivePetVariant(prefs));
       setPetSize(prefs.petSize ?? 'md');
@@ -1128,6 +1130,26 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     !presentationDnd &&
     !reduceMotion &&
     (petActivity === 'lively' || petActivity === 'roam');
+  const [panelHeadroomPx, setPanelHeadroomPx] = useState<number>(0);
+
+  // Expand transparent Tauri window top headroom upward so the pet roams outside
+  // the panel top border with 0px height lost inside the main panel card.
+  useEffect(() => {
+    if (!isTauriEnv()) {
+      setPanelHeadroomPx(0);
+      return;
+    }
+    let cancelled = false;
+    const requested = panelEdgePatrolActive ? panelPetSizePx + 6 : 0;
+    void api.setPanelHeadroom(requested).then((applied) => {
+      if (!cancelled) {
+        setPanelHeadroomPx(applied);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [panelEdgePatrolActive, panelPetSizePx]);
 
   return (
     <div
@@ -1135,7 +1157,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         isTauriEnv() ? 'px-2 pb-2 pt-1' : 'p-1'
       }`}
       style={{
-        paddingTop: panelEdgePatrolActive ? `${panelPetSizePx + 4}px` : undefined,
+        paddingTop: isTauriEnv() && panelHeadroomPx > 0 ? `${panelHeadroomPx}px` : undefined,
       }}
     >
       <div className="relative flex-1 min-h-0 w-full overflow-visible">
@@ -1903,7 +1925,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   focusedTasks={focusedTasks}
                   locale={locale}
                   collapsed={focusStripCollapsed}
-                  showFocusStateBadges={showFocusStateBadges}
                   highlightedTaskIds={combinedHighlightedIds}
                   onToggleCollapse={() => setFocusStripCollapsed((c) => !c)}
                   onToggleFocus={(id) => void handleToggleFocusLinked(id)}
