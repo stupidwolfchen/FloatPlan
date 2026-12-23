@@ -11,7 +11,7 @@
   </p>
 
   <p>
-    <strong><a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">立即下载 v0.1.8 安装包</a></strong> ·
+    <strong><a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">立即下载 v0.2.0 安装包</a></strong> ·
     <strong><a href="https://stupidwolfchen.github.io/FloatPlan">免安装在线体验</a></strong> ·
     <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">交互架构图</a> ·
     <a href="CHANGELOG.md">更新日志</a> ·
@@ -19,15 +19,15 @@
   </p>
 
   <br />
-  <img src="docs/assets/screenshot-focus-capsule.png" alt="微澜待办 v0.1.8 贴边悬浮时间胶囊" width="460" />
-  <p><sub><strong>v0.1.8 全新悬浮时间胶囊</strong>：08:00–22:00 实时时间轴、专注进度与角落探头零文案萌宠，全屏置顶不抢焦点</sub></p>
+  <img src="docs/assets/screenshot-focus-capsule.png" alt="微澜待办 v0.2.0 贴边悬浮时间胶囊" width="460" />
+  <p><sub><strong>v0.2.0 光学悬浮时间胶囊</strong>：青瓷 / 晨雾 / 霓光三套低功耗 WebGL 光学质感、沉静底部进度轨与水彩零文案萌宠，全屏置顶不抢焦点</sub></p>
 </div>
 
 ## 为什么选择微澜待办？
 
 传统桌面待办总陷在两难里：**摊在桌面太遮挡视线，缩进托盘就彻底遗忘**。微澜待办基于 **Rust + Tauri v2 + 本地 SQLite** 构建，用一套极轻的桌面底座同时承接三类高频需求：
 
-- **反焦虑贴边悬浮（多窗口 & ADHD 友好）**：一键收成屏幕贴边半透明时间胶囊，在全屏桌面（Spaces）上安静置顶不抢焦点；v0.1.8 升级为 **统一 4 标签主面板（任务 / 日历 / 轨迹 / 设置）+ 周规划与「随时 · 待安排」灵活托盘 + 胶囊角落探头零文案萌宠**，搭配 `Alt + Space` 一句话速记（支持半开区间冲突检测与裸星期消歧）、亮屏非锁屏真实专注统计、午休免打扰（`12:00–13:30`）、离线白噪音与无水印 `3:4` / `16:9` 水彩复盘海报。
+- **反焦虑贴边悬浮（多窗口 & ADHD 友好）**：一键收成屏幕贴边半透明时间胶囊，在全屏桌面（Spaces）上安静置顶不抢焦点；v0.2.0 全新升级 **青瓷 / 晨雾 / 霓光三套语义化浅深主题与低功耗 WebGL 胶囊光学质感**，搭配沉静静态底部进度轨、**水彩绘本三萌宠（澜仔 / 团子 / 阿獭，胶囊角落零文案探头 + 速记窗栖息）**、统一 4 标签主面板、周规划与「随时 · 待安排」灵活托盘、`Alt + Space` 一句话速记、亮屏真实专注统计、午休免打扰（`12:00–13:30`）、离线白噪音，以及独立展陈暖纸锁定的无水印 `3:4` / `16:9` 微澜回声复盘海报。
 - **Microsoft To Do 2027 退场后的纯本地避风港**：微软已宣布全平台 Microsoft To Do 将于 **2027 年 6 月 30 日退役** 且个人账号不提供 Planner 替代。微澜待办所有数据 100% 存储在你的本机 SQLite 并自动保留 7 天快照——**零账号、零订阅、零云端锁死、完全离线可用**。
 - **多 AI 编程 Agent 原生悬浮监工 HUD**：同时跑多个 Claude Code、Cursor、Codex、Antigravity、WorkBuddy、QCode、Trae 或 Windsurf 会话时，开启「设置 → AI 协作小队」即可在面板与胶囊边缘实时呈现「运行中 / 等你确认 / 已完成」并一键跳回源窗口，内置 **13 工具 MCP Server（`floatplan mcp`）+ CLI + 本地 REST API** 与 7 项防刷屏独立开关。
 
@@ -37,10 +37,10 @@
 
 > 前往 **[GitHub Releases 最新版](https://github.com/stupidwolfchen/FloatPlan/releases/latest)** 下载对应平台安装包，免注册开箱即用；也可以先在 **[在线试玩页](https://stupidwolfchen.github.io/FloatPlan)** 免安装体验（与桌面端同源构建）。
 
-| 平台 | 直链安装包（v0.1.8） | 首次打开说明（开源未签名提示） |
+| 平台 | 直链安装包（v0.2.0） | 首次打开说明（开源未签名提示） |
 | --- | --- | --- |
-| **macOS**（Apple 芯片 & Intel 通用） | [`Floating.Todo_0.1.8_universal.dmg`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.8/Floating.Todo_0.1.8_universal.dmg) | 按下方 **3 步放行引导** 即可打开（开源免费暂未购买 Apple `$99/年` 公证证书） |
-| **Windows**（Win 10 / 11 x64） | [`Floating.Todo_0.1.8_x64-setup.exe`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.8/Floating.Todo_0.1.8_x64-setup.exe) / [`.msi`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.8/Floating.Todo_0.1.8_x64_en-US.msi) | 若 Windows Defender SmartScreen 弹出提示，点击 **「更多信息 → 仍要运行」** |
+| **macOS**（Apple 芯片 & Intel 通用） | [`Floating.Todo_0.2.0_universal.dmg`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.2.0/Floating.Todo_0.2.0_universal.dmg) | 按下方 **3 步放行引导** 即可打开（开源免费暂未购买 Apple `$99/年` 公证证书） |
+| **Windows**（Win 10 / 11 x64） | [`Floating.Todo_0.2.0_x64-setup.exe`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.2.0/Floating.Todo_0.2.0_x64-setup.exe) / [`.msi`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.2.0/Floating.Todo_0.2.0_x64_en-US.msi) | 若 Windows Defender SmartScreen 弹出提示，点击 **「更多信息 → 仍要运行」** |
 
 **macOS 首次打开 3 步放行引导**（二选一，10 秒搞定）：
 1. **拖入应用**：打开 `.dmg` 后，将 **Floating Todo** 拖进 **「应用程序（Applications）」** 文件夹。
@@ -52,20 +52,20 @@
 
 ---
 
-## v0.1.8 实机界面一览
+## v0.2.0 实机界面一览
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-main-panel.png" alt="微澜待办 v0.1.8 主面板任务视图" width="260" /><br />
+      <img src="docs/assets/screenshot-main-panel.png" alt="微澜待办 v0.2.0 主面板任务视图" width="260" /><br />
       <sub><strong>4 标签统一主面板</strong><br />顶部萌宠巡逻、并行专注条、子步骤进度与底部常驻智能速记 Dock</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-calendar-week.png" alt="微澜待办 v0.1.8 日历周规划与随时待安排托盘" width="260" /><br />
+      <img src="docs/assets/screenshot-calendar-week.png" alt="微澜待办 v0.2.0 日历周规划与随时待安排托盘" width="260" /><br />
       <sub><strong>周规划 &amp; 随时 · 待安排托盘</strong><br />单日/全周切换、每日容量负荷条，支持跨天拖拽排期与拖回清时间</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-trajectory.png" alt="微澜待办 v0.1.8 轨迹复盘与微澜节律" width="260" /><br />
+      <img src="docs/assets/screenshot-trajectory.png" alt="微澜待办 v0.2.0 轨迹复盘与微澜节律" width="260" /><br />
       <sub><strong>微澜回声 &amp; 水彩长卷</strong><br />亮屏真实专注统计、P0 核心完成率、7 日微澜节律与一键图文分享</sub>
     </td>
   </tr>
@@ -79,8 +79,8 @@
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-settings.png" alt="微澜待办 v0.1.8 精简设置中心" width="240" /><br />
-      <sub><strong>精简分组设置中心</strong><br />外观主题、陪伴萌宠、胶囊窗口、提醒勿扰、AI 小队与本地数据</sub>
+      <img src="docs/assets/screenshot-settings.png" alt="微澜待办 v0.2.0 精简设置中心" width="240" /><br />
+      <sub><strong>三预设双模式设置中心</strong><br />青瓷 / 晨雾 / 霓光浅深切换、水彩萌宠、胶囊窗口、提醒勿扰与 AI 小队</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/demo_01_capsule_switch.gif" alt="贴边悬浮时间胶囊与定时轻探" width="240" /><br />
@@ -154,6 +154,7 @@
 
 | 版本 | 日期 | 核心更新 |
 | --- | --- | --- |
+| **v0.2.0** | 2026-12-23 | **三预设 × 浅/深语义化设计令牌体系**（青瓷 Celadon / 晨雾 Mist / 霓光 Neon 全局统一，6 组 WCAG 对比度色板、首帧防闪烁与旧配置平滑迁移）；**低功耗 WebGL 胶囊光学质感与沉静进度轨**（三套光学着色器随主题联动、环境音 FFT 声纹呼吸、去除底部极光拖尾回归静态进度轨）；**水彩绘本三萌宠与 Rive 状态机运行时**（角落零文案探头 + `Alt + Space` 速记窗栖息）；**「微澜回声」展陈暖纸锁定**（深浅模式均输出 `#F9F7F2` 暖纸海报）及跨 WebView 零模糊一致渲染。 |
 | **v0.1.8** | 2026-12-20 | **专注胶囊与角落探头萌宠重设计**（右上角零文案动作表情状态机、贴右自动镜像、单击摸头/双击比心/长按投喂、勿扰自动躲藏、迷你日程拆分「定时日程 + 随时 · 待安排」）；**统一边框与高对比度浅/暗主题色板 + 系统托盘独立操作图标重绘**；**日历周规划升级**（单日/全周切换、每日容量负荷条、跨天拖拽改期与「随时 · 待安排」灵活托盘）；**智能录入语义加固**（半开区间 `[start, start+dur)` 冲突检测、裸星期消歧、模糊时段词剥离）；**Tauri 桌面端与 Web Demo 同源构建**及 Windows Rust 构建修复。 |
 | **v0.1.7** | 2026-12-15 | 品牌焕新为 **微澜待办 · Floating Todo**；上线 **亮屏/非锁屏真实专注统计**（自动识别 macOS/Windows 锁屏与休眠）、**定期休息午休免打扰时段**（默认 `12:00–13:30`）、**桌面萌宠（澜仔 / 团子 / 阿獭）全天 5 时段与 45m/90m 里程碑动效**、**关怀型自动探头 & AI 小队监工（7 项功能开关）**；合并「胶囊与提醒」为 4 页签精简设置，默认面板升级为 `460×680`。 |
 | **v0.1.6** | 2026-12-14 | 新增 `daily_focus_logs` 每日专注时长跨日归零、子任务全完成双向自动联动、今日面板可折叠「未来 7 天规划」、日历历史记录回看及完整月历选择器（含 `+1 月`）；彻底修复胶囊贴边锁死与拖拽回弹，优化分享复制图片与跨平台 CI 发布流水线。 |

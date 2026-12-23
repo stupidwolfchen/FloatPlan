@@ -12,7 +12,7 @@ export interface BuildInfo {
   label: string;
 }
 
-const version = typeof __FP_APP_VERSION__ === 'string' && __FP_APP_VERSION__ ? __FP_APP_VERSION__ : '0.1.7';
+const version = typeof __FP_APP_VERSION__ === 'string' && __FP_APP_VERSION__ ? __FP_APP_VERSION__ : '0.2.0';
 const commit = typeof __FP_GIT_COMMIT__ === 'string' && __FP_GIT_COMMIT__ ? __FP_GIT_COMMIT__ : 'dev';
 
 export const BUILD_INFO: BuildInfo = {
