@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   Check,
@@ -91,6 +91,44 @@ function toYmd(year: number, monthIndex: number, day: number): string {
   return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+function addYmdDays(ymd: string, delta: number): string {
+  const { year, month, day } = parseYmd(ymd);
+  const dt = new Date(year, month, day + delta);
+  return toYmd(dt.getFullYear(), dt.getMonth(), dt.getDate());
+}
+
+function buildMonthGridCells(
+  year: number,
+  month: number,
+): Array<{ dateStr: string | null; day: number | null }> {
+  const firstDay = new Date(year, month, 1);
+  const startOffset = (firstDay.getDay() + 6) % 7; // Monday = 0
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cells: Array<{ dateStr: string | null; day: number | null }> = [];
+  for (let i = 0; i < startOffset; i++) {
+    cells.push({ dateStr: null, day: null });
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push({ dateStr: toYmd(year, month, d), day: d });
+  }
+  return cells;
+}
+
+function buildWeekStripForDate(ymd: string): Array<{ dateStr: string; day: number }> {
+  const { year, month, day } = parseYmd(ymd);
+  const base = new Date(year, month, day);
+  const mondayOffset = (base.getDay() + 6) % 7;
+  const cells: Array<{ dateStr: string; day: number }> = [];
+  for (let i = 0; i < 7; i++) {
+    const dt = new Date(year, month, day - mondayOffset + i);
+    cells.push({
+      dateStr: toYmd(dt.getFullYear(), dt.getMonth(), dt.getDate()),
+      day: dt.getDate(),
+    });
+  }
+  return cells;
+}
+
 function extractLocalDate(iso: string | null): string | null {
   if (!iso) return null;
   const d = new Date(iso);
@@ -153,6 +191,32 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [flexTrayOpen, setFlexTrayOpen] = useState(false);
   const [rescheduleTaskId, setRescheduleTaskId] = useState<string | null>(null);
   const [expandedDoneDates, setExpandedDoneDates] = useState<Set<string>>(() => new Set());
+  const [inspectedCompletedId, setInspectedCompletedId] = useState<string | null>(null);
+  const [monthCollapsed, setMonthCollapsed] = useState(false);
+  const [rescheduleCalMonth, setRescheduleCalMonth] = useState<{ year: number; month: number }>(() => ({
+    year: todayParts.year,
+    month: todayParts.month,
+  }));
+  const [dragNavEdge, setDragNavEdge] = useState<
+    'prev-week' | 'next-week' | 'prev-month' | 'next-month' | null
+  >(null);
+  const dragNavTimerRef = useRef<number | null>(null);
+
+  const clearDragNavTimer = () => {
+    if (dragNavTimerRef.current !== null) {
+      window.clearTimeout(dragNavTimerRef.current);
+      dragNavTimerRef.current = null;
+    }
+    setDragNavEdge(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (dragNavTimerRef.current !== null) {
+        window.clearTimeout(dragNavTimerRef.current);
+      }
+    };
+  }, []);
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'warn' } | null>(null);
 
   useEffect(() => {
@@ -268,6 +332,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setDragTaskId(null);
     setDropDate(null);
     setDropToFlex(false);
+    clearDragNavTimer();
     if (!taskId) return;
     const task = tasks.find((t) => t.id === taskId);
     if (!task) return;
@@ -452,6 +517,70 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setViewMonth(d.getMonth());
   };
 
+  const handleDragOverNavEdge = (
+    e: React.DragEvent,
+    edge: 'prev-week' | 'next-week' | 'prev-month' | 'next-month',
+  ) => {
+    if (!dragTaskId) return;
+    e.preventDefault();
+    if (dragNavEdge === edge && dragNavTimerRef.current !== null) return;
+    clearDragNavTimer();
+    setDragNavEdge(edge);
+    dragNavTimerRef.current = window.setTimeout(() => {
+      dragNavTimerRef.current = null;
+      if (edge === 'prev-week') setWeekOffset((w) => w - 1);
+      else if (edge === 'next-week') setWeekOffset((w) => w + 1);
+      else if (edge === 'prev-month') {
+        setViewMonth((m) => {
+          if (m === 0) {
+            setViewYear((y) => y - 1);
+            return 11;
+          }
+          return m - 1;
+        });
+      } else if (edge === 'next-month') {
+        setViewMonth((m) => {
+          if (m === 11) {
+            setViewYear((y) => y + 1);
+            return 0;
+          }
+          return m + 1;
+        });
+      }
+      setDragNavEdge(null);
+    }, 480);
+  };
+
+  const openRescheduleDrawer = (task: Task, colDateStr: string) => {
+    setRescheduleTaskId((prev) => {
+      if (prev === task.id) return null;
+      const anchor = colDateStr >= logicalToday ? colDateStr : logicalToday;
+      const parts = parseYmd(anchor);
+      setRescheduleCalMonth({ year: parts.year, month: parts.month });
+      return task.id;
+    });
+  };
+
+  const rescheduleMiniCells = useMemo(
+    () => buildMonthGridCells(rescheduleCalMonth.year, rescheduleCalMonth.month),
+    [rescheduleCalMonth.year, rescheduleCalMonth.month],
+  );
+
+  const canShiftReschedulePrevMonth =
+    rescheduleCalMonth.year > todayParts.year ||
+    (rescheduleCalMonth.year === todayParts.year && rescheduleCalMonth.month > todayParts.month);
+
+  const shiftRescheduleMonth = (delta: number) => {
+    const d = new Date(rescheduleCalMonth.year, rescheduleCalMonth.month + delta, 1);
+    const nextY = d.getFullYear();
+    const nextM = d.getMonth();
+    if (nextY < todayParts.year || (nextY === todayParts.year && nextM < todayParts.month)) return;
+    setRescheduleCalMonth({ year: nextY, month: nextM });
+  };
+
+  const compactMonthWeekCells = useMemo(() => buildWeekStripForDate(selectedDate), [selectedDate]);
+  const isMonthCompact = monthCollapsed && !dragTaskId;
+
   const handleJumpToday = () => {
     setWeekOffset(0);
     setWeekOverview(false);
@@ -558,6 +687,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     const durationText =
       task.actualSec > 0 ? formatFocusedDuration(task.actualSec, locale) : null;
 
+    const isCompletedExpanded = isCompleted && inspectedCompletedId === task.id;
+    const completedTimeStr =
+      isCompleted && task.completedAt && !Number.isNaN(Date.parse(task.completedAt))
+        ? new Date(task.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : null;
+
     const handleRestore = () => {
       if (isAbandoned && onRestoreTask) {
         onRestoreTask(task);
@@ -579,9 +714,32 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           setDragTaskId(null);
           setDropDate(null);
           setDropToFlex(false);
+          clearDragNavTimer();
         }}
+        onClick={
+          isCompleted
+            ? () => setInspectedCompletedId((prev) => (prev === task.id ? null : task.id))
+            : undefined
+        }
+        role={isCompleted ? 'button' : undefined}
+        tabIndex={isCompleted ? 0 : undefined}
+        aria-expanded={isCompleted ? isCompletedExpanded : undefined}
+        onKeyDown={
+          isCompleted
+            ? (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setInspectedCompletedId((prev) => (prev === task.id ? null : task.id));
+                }
+              }
+            : undefined
+        }
         className={`group relative fp-bento-card rounded-xl px-2.5 py-2 text-xs transition-all ${
-          isInteractive ? 'cursor-grab active:cursor-grabbing' : ''
+          isInteractive
+            ? 'cursor-grab active:cursor-grabbing'
+            : isCompleted
+              ? 'cursor-pointer hover:border-[var(--fp-border-strong)]'
+              : ''
         } ${isDragging ? 'opacity-45 ring-2 ring-[var(--fp-accent)]' : ''}`}
       >
         <div className="flex items-start gap-2 min-w-0">
@@ -596,6 +754,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             >
               ×
             </span>
+          ) : isCompleted ? (
+            <span
+              className="mt-0.5 w-4 h-4 rounded-full border shrink-0 flex items-center justify-center"
+              style={{
+                borderColor: 'var(--fp-emerald)',
+                backgroundColor: 'var(--fp-emerald-soft)',
+              }}
+              title={isZh ? '已完成（仅查看）' : 'Completed (read-only)'}
+              aria-hidden="true"
+            >
+              <Check className="w-2.5 h-2.5" style={{ color: 'var(--fp-emerald)' }} />
+            </span>
           ) : (
             <button
               type="button"
@@ -605,19 +775,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               }}
               className="fp-hit-target mt-0.5 w-4 h-4 rounded-full border shrink-0 flex items-center justify-center transition-colors hover:border-[var(--fp-emerald)]"
               style={{
-                borderColor: isCompleted ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
-                backgroundColor: isCompleted ? 'var(--fp-emerald-soft)' : 'transparent',
+                borderColor: 'var(--fp-border-strong)',
+                backgroundColor: 'transparent',
               }}
               title={isZh ? '切换完成状态' : 'Toggle complete'}
               aria-label={isZh ? `完成：${task.title}` : `Complete: ${task.title}`}
-            >
-              {isCompleted && (
-                <Check className="w-2.5 h-2.5" style={{ color: 'var(--fp-emerald)' }} />
-              )}
-            </button>
+            />
           )}
 
-          <div className={`min-w-0 flex-1 space-y-1 ${task.isFocused && isInteractive ? 'pr-7' : ''}`}>
+          <div className={`min-w-0 flex-1 space-y-1 ${isInteractive && colDateStr < logicalToday && !isPopoverOpen ? 'pr-12' : task.isFocused && isInteractive ? 'pr-7' : ''}`}>
             <div className="flex items-start gap-1.5 min-w-0">
               <span
                 className={`shrink-0 mt-[1px] rounded border px-1 py-0.5 text-[9.5px] font-mono font-semibold leading-none ${PRIORITY_BADGE[task.priority]}`}
@@ -686,7 +852,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   {durationText}
                 </span>
               )}
-              {task.subtasks.length > 0 && isInteractive && (
+              {isCompleted && completedTimeStr && (
+                <span className="inline-flex items-center gap-0.5 tabular-nums">
+                  <Clock className="w-2.5 h-2.5 shrink-0 opacity-75" />
+                  {isZh ? `${completedTimeStr} 完成` : `Done ${completedTimeStr}`}
+                </span>
+              )}
+              {task.subtasks.length > 0 && (isInteractive || isCompleted) && (
                 <span className="inline-flex items-center gap-0.5 tabular-nums">
                   <ListChecks className="w-2.5 h-2.5 shrink-0 opacity-75" />
                   {subtasksDone}/{task.subtasks.length}
@@ -726,8 +898,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </div>
           </div>
 
-          {/* Completed / Abandoned restore button (hover-revealed) */}
-          {!isInteractive && (
+          {/* Abandoned tasks keep hover restore; completed tasks are strictly read-only with expandable details */}
+          {isAbandoned && (
             <button
               type="button"
               onClick={handleRestore}
@@ -742,10 +914,88 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               <span>{isZh ? '恢复' : 'Restore'}</span>
             </button>
           )}
+          {isCompleted && (
+            <span
+              className="shrink-0 mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-md opacity-55 group-hover:opacity-100 transition-opacity"
+              style={{ color: 'var(--fp-text-3)' }}
+              aria-hidden="true"
+            >
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${isCompletedExpanded ? 'rotate-180' : ''}`}
+              />
+            </span>
+          )}
         </div>
 
+        {/* Read-only details drawer for completed tasks */}
+        {isCompletedExpanded && (
+          <div
+            className="mt-2 pt-2 pl-6 space-y-1.5 text-[11px]"
+            style={{ borderTop: '1px solid var(--fp-border)', color: 'var(--fp-text-2)' }}
+          >
+            {task.notes && task.notes.trim().length > 0 && (
+              <p className="whitespace-pre-wrap break-words leading-relaxed" style={{ color: 'var(--fp-text-2)' }}>
+                {task.notes}
+              </p>
+            )}
+            {task.subtasks.length > 0 && (
+              <div className="space-y-1">
+                {task.subtasks.map((st) => (
+                  <div key={st.id} className="flex items-start gap-1.5 text-[10.5px]">
+                    <span
+                      className="mt-[2px] w-3 h-3 rounded-full border shrink-0 flex items-center justify-center"
+                      style={{
+                        borderColor: st.completed ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
+                        backgroundColor: st.completed ? 'var(--fp-emerald-soft)' : 'transparent',
+                      }}
+                    >
+                      {st.completed && <Check className="w-2 h-2" style={{ color: 'var(--fp-emerald)' }} />}
+                    </span>
+                    <span
+                      className={`break-words ${st.completed ? 'line-through opacity-65' : ''}`}
+                      style={{ color: 'var(--fp-text-2)' }}
+                    >
+                      {st.title}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {(!task.notes || task.notes.trim().length === 0) && task.subtasks.length === 0 && (
+              <div className="text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
+                {isZh
+                  ? `已完成归档（仅查看）${durationText ? ` · 累计专注 ${durationText}` : ''}`
+                  : `Completed archive (read-only)${durationText ? ` · Focused ${durationText}` : ''}`}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Subtle always-visible reschedule pill for past-date unfinished tasks */}
+        {isInteractive && colDateStr < logicalToday && !isPopoverOpen && (
+          <div className="absolute right-2 top-1.5 group-hover:opacity-0 group-focus-within:opacity-0 transition-opacity">
+            <button
+              type="button"
+              data-reschedule-popover
+              onClick={(e) => {
+                e.stopPropagation();
+                openRescheduleDrawer(task, colDateStr);
+              }}
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+              style={{
+                backgroundColor: 'var(--fp-accent-soft)',
+                color: 'var(--fp-accent)',
+              }}
+              title={isZh ? '挪到未来日期' : 'Move to a future date'}
+            >
+              <CalendarDays className="w-2.5 h-2.5" />
+              <span>{isZh ? '挪期' : 'Move'}</span>
+            </button>
+          </div>
+        )}
+
         {/* Always-visible running focus glyph when active (compact indicator) */}
-        {isInteractive && task.isFocused && !isPopoverOpen && (
+        {isInteractive && task.isFocused && colDateStr >= logicalToday && !isPopoverOpen && (
           <div className="absolute right-2 top-2 group-hover:opacity-0 group-focus-within:opacity-0 transition-opacity pointer-events-none">
             <span
               className="inline-flex items-center justify-center w-6 h-6 rounded-lg"
@@ -777,7 +1027,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               data-reschedule-popover
               onClick={(e) => {
                 e.stopPropagation();
-                setRescheduleTaskId((prev) => (prev === task.id ? null : task.id));
+                openRescheduleDrawer(task, colDateStr);
               }}
               className="fp-hit-target inline-flex items-center justify-center w-6 h-6 rounded-md transition-colors hover:bg-[var(--fp-accent-soft)]"
               style={{
@@ -845,60 +1095,134 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
         )}
 
-        {/* Inline Quick Reschedule Strip (works in both Week & Month views) */}
+        {/* Inline Built-in Mini Calendar Reschedule Drawer (Week & Month views) */}
         {isPopoverOpen && (
           <div
             data-reschedule-popover
             onClick={(e) => e.stopPropagation()}
-            className="mt-2 pt-2 border-t flex flex-wrap items-center gap-1"
+            className="mt-2 pt-2 border-t space-y-2"
             style={{ borderColor: 'var(--fp-border)' }}
           >
-            <span className="text-[10.5px] mr-0.5" style={{ color: 'var(--fp-text-3)' }}>
-              {isZh ? '移至' : 'Move:'}
-            </span>
-            {rescheduleWeekModel.days.map((d) => {
-              const isCurrent = d.dateStr === colDateStr;
-              return (
+            {/* Quick Target Pills */}
+            <div className="flex flex-wrap items-center gap-1">
+              {[
+                { label: isZh ? '今天' : 'Today', dateStr: logicalToday },
+                { label: isZh ? '明天' : 'Tomorrow', dateStr: addYmdDays(logicalToday, 1) },
+                { label: isZh ? '后天' : '+2d', dateStr: addYmdDays(logicalToday, 2) },
+                { label: isZh ? '下周一' : 'Next Mon', dateStr: rescheduleWeekModel.nextMondayDateStr },
+              ].map((opt) => {
+                const isSame = opt.dateStr === colDateStr && (Boolean(task.startAt) || Boolean(task.dueAt));
+                return (
+                  <button
+                    key={`qmv-${task.id}-${opt.dateStr}`}
+                    type="button"
+                    disabled={isSame}
+                    onClick={() => void handleMoveTaskToDate(task, opt.dateStr)}
+                    className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium border transition-colors hover:bg-[var(--fp-accent-soft)] disabled:opacity-40"
+                    style={{
+                      backgroundColor: isSame ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+                      borderColor: isSame ? 'var(--fp-accent-border)' : 'var(--fp-border)',
+                      color: isSame ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => void handleClearTaskTime(task)}
+                className="ml-auto rounded-md px-1.5 py-0.5 text-[10.5px] font-medium border hover:bg-[var(--fp-card-hover)] transition-colors"
+                style={{
+                  backgroundColor: 'var(--fp-card-subtle)',
+                  borderColor: 'var(--fp-border)',
+                  color: 'var(--fp-text-3)',
+                }}
+              >
+                {isZh ? '移入随时' : 'Anytime'}
+              </button>
+            </div>
+
+            {/* Built-in Mini Month Grid */}
+            <div
+              className="rounded-xl p-2 space-y-1"
+              style={{
+                backgroundColor: 'var(--fp-card-subtle)',
+                border: '1px solid var(--fp-border)',
+              }}
+            >
+              <div className="flex items-center justify-between px-0.5">
                 <button
-                  key={`mv-${task.id}-${d.dateStr}`}
                   type="button"
-                  disabled={isCurrent || d.isPast}
-                  onClick={() => void handleMoveTaskToDate(task, d.dateStr)}
-                  className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium border transition-colors disabled:opacity-35"
-                  style={{
-                    backgroundColor: isCurrent ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
-                    borderColor: isCurrent ? 'var(--fp-accent-border)' : 'var(--fp-border)',
-                    color: isCurrent ? 'var(--fp-accent)' : 'var(--fp-text-2)',
-                  }}
+                  disabled={!canShiftReschedulePrevMonth}
+                  onClick={() => shiftRescheduleMonth(-1)}
+                  className="p-0.5 rounded hover:bg-[var(--fp-card)] transition-colors disabled:opacity-30"
+                  style={{ color: 'var(--fp-text-2)' }}
+                  aria-label={isZh ? '上个月' : 'Previous month'}
                 >
-                  {d.weekdayShort}
+                  <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => void handleMoveTaskToDate(task, rescheduleWeekModel.nextMondayDateStr)}
-              className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium border hover:bg-[var(--fp-card-hover)] transition-colors"
-              style={{
-                backgroundColor: 'var(--fp-card-subtle)',
-                borderColor: 'var(--fp-border)',
-                color: 'var(--fp-text-2)',
-              }}
-            >
-              {isZh ? '下周一' : 'Next Mon'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleClearTaskTime(task)}
-              className="ml-auto rounded-md px-1.5 py-0.5 text-[10.5px] font-medium border hover:bg-[var(--fp-card-hover)] transition-colors"
-              style={{
-                backgroundColor: 'var(--fp-card-subtle)',
-                borderColor: 'var(--fp-border)',
-                color: 'var(--fp-text-2)',
-              }}
-            >
-              {isZh ? '移入随时' : 'Unschedule'}
-            </button>
+                <span className="text-[11px] font-semibold font-mono" style={{ color: 'var(--fp-text)' }}>
+                  {isZh
+                    ? `${rescheduleCalMonth.year}年${rescheduleCalMonth.month + 1}月`
+                    : `${rescheduleCalMonth.year}-${String(rescheduleCalMonth.month + 1).padStart(2, '0')}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => shiftRescheduleMonth(1)}
+                  className="p-0.5 rounded hover:bg-[var(--fp-card)] transition-colors"
+                  style={{ color: 'var(--fp-text-2)' }}
+                  aria-label={isZh ? '下个月' : 'Next month'}
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-7 gap-0.5 text-center">
+                {(isZh ? WEEKDAYS_ZH : WEEKDAYS_EN).map((w, idx) => (
+                  <span
+                    key={`mini-wd-${idx}`}
+                    className="text-[9.5px] font-medium"
+                    style={{ color: 'var(--fp-text-3)' }}
+                  >
+                    {w}
+                  </span>
+                ))}
+              </div>
+              <div className="grid grid-cols-7 gap-0.5">
+                {rescheduleMiniCells.map((mc, idx) => {
+                  if (!mc.dateStr || !mc.day) {
+                    return <div key={`mini-empty-${idx}`} className="h-6" />;
+                  }
+                  const isPastCell = mc.dateStr < logicalToday;
+                  const isTodayCell = mc.dateStr === logicalToday;
+                  const isCurrentTaskDate = mc.dateStr === colDateStr;
+                  return (
+                    <button
+                      key={`mini-day-${mc.dateStr}`}
+                      type="button"
+                      disabled={isPastCell}
+                      onClick={() => void handleMoveTaskToDate(task, mc.dateStr!)}
+                      className="h-6 rounded-md text-[10.5px] font-mono tabular-nums transition-colors hover:bg-[var(--fp-accent-soft)] disabled:opacity-30 disabled:hover:bg-transparent"
+                      style={{
+                        backgroundColor: isCurrentTaskDate
+                          ? 'var(--fp-accent)'
+                          : isTodayCell
+                            ? 'var(--fp-accent-soft)'
+                            : undefined,
+                        color: isCurrentTaskDate
+                          ? 'var(--fp-on-accent)'
+                          : isTodayCell
+                            ? 'var(--fp-accent)'
+                            : 'var(--fp-text)',
+                        fontWeight: isCurrentTaskDate || isTodayCell ? 600 : 400,
+                      }}
+                    >
+                      {mc.day}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -1023,15 +1347,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             {col.pendingTasks.map((tk) => renderUnifiedTaskCard(tk, col.dateStr, 'start'))}
           </div>
         ) : (
-          col.projectedTasks.length === 0 && (
+          col.projectedTasks.length === 0 &&
+          col.completedTasks.length === 0 && (
             <div
               className="rounded-xl border border-dashed px-3 py-3 text-center text-[11px]"
               style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-3)' }}
             >
               {col.isPast
                 ? isZh
-                  ? '当日无待办事项'
-                  : 'No pending tasks'
+                  ? '当日暂无任务记录'
+                  : 'No records on this day'
                 : isZh
                   ? '空档日 · 在底部直接记下任务，或从「随时」排入'
                   : 'Open day · capture below or schedule from Anytime'}
@@ -1045,30 +1370,55 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
         )}
 
-        {col.completedTasks.length > 0 && (
-          <div className="pt-0.5">
-            <button
-              type="button"
-              onClick={() => toggleExpandedDone(col.dateStr)}
-              className="inline-flex items-center gap-1 text-[11px] hover:opacity-80 transition-opacity"
-              style={{ color: 'var(--fp-text-3)' }}
-            >
-              <ChevronDown
-                className={`w-3 h-3 transition-transform ${isDoneExpanded ? 'rotate-180' : ''}`}
-              />
-              <span>
-                {isZh
-                  ? `已完成 ${col.completedTasks.length} 项`
-                  : `${col.completedTasks.length} completed`}
-              </span>
-            </button>
-            {isDoneExpanded && (
-              <div className="mt-1 space-y-1">
+        {col.completedTasks.length > 0 &&
+          (isOverviewMode ? (
+            <div className="pt-0.5">
+              <button
+                type="button"
+                onClick={() => toggleExpandedDone(col.dateStr)}
+                className="inline-flex items-center gap-1 text-[11px] hover:opacity-80 transition-opacity"
+                style={{ color: 'var(--fp-text-3)' }}
+              >
+                <ChevronDown
+                  className={`w-3 h-3 transition-transform ${isDoneExpanded ? 'rotate-180' : ''}`}
+                />
+                <span>
+                  {isZh
+                    ? `已完成 ${col.completedTasks.length} 项`
+                    : `${col.completedTasks.length} completed`}
+                </span>
+              </button>
+              {isDoneExpanded && (
+                <div className="mt-1 space-y-1">
+                  {col.completedTasks.map((tk) => renderUnifiedTaskCard(tk, col.dateStr, 'completed'))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="pt-1 space-y-1.5">
+              <div className="flex items-center justify-between px-0.5">
+                <span
+                  className="inline-flex items-center gap-1.5 text-[11px] font-medium"
+                  style={{ color: 'var(--fp-text-2)' }}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full"
+                    style={{ backgroundColor: 'var(--fp-emerald)' }}
+                  />
+                  {isZh ? '已完成' : 'Completed'}
+                </span>
+                <span
+                  className="text-[10.5px] font-mono tabular-nums"
+                  style={{ color: 'var(--fp-text-3)' }}
+                >
+                  {col.completedTasks.length}
+                </span>
+              </div>
+              <div className="space-y-1.5">
                 {col.completedTasks.map((tk) => renderUnifiedTaskCard(tk, col.dateStr, 'completed'))}
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          ))}
       </section>
     );
   };
@@ -1150,8 +1500,17 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setWeekOffset((w) => w - 1)}
+                  onDragOver={(e) => handleDragOverNavEdge(e, 'prev-week')}
+                  onDragLeave={clearDragNavTimer}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    clearDragNavTimer();
+                  }}
                   className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors shrink-0"
-                  style={{ color: 'var(--fp-text-2)' }}
+                  style={{
+                    color: dragNavEdge === 'prev-week' ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                    backgroundColor: dragNavEdge === 'prev-week' ? 'var(--fp-accent-soft)' : undefined,
+                  }}
                   aria-label={isZh ? '上一周' : 'Previous week'}
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
@@ -1173,8 +1532,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setWeekOffset((w) => w + 1)}
+                  onDragOver={(e) => handleDragOverNavEdge(e, 'next-week')}
+                  onDragLeave={clearDragNavTimer}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    clearDragNavTimer();
+                  }}
                   className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors shrink-0"
-                  style={{ color: 'var(--fp-text-2)' }}
+                  style={{
+                    color: dragNavEdge === 'next-week' ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                    backgroundColor: dragNavEdge === 'next-week' ? 'var(--fp-accent-soft)' : undefined,
+                  }}
+                  title={dragTaskId ? (isZh ? '悬停翻到下一周' : 'Hover to jump to next week') : undefined}
                   aria-label={isZh ? '下一周' : 'Next week'}
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -1241,7 +1610,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           : isSelected
                             ? 'var(--fp-accent-border)'
                             : undefined,
-                      opacity: col.isPast && !isSelected && !col.isToday ? 0.65 : 1,
+                      opacity: dragTaskId && col.isPast ? 0.35 : col.isPast && !isSelected && !col.isToday ? 0.65 : 1,
                     }}
                     title={`${col.weekdayLabel} ${col.mmdd} · ${col.pendingTasks.length} ${isZh ? '待办' : 'pending'} (${formatHoursCompact(col.pendingMin)})`}
                   >
@@ -1318,14 +1687,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </div>
           </>
         ) : (
-          <>
+          <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1 min-w-0">
                 <button
                   type="button"
                   onClick={() => shiftMonth(-1)}
+                  onDragOver={(e) => handleDragOverNavEdge(e, 'prev-month')}
+                  onDragLeave={clearDragNavTimer}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    clearDragNavTimer();
+                  }}
                   className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors shrink-0"
-                  style={{ color: 'var(--fp-text-2)' }}
+                  style={{
+                    color: dragNavEdge === 'prev-month' ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                    backgroundColor: dragNavEdge === 'prev-month' ? 'var(--fp-accent-soft)' : undefined,
+                  }}
                   aria-label="Previous month"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
@@ -1336,8 +1714,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 <button
                   type="button"
                   onClick={() => shiftMonth(1)}
+                  onDragOver={(e) => handleDragOverNavEdge(e, 'next-month')}
+                  onDragLeave={clearDragNavTimer}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    clearDragNavTimer();
+                  }}
                   className="fp-hit-target p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors shrink-0"
-                  style={{ color: 'var(--fp-text-2)' }}
+                  style={{
+                    color: dragNavEdge === 'next-month' ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                    backgroundColor: dragNavEdge === 'next-month' ? 'var(--fp-accent-soft)' : undefined,
+                  }}
+                  title={dragTaskId ? (isZh ? '悬停翻到下个月' : 'Hover to jump to next month') : undefined}
                   aria-label="Next month"
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -1365,7 +1753,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               {(isZh ? WEEKDAYS_ZH : WEEKDAYS_EN).map((w, i) => (
                 <div
                   key={`${w}-${i}`}
-                  className="text-[10px] font-medium py-0.5"
+                  className="text-[9.5px] font-medium py-0.5 leading-none"
                   style={{ color: i >= 5 ? 'var(--fp-text-3)' : 'var(--fp-text-2)' }}
                 >
                   {w}
@@ -1374,9 +1762,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </div>
 
             <div className="grid grid-cols-7 gap-0.5">
-              {calendarCells.map((cell, idx) => {
+              {(isMonthCompact
+                ? compactMonthWeekCells.map((c) => ({ dateStr: c.dateStr as string | null, day: c.day as number | null }))
+                : calendarCells
+              ).map((cell, idx) => {
                 if (!cell.dateStr || !cell.day) {
-                  return <div key={`empty-${idx}`} className="h-8" />;
+                  return <div key={`empty-${idx}`} className="h-[26px]" />;
                 }
                 const bucket = dateIndex.get(cell.dateStr);
                 const hasPlanned =
@@ -1398,7 +1789,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   <button
                     key={cell.dateStr}
                     type="button"
-                    onClick={() => setSelectedDate(cell.dateStr!)}
+                    onClick={() => selectDateAndSyncMonth(cell.dateStr!)}
                     onDragOver={(e) => {
                       if (!dragTaskId) return;
                       e.preventDefault();
@@ -1411,7 +1802,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       e.preventDefault();
                       void handleDropToDate(cell.dateStr!);
                     }}
-                    className={`h-8 rounded-lg flex flex-col items-center justify-center relative transition-colors text-[11.5px] tabular-nums ${
+                    className={`h-[26px] rounded-md flex flex-col items-center justify-center relative transition-colors text-[11px] tabular-nums ${
                       isDropTarget || isPastDrop
                         ? 'border border-dashed'
                         : isSelected
@@ -1439,12 +1830,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           ? 'var(--fp-accent)'
                           : 'var(--fp-text)',
                       fontWeight: isSelected || isToday ? 600 : 400,
-                      opacity: isPastCell && !isSelected && !isToday ? 0.68 : 1,
+                      opacity: dragTaskId && isPastCell ? 0.35 : isPastCell && !isSelected && !isToday ? 0.68 : 1,
                     }}
                   >
                     <span className="leading-none">{cell.day}</span>
                     {(hasPlanned || hasDue || hasCompleted) && (
-                      <span className="flex items-center gap-0.5 mt-1">
+                      <span className="flex items-center gap-0.5 mt-0.5">
                         {hasPlanned && (
                           <span
                             className="w-1 h-1 rounded-full"
@@ -1476,29 +1867,27 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               })}
             </div>
 
-            {/* Minimal Selected-Day Summary Line (replaces noisy 4-color text legend) */}
-            <div
-              className="pt-1.5 flex items-center justify-between text-[10.5px]"
+            {/* Compact Collapse / Expand Month Handle (M1) */}
+            <button
+              type="button"
+              onClick={() => setMonthCollapsed((v) => !v)}
+              className="w-full pt-1 flex items-center justify-center gap-1 text-[10px] font-medium transition-opacity hover:opacity-85"
               style={{ borderTop: '1px solid var(--fp-border)', color: 'var(--fp-text-3)' }}
             >
-              <span className="font-medium" style={{ color: 'var(--fp-text-2)' }}>
-                {formatSelectedDateCaption(selectedDate, isZh)}
-              </span>
-              <span className="font-mono tabular-nums">
-                {isPastDate
+              <ChevronDown
+                className={`w-3 h-3 transition-transform ${isMonthCompact ? '' : 'rotate-180'}`}
+              />
+              <span>
+                {isMonthCompact
                   ? isZh
-                    ? `已完成 ${selectedBucket.completed.length} 项`
-                    : `${selectedBucket.completed.length} done`
-                  : monthSelectedTotalActive > 0
-                    ? isZh
-                      ? `${monthSelectedTotalActive} 项安排`
-                      : `${monthSelectedTotalActive} scheduled`
-                    : isZh
-                      ? '空档日'
-                      : 'Open day'}
+                    ? '展开月历'
+                    : 'Expand month'
+                  : isZh
+                    ? '收起月历'
+                    : 'Compact to week'}
               </span>
-            </div>
-          </>
+            </button>
+          </div>
         )}
       </div>
 
@@ -1533,7 +1922,27 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           ) : (
             renderWeekDaySection(selectedDayCol, false)
           )
-        ) : monthSelectedEmpty ? (
+        ) : (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between px-0.5 text-[11px]">
+              <span className="font-semibold" style={{ color: 'var(--fp-text)' }}>
+                {formatSelectedDateCaption(selectedDate, isZh)}
+              </span>
+              <span className="font-mono text-[10.5px] tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                {isPastDate
+                  ? isZh
+                    ? `已完成 ${selectedBucket.completed.length} 项${pastUnfinishedAndAbandoned.length > 0 ? ` · 未完 ${pastUnfinishedAndAbandoned.length}` : ''}`
+                    : `${selectedBucket.completed.length} done`
+                  : monthSelectedTotalActive > 0
+                    ? isZh
+                      ? `${monthSelectedTotalActive} 项安排`
+                      : `${monthSelectedTotalActive} scheduled`
+                    : isZh
+                      ? '空档日'
+                      : 'Open day'}
+              </span>
+            </div>
+            {monthSelectedEmpty ? (
           <div
             className="rounded-xl border border-dashed px-3 py-4 text-center text-[11px]"
             style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-3)' }}
@@ -1660,6 +2069,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               </section>
             )}
           </>
+        )}
+          </div>
         )}
       </div>
 
