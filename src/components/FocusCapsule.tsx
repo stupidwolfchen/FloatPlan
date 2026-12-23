@@ -3389,7 +3389,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         soundReactive={capsuleSoundReactive}
         sampleSoundSignal={sampleAmbientVisual}
       />
-      <span className="fp-capsule-prism-sweep" aria-hidden="true" />
       <div
         ref={pillContentRef}
         key={primaryTask.id}

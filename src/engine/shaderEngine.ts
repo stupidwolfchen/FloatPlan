@@ -357,12 +357,12 @@ export const CAPSULE_FRAG = `
     }
 
     // 4. Interactive cursor specular sheen & cursor-tracked SDF Fresnel bevel highlight
-    float hoverBoost = 0.72 + 0.46 * uHover;
+    float hoverBoost = 0.86 + 0.16 * uHover;
     float dMouse = length((uv - uMouse) * vec2(2.7, 1.0));
     if (uIsLight > 0.5) {
-      col = mix(col, mix(vec3(1.0), uRimTint, 0.20), exp(-dMouse * 4.0) * 0.34 * hoverBoost);
+      col = mix(col, mix(vec3(1.0), uRimTint, 0.20), exp(-dMouse * 4.0) * 0.24 * hoverBoost);
     } else {
-      col += mix(uRimTint, mix(vec3(0.85, 0.98, 1.0), uAccent, 0.35), 0.32) * exp(-dMouse * 4.1) * 0.26 * hoverBoost;
+      col += mix(uRimTint, mix(vec3(0.85, 0.98, 1.0), uAccent, 0.35), 0.32) * exp(-dMouse * 4.1) * 0.20 * hoverBoost;
     }
 
     vec2 lightDir = normalize(vec2(uMouse.x - 0.5, (uMouse.y - 0.5) * 1.8) + vec2(0.0, 0.65));
@@ -374,9 +374,9 @@ export const CAPSULE_FRAG = `
       0.86 + 0.14 * sin(uv.x * 7.5 + t * 1.05 + 4.0)
     );
     if (uIsLight > 0.5) {
-      col = mix(col, mix(vec3(1.0), prism * uRimTint + 0.35, 0.42), bevelRim * 0.34);
+      col = mix(col, mix(vec3(1.0), prism * uRimTint + 0.35, 0.42), bevelRim * 0.28);
     } else {
-      col += mix(uRimTint, prism, 0.40) * bevelRim * 0.36;
+      col += mix(uRimTint, prism, 0.40) * bevelRim * 0.30;
     }
 
     // 5. Progressive Anti-Anxiety Flow Aura (uFlowTier: 25m/45m/90m)

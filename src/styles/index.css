@@ -2411,7 +2411,6 @@ input:focus-visible {
 .fp-capsule-liquid.glass-capsule-hovered,
 :root[data-runtime='tauri'] .glass-capsule.fp-capsule-liquid:hover,
 :root[data-runtime='tauri'] .glass-capsule.fp-capsule-liquid.glass-capsule-hovered {
-  transform: translateY(-1px);
   border-color: color-mix(in srgb, var(--fp-accent) 42%, rgba(255, 255, 255, 0.20));
   box-shadow:
     0 14px 30px -10px rgba(0, 0, 0, 0.62),
@@ -2752,50 +2751,9 @@ input:focus-visible {
   -webkit-backdrop-filter: none !important;
 }
 
-/* === Gem-Liquid Capsule Prismatic Sweep & Elevated Hover Glow === */
+/* === Gem-Liquid Capsule Overflow Containment (sweep removed to avoid hover flash) === */
 .fp-capsule-liquid {
   overflow: hidden;
-}
-.fp-capsule-prism-sweep {
-  pointer-events: none;
-  position: absolute;
-  top: -35%;
-  left: -65%;
-  width: 46%;
-  height: 170%;
-  background: linear-gradient(
-    108deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.03) 30%,
-    color-mix(in srgb, var(--fp-accent) 18%, transparent) 48%,
-    rgba(255, 255, 255, 0.22) 52%,
-    color-mix(in srgb, var(--fp-accent) 12%, transparent) 58%,
-    transparent 78%
-  );
-  transform: translateX(0) skewX(-18deg);
-  opacity: 0;
-  z-index: 3;
-}
-.fp-capsule-liquid:hover > .fp-capsule-prism-sweep,
-.fp-capsule-liquid.glass-capsule-hovered > .fp-capsule-prism-sweep {
-  animation: fp-prism-sweep 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-@keyframes fp-prism-sweep {
-  0% { transform: translateX(0%) skewX(-18deg); opacity: 0; }
-  18% { opacity: 1; }
-  82% { opacity: 0.85; }
-  100% { transform: translateX(460%) skewX(-18deg); opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .fp-capsule-prism-sweep {
-    animation: none !important;
-    display: none;
-  }
-}
-:root[data-reduce-motion='true'] .fp-capsule-prism-sweep,
-:root[data-reduced-effects='true'] .fp-capsule-prism-sweep {
-  animation: none !important;
-  display: none;
 }
 
 
