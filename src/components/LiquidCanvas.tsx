@@ -40,6 +40,8 @@ interface LiquidCapsuleCanvasProps {
   aiVisualMode?: CapsuleAiVisualMode;
   soundReactive?: boolean;
   sampleSoundSignal?: () => SoundVisualSignal;
+  /** Optional canvas surface opacity (0.2..1), defaults to 0.94 so live preview reflects capsuleOpacity. */
+  surfaceOpacity?: number;
   className?: string;
 }
 
@@ -65,6 +67,7 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
   aiVisualMode,
   soundReactive = true,
   sampleSoundSignal,
+  surfaceOpacity = 0.94,
   className = '',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -135,7 +138,6 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
       setWebglReady(false);
       return;
     }
-    setWebglReady(true);
 
     // Frame-local damped optical state (zero React setState / zero allocations)
     const initAccent = resolvePriorityAccentRgb(propsRef.current.priority);
@@ -150,11 +152,12 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
     let smoothAiRun = propsRef.current.aiVisualMode?.running ?? 0;
     let smoothAiAlert = propsRef.current.aiVisualMode?.alert ?? 0;
     let smoothSoundEnergy = 0;
+    let hasDrawnFirstFrame = false;
 
     const { gl, uniforms } = surface;
-    const unregister = shaderScheduler.register((elapsedSec, surge, dtSec) => {
+    const renderFrame = (elapsedSec: number, surge: number, dtSec: number): boolean => {
       const rect = canvas.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
+      if (rect.width <= 0 || rect.height <= 0) return false;
       const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 1.25);
       const [w, h] = computeCanvasPixelSize(
         rect.width,
@@ -247,6 +250,21 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
       if (uniforms.uDash) gl.uniform1f(uniforms.uDash, dashProgress);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+      return true;
+    };
+
+    // Draw frame 0 synchronously before revealing the canvas so fallback -> WebGL never flashes empty
+    if (renderFrame(0, 0, 1 / 60)) {
+      hasDrawnFirstFrame = true;
+      setWebglReady(true);
+    }
+
+    const unregister = shaderScheduler.register((elapsedSec, surge, dtSec) => {
+      const drew = renderFrame(elapsedSec, surge, dtSec);
+      if (drew && !hasDrawnFirstFrame) {
+        hasDrawnFirstFrame = true;
+        setWebglReady(true);
+      }
     });
 
     return () => {
@@ -281,7 +299,7 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
         data-testid="liquid-capsule-canvas"
         data-webgl-ready={webglReady ? 'true' : 'false'}
         className={`pointer-events-none absolute inset-0 w-full h-full rounded-[inherit] ${className}`}
-        style={{ opacity: webglReady ? 0.94 : 0 }}
+        style={{ opacity: webglReady ? Math.max(0.2, Math.min(1, surfaceOpacity)) : 0 }}
       />
     </>
   );

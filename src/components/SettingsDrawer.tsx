@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { LiquidCapsuleCanvas } from './LiquidCanvas';
+import { LiquidCapsuleCanvas, type SoundVisualSignal } from './LiquidCanvas';
+import { CapsuleCornerPet } from './CapsuleCornerPet';
+import { useCapsuleTilt } from '../lib/capsuleTilt';
 import { hudStore } from '../stores/hudStore';
 import {
   ArrowLeft,
@@ -48,11 +50,13 @@ import { AI_TOOL_COLORS, buildIdeMcpConfig, type McpIdeTarget } from '../lib/aiS
 import { CompactTimeSelect } from './TimeRangePicker';
 import {
   CAPSULE_SHADER_STYLES,
+  getUnlockedPetAccessories,
   loadAppearancePrefs,
   type CapsuleShaderStyle,
   resetAppearancePrefs,
   resolveActivePetVariant,
   resolvePetCustomName,
+  resolvePetSizePx,
   saveAppearancePrefs,
   subscribeAppearance,
 } from '../lib/appearance';
@@ -273,6 +277,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     () => loadAppearancePrefs().capsuleSoundReactive !== false,
   );
   const [previewHovered, setPreviewHovered] = useState(false);
+  const [previewStageMode, setPreviewStageMode] = useState<'focus' | 'edge_peek' | 'dnd'>('focus');
+  const [previewCarouselIdx, setPreviewCarouselIdx] = useState(0);
+  const previewSurfaceRef = useRef<HTMLDivElement>(null);
+  const previewContentRef = useRef<HTMLDivElement>(null);
   const [capsuleAutoCarousel, setCapsuleAutoCarousel] = useState<boolean>(
     () => loadAppearancePrefs().capsuleAutoCarousel,
   );
@@ -341,6 +349,50 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
   }, [recordingSlot, activePage, onClose, embedded]);
+
+  // Live 3D tilt hook synced with capsuleTiltEnabled on the capsule settings page
+  useCapsuleTilt(previewSurfaceRef, previewContentRef, {
+    enabled:
+      activePage === 'capsule' &&
+      capsuleTiltEnabled &&
+      previewStageMode !== 'dnd' &&
+      !appearancePrefsSnap.reduceMotion,
+  });
+
+  // Live multi-task carousel demo synced with capsuleAutoCarousel (pauses on hover)
+  useEffect(() => {
+    if (
+      activePage !== 'capsule' ||
+      !capsuleAutoCarousel ||
+      previewHovered ||
+      previewStageMode === 'dnd' ||
+      appearancePrefsSnap.reduceMotion
+    ) {
+      if (!capsuleAutoCarousel) setPreviewCarouselIdx(0);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setPreviewCarouselIdx((idx) => (idx + 1) % 2);
+    }, 3400);
+    return () => window.clearInterval(id);
+  }, [activePage, capsuleAutoCarousel, previewHovered, previewStageMode, appearancePrefsSnap.reduceMotion]);
+
+  // Keep previewStageMode valid if user disables edge-peek/auto-hide or DND barrier while viewing them
+  useEffect(() => {
+    if (previewStageMode === 'edge_peek' && (settings.capsuleAutoHide === false || settings.capsuleEdgePeek === false)) {
+      setPreviewStageMode('focus');
+    } else if (previewStageMode === 'dnd' && !capsuleDndBarrierEnabled) {
+      setPreviewStageMode('focus');
+    }
+  }, [previewStageMode, settings.capsuleAutoHide, settings.capsuleEdgePeek, capsuleDndBarrierEnabled]);
+
+  const samplePreviewSoundSignal = useRef<() => SoundVisualSignal>(() => {
+    const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+    return {
+      kindCode: 1,
+      energy: 0.58 + 0.24 * Math.sin(t * 1.4),
+    };
+  }).current;
 
   const triggerRealCapsulePreview = (kind: 'size' | 'edge_peek', overrideSize?: CapsuleSize) => {
     const targetSize = overrideSize ?? settings.capsuleSize;
@@ -1126,204 +1178,214 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </div>
             )}
 
-            {/* 2. 胶囊：核心选项首屏直出，低频微调收进高级折叠区 */}
+            {/* 2. 胶囊：顶置 1:1 全联动实时预览 + 核心配置 + 贴边轻探 + 高级交互 */}
             {activePage === 'capsule' && (
               <>
-                <section
-                  data-setting-id="sec-capsule-size"
-                  className={`space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
-                >
-                  <div className="font-medium text-[var(--fp-text)]">
-                    {isZh ? '尺寸与轮播' : 'Size & Carousel'}
-                  </div>
+                {/* Top Hero: 1:1 WYSIWYG Live Capsule Preview synced with ALL capsule settings */}
+                {(() => {
+                  const previewDims =
+                    settings.capsuleSize === 'compact'
+                      ? { w: 268, h: 34, px: 'px-3', text: 'text-[11.5px]' }
+                      : settings.capsuleSize === 'large'
+                        ? { w: 392, h: 46, px: 'px-4', text: 'text-[13.5px]' }
+                        : { w: 332, h: 40, px: 'px-3.5', text: 'text-[12.5px]' };
+                  const isLiveTask = Boolean(activePreviewTaskTitle?.trim());
+                  const primaryTitle = isLiveTask
+                    ? activePreviewTaskTitle!.trim()
+                    : isZh
+                      ? '整理今日重点事项'
+                      : "Review today's top priorities";
+                  const secondaryTitle = isZh
+                    ? '同步评审下周迭代方案'
+                    : 'Review next sprint milestones';
+                  const showingSecondTask = capsuleAutoCarousel && previewCarouselIdx === 1;
+                  const previewTitle = showingSecondTask ? secondaryTitle : primaryTitle;
+                  const previewPetActive =
+                    (appearancePrefsSnap.petMode === 'capsule' ||
+                      appearancePrefsSnap.petMode === 'both') &&
+                    previewStageMode !== 'dnd';
+                  const previewPetVariant = resolveActivePetVariant(appearancePrefsSnap);
+                  const previewPetSizePx = resolvePetSizePx(appearancePrefsSnap.petSize, 'capsule');
+                  const unlockedAccessories = getUnlockedPetAccessories(
+                    appearancePrefsSnap.petRippleEnergy || 0,
+                  );
+                  const previewPetAccessory = unlockedAccessories.includes(
+                    appearancePrefsSnap.petAccessory,
+                  )
+                    ? appearancePrefsSnap.petAccessory
+                    : 'none';
+                  const previewEdgePeekEnabled =
+                    settings.capsuleAutoHide !== false && settings.capsuleEdgePeek !== false;
+                  const previewPeekInterval = settings.capsuleEdgePeekIntervalMin ?? 15;
+                  const previewFeatureBadges: string[] = [
+                    CAPSULE_SHADER_STYLES.find((st) => st.id === capsuleStyle)?.[
+                      isZh ? 'nameZh' : 'nameEn'
+                    ] ?? capsuleStyle,
+                    ...(capsuleTiltEnabled ? [isZh ? '3D 倾角' : '3D Tilt'] : []),
+                    ...(capsuleSoundReactive ? [isZh ? '声效光学' : 'Audio Optics'] : []),
+                    ...(capsuleTimelineEnabled ? [isZh ? '时间轴' : 'Timeline'] : []),
+                    ...(capsuleAutoCarousel ? [isZh ? '自动轮播' : 'Carousel'] : []),
+                    ...(settings.capsuleAutoHide !== false
+                      ? [isZh ? '自动贴边' : 'Auto-Hide']
+                      : []),
+                    ...(capsuleDndBarrierEnabled ? [isZh ? '勿扰灯条' : 'DND Bar'] : []),
+                  ];
 
-                  <div className="pt-1.5 border-t border-[var(--fp-border)] space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-[var(--fp-text)]">{isZh ? '胶囊尺寸' : 'Size'}</span>
-                        <span className="font-mono text-[10.5px] text-[var(--fp-accent)]">
-                          {activeSizeSpec.hint}
-                        </span>
+                  return (
+                    <section
+                      data-testid="capsule-live-preview"
+                      className="rounded-xl border border-[var(--fp-border)] p-2.5 space-y-2"
+                      style={{
+                        backgroundImage:
+                          'radial-gradient(circle at 16% 18%, var(--fp-accent-soft), transparent 56%), radial-gradient(circle at 86% 82%, var(--fp-emerald-soft), transparent 54%)',
+                        backgroundColor: 'var(--fp-card)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-medium text-[var(--fp-text)]">
+                            {isZh ? '实时全联动预览' : 'Live Synced Preview'}
+                          </span>
+                          <span className="font-mono tabular-nums text-[var(--fp-text-3)]">
+                            {activeSizeSpec.hint}px · {Math.round(capsuleOpacity * 100)}%
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            triggerRealCapsulePreview(
+                              previewStageMode === 'edge_peek' ? 'edge_peek' : 'size',
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90 shrink-0"
+                        >
+                          <Eye className="w-3 h-3" />
+                          <span>{isZh ? '桌面实景' : 'Desktop'}</span>
+                        </button>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <div className="inline-flex items-center rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] p-0.5">
-                          {CAPSULE_SIZE_OPTIONS.map((opt) => {
-                            const active = settings.capsuleSize === opt.value;
+
+                      {/* Preview State Mode Switcher: Focus / Edge Peek / DND Barrier */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5">
+                          {(
+                            [
+                              { id: 'focus', label: isZh ? '专注态' : 'Focus', enabled: true },
+                              {
+                                id: 'edge_peek',
+                                label: isZh ? '贴边轻探' : 'Edge Peek',
+                                enabled: previewEdgePeekEnabled,
+                              },
+                              {
+                                id: 'dnd',
+                                label: isZh ? '勿扰灯条' : 'DND Bar',
+                                enabled: capsuleDndBarrierEnabled,
+                              },
+                            ] as const
+                          ).map((tab) => {
+                            const active = previewStageMode === tab.id;
                             return (
                               <button
-                                key={opt.value}
+                                key={tab.id}
                                 type="button"
-                                onClick={() => {
-                                  updateField('capsuleSize', opt.value);
-                                  triggerRealCapsulePreview('size', opt.value);
-                                }}
-                                className={`rounded-md px-2 py-1 text-[11px] transition-colors ${
+                                disabled={!tab.enabled}
+                                onClick={() => setPreviewStageMode(tab.id)}
+                                className={`rounded-md px-2 py-0.5 text-[10.5px] transition-colors ${
                                   active
-                                    ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] border border-[var(--fp-accent-border)] font-medium'
-                                    : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] border border-transparent'
+                                    ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] font-medium'
+                                    : tab.enabled
+                                      ? 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
+                                      : 'text-[var(--fp-text-3)] opacity-45 cursor-not-allowed'
                                 }`}
-                                title={opt.hint}
                               >
-                                {s.capsuleSizes.find((o) => o.value === opt.value)?.label ?? opt.label}
+                                {tab.label}
                               </button>
                             );
                           })}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => triggerRealCapsulePreview('size')}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-1 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 shrink-0"
-                        >
-                          <Eye className="w-3 h-3" />
-                          <span>{isZh ? '预览' : 'Preview'}</span>
-                        </button>
+                        <span className="text-[10px] text-[var(--fp-text-3)] truncate">
+                          {previewStageMode === 'dnd'
+                            ? isZh
+                              ? '投屏/勿扰缩为细灯条'
+                              : '9px light bar during DND'
+                            : previewStageMode === 'edge_peek'
+                              ? isZh
+                                ? `贴边每 ${previewPeekInterval} 分钟轻探 5 秒`
+                                : `Peeks 5s every ${previewPeekInterval}m`
+                              : isZh
+                                ? '悬停体验倾角与折光，点击涟漪'
+                                : 'Hover for tilt/optics, click for ripple'}
+                        </span>
                       </div>
-                    </div>
-                    {capsulePreviewStatus === 'size' && (
-                      <div className="text-[11px] text-[var(--fp-accent)]">
-                        {isZh
-                          ? `已在桌面真实位置预览（${activeSizeSpec.hint}px · ${Math.round(capsuleOpacity * 100)}%），3 秒后自动收回`
-                          : `Previewing at real position (${activeSizeSpec.hint}px · ${Math.round(capsuleOpacity * 100)}%), auto-hides in 3s`}
-                      </div>
-                    )}
 
-                  </div>
-                </section>
-
-                {/* v0.3 Capsule Optical Material Picker (4 orthogonal WebGL styles) */}
-                <section
-                  data-setting-id="sec-capsule-optics-style"
-                  className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-[var(--fp-text)]">
-                      {isZh ? '胶囊光学材质' : 'Capsule Optical Material'}
-                    </span>
-                    <span className="text-[10.5px] text-[var(--fp-text-3)]">
-                      {isZh ? '与 8 套主题正交组合' : 'Pairs with all 8 themes'}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {CAPSULE_SHADER_STYLES.map((opt) => {
-                      const active = capsuleStyle === opt.id;
-                      const swatchBg =
-                        opt.id === 'mercury'
-                          ? 'linear-gradient(120deg, #1e293b 0%, #64748b 50%, #e2e8f0 100%)'
-                          : opt.id === 'aurora'
-                            ? 'linear-gradient(120deg, #0f766e 0%, #38bdf8 52%, #818cf8 100%)'
-                            : opt.id === 'nebula'
-                              ? 'linear-gradient(120deg, #0f172a 0%, #0e7490 55%, #2dd4bf 100%)'
-                              : 'linear-gradient(120deg, #064e3b 0%, #0f766e 52%, #34d399 100%)';
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => {
-                            setCapsuleStyle(opt.id);
-                            saveAppearancePrefs({ capsuleStyle: opt.id });
-                            hudStore.triggerCapsuleRipple(0.5, 0.5, 0.85, 'tap');
-                          }}
-                          className={`text-left rounded-lg border p-2 transition-colors ${
-                            active
-                              ? 'bg-[var(--fp-accent-soft)] border-[var(--fp-accent-border)]'
-                              : 'bg-[var(--fp-card-subtle)] border-[var(--fp-border)] hover:border-[var(--fp-border-strong)]'
-                          }`}
-                        >
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/30"
-                              style={{ background: swatchBg }}
-                            />
-                            <span className="text-[11.5px] font-medium text-[var(--fp-text)] truncate">
-                              {isZh ? opt.nameZh : opt.nameEn}
-                            </span>
+                      {/* Interactive Stage with subtle dot backdrop so capsuleOpacity is clearly visible */}
+                      <div
+                        className="relative flex items-center justify-center rounded-xl border border-[var(--fp-border)] px-2 overflow-visible"
+                        style={{
+                          paddingTop: previewPetActive
+                            ? `${Math.max(20, Math.round(previewPetSizePx * 0.72))}px`
+                            : '14px',
+                          paddingBottom: '14px',
+                          backgroundImage:
+                            'radial-gradient(var(--fp-border-strong) 1px, transparent 1px)',
+                          backgroundSize: '14px 14px',
+                          backgroundColor: 'var(--fp-card-subtle)',
+                        }}
+                      >
+                        {previewStageMode === 'dnd' ? (
+                          <div
+                            className="h-[18px] rounded-full glass-capsule fp-dnd-barrier-bar flex items-center justify-between gap-2 px-2.5 transition-[width] duration-200"
+                            style={{
+                              width: `min(100%, ${previewDims.w}px)`,
+                              borderColor: 'var(--fp-amber-border, rgba(217,119,6,0.68))',
+                              backgroundColor: 'rgba(245, 158, 11, 0.20)',
+                            }}
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: '#d97706' }}
+                                aria-hidden="true"
+                              />
+                              <span className="text-[9.5px] font-medium text-[var(--fp-text-2)] truncate leading-none">
+                                {isZh ? '勿扰中' : 'DND'}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span
+                                className="w-1.5 h-1.5 rounded-full bg-[#d97706] animate-pulse"
+                                aria-hidden="true"
+                              />
+                              <span className="text-[9px] text-[var(--fp-text-3)]">
+                                {capsuleDndAutoFullscreen
+                                  ? isZh
+                                    ? '全屏自动切换'
+                                    : 'Auto on fullscreen'
+                                  : isZh
+                                    ? '待确认提醒灯'
+                                    : 'Approval dot'}
+                              </span>
+                            </div>
                           </div>
-                          <div className="mt-1 text-[10px] leading-snug text-[var(--fp-text-3)] line-clamp-1">
-                            {isZh ? opt.descZh : opt.descEn}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-
-                {/* Edge Auto-Hide core toggle on first screen */}
-                <section
-                  data-setting-id="sec-edge-hide-main"
-                  className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5 flex items-center justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <div className="font-medium text-[var(--fp-text)]">
-                      {s.capsuleAutoHideLabel}
-                    </div>
-                    <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                      {s.capsuleAutoHideHint}
-                    </div>
-                  </div>
-                  <GlassToggle
-                    checked={settings.capsuleAutoHide !== false}
-                    ariaLabel={s.capsuleAutoHideLabel}
-                    onChange={(v) => updateField('capsuleAutoHide', v)}
-                  />
-                </section>
-
-                {/* Collapsible Advanced Capsule Options */}
-                <section className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden">
-                  <button
-                    type="button"
-                    aria-expanded={capsuleAdvancedOpen}
-                    onClick={() => setCapsuleAdvancedOpen((o) => !o)}
-                    className="w-full flex items-center justify-between gap-2 p-2.5 text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
-                      {capsuleAdvancedOpen ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
-                      )}
-                      <span>{isZh ? '高级胶囊选项' : 'Advanced Capsule Options'}</span>
-                    </span>
-                    <span className="text-[10.5px] text-[var(--fp-text-3)] shrink-0">
-                      {isZh ? '轮播 / 时间轴 / 轻探' : 'Carousel / Timeline / Peek'}
-                    </span>
-                  </button>
-                  {capsuleAdvancedOpen && (
-                  <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-2.5">
-                    <div className="space-y-2.5">
-                    {/* #40: Inline 1:1 WYSIWYG Live Capsule Preview (syncs live with size, opacity & theme) */}
-                    {(() => {
-                      const previewDims =
-                        settings.capsuleSize === 'compact'
-                          ? { w: 268, h: 34, px: 'px-3', text: 'text-[11.5px]' }
-                          : settings.capsuleSize === 'large'
-                            ? { w: 392, h: 46, px: 'px-4', text: 'text-[13.5px]' }
-                            : { w: 332, h: 40, px: 'px-3.5', text: 'text-[12.5px]' };
-                      const isLiveTask = Boolean(activePreviewTaskTitle?.trim());
-                      const previewTitle = isLiveTask
-                        ? activePreviewTaskTitle!.trim()
-                        : isZh
-                          ? '整理今日重点事项'
-                          : "Review today's top priorities";
-                      return (
-                        <div
-                          data-testid="capsule-live-preview"
-                          className="mt-2 rounded-xl border border-[var(--fp-border)] p-2.5 space-y-2"
-                          style={{
-                            backgroundImage:
-                              'radial-gradient(circle at 18% 20%, var(--fp-accent-soft), transparent 58%), radial-gradient(circle at 85% 80%, var(--fp-emerald-soft), transparent 55%)',
-                            backgroundColor: 'var(--fp-card-subtle)',
-                          }}
-                        >
-                          <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                            <span className="font-medium text-[var(--fp-text-2)]">
-                              {isZh ? '实时效果预览（1:1 尺寸与通透度）' : 'Live 1:1 Preview (Size, Opacity & Theme)'}
-                            </span>
-                            <span className="font-mono tabular-nums text-[var(--fp-text-3)]">
-                              {activeSizeSpec.hint}px · {Math.round(capsuleOpacity * 100)}%
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-center py-1 overflow-x-auto">
+                        ) : (
+                          <div
+                            className="relative shrink-0 overflow-visible transition-[width] duration-200"
+                            style={{ width: `min(100%, ${previewDims.w}px)` }}
+                          >
+                            {previewPetActive && (
+                              <div className="pointer-events-none absolute inset-0 overflow-visible z-20">
+                                <CapsuleCornerPet
+                                  variant={previewPetVariant}
+                                  mood={previewStageMode === 'edge_peek' ? 'ai_waiting' : 'focusing'}
+                                  locale={locale}
+                                  size={previewPetSizePx}
+                                  accessory={previewPetAccessory}
+                                  dockEdge="top"
+                                  reduceMotion={Boolean(appearancePrefsSnap.reduceMotion)}
+                                />
+                              </div>
+                            )}
                             <div
+                              ref={previewSurfaceRef}
                               onPointerEnter={() => setPreviewHovered(true)}
                               onPointerLeave={() => {
                                 setPreviewHovered(false);
@@ -1350,24 +1412,62 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                   );
                                 }
                               }}
-                              title={isZh ? '滑动体验折光高光，点击试玩水波涟漪' : 'Hover for refraction, click for ripples'}
-                              className={`relative overflow-hidden rounded-[13px] glass-capsule fp-capsule-liquid fp-capsule-aurora fp-capsule-aurora-accent ${previewDims.px} flex items-center justify-between gap-2 shrink-0 cursor-pointer transition-[width,height] duration-200`}
+                              title={
+                                isZh
+                                  ? '滑动体验折光与 3D 倾角，点击试玩水波涟漪'
+                                  : 'Hover for optics & 3D tilt, click for ripples'
+                              }
+                              className={`relative z-10 overflow-hidden rounded-[13px] glass-capsule fp-capsule-liquid fp-capsule-aurora ${
+                                previewStageMode === 'edge_peek'
+                                  ? 'fp-capsule-aurora-amber fp-peek-care-glow'
+                                  : 'fp-capsule-aurora-accent'
+                              } ${previewDims.px} ${
+                                capsuleTimelineEnabled
+                                  ? settings.capsuleSize === 'compact'
+                                    ? 'pb-[7px]'
+                                    : 'pb-[9px]'
+                                  : ''
+                              } flex items-center justify-between gap-2 w-full cursor-pointer transition-[height] duration-200`}
                               style={{
-                                width: `min(100%, ${previewDims.w}px)`,
                                 height: `${previewDims.h}px`,
                                 backgroundColor: `rgba(var(--fp-capsule-rgb), ${capsuleOpacity})`,
-                                borderColor: 'var(--fp-accent-border)',
+                                borderColor:
+                                  previewStageMode === 'edge_peek'
+                                    ? 'var(--fp-amber-border)'
+                                    : 'var(--fp-accent-border)',
                               }}
                             >
                               <LiquidCapsuleCanvas
-                                priority="P2"
-                                progress={0.62}
-                                bloom={1.15}
+                                priority={previewStageMode === 'edge_peek' ? 'P1' : 'P2'}
+                                progress={capsuleTimelineEnabled ? 0.56 : 0.62}
+                                reduceMotion={Boolean(appearancePrefsSnap.reduceMotion)}
+                                bloom={1.12}
                                 styleId={capsuleStyle}
                                 hovered={previewHovered}
+                                soundReactive={capsuleSoundReactive}
+                                sampleSoundSignal={samplePreviewSoundSignal}
+                                surfaceOpacity={Math.max(0.24, Math.min(0.96, capsuleOpacity))}
                               />
                               <span className="fp-capsule-prism-sweep" aria-hidden="true" />
-                              <div className="relative z-[2] flex items-center gap-2 min-w-0 flex-1">
+                              <div
+                                ref={previewContentRef}
+                                key={showingSecondTask ? 'sample-2' : 'sample-1'}
+                                className={`relative z-[2] flex items-center gap-2 min-w-0 flex-1 ${
+                                  capsuleAutoCarousel && !appearancePrefsSnap.reduceMotion
+                                    ? 'fp-carousel-blur-up'
+                                    : ''
+                                }`}
+                              >
+                                <span
+                                  className="w-[6px] h-[6px] rounded-full shrink-0 animate-pulse"
+                                  style={{
+                                    backgroundColor:
+                                      previewStageMode === 'edge_peek'
+                                        ? 'var(--fp-amber)'
+                                        : 'var(--fp-accent)',
+                                  }}
+                                  aria-hidden="true"
+                                />
                                 <span
                                   className={`${previewDims.text} font-medium truncate`}
                                   style={{ color: 'var(--fp-text)' }}
@@ -1375,234 +1475,239 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                   {previewTitle}
                                 </span>
                               </div>
-                              <span
-                                className="relative z-[2] shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium leading-none"
-                                style={{
-                                  backgroundColor: isLiveTask ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
-                                  color: isLiveTask ? 'var(--fp-accent)' : 'var(--fp-text-2)',
-                                  border: '1px solid var(--fp-border-strong)',
-                                }}
-                              >
-                                {isLiveTask ? (isZh ? '当前任务' : 'Live') : isZh ? '示例' : 'Sample'}
-                              </span>
+                              <div className="relative z-[2] shrink-0 flex items-center gap-1">
+                                {capsuleAutoCarousel && (
+                                  <span
+                                    className="rounded-full px-1.5 py-0.5 text-[9px] font-mono tabular-nums leading-none"
+                                    style={{
+                                      backgroundColor: 'var(--fp-card-subtle)',
+                                      color: 'var(--fp-text-2)',
+                                      border: '1px solid var(--fp-border)',
+                                    }}
+                                  >
+                                    {showingSecondTask ? '2/2' : '1/2'}
+                                  </span>
+                                )}
+                                <span
+                                  className="rounded-full px-1.5 py-0.5 text-[9.5px] font-mono tabular-nums leading-none"
+                                  style={{
+                                    backgroundColor:
+                                      previewStageMode === 'edge_peek'
+                                        ? 'var(--fp-amber-soft)'
+                                        : 'var(--fp-accent-soft)',
+                                    color:
+                                      previewStageMode === 'edge_peek'
+                                        ? 'var(--fp-amber)'
+                                        : 'var(--fp-accent)',
+                                    border: '1px solid var(--fp-border-strong)',
+                                  }}
+                                >
+                                  {previewStageMode === 'edge_peek'
+                                    ? isZh
+                                      ? '轻探'
+                                      : 'Peek'
+                                    : '18:24'}
+                                </span>
+                              </div>
+
+                              {/* Live Bottom Day Timeline Rail synced with capsuleTimelineEnabled */}
+                              {capsuleTimelineEnabled && (
+                                <div
+                                  className="pointer-events-none absolute inset-x-0 bottom-[1px] h-[10px] px-3 flex items-center z-20"
+                                  aria-hidden="true"
+                                >
+                                  <div
+                                    className="relative flex-1 h-[3px] rounded-full overflow-visible"
+                                    style={{ backgroundColor: 'var(--fp-capsule-tl-track)' }}
+                                  >
+                                    <div
+                                      className="absolute left-0 top-0 bottom-0 rounded-full"
+                                      style={{
+                                        width: '56%',
+                                        backgroundImage: 'var(--fp-capsule-tl-fill)',
+                                        opacity: 0.92,
+                                      }}
+                                    />
+                                    {[25, 50, 75].map((pct) => (
+                                      <span
+                                        key={`prev-grid-${pct}`}
+                                        className="absolute top-0 bottom-0 w-[1px] opacity-45"
+                                        style={{ left: `${pct}%`, backgroundColor: 'var(--fp-text-2)' }}
+                                      />
+                                    ))}
+                                    {[22, 56, 78].map((pct, i) => (
+                                      <span
+                                        key={`prev-tick-${pct}`}
+                                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full"
+                                        style={{
+                                          left: `${pct}%`,
+                                          width: i === 1 ? '6px' : '4px',
+                                          height: i === 1 ? '6px' : '4px',
+                                          backgroundColor:
+                                            i === 1 ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                                          boxShadow:
+                                            i === 1 ? '0 0 6px var(--fp-accent)' : undefined,
+                                        }}
+                                      />
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           </div>
-                          <div className="flex items-center gap-2 pt-0.5">
-                            <span className="text-[10.5px] text-[var(--fp-text-2)] shrink-0">
-                              {isZh ? '胶囊透明度' : 'Opacity'}
-                            </span>
-                            <input
-                              type="range"
-                              min={0.2}
-                              max={1}
-                              step={0.01}
-                              aria-label={isZh ? '实时预览胶囊不透明度' : 'Live preview capsule opacity'}
-                              value={capsuleOpacity}
-                              onChange={(e) => updateField('capsuleOpacity', parseFloat(e.target.value))}
-                              className="flex-1 fp-range"
-                            />
-                            <span className="font-mono tabular-nums text-[10.5px] text-[var(--fp-accent)] w-8 text-right shrink-0">
-                              {Math.round(capsuleOpacity * 100)}%
-                            </span>
-                          </div>
+                        )}
+                      </div>
+
+                      {/* Opacity Slider directly under preview */}
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <span className="text-[10.5px] text-[var(--fp-text-2)] shrink-0">
+                          {isZh ? '胶囊透明度' : 'Opacity'}
+                        </span>
+                        <input
+                          type="range"
+                          min={0.2}
+                          max={1}
+                          step={0.01}
+                          aria-label={isZh ? '实时预览胶囊不透明度' : 'Live preview capsule opacity'}
+                          value={capsuleOpacity}
+                          onChange={(e) => updateField('capsuleOpacity', parseFloat(e.target.value))}
+                          className="flex-1 fp-range"
+                        />
+                        <span className="font-mono tabular-nums text-[10.5px] text-[var(--fp-accent)] w-8 text-right shrink-0">
+                          {Math.round(capsuleOpacity * 100)}%
+                        </span>
+                      </div>
+
+                      {/* Active Feature Chips */}
+                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                        {previewFeatureBadges.map((badge) => (
+                          <span
+                            key={badge}
+                            className="rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-1.5 py-0.5 text-[9.5px] text-[var(--fp-text-2)] leading-none"
+                          >
+                            {badge}
+                          </span>
+                        ))}
+                      </div>
+
+                      {capsulePreviewStatus && (
+                        <div className="text-[11px] text-[var(--fp-accent)]">
+                          {capsulePreviewStatus === 'edge_peek'
+                            ? isZh
+                              ? '已在屏幕贴边位置演示 5 秒轻探（不抢焦点）'
+                              : 'Previewing 5s edge peek (no focus steal)'
+                            : isZh
+                              ? `已在桌面真实位置预览（${activeSizeSpec.hint}px · ${Math.round(capsuleOpacity * 100)}%），3 秒后自动收回`
+                              : `Previewing at real position (${activeSizeSpec.hint}px · ${Math.round(capsuleOpacity * 100)}%), auto-hides in 3s`}
                         </div>
-                      );
-                    })()}
+                      )}
+                    </section>
+                  );
+                })()}
 
-                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[var(--fp-text)]">
-                        {isZh ? '多任务自动轮播' : 'Multi-Task Auto-Carousel'}
-                      </div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {isZh
-                          ? '多个专注任务每 6 秒柔和轮播，鼠标悬停自动暂停'
-                          : 'Rotate multiple focused tasks every 6s; pauses on hover'}
-                      </div>
+                {/* Size & Optical Material */}
+                <section
+                  data-setting-id="sec-capsule-size"
+                  className="space-y-2.5 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-medium text-[var(--fp-text)]">
+                        {isZh ? '胶囊尺寸' : 'Capsule Size'}
+                      </span>
+                      <span className="font-mono text-[10.5px] text-[var(--fp-accent)]">
+                        {activeSizeSpec.hint}
+                      </span>
                     </div>
-                    <GlassToggle
-                      checked={capsuleAutoCarousel}
-                      ariaLabel={isZh ? '多任务自动轮播' : 'Multi-Task Auto-Carousel'}
-                      onChange={(v) => {
-                        setCapsuleAutoCarousel(v);
-                        saveAppearancePrefs({ capsuleAutoCarousel: v });
-                      }}
-                    />
+                    <div className="inline-flex items-center rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] p-0.5 shrink-0">
+                      {CAPSULE_SIZE_OPTIONS.map((opt) => {
+                        const active = settings.capsuleSize === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => {
+                              updateField('capsuleSize', opt.value);
+                              setPreviewStageMode('focus');
+                              triggerRealCapsulePreview('size', opt.value);
+                            }}
+                            className={`rounded-md px-2 py-1 text-[11px] transition-colors ${
+                              active
+                                ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] border border-[var(--fp-accent-border)] font-medium'
+                                : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] border border-transparent'
+                            }`}
+                            title={opt.hint}
+                          >
+                            {s.capsuleSizes.find((o) => o.value === opt.value)?.label ?? opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[var(--fp-text)]">
-                        {isZh ? '3D 悬停微倾斜' : '3D Hover Micro-Tilt'}
-                      </div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {isZh
-                          ? '悬停时呈现克制水晶立体倾角与微视差，拖拽或展开抽屉时自动归零'
-                          : 'Subtle 3D crystal tilt on hover; auto-zeros while dragging or expanded'}
-                      </div>
-                    </div>
-                    <GlassToggle
-                      checked={capsuleTiltEnabled}
-                      ariaLabel={isZh ? '3D 悬停微倾斜' : '3D Hover Micro-Tilt'}
-                      onChange={(v) => {
-                        setCapsuleTiltEnabled(v);
-                        saveAppearancePrefs({ capsuleTiltEnabled: v });
-                      }}
-                    />
-                  </div>
-
-                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[var(--fp-text)]">
-                        {isZh ? '白噪音光学联动' : 'Ambient Audio Optics'}
-                      </div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {isZh
-                          ? '开启雨声/溪流/森林白噪音时，胶囊实时呈现微雨滴、水流漂移与斑驳光呼吸'
-                          : 'Sync capsule optics with rain, stream, and forest ambient audio'}
-                      </div>
-                    </div>
-                    <GlassToggle
-                      checked={capsuleSoundReactive}
-                      ariaLabel={isZh ? '白噪音光学联动' : 'Ambient Audio Optics'}
-                      onChange={(v) => {
-                        setCapsuleSoundReactive(v);
-                        saveAppearancePrefs({ capsuleSoundReactive: v });
-                      }}
-                    />
-                  </div>
-
-                  {/* #46: Timeline edge & DND barrier */}
+                  {/* v0.3 Capsule Optical Material Picker (4 orthogonal WebGL styles) */}
                   <div
-                    data-setting-id="sec-capsule-timeline-dnd"
-                    className={`pt-2 border-t border-[var(--fp-border)] space-y-2.5`}
+                    data-setting-id="sec-capsule-optics-style"
+                    className="pt-2 border-t border-[var(--fp-border)] space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-[var(--fp-text)]">
-                          {isZh ? '胶囊时间轴底边' : 'Capsule Timeline Edge'}
-                        </div>
-                        <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                          {isZh
-                            ? '底边 3px 细线呈现今日时间进度与任务刻度，点击展开迷你日程，萌宠随时间移动'
-                            : '3px bottom rail for today’s timeline & ticks; click for mini schedule and time-linked pet'}
-                        </div>
-                      </div>
-                      <GlassToggle
-                        checked={capsuleTimelineEnabled}
-                        ariaLabel={isZh ? '胶囊时间轴底边' : 'Capsule Timeline Edge'}
-                        onChange={(v) => {
-                          setCapsuleTimelineEnabled(v);
-                          saveAppearancePrefs({ capsuleTimelineEnabled: v });
-                        }}
-                      />
+                      <span className="font-medium text-[var(--fp-text)]">
+                        {isZh ? '胶囊光学材质' : 'Capsule Optical Material'}
+                      </span>
+                      <span className="text-[10.5px] text-[var(--fp-text-3)]">
+                        {isZh ? '与 8 套主题正交组合' : 'Pairs with all 8 themes'}
+                      </span>
                     </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-[var(--fp-text)]">
-                          {isZh ? '勿扰结界灯条' : 'DND Barrier Light Bar'}
-                        </div>
-                        <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                          {isZh
-                            ? '投屏/勿扰时胶囊自动缩为 9px 细灯条，只透出待确认灯，结束后轻探期间汇总'
-                            : 'Shrink capsule to a 9px light bar during DND; surface approvals only & recap on exit'}
-                        </div>
-                      </div>
-                      <GlassToggle
-                        checked={capsuleDndBarrierEnabled}
-                        ariaLabel={isZh ? '勿扰结界灯条' : 'DND Barrier Light Bar'}
-                        onChange={(v) => {
-                          setCapsuleDndBarrierEnabled(v);
-                          saveAppearancePrefs({ capsuleDndBarrierEnabled: v });
-                        }}
-                      />
-                    </div>
-
-                    <div
-                      className={`pl-3 border-l-2 border-[var(--fp-border)] flex items-center justify-between gap-2 ${
-                        capsuleDndBarrierEnabled ? '' : 'opacity-50'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[var(--fp-text)]">
-                          {isZh ? '全屏自动进入勿扰结界' : 'Auto-Enter DND on Fullscreen'}
-                        </div>
-                        <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                          {isZh
-                            ? '检测到其他应用全屏时自动收拢为灯条，退出全屏恢复（默认关闭，仅 macOS）'
-                            : 'Auto-collapse when another app is fullscreen and restore on exit (off by default, macOS)'}
-                        </div>
-                      </div>
-                      <GlassToggle
-                        checked={capsuleDndAutoFullscreen}
-                        disabled={!capsuleDndBarrierEnabled}
-                        ariaLabel={isZh ? '全屏自动进入勿扰结界' : 'Auto-Enter DND on Fullscreen'}
-                        onChange={(v) => {
-                          setCapsuleDndAutoFullscreen(v);
-                          saveAppearancePrefs({ capsuleDndAutoFullscreen: v });
-                        }}
-                      />
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {CAPSULE_SHADER_STYLES.map((opt) => {
+                        const active = capsuleStyle === opt.id;
+                        const swatchBg =
+                          opt.id === 'mercury'
+                            ? 'linear-gradient(120deg, #1e293b 0%, #64748b 50%, #e2e8f0 100%)'
+                            : opt.id === 'aurora'
+                              ? 'linear-gradient(120deg, #0f766e 0%, #38bdf8 52%, #818cf8 100%)'
+                              : opt.id === 'nebula'
+                                ? 'linear-gradient(120deg, #0f172a 0%, #0e7490 55%, #2dd4bf 100%)'
+                                : 'linear-gradient(120deg, #064e3b 0%, #0f766e 52%, #34d399 100%)';
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setCapsuleStyle(opt.id);
+                              setPreviewStageMode('focus');
+                              saveAppearancePrefs({ capsuleStyle: opt.id });
+                              hudStore.triggerCapsuleRipple(0.5, 0.5, 0.85, 'tap');
+                            }}
+                            className={`text-left rounded-lg border p-2 transition-colors ${
+                              active
+                                ? 'bg-[var(--fp-accent-soft)] border-[var(--fp-accent-border)]'
+                                : 'bg-[var(--fp-card-subtle)] border-[var(--fp-border)] hover:border-[var(--fp-border-strong)]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/30"
+                                style={{ background: swatchBg }}
+                              />
+                              <span className="text-[11.5px] font-medium text-[var(--fp-text)] truncate">
+                                {isZh ? opt.nameZh : opt.nameEn}
+                              </span>
+                            </div>
+                            <div className="mt-1 text-[10px] leading-snug text-[var(--fp-text-3)] line-clamp-1">
+                              {isZh ? opt.descZh : opt.descEn}
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
+                </section>
 
-                  {/* #43: Replay 3-part capsule gesture tip */}
-                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[var(--fp-text)]">
-                        {isZh ? '胶囊手势引导条' : 'Capsule Gesture Tip'}
-                      </div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {isZh
-                          ? '单击快切 · 右键快捷菜单 · 悬停工具栏 · 滚轮切任务'
-                          : 'Click: switch · Right-click: menu · Hover: toolbar · Wheel: cycle'}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        try {
-                          window.localStorage.removeItem('floatplan_capsule_first_hint_v1');
-                        } catch {
-                          // ignore
-                        }
-                        window.dispatchEvent(new CustomEvent('floatplan:replay-capsule-hint'));
-                        setGestureHintReplayed(true);
-                        window.setTimeout(() => setGestureHintReplayed(false), 2600);
-                      }}
-                      className="shrink-0 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[11px] font-medium text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] hover:border-[var(--fp-accent-border)] transition-colors"
-                    >
-                      {gestureHintReplayed
-                        ? isZh
-                          ? '已重新显示'
-                          : 'Shown'
-                        : isZh
-                          ? '重新显示'
-                          : 'Replay Tip'}
-                    </button>
-                  </div>
-
-                  {IS_MAC_PLATFORM && (
-                    <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-[var(--fp-text)]">{s.fullscreenOverlayLabel}</div>
-                        <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                          {s.fullscreenOverlayHint}
-                        </div>
-                      </div>
-                      <GlassToggle
-                        checked={settings.capsuleShowOverFullscreen}
-                        ariaLabel={s.fullscreenOverlayLabel}
-                        onChange={(v) => updateField('capsuleShowOverFullscreen', v)}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {/* Edge Auto-Hide & Periodic Edge Peek */}
+                {/* Unified Edge Auto-Hide & Periodic Edge Peek (deduplicated) */}
                 <section
                   data-setting-id="sec-edge-hide"
-                  className={`space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
+                  className="space-y-2 rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
@@ -1636,59 +1741,276 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         <GlassToggle
                           checked={settings.capsuleEdgePeek !== false}
                           ariaLabel={isZh ? '贴边定时轻探' : 'Periodic Edge Peek'}
-                          onChange={(v) => updateField('capsuleEdgePeek', v)}
+                          onChange={(v) => {
+                            updateField('capsuleEdgePeek', v);
+                            if (v) setPreviewStageMode('edge_peek');
+                          }}
                         />
                       </div>
 
                       {settings.capsuleEdgePeek !== false && (
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11.5px] text-[var(--fp-text-2)]">
-                              {isZh ? '轻探间隔' : 'Interval'}
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              <div className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--fp-card-subtle)] p-0.5 border border-[var(--fp-border)]">
-                                {[10, 15, 30].map((mins) => {
-                                  const active = (settings.capsuleEdgePeekIntervalMin ?? 15) === mins;
-                                  return (
-                                    <button
-                                      key={mins}
-                                      type="button"
-                                      onClick={() => updateField('capsuleEdgePeekIntervalMin', mins)}
-                                      className={`rounded-md px-2 py-0.5 text-[11px] font-mono transition-colors ${
-                                        active
-                                          ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] font-medium'
-                                          : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
-                                      }`}
-                                    >
-                                      {isZh ? `${mins}分钟` : `${mins}m`}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => triggerRealCapsulePreview('edge_peek')}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-1 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 shrink-0"
-                              >
-                                <Eye className="w-3 h-3" />
-                                <span>{isZh ? '预览' : 'Preview'}</span>
-                              </button>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11.5px] text-[var(--fp-text-2)]">
+                            {isZh ? '轻探间隔' : 'Interval'}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <div className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--fp-card-subtle)] p-0.5 border border-[var(--fp-border)]">
+                              {[10, 15, 30].map((mins) => {
+                                const active = (settings.capsuleEdgePeekIntervalMin ?? 15) === mins;
+                                return (
+                                  <button
+                                    key={mins}
+                                    type="button"
+                                    onClick={() => {
+                                      updateField('capsuleEdgePeekIntervalMin', mins);
+                                      setPreviewStageMode('edge_peek');
+                                    }}
+                                    className={`rounded-md px-2 py-0.5 text-[11px] font-mono transition-colors ${
+                                      active
+                                        ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] font-medium'
+                                        : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
+                                    }`}
+                                  >
+                                    {isZh ? `${mins}分钟` : `${mins}m`}
+                                  </button>
+                                );
+                              })}
                             </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPreviewStageMode('edge_peek');
+                                triggerRealCapsulePreview('edge_peek');
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-1 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 shrink-0"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>{isZh ? '预览' : 'Preview'}</span>
+                            </button>
                           </div>
-                          {capsulePreviewStatus === 'edge_peek' && (
-                            <div className="text-[11px] text-[var(--fp-accent)]">
-                              {isZh
-                                ? '已在屏幕贴边位置演示 5 秒轻探（不抢焦点）'
-                                : 'Previewing 5s edge peek (no focus steal)'}
-                            </div>
-                          )}
                         </div>
                       )}
                     </div>
                   )}
                 </section>
-                  </div>
+
+                {/* Collapsible Advanced Capsule Options (all linked live to the top preview) */}
+                <section className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden">
+                  <button
+                    type="button"
+                    aria-expanded={capsuleAdvancedOpen}
+                    onClick={() => setCapsuleAdvancedOpen((o) => !o)}
+                    className="w-full flex items-center justify-between gap-2 p-2.5 text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
+                      {capsuleAdvancedOpen ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                      )}
+                      <span>{isZh ? '交互与显示细节' : 'Interaction & Display Details'}</span>
+                    </span>
+                    <span className="text-[10.5px] text-[var(--fp-text-3)] shrink-0">
+                      {isZh ? '轮播 / 3D 倾角 / 时间轴 / 勿扰' : 'Carousel / Tilt / Timeline / DND'}
+                    </span>
+                  </button>
+                  {capsuleAdvancedOpen && (
+                    <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[var(--fp-text)]">
+                            {isZh ? '多任务自动轮播' : 'Multi-Task Auto-Carousel'}
+                          </div>
+                          <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                            {isZh
+                              ? '多个专注任务每 6 秒柔和轮播，鼠标悬停自动暂停'
+                              : 'Rotate multiple focused tasks every 6s; pauses on hover'}
+                          </div>
+                        </div>
+                        <GlassToggle
+                          checked={capsuleAutoCarousel}
+                          ariaLabel={isZh ? '多任务自动轮播' : 'Multi-Task Auto-Carousel'}
+                          onChange={(v) => {
+                            setCapsuleAutoCarousel(v);
+                            setPreviewStageMode('focus');
+                            saveAppearancePrefs({ capsuleAutoCarousel: v });
+                          }}
+                        />
+                      </div>
+
+                      <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[var(--fp-text)]">
+                            {isZh ? '3D 悬停微倾斜' : '3D Hover Micro-Tilt'}
+                          </div>
+                          <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                            {isZh
+                              ? '悬停时呈现克制水晶立体倾角与微视差，拖拽或展开抽屉时自动归零'
+                              : 'Subtle 3D crystal tilt on hover; auto-zeros while dragging or expanded'}
+                          </div>
+                        </div>
+                        <GlassToggle
+                          checked={capsuleTiltEnabled}
+                          ariaLabel={isZh ? '3D 悬停微倾斜' : '3D Hover Micro-Tilt'}
+                          onChange={(v) => {
+                            setCapsuleTiltEnabled(v);
+                            setPreviewStageMode('focus');
+                            saveAppearancePrefs({ capsuleTiltEnabled: v });
+                          }}
+                        />
+                      </div>
+
+                      <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[var(--fp-text)]">
+                            {isZh ? '白噪音光学联动' : 'Ambient Audio Optics'}
+                          </div>
+                          <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                            {isZh
+                              ? '开启雨声/溪流/森林白噪音时，胶囊实时呈现微雨滴、水流漂移与斑驳光呼吸'
+                              : 'Sync capsule optics with rain, stream, and forest ambient audio'}
+                          </div>
+                        </div>
+                        <GlassToggle
+                          checked={capsuleSoundReactive}
+                          ariaLabel={isZh ? '白噪音光学联动' : 'Ambient Audio Optics'}
+                          onChange={(v) => {
+                            setCapsuleSoundReactive(v);
+                            setPreviewStageMode('focus');
+                            saveAppearancePrefs({ capsuleSoundReactive: v });
+                          }}
+                        />
+                      </div>
+
+                      {/* #46: Timeline edge & DND barrier */}
+                      <div
+                        data-setting-id="sec-capsule-timeline-dnd"
+                        className="pt-2 border-t border-[var(--fp-border)] space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-[var(--fp-text)]">
+                              {isZh ? '胶囊时间轴底边' : 'Capsule Timeline Edge'}
+                            </div>
+                            <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                              {isZh
+                                ? '底边 3px 细线呈现今日时间进度与任务刻度，点击展开迷你日程，萌宠随时间移动'
+                                : '3px bottom rail for today’s timeline & ticks; click for mini schedule and time-linked pet'}
+                            </div>
+                          </div>
+                          <GlassToggle
+                            checked={capsuleTimelineEnabled}
+                            ariaLabel={isZh ? '胶囊时间轴底边' : 'Capsule Timeline Edge'}
+                            onChange={(v) => {
+                              setCapsuleTimelineEnabled(v);
+                              setPreviewStageMode('focus');
+                              saveAppearancePrefs({ capsuleTimelineEnabled: v });
+                            }}
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-[var(--fp-text)]">
+                              {isZh ? '勿扰结界灯条' : 'DND Barrier Light Bar'}
+                            </div>
+                            <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                              {isZh
+                                ? '投屏/勿扰时胶囊自动缩为细灯条，只透出待确认灯，结束后轻探期间汇总'
+                                : 'Shrink capsule to a slim light bar during DND; surface approvals only & recap on exit'}
+                            </div>
+                          </div>
+                          <GlassToggle
+                            checked={capsuleDndBarrierEnabled}
+                            ariaLabel={isZh ? '勿扰结界灯条' : 'DND Barrier Light Bar'}
+                            onChange={(v) => {
+                              setCapsuleDndBarrierEnabled(v);
+                              saveAppearancePrefs({ capsuleDndBarrierEnabled: v });
+                              if (v) setPreviewStageMode('dnd');
+                            }}
+                          />
+                        </div>
+
+                        <div
+                          className={`pl-3 border-l-2 border-[var(--fp-border)] flex items-center justify-between gap-2 ${
+                            capsuleDndBarrierEnabled ? '' : 'opacity-50'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-[var(--fp-text)]">
+                              {isZh ? '全屏自动进入勿扰结界' : 'Auto-Enter DND on Fullscreen'}
+                            </div>
+                            <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                              {isZh
+                                ? '检测到其他应用全屏时自动收拢为灯条，退出全屏恢复（默认关闭，仅 macOS）'
+                                : 'Auto-collapse when another app is fullscreen and restore on exit (off by default, macOS)'}
+                            </div>
+                          </div>
+                          <GlassToggle
+                            checked={capsuleDndAutoFullscreen}
+                            disabled={!capsuleDndBarrierEnabled}
+                            ariaLabel={isZh ? '全屏自动进入勿扰结界' : 'Auto-Enter DND on Fullscreen'}
+                            onChange={(v) => {
+                              setCapsuleDndAutoFullscreen(v);
+                              saveAppearancePrefs({ capsuleDndAutoFullscreen: v });
+                              if (v) setPreviewStageMode('dnd');
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* #43: Replay 3-part capsule gesture tip */}
+                      <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[var(--fp-text)]">
+                            {isZh ? '胶囊手势引导条' : 'Capsule Gesture Tip'}
+                          </div>
+                          <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                            {isZh
+                              ? '单击快切 · 右键快捷菜单 · 悬停工具栏 · 滚轮切任务'
+                              : 'Click: switch · Right-click: menu · Hover: toolbar · Wheel: cycle'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            try {
+                              window.localStorage.removeItem('floatplan_capsule_first_hint_v1');
+                            } catch {
+                              // ignore
+                            }
+                            window.dispatchEvent(new CustomEvent('floatplan:replay-capsule-hint'));
+                            setGestureHintReplayed(true);
+                            window.setTimeout(() => setGestureHintReplayed(false), 2600);
+                          }}
+                          className="shrink-0 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[11px] font-medium text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] hover:border-[var(--fp-accent-border)] transition-colors"
+                        >
+                          {gestureHintReplayed
+                            ? isZh
+                              ? '已重新显示'
+                              : 'Shown'
+                            : isZh
+                              ? '重新显示'
+                              : 'Replay Tip'}
+                        </button>
+                      </div>
+
+                      {IS_MAC_PLATFORM && (
+                        <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-[var(--fp-text)]">{s.fullscreenOverlayLabel}</div>
+                            <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                              {s.fullscreenOverlayHint}
+                            </div>
+                          </div>
+                          <GlassToggle
+                            checked={settings.capsuleShowOverFullscreen}
+                            ariaLabel={s.fullscreenOverlayLabel}
+                            onChange={(v) => updateField('capsuleShowOverFullscreen', v)}
+                          />
+                        </div>
+                      )}
+                    </div>
                   )}
                 </section>
               </>

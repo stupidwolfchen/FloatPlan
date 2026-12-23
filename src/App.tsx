@@ -413,7 +413,9 @@ const MainAppView: React.FC = () => {
       const task = (async () => {
         try {
           const reduced = prefersReducedMotion();
-          hudStore.triggerSurge(1.0);
+          if (targetMode === 'panel') {
+            hudStore.triggerSurge(0.75);
+          }
           if (!reduced) {
             setModeTransition(targetMode === 'capsule' ? 'to-capsule' : 'to-panel');
             await new Promise<void>((resolve) =>
@@ -436,7 +438,7 @@ const MainAppView: React.FC = () => {
           setModeTransition(null);
           if (!reduced) {
             setModeEnterAnim(targetMode);
-            hudStore.triggerSurge(1.0);
+            hudStore.triggerSurge(targetMode === 'capsule' ? 0.48 : 0.72);
             window.setTimeout(() => {
               setModeEnterAnim((cur) => (cur === targetMode ? null : cur));
             }, 470);
