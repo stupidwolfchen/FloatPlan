@@ -12,6 +12,7 @@ import {
   Trash2,
   Unlink2,
 } from 'lucide-react';
+import { GlassToggle } from './settings/SettingsControls';
 import {
   AppearancePrefs,
   loadAppearancePrefs,
@@ -50,47 +51,6 @@ interface AiSquadSettingsCardProps {
   /** 'summary' renders master switch + granular rules only; 'mcp' renders local MCP probe/connect only; 'all' renders both */
   sectionMode?: 'all' | 'summary' | 'mcp';
   onToggleMaster?: (next: boolean) => void;
-}
-
-function TogglePill({
-  checked,
-  disabled,
-  onChange,
-  label,
-}: {
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (next: boolean) => void;
-  label: string;
-}) {
-  const visuallyOn = checked && !disabled;
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={`inline-flex min-h-[28px] min-w-[36px] shrink-0 items-center justify-center rounded-full ${
-        disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
-      }`}
-    >
-      <span
-        className={`relative inline-flex h-[18px] w-[34px] items-center rounded-full border transition-colors duration-200 ${
-          visuallyOn
-            ? 'bg-[var(--fp-accent)] border-[var(--fp-accent)]'
-            : 'bg-[var(--fp-card-subtle)] border-[var(--fp-border-strong)]'
-        }`}
-      >
-        <span
-          className={`inline-block h-[12px] w-[12px] rounded-full shadow-sm transition-transform duration-200 ${
-            visuallyOn ? 'translate-x-[17px] bg-white' : checked ? 'translate-x-[17px] bg-[var(--fp-text-3)]' : 'translate-x-[2px] bg-[var(--fp-text-3)]'
-          }`}
-        />
-      </span>
-    </button>
-  );
 }
 
 const PROTOCOL_LABELS: Record<AiIntegrationProtocol, { zh: string; en: string }> = {
@@ -362,13 +322,7 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
   });
 
   const granularToggleItems: Array<{
-    key:
-      | 'aiSquadCapsuleHud'
-      | 'aiSquadGroupByRepo'
-      | 'aiSquadPetSync'
-      | 'aiSquadQuietFilter'
-      | 'aiSquadForegroundSuppress'
-      | 'aiSquadLongTaskCelebrate';
+    key: 'aiSquadCapsuleHud' | 'aiSquadPetSync';
     labelZh: string;
     labelEn: string;
     descZh: string;
@@ -382,39 +336,11 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
       descEn: 'Restrained 8px micro-dots on capsule right; only approval waits breathe; click jumps to terminal',
     },
     {
-      key: 'aiSquadQuietFilter',
-      labelZh: '短对话静默防刷屏',
-      labelEn: 'Quiet short-chat filter',
-      descZh: '过滤不足 45 秒的短交互，仅在耗时任务或需审批时浮现',
-      descEn: 'Hide quick chats under 45s; surface long runs or approvals only',
-    },
-    {
-      key: 'aiSquadForegroundSuppress',
-      labelZh: '当前窗口前台免打扰',
-      labelEn: 'Foreground window suppress',
-      descZh: '正在看对应 IDE/终端窗口时自动静默，不重复打扰',
-      descEn: 'Auto-mute alerts when the source IDE/terminal is already focused',
-    },
-    {
-      key: 'aiSquadGroupByRepo',
-      labelZh: '同仓库会话自动合并',
-      labelEn: 'Group sessions by repo',
-      descZh: '同一项目多 Agent 并行时归并展示，减少视觉碎片',
-      descEn: 'Merge parallel agent sessions under the same repository',
-    },
-    {
       key: 'aiSquadPetSync',
       labelZh: '桌面萌宠情绪联动',
       labelEn: 'Companion pet mood sync',
       descZh: 'AI 等待审批或完成长任务时同步联动萌宠陪伴状态',
       descEn: 'Sync desktop companion pet mood with AI approval/completion',
-    },
-    {
-      key: 'aiSquadLongTaskCelebrate',
-      labelZh: '长任务完成轻庆祝',
-      labelEn: 'Long-task completion glow',
-      descZh: '超过 5 分钟的后台构建/重构完成后给予柔和收工提示',
-      descEn: 'Show a gentle completion cue after 5m+ background AI runs',
     },
   ];
 
@@ -464,7 +390,7 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
                   : 'Quiet while running; nudges capsule only on approval or error. Local API stops when off.'}
               </div>
             </div>
-            <TogglePill
+            <GlassToggle
               checked={masterChecked}
               disabled={!onToggleMaster && !aiApiEnabled}
               onChange={(v) => {
@@ -474,7 +400,7 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
                   updateToggle('aiSquadEnabled', v);
                 }
               }}
-              label={isZh ? 'AI 小队监工（协作监听）' : 'AI Squad Monitor (Collab Watch)'}
+              ariaLabel={isZh ? 'AI 小队监工（协作监听）' : 'AI Squad Monitor (Collab Watch)'}
             />
           </div>
 
@@ -495,11 +421,11 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
                 <span>
                   {squadActive
                     ? isZh
-                      ? '降噪与联动规则（6 项默认已调优）'
-                      : 'Anti-noise & sync rules (6 smart defaults)'
+                      ? '显示与联动（智能降噪已内置）'
+                      : 'Display & sync (smart anti-noise built in)'
                     : isZh
-                      ? '降噪与联动规则（总开关已关闭 · 已暂停）'
-                      : 'Anti-noise & sync rules (Paused while monitor is off)'}
+                      ? '显示与联动（总开关已关闭 · 已暂停）'
+                      : 'Display & sync (Paused while monitor is off)'}
                 </span>
               </span>
               <span
@@ -511,8 +437,8 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
               >
                 {squadActive
                   ? isZh
-                    ? `${enabledRulesCount}/6 开启`
-                    : `${enabledRulesCount}/6 on`
+                    ? `${enabledRulesCount}/2 开启`
+                    : `${enabledRulesCount}/2 on`
                   : isZh
                     ? '已暂停'
                     : 'Paused'}
@@ -524,8 +450,8 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
                 {!squadActive && (
                   <div className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card)] px-2 py-1.5 text-[11px] text-[var(--fp-text-3)]">
                     {isZh
-                      ? '「AI 小队监工」总开关当前关闭，以下 6 项均处于未生效状态；开启总开关后自动恢复。'
-                      : 'AI Squad Monitor is off — all 6 rules below are paused until re-enabled.'}
+                      ? '「AI 小队监工」总开关当前关闭，以下联动项暂未生效；开启总开关后自动恢复。'
+                      : 'AI Squad Monitor is off — the sync options below are paused until re-enabled.'}
                   </div>
                 )}
                 {granularToggleItems.map((item) => (
@@ -543,11 +469,11 @@ export const AiSquadSettingsCard: React.FC<AiSquadSettingsCardProps> = ({
                         {isZh ? item.descZh : item.descEn}
                       </div>
                     </div>
-                    <TogglePill
+                    <GlassToggle
                       checked={prefs[item.key]}
                       disabled={!squadActive}
                       onChange={(v) => updateToggle(item.key, v)}
-                      label={isZh ? item.labelZh : item.labelEn}
+                      ariaLabel={isZh ? item.labelZh : item.labelEn}
                     />
                   </div>
                 ))}

@@ -164,6 +164,7 @@ interface MainPanelProps {
     action: () => Promise<void>,
   ) => void;
   onReportError?: (err: unknown, retry?: () => Promise<void>) => void;
+  externalSettingsJump?: { section?: 'batchImport' | 'pet' | 'ai' | 'capsule'; nonce: number };
 }
 
 
@@ -223,19 +224,24 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   onReplayOnboardingTasks,
   onPushUndo,
   onReportError,
+  externalSettingsJump,
 }) => {
   void activeAiRibbon; void onDismissAiRibbon; void onPauseAiRibbon; void onUndoAiActivity;
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
   const [activeTab, setActiveTab] = useState<'tasks' | 'calendar' | 'trajectory' | 'settings'>('tasks');
   const [settingsJump, setSettingsJump] = useState<{
-    section?: 'batchImport' | 'pet' | 'ai';
+    section?: 'batchImport' | 'pet' | 'ai' | 'capsule';
     nonce: number;
   }>({ section: undefined, nonce: 0 });
-  const openSettingsSection = (section?: 'batchImport' | 'pet' | 'ai') => {
+  const openSettingsSection = (section?: 'batchImport' | 'pet' | 'ai' | 'capsule') => {
     setSettingsJump((prev) => ({ section, nonce: prev.nonce + 1 }));
     setActiveTab('settings');
   };
+  useEffect(() => {
+    if (!externalSettingsJump?.nonce) return;
+    openSettingsSection(externalSettingsJump.section);
+  }, [externalSettingsJump?.nonce, externalSettingsJump?.section]);
   const [aiSquadEnabled, setAiSquadEnabled] = useState<boolean>(
     () => loadAppearancePrefs().aiSquadEnabled !== false,
   );
@@ -254,9 +260,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   );
   const [isDarkTheme, setIsDarkTheme] = useState<boolean>(
     () => resolveActiveTheme(loadAppearancePrefs()).isDark,
-  );
-  const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
-    () => loadAppearancePrefs().showFocusStateBadges,
   );
   const [petMode, setPetMode] = useState<PetDisplayMode>(
     () => loadAppearancePrefs().petMode,
@@ -348,7 +351,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     return subscribeAppearance((prefs, resolved) => {
       setAppearanceMode(prefs.mode);
       setIsDarkTheme(resolved.isDark);
-      setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
       setPetMode(prefs.petMode);
       setPetVariant(resolveActivePetVariant(prefs));
       setPetSize(prefs.petSize ?? 'md');
@@ -1923,7 +1925,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   focusedTasks={focusedTasks}
                   locale={locale}
                   collapsed={focusStripCollapsed}
-                  showFocusStateBadges={showFocusStateBadges}
                   highlightedTaskIds={combinedHighlightedIds}
                   onToggleCollapse={() => setFocusStripCollapsed((c) => !c)}
                   onToggleFocus={(id) => void handleToggleFocusLinked(id)}

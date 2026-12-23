@@ -11,6 +11,7 @@ import {
   ExternalLink,
   ListChecks,
   Maximize2,
+  Sliders,
   PanelLeftClose,
   Pause,
   Pin,
@@ -143,6 +144,7 @@ interface FocusCapsuleProps {
   onFocusAlertTask: (taskId: string) => void;
   onDeferAlertTask: (taskId: string) => void;
   onExpandPanel: () => void;
+  onOpenCapsuleSettings?: () => void;
   onToggleFocus: (id: string) => void;
   onStopFocus: (id: string) => void;
   onToggleComplete: (id: string) => void;
@@ -239,6 +241,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   onFocusAlertTask,
   onDeferAlertTask,
   onExpandPanel,
+  onOpenCapsuleSettings,
   onToggleFocus,
   onStopFocus,
   onToggleComplete,
@@ -324,9 +327,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [dockEdge, setDockEdge] = useState<CapsuleDockEdge>(settings.capsuleDockEdge ?? 'none');
   const [autoCarousel, setAutoCarousel] = useState<boolean>(
     () => loadAppearancePrefs().capsuleAutoCarousel,
-  );
-  const [showFocusStateBadges, setShowFocusStateBadges] = useState<boolean>(
-    () => loadAppearancePrefs().showFocusStateBadges,
   );
   const [capsuleTimelineEnabled, setCapsuleTimelineEnabled] = useState<boolean>(
     () => loadAppearancePrefs().capsuleTimelineEnabled !== false,
@@ -542,7 +542,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   useEffect(() => {
     return subscribeAppearance((prefs) => {
       setAutoCarousel(prefs.capsuleAutoCarousel);
-      setShowFocusStateBadges(Boolean(prefs.showFocusStateBadges));
       setCapsuleTimelineEnabled(prefs.capsuleTimelineEnabled !== false);
       setCapsuleStyle(prefs.capsuleStyle ?? 'jade');
       setCapsuleTiltEnabled(prefs.capsuleTiltEnabled !== false);
@@ -1379,7 +1378,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     let bottomExtra = 0;
 
     if (contextMenuOpen) {
-      bottomExtra = primaryTask ? 186 : 148;
+      bottomExtra = primaryTask ? 216 : 178;
     } else if (!primaryTask) {
       if (idleDrawerMode === 'pick') {
         const rows = Math.min(Math.max(todayPendingTasks.length, 1), 5);
@@ -2791,13 +2790,30 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               role="menuitem"
               onClick={() => {
                 setContextMenuOpen(false);
+                if (onOpenCapsuleSettings) {
+                  onOpenCapsuleSettings();
+                } else {
+                  handleExpandToPanel();
+                }
+              }}
+              className="w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+              style={{ color: 'var(--fp-accent)' }}
+            >
+              <Sliders className="w-3 h-3 shrink-0" />
+              <span>{isZh ? '胶囊设置' : 'Capsule Settings'}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setContextMenuOpen(false);
                 handleExpandToPanel();
               }}
               className="w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
               style={{ color: 'var(--fp-text)' }}
             >
               <Maximize2 className="w-3 h-3 shrink-0" />
-              <span>{isZh ? '展开主面板 / 设置' : 'Expand Panel & Settings'}</span>
+              <span>{isZh ? '展开主面板' : 'Expand Panel'}</span>
             </button>
           </div>
         )}
@@ -3006,7 +3022,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     hasCarousel: visibleFocused.length > 1,
     hasSubtasks: totalSubs > 0,
     subtaskLabel: `${doneSubs}/${totalSubs}`,
-    hasFocusState: shouldShowFocusState(primaryTask, showFocusStateBadges),
+    hasFocusState: shouldShowFocusState(primaryTask),
     focusState: fState,
     focusStateShortLabel: c.stateFocusingShort,
     hasSource,
@@ -3888,13 +3904,30 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             role="menuitem"
             onClick={() => {
               setContextMenuOpen(false);
-              handleExpandToPanel();
+              if (onOpenCapsuleSettings) {
+                onOpenCapsuleSettings();
+              } else {
+                handleExpandToPanel();
+              }
             }}
             className="w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
             style={{ color: 'var(--fp-accent)' }}
           >
+            <Sliders className="w-3 h-3 shrink-0" />
+            <span>{isZh ? '胶囊设置' : 'Capsule Settings'}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setContextMenuOpen(false);
+              handleExpandToPanel();
+            }}
+            className="w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[var(--fp-card-subtle)]"
+            style={{ color: 'var(--fp-text)' }}
+          >
             <Maximize2 className="w-3 h-3 shrink-0" />
-            <span>{isZh ? '展开主面板 / 设置' : 'Expand Panel & Settings'}</span>
+            <span>{isZh ? '展开主面板' : 'Expand Panel'}</span>
           </button>
         </div>
       )}
