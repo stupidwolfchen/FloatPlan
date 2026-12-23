@@ -47,10 +47,18 @@
 
 ## v0.2.0 实机界面
 
-<div align="center">
-  <img src="docs/assets/screenshot-focus-capsule.png" alt="微澜待办 v0.2.0 桌面贴边悬浮胶囊" width="520" />
-  <p><sub><strong>贴边悬浮时间胶囊</strong>：浮在日常文档与工作窗口上方，沉静底部进度轨清晰呈现当下专注进度</sub></p>
-</div>
+<table>
+  <tr>
+    <td align="center" width="56%">
+      <img src="docs/assets/screenshot-focus-capsule.png" alt="微澜待办 v0.2.0 桌面贴边悬浮胶囊" width="460" /><br />
+      <sub><strong>贴边悬浮时间胶囊</strong><br />浮在日常文档与工作窗口上方，沉静底部进度轨清晰呈现当下专注进度</sub>
+    </td>
+    <td align="center" width="44%">
+      <img src="docs/assets/demo_02_quick_capture_nlp.gif" alt="一句话极速录入操作动图" width="270" /><br />
+      <sub><strong>Alt + Space 一句话极速录入（操作动图）</strong><br />自然语言自动解析时间、时长与优先级，回车即刻排期</sub>
+    </td>
+  </tr>
+</table>
 
 <table>
   <tr>
@@ -85,8 +93,8 @@
       <sub><strong>主面板 ↔ 悬浮胶囊</strong><br />一键贴边收起，不打断当前文档与阅读</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/demo_02_quick_capture_nlp.gif" alt="一句话极速录入演示" width="240" /><br />
-      <sub><strong>Alt + Space 一句话速记</strong><br />自然语言自动解析时间、时长与优先级</sub>
+      <img src="docs/assets/demo_05_calendar_view.gif" alt="日历周视图与跨天拖拽演示" width="240" /><br />
+      <sub><strong>日历周视图排期</strong><br />单日 / 全周切换，随时拖拽调整任务日期</sub>
     </td>
   </tr>
   <tr>

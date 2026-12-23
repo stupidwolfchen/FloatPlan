@@ -74,7 +74,11 @@ import {
 } from '../lib/aiSquad';
 import { computeDayTimeline } from '../lib/capsuleTimeline';
 import { computeCapsuleToolbarLayout, getFocusStateBadgeLabel } from '../lib/capsuleToolbarLayout';
-import { formatCapsuleRightDuration, resolveEdgeHandleColor } from '../lib/capsuleHelpers';
+import {
+  CAPSULE_GESTURE,
+  formatCapsuleRightDuration,
+  resolveEdgeHandleColor,
+} from '../lib/capsuleHelpers';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { useImeGuard } from '../lib/ime';
 import { isTaskOverdue, sortTasks } from '../lib/sorting';
@@ -534,6 +538,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   });
   const [aiSquadSessions, setAiSquadSessions] = useState<AiSquadSession[]>([]);
   const [aiHudCardOpen, setAiHudCardOpen] = useState(false);
+  const [aiDetailExpanded, setAiDetailExpanded] = useState(false);
   const [aiPillHovered, setAiPillHovered] = useState(false);
   const [hoveredAiSessionId, setHoveredAiSessionId] = useState<string | null>(null);
   const [selectedAiSessionId, setSelectedAiSessionId] = useState<string | null>(null);
@@ -1491,7 +1496,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }
     if (hovered && !collapsed) return;
     clearEnterTimer();
-    const delayMs = collapsed ? 180 : 100;
+    const delayMs = collapsed ? 180 : CAPSULE_GESTURE.CAPSULE_HOVER_DELAY_MS;
     enterTimerRef.current = window.setTimeout(() => {
       enterTimerRef.current = null;
       if (!pointerInsideRef.current) return;
@@ -2297,6 +2302,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                     onClick={(e) => {
                       e.stopPropagation();
                       setAiHudCardOpen(false);
+                      setAiDetailExpanded(false);
                       setAiPillHovered(false);
                       if (primaryAiKey) setAiHudDismissedKey(primaryAiKey);
                     }}
@@ -2324,7 +2330,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 </div>
               )}
 
-              {/* Footer: source context + one-click jump/open */}
+              {/* Footer: source context + stage-3 detail toggle + one-click jump/approve */}
               <div className="flex items-center justify-between gap-2 pt-0.5">
                 <span
                   className="text-[9.5px] truncate"
@@ -2337,27 +2343,87 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                       : ` · ${aiSquadArb.activeCount} active`
                     : ''}
                 </span>
-                <button
-                  type="button"
-                  onClick={handleJumpOrExpand}
-                  className="shrink-0 inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[9.5px] font-medium transition-colors"
-                  style={{
-                    backgroundColor: 'var(--fp-accent-soft)',
-                    color: 'var(--fp-accent)',
-                  }}
-                >
-                  <span>
-                    {primaryAiSession.boundTaskId
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    data-testid="ai-hud-detail-toggle"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setAiDetailExpanded((v) => !v);
+                    }}
+                    className="inline-flex items-center rounded-full px-1.5 py-0.5 text-[9.5px] font-medium border transition-colors"
+                    style={{
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--fp-text-2)',
+                    }}
+                  >
+                    {aiDetailExpanded
                       ? isZh
-                        ? '回跳窗口'
-                        : 'Jump'
+                        ? '收起详情'
+                        : 'Hide'
                       : isZh
                         ? '查看详情'
-                        : 'Details'}
-                  </span>
-                  <ArrowUpRight className="w-2.5 h-2.5" />
-                </button>
+                        : 'SQL / Info'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleJumpOrExpand}
+                    className="shrink-0 inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[9.5px] font-medium transition-colors"
+                    style={{
+                      backgroundColor: 'var(--fp-accent-soft)',
+                      color: 'var(--fp-accent)',
+                    }}
+                  >
+                    <span>
+                      {primaryAiSession.boundTaskId
+                        ? isZh
+                          ? '批准并回跳'
+                          : 'Jump'
+                        : isZh
+                          ? '打开面板'
+                          : 'Open'}
+                    </span>
+                    <ArrowUpRight className="w-2.5 h-2.5" />
+                  </button>
+                </div>
               </div>
+
+              {/* Stage 3 (ai_sql_detail): forced dark monospace inspection drawer */}
+              {aiDetailExpanded && (
+                <div
+                  data-testid="ai-hud-sql-detail"
+                  className="theme-terminal mt-1 rounded-xl border border-white/10 p-2 flex flex-col gap-1.5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="font-mono text-[9.5px] leading-[1.45] whitespace-pre-wrap break-words text-[#b7ebe5] max-h-24 overflow-y-auto fp-scroll">
+                    {previewLines.length > 0
+                      ? previewLines.join('\n')
+                      : isZh
+                        ? '当前会话暂无额外命令详情。'
+                        : 'No additional command details for this session.'}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[9px] font-mono tabular-nums text-[var(--text-muted)]">
+                    <span className="truncate">
+                      {isZh
+                        ? `会话 ${primaryAiSession.sessionId.slice(0, 8)} · 本地备份 .bak`
+                        : `Session ${primaryAiSession.sessionId.slice(0, 8)} · Local .bak`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setAiDetailExpanded(false);
+                        setAiHudCardOpen(false);
+                        setAiPillHovered(false);
+                        if (primaryAiKey) setAiHudDismissedKey(primaryAiKey);
+                      }}
+                      className="shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    >
+                      {isZh ? '收起' : 'Close'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           );
         })()
@@ -3389,7 +3455,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         soundReactive={capsuleSoundReactive}
         sampleSoundSignal={sampleAmbientVisual}
       />
-      <span className="fp-capsule-prism-sweep" aria-hidden="true" />
       <div
         ref={pillContentRef}
         key={primaryTask.id}

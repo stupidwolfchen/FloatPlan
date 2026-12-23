@@ -8,6 +8,7 @@ import {
 } from '../lib/appearance';
 import type { ResolvedLocale } from '../lib/i18n';
 import { CompanionPetVisual } from './CompanionPet';
+import { CAPSULE_GESTURE } from '../lib/capsuleHelpers';
 import { hudStore } from '../stores/hudStore';
 import { useMascotSpring } from '../lib/mascotSpring';
 import { RiveMascot } from './RiveMascot';
@@ -121,7 +122,7 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
 
   const rootRef = useRef<HTMLButtonElement>(null);
   const reactionTimerRef = useRef<number | null>(null);
-  const clickTimerRef = useRef<number | null>(null);
+  const hoverDelayTimerRef = useRef<number | null>(null);
   const holdStartRef = useRef<number | null>(null);
   const holdRafRef = useRef<number | null>(null);
   const fedOnHoldRef = useRef(false);
@@ -266,7 +267,7 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
   useEffect(() => {
     return () => {
       if (reactionTimerRef.current) window.clearTimeout(reactionTimerRef.current);
-      if (clickTimerRef.current) window.clearTimeout(clickTimerRef.current);
+      if (hoverDelayTimerRef.current) window.clearTimeout(hoverDelayTimerRef.current);
       if (holdRafRef.current) window.cancelAnimationFrame(holdRafRef.current);
     };
   }, []);
@@ -287,7 +288,7 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
     spring.setPressed(true);
     fedOnHoldRef.current = false;
     holdStartRef.current = performance.now();
-    const HOLD_MS = 520;
+    const HOLD_MS = CAPSULE_GESTURE.PET_LONG_PRESS_MS;
     const tick = (now: number) => {
       if (holdStartRef.current === null) return;
       const pct = Math.min(1, (now - holdStartRef.current) / HOLD_MS);
@@ -317,16 +318,7 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       onAiCueClick();
       return;
     }
-    if (clickTimerRef.current) {
-      window.clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = null;
-      triggerReaction('heart', 1600);
-      return;
-    }
-    clickTimerRef.current = window.setTimeout(() => {
-      clickTimerRef.current = null;
-      triggerReaction('pat', 1200);
-    }, 220);
+    triggerReaction('pat', 1200);
   };
 
   // Stand flush on the capsule top rim in normal modes; duck partially only in DND
@@ -352,10 +344,10 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
   const ariaLabel = isZh
     ? hasAiWaiting
       ? '萌宠提示：有 AI 等待确认，点击查看'
-      : '胶囊萌宠：单击摸头、双击比心、长按投喂'
+      : '胶囊萌宠：单击摸头、长按投喂'
     : hasAiWaiting
       ? 'Companion alert: AI waiting for approval'
-      : 'Capsule companion: click to pat, double-click for heart, hold to feed';
+      : 'Capsule companion: click to pat, hold to feed';
 
   return (
     <button
@@ -365,16 +357,40 @@ export const CapsuleCornerPet: React.FC<CapsuleCornerPetProps> = ({
       data-corner={mirroredLeft ? 'top-left' : 'top-right'}
       data-mood={effectiveMood}
       data-dnd={dndHidden ? 'true' : 'false'}
-      onPointerEnter={() => {
-        setIsHovering(true);
-        if (is3dMascot && !hiddenByToolbar && !dndHidden) {
-          spring.impulse('hover');
-        }
+      onPointerEnter={(e) => {
+        e.stopPropagation();
+        if (hoverDelayTimerRef.current) window.clearTimeout(hoverDelayTimerRef.current);
+        hoverDelayTimerRef.current = window.setTimeout(() => {
+          hoverDelayTimerRef.current = null;
+          setIsHovering(true);
+          if (is3dMascot && !hiddenByToolbar && !dndHidden) {
+            spring.impulse('hover');
+          }
+        }, CAPSULE_GESTURE.PET_HOVER_DELAY_MS);
       }}
       onPointerDown={(e) => { setIsPressing(true); handlePointerDown(e); }}
       onPointerUp={(e) => { setIsPressing(false); handlePointerUp(e); }}
-      onPointerLeave={() => { setIsHovering(false); setIsPressing(false); stopHold(); }}
-      onPointerCancel={() => { setIsHovering(false); setIsPressing(false); stopHold(); }}
+      onPointerLeave={(e) => {
+        e.stopPropagation();
+        if (hoverDelayTimerRef.current) {
+          window.clearTimeout(hoverDelayTimerRef.current);
+          hoverDelayTimerRef.current = null;
+        }
+        setIsHovering(false);
+        setIsPressing(false);
+        stopHold();
+      }}
+      onPointerCancel={(e) => {
+        e.stopPropagation();
+        if (hoverDelayTimerRef.current) {
+          window.clearTimeout(hoverDelayTimerRef.current);
+          hoverDelayTimerRef.current = null;
+        }
+        setIsHovering(false);
+        setIsPressing(false);
+        stopHold();
+      }}
+      onDoubleClick={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       aria-label={ariaLabel}
       aria-hidden={hiddenByToolbar || undefined}
