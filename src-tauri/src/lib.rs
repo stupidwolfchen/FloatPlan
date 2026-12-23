@@ -34,9 +34,9 @@ use window::{
     get_capsule_preview_data, get_reminder_popup_data, hide_capsule_preview_window,
     hide_quick_capture_window, hide_reminder_popup_window, reposition_reminder_popup_if_visible,
     reset_panel_size_window, save_current_window_geometry, save_reminder_popup_position_window,
-    set_capsule_collapsed_window, set_capsule_layout_window,
+    set_capsule_collapsed_window, set_capsule_layout_window, set_panel_headroom_window,
     set_quick_capture_expanded_window, set_quick_capture_height_window, show_capsule_preview_window, show_reminder_popup_window,
-    toggle_quick_capture_window, CapsuleCollapsedState, CapsuleLayoutState, CapsulePreviewPayload,
+    toggle_quick_capture_window, CapsuleCollapsedState, CapsuleLayoutState, CapsulePreviewPayload, PanelHeadroomState,
     CapsulePreviewState, PassiveEdgePeekState, ReminderPopupActionEvent,
     ReminderPopupPayload,
     ReminderPopupState,
@@ -397,6 +397,15 @@ fn set_window_mode(
     }
     sync_tray_menu_state(&app, Some(&applied), None, None, None);
     Ok(applied)
+}
+
+#[tauri::command]
+fn set_panel_headroom(
+    app: AppHandle,
+    db: State<'_, Database>,
+    top_extra: f64,
+) -> Result<f64, String> {
+    set_panel_headroom_window(&app, &db, top_extra)
 }
 
 #[tauri::command]
@@ -1482,6 +1491,7 @@ pub fn run() {
         .manage(PresentationDndState(Mutex::new(false)))
         .manage(TrayMenuState(Mutex::new(None)))
         .manage(CapsuleLayoutState(Mutex::new(0.0)))
+        .manage(PanelHeadroomState(Mutex::new(0.0)))
         .manage(CapsuleCollapsedState(Mutex::new(false)))
         .manage(PassiveEdgePeekState(Mutex::new(false)))
         .manage(ReminderPopupState(Mutex::new(None)))
@@ -1633,6 +1643,7 @@ pub fn run() {
             get_settings,
             save_settings,
             set_window_mode,
+            set_panel_headroom,
             set_capsule_layout,
             set_capsule_collapsed,
             finish_capsule_drag,

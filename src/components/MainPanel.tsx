@@ -1128,6 +1128,26 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     !presentationDnd &&
     !reduceMotion &&
     (petActivity === 'lively' || petActivity === 'roam');
+  const [panelHeadroomPx, setPanelHeadroomPx] = useState<number>(0);
+
+  // Expand transparent Tauri window top headroom upward so the pet roams outside
+  // the panel top border with 0px height lost inside the main panel card.
+  useEffect(() => {
+    if (!isTauriEnv()) {
+      setPanelHeadroomPx(0);
+      return;
+    }
+    let cancelled = false;
+    const requested = panelEdgePatrolActive ? panelPetSizePx + 6 : 0;
+    void api.setPanelHeadroom(requested).then((applied) => {
+      if (!cancelled) {
+        setPanelHeadroomPx(applied);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [panelEdgePatrolActive, panelPetSizePx]);
 
   return (
     <div
@@ -1135,7 +1155,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         isTauriEnv() ? 'px-2 pb-2 pt-1' : 'p-1'
       }`}
       style={{
-        paddingTop: panelEdgePatrolActive ? `${panelPetSizePx + 4}px` : undefined,
+        paddingTop: isTauriEnv() && panelHeadroomPx > 0 ? `${panelHeadroomPx}px` : undefined,
       }}
     >
       <div className="relative flex-1 min-h-0 w-full overflow-visible">

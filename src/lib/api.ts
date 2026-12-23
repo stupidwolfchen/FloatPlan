@@ -901,6 +901,17 @@ const rawApi = {
     return mode;
   },
 
+  async setPanelHeadroom(topExtra: number): Promise<number> {
+    if (isTauriEnv()) {
+      try {
+        return await invokeTauri<number>('set_panel_headroom', { topExtra });
+      } catch {
+        return 0;
+      }
+    }
+    return 0;
+  },
+
   async setCapsuleLayout(
     topExtra: number,
     bottomExtra: number,

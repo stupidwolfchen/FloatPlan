@@ -389,8 +389,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const samplePreviewSoundSignal = useRef<() => SoundVisualSignal>(() => {
     const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
     return {
-      kindCode: 1,
-      energy: 0.58 + 0.24 * Math.sin(t * 1.4),
+      kindCode: 2,
+      energy: 0.34 + 0.12 * Math.sin(t * 1.1),
     };
   }).current;
 
@@ -1407,7 +1407,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                   hudStore.triggerCapsuleRipple(
                                     (e.clientX - rect.left) / rect.width,
                                     (e.clientY - rect.top) / rect.height,
-                                    1.0,
+                                    0.52,
                                     'tap',
                                   );
                                 }
@@ -1441,14 +1441,13 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                 priority={previewStageMode === 'edge_peek' ? 'P1' : 'P2'}
                                 progress={capsuleTimelineEnabled ? 0.56 : 0.62}
                                 reduceMotion={Boolean(appearancePrefsSnap.reduceMotion)}
-                                bloom={1.12}
+                                bloom={0.92}
                                 styleId={capsuleStyle}
                                 hovered={previewHovered}
                                 soundReactive={capsuleSoundReactive}
                                 sampleSoundSignal={samplePreviewSoundSignal}
                                 surfaceOpacity={Math.max(0.24, Math.min(0.96, capsuleOpacity))}
                               />
-                              <span className="fp-capsule-prism-sweep" aria-hidden="true" />
                               <div
                                 ref={previewContentRef}
                                 key={showingSecondTask ? 'sample-2' : 'sample-1'}
@@ -1677,7 +1676,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                               setCapsuleStyle(opt.id);
                               setPreviewStageMode('focus');
                               saveAppearancePrefs({ capsuleStyle: opt.id });
-                              hudStore.triggerCapsuleRipple(0.5, 0.5, 0.85, 'tap');
+                              hudStore.triggerCapsuleRipple(0.5, 0.5, 0.48, 'tap');
                             }}
                             className={`text-left rounded-lg border p-2 transition-colors ${
                               active
