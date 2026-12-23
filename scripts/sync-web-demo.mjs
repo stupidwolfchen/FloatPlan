@@ -17,7 +17,7 @@ import { join, resolve } from 'node:path';
 const rootDir = resolve(process.cwd());
 const docsPath = join(rootDir, 'docs', 'index.html');
 const pkg = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf-8'));
-const version = pkg.version || '0.1.7';
+const version = pkg.version || '0.2.0';
 
 function resolveCommit() {
   const envSha = process.env.GITHUB_SHA || process.env.FP_GIT_COMMIT;

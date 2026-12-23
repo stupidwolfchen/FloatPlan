@@ -11,7 +11,7 @@
   </p>
 
   <p>
-    <strong><a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">Download v0.1.8 Free</a></strong> ·
+    <strong><a href="https://github.com/stupidwolfchen/FloatPlan/releases/latest">Download v0.2.0 Free</a></strong> ·
     <strong><a href="https://stupidwolfchen.github.io/FloatPlan">Try Live Web Demo</a></strong> ·
     <a href="https://stupidwolfchen.github.io/FloatPlan/diagram.html">Architecture Diagram</a> ·
     <a href="CHANGELOG.md">Changelog</a> ·
@@ -19,15 +19,15 @@
   </p>
 
   <br />
-  <img src="docs/assets/screenshot-focus-capsule.png" alt="Floating Todo v0.1.8 Focus Capsule" width="460" />
-  <p><sub><strong>Redesigned v0.1.8 Focus Capsule</strong>: live 08:00–22:00 day timeline, focus progress, and zero-copy corner-peeking companion pet above fullscreen Spaces</sub></p>
+  <img src="docs/assets/screenshot-focus-capsule.png" alt="Floating Todo v0.2.0 Focus Capsule" width="460" />
+  <p><sub><strong>v0.2.0 Optical Focus Capsule</strong>: 3 low-power WebGL presets (Celadon / Mist / Neon), calm static progress rail, and zero-copy watercolor companion pet above fullscreen Spaces</sub></p>
 </div>
 
 ## Why Floating Todo?
 
 Desktop to-do apps usually fail in one of two ways: **cluttering your workspace or disappearing into the tray until forgotten**. Built with **Rust + Tauri v2 + local SQLite**, Floating Todo solves both while doubling as a multi-agent coding HUD:
 
-- **Anti-Anxiety Edge-Docked Focus (Multi-Window & ADHD Friendly)**: Collapse your list into a translucent Focus Capsule that stays above fullscreen Spaces without stealing focus. Version 0.1.8 brings a **unified 4-tab main panel (Tasks / Calendar / Journey / Settings), Weekly Planner with an Anytime flexible tray, and a zero-copy corner-peeking capsule pet**, alongside `Alt + Space` plain-language Quick Capture (with half-open interval conflict detection & weekday disambiguation), screen-on real focus tracking, lunch-break quiet hours (`12:00–13:30`), offline ambient soundscapes, and watermark-free `3:4` / `16:9` watercolor recap posters.
+- **Anti-Anxiety Edge-Docked Focus (Multi-Window & ADHD Friendly)**: Collapse your list into a translucent Focus Capsule that stays above fullscreen Spaces without stealing focus. Version 0.2.0 introduces a **unified 3-preset × Light/Dark design token system (Celadon / Mist / Neon) synced with low-power WebGL capsule optics**, a calm static bottom progress rail, **watercolor companion pets (Lanzai / Tuanzi / Ata) with zero-copy corner peeking and Quick Capture perching**, a unified 4-tab main panel, Weekly Planner with an Anytime tray, `Alt + Space` plain-language Quick Capture, screen-on real focus tracking, lunch-break quiet hours (`12:00–13:30`), offline soundscapes, and gallery-paper locked (`#F9F7F2`) watermark-free `3:4` / `16:9` Echo recap posters.
 - **Local-First Refuge After Microsoft To Do's 2027 Retirement**: With Microsoft To Do retiring on **June 30, 2027** (and no Planner replacement for personal accounts), Floating Todo keeps 100% of your data in local SQLite with 7-day automatic snapshots — **zero account, zero subscription, zero cloud lock-in, 100% offline-ready**.
 - **Native Floating HUD for Parallel AI Coding Agents**: Auto-discovers local Claude Code, Cursor, Codex, Antigravity, WorkBuddy, QCode, Trae, and Windsurf sessions to surface *running / waiting-for-approval / done* pulse states in the panel header and Focus Capsule with 1-click jump back to the source window — backed by a **13-tool MCP Server (`floatplan mcp`), CLI, local REST API**, and 7 anti-spam toggles.
 
@@ -37,10 +37,10 @@ Desktop to-do apps usually fail in one of two ways: **cluttering your workspace 
 
 > Grab the latest installer from **[GitHub Releases](https://github.com/stupidwolfchen/FloatPlan/releases/latest)** — free, zero-account, and ready out of the box, or try the **[Live Web Demo](https://stupidwolfchen.github.io/FloatPlan)** (built from the exact same codebase) with zero install.
 
-| Platform | Direct Installer (v0.1.8) | First-Launch Tip (Unsigned Open-Source Build) |
+| Platform | Direct Installer (v0.2.0) | First-Launch Tip (Unsigned Open-Source Build) |
 | --- | --- | --- |
-| **macOS** (Apple Silicon & Intel Universal) | [`Floating.Todo_0.1.8_universal.dmg`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.8/Floating.Todo_0.1.8_universal.dmg) | Follow the **3-step Gatekeeper unblock** below (open-source build prior to Apple notarization) |
-| **Windows** (Windows 10 / 11 x64) | [`Floating.Todo_0.1.8_x64-setup.exe`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.8/Floating.Todo_0.1.8_x64-setup.exe) / [`.msi`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.1.8/Floating.Todo_0.1.8_x64_en-US.msi) | If Windows SmartScreen prompts, click **More info → Run anyway** |
+| **macOS** (Apple Silicon & Intel Universal) | [`Floating.Todo_0.2.0_universal.dmg`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.2.0/Floating.Todo_0.2.0_universal.dmg) | Follow the **3-step Gatekeeper unblock** below (open-source build prior to Apple notarization) |
+| **Windows** (Windows 10 / 11 x64) | [`Floating.Todo_0.2.0_x64-setup.exe`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.2.0/Floating.Todo_0.2.0_x64-setup.exe) / [`.msi`](https://github.com/stupidwolfchen/FloatPlan/releases/download/v0.2.0/Floating.Todo_0.2.0_x64_en-US.msi) | If Windows SmartScreen prompts, click **More info → Run anyway** |
 
 **macOS First-Launch 3-Step Unblock**:
 1. **Install**: Open the `.dmg` and drag **Floating Todo** into **Applications**.
@@ -52,20 +52,20 @@ Desktop to-do apps usually fail in one of two ways: **cluttering your workspace 
 
 ---
 
-## v0.1.8 Real App Screenshots
+## v0.2.0 Real App Screenshots
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-main-panel.png" alt="Floating Todo v0.1.8 Unified 4-Tab Main Panel" width="260" /><br />
+      <img src="docs/assets/screenshot-main-panel.png" alt="Floating Todo v0.2.0 Unified 4-Tab Main Panel" width="260" /><br />
       <sub><strong>Unified 4-Tab Main Panel</strong><br />Top patrolling pet, active focus strip, subtask progress &amp; persistent quick-capture dock</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-calendar-week.png" alt="Floating Todo v0.1.8 Weekly Planner and Anytime Tray" width="260" /><br />
+      <img src="docs/assets/screenshot-calendar-week.png" alt="Floating Todo v0.2.0 Weekly Planner and Anytime Tray" width="260" /><br />
       <sub><strong>Weekly Planner &amp; Anytime Tray</strong><br />Day/Full-week toggle, daily hour load bar, cross-day drag rescheduling &amp; flexible inbox</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-trajectory.png" alt="Floating Todo v0.1.8 Journey Review and Rhythm" width="260" /><br />
+      <img src="docs/assets/screenshot-trajectory.png" alt="Floating Todo v0.2.0 Journey Review and Rhythm" width="260" /><br />
       <sub><strong>Journey &amp; Watercolor Share</strong><br />Screen-on focus stats, P0 completion rate, 7-day rhythm &amp; 1-click recap cards</sub>
     </td>
   </tr>
@@ -79,8 +79,8 @@ Desktop to-do apps usually fail in one of two ways: **cluttering your workspace 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/assets/screenshot-settings.png" alt="Floating Todo v0.1.8 Settings Hub" width="240" /><br />
-      <sub><strong>Streamlined Settings Hub</strong><br />Themes, companion pets, capsule layout, DND reminders, AI Squad &amp; local data</sub>
+      <img src="docs/assets/screenshot-settings.png" alt="Floating Todo v0.2.0 Settings Hub" width="240" /><br />
+      <sub><strong>3-Preset Dual-Mode Settings Hub</strong><br />Celadon / Mist / Neon Light &amp; Dark presets, watercolor pets, capsule layout &amp; AI Squad</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/en/demo_01_capsule_switch.gif" alt="Edge-docked Focus Capsule & periodic peek" width="240" /><br />
@@ -154,6 +154,7 @@ Running parallel sessions in Claude Code, Cursor, Codex, Antigravity, WorkBuddy,
 
 | Version | Date | Highlights |
 | --- | --- | --- |
+| **v0.2.0** | 2026-12-23 | **Unified 3-Preset × Light/Dark Design Token System** (Celadon / Mist / Neon across 6 WCAG-audited palettes, anti-flicker boot, and automatic legacy preference migration); **Low-Power WebGL Capsule Optics & Calm Progress Rail** (live shader uniforms synced with presets, audio FFT breathing, removed bottom gliding aurora trail for a calm static rail); **Watercolor Companion Trio & Rive Runtime** (zero-copy corner peeking + Quick Capture perching); **Gallery-Paper Locked Echo Poster** (`#F9F7F2` in both light and dark modes) and blur-free cross-WebView HUD rendering. |
 | **v0.1.8** | 2026-12-20 | **Redesigned Focus Capsule & Corner-Peeking Pet** (zero-copy top-right expression state machine, auto-mirror on right edge, click-to-pet / double-click hearts / long-press feed, DND auto-hide, timed + anytime mini-schedule split); **unified borders, high-contrast light/dark theme palette & custom system tray icons**; **upgraded Calendar Weekly Planner** (day/full-week toggle, daily hour load bar, cross-day drag rescheduling, and Anytime flexible tray); **hardened Quick Capture NLP** (half-open `[start, start+dur)` conflict detection, bare weekday disambiguation, fuzzy slot stripping); **same-source Tauri + Web Demo build pipeline** and Windows Rust CI fix. |
 | **v0.1.7** | 2026-12-15 | Rebranded to **Floating Todo · 微澜待办**; added **screen-on / unlocked real focus tracking** (macOS & Windows lock/sleep detection), **quiet hours for periodic rest reminders** (default `12:00–13:30` lunch break), **3 time-aware companion pets with 45m/90m milestone sparkles**, **caring Edge Peek & AI Squad supervisor (7 feature toggles)**, streamlined 4-tab Settings, and `460×680` default panel size. |
 | **v0.1.6** | 2026-12-14 | Added `daily_focus_logs` daily focus reset across rollover hour, bidirectional subtask auto-completion, collapsible 7-day Upcoming list, Calendar history view, and full monthly calendar grid with `+1m`; fixed capsule edge-docking lock & snap-back, share modal copy-image overlap, and cross-platform CI hardening. |
