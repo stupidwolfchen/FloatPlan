@@ -33,12 +33,10 @@ function makeSampleData(overrides: Partial<TrajectoryShareData> = {}): Trajector
 }
 
 describe('trajectoryShareCard', () => {
-  it('provides 3 distinct share card themes', () => {
-    expect(SHARE_CARD_THEMES.map((t) => t.id)).toEqual([
-      'morning-dew',
-      'misty-forest',
-      'warm-paper',
-    ]);
+  it('locks Echo Poster to the warm gallery paper theme (never dark)', () => {
+    expect(SHARE_CARD_THEMES.map((t) => t.id)).toEqual(['warm-paper']);
+    expect(SHARE_CARD_THEMES[0].isDark).toBe(false);
+    expect(SHARE_CARD_THEMES[0].bgTop).toBe('#F9F7F2');
   });
 
   it('provides both mobile (3:4) and desktop (16:9) share card layouts', () => {

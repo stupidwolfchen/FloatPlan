@@ -51,7 +51,8 @@ import { AiSquadSettingsCard } from './AiSquadSettingsCard';
 import { AI_TOOL_COLORS, buildIdeMcpConfig, type McpIdeTarget } from '../lib/aiSquad';
 import { CompactTimeSelect } from './TimeRangePicker';
 import {
-  CAPSULE_SHADER_STYLES,
+  THEME_PRESETS,
+  type PresetId,
   getUnlockedPetAccessories,
   loadAppearancePrefs,
   type CapsuleShaderStyle,
@@ -234,6 +235,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [nowTick, setNowTick] = useState(() => Date.now());
   const copyTimerRef = useRef<number | null>(null);
 
+  const [themePreset, setThemePreset] = useState<PresetId>(
+    () => loadAppearancePrefs().preset ?? 'celadon',
+  );
   const [capsuleStyle, setCapsuleStyle] = useState<CapsuleShaderStyle>(
     () => loadAppearancePrefs().capsuleStyle ?? 'jade',
   );
@@ -276,6 +280,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     return subscribeAppearance((prefs) => {
       setAppearancePrefsSnap(prefs);
       setCapsuleAutoCarousel(prefs.capsuleAutoCarousel !== false);
+      setThemePreset(prefs.preset ?? 'celadon');
       setCapsuleStyle(prefs.capsuleStyle ?? 'jade');
       setCapsuleTiltEnabled(prefs.capsuleTiltEnabled !== false);
       setCapsuleSoundReactive(prefs.capsuleSoundReactive !== false);
@@ -1038,9 +1043,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     settings.capsuleAutoHide !== false && settings.capsuleEdgePeek !== false;
                   const previewPeekInterval = settings.capsuleEdgePeekIntervalMin ?? 15;
                   const previewFeatureBadges: string[] = [
-                    CAPSULE_SHADER_STYLES.find((st) => st.id === capsuleStyle)?.[
+                    THEME_PRESETS.find((st) => st.id === themePreset)?.[
                       isZh ? 'nameZh' : 'nameEn'
-                    ] ?? capsuleStyle,
+                    ] ?? themePreset,
                     ...(capsuleTiltEnabled ? [isZh ? '3D 倾角' : '3D Tilt'] : []),
                     ...(capsuleSoundReactive ? [isZh ? '声效光学' : 'Audio Optics'] : []),
                     ...(capsuleTimelineEnabled ? [isZh ? '时间轴' : 'Timeline'] : []),
@@ -1471,31 +1476,30 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-[var(--fp-text)]">
-                        {isZh ? '胶囊光学材质' : 'Capsule Optical Material'}
+                        {isZh ? '胶囊光学与色板预设' : 'Capsule Optics & Theme Preset'}
                       </span>
                       <span className="text-[10.5px] text-[var(--fp-text-3)]">
-                        {isZh ? '与 8 套主题正交组合' : 'Pairs with all 8 themes'}
+                        {isZh ? '联动主面板与着色器' : 'Synced with panel & shader'}
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {CAPSULE_SHADER_STYLES.map((opt) => {
-                        const active = capsuleStyle === opt.id;
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {THEME_PRESETS.map((opt) => {
+                        const active = themePreset === opt.id;
                         const swatchBg =
-                          opt.id === 'mercury'
-                            ? 'linear-gradient(120deg, #1e293b 0%, #64748b 50%, #e2e8f0 100%)'
-                            : opt.id === 'aurora'
-                              ? 'linear-gradient(120deg, #0f766e 0%, #38bdf8 52%, #818cf8 100%)'
-                              : opt.id === 'nebula'
-                                ? 'linear-gradient(120deg, #0f172a 0%, #0e7490 55%, #2dd4bf 100%)'
-                                : 'linear-gradient(120deg, #064e3b 0%, #0f766e 52%, #34d399 100%)';
+                          opt.id === 'mist'
+                            ? 'linear-gradient(120deg, #F9F7F2 0%, #B26140 52%, #1E5F52 100%)'
+                            : opt.id === 'neon'
+                              ? 'linear-gradient(120deg, #0F1216 0%, #3F6CC3 54%, #6DD3AF 100%)'
+                              : 'linear-gradient(120deg, #0E1516 0%, #176969 52%, #66C6BD 100%)';
                         return (
                           <button
                             key={opt.id}
                             type="button"
                             onClick={() => {
-                              setCapsuleStyle(opt.id);
+                              setThemePreset(opt.id);
+                              setCapsuleStyle(opt.capsuleStyle);
                               setPreviewStageMode('focus');
-                              saveAppearancePrefs({ capsuleStyle: opt.id });
+                              saveAppearancePrefs({ preset: opt.id });
                               hudStore.triggerCapsuleRipple(0.5, 0.5, 0.48, 'tap');
                             }}
                             className={`text-left rounded-lg border p-2 transition-colors ${
@@ -1509,12 +1513,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                 className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/30"
                                 style={{ background: swatchBg }}
                               />
-                              <span className="text-[11.5px] font-medium text-[var(--fp-text)] truncate">
+                              <span className="text-[11px] font-medium text-[var(--fp-text)] truncate">
                                 {isZh ? opt.nameZh : opt.nameEn}
                               </span>
                             </div>
-                            <div className="mt-1 text-[10px] leading-snug text-[var(--fp-text-3)] line-clamp-1">
-                              {isZh ? opt.descZh : opt.descEn}
+                            <div className="mt-1 text-[9.5px] leading-snug text-[var(--fp-text-3)] line-clamp-1">
+                              {isZh ? opt.schemeZh.replace(/^方案 [A-C] · /, '') : opt.schemeEn.replace(/^Scheme [A-C] · /, '')}
                             </div>
                           </button>
                         );

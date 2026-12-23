@@ -1,9 +1,54 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: ['selector', '[data-theme="dark"]'],
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
       colors: {
+        canvas: 'var(--bg-canvas)',
+        surface: {
+          DEFAULT: 'var(--bg-surface)',
+          elevated: 'var(--bg-surface-elevated)',
+          sunken: 'var(--bg-surface-sunken)',
+        },
+        border: {
+          subtle: 'var(--border-subtle)',
+          DEFAULT: 'var(--border-default)',
+          strong: 'var(--border-strong)',
+        },
+        ink: {
+          primary: 'var(--text-primary)',
+          secondary: 'var(--text-secondary)',
+          tertiary: 'var(--text-tertiary)',
+        },
+        brand: {
+          DEFAULT: 'var(--brand-primary)',
+          hover: 'var(--brand-hover)',
+          active: 'var(--brand-active)',
+          subtle: 'var(--brand-subtle-bg)',
+          text: 'var(--brand-text)',
+          on: 'var(--text-on-brand)',
+        },
+        accent: {
+          DEFAULT: 'var(--accent-secondary)',
+          subtle: 'var(--accent-secondary-bg)',
+        },
+        status: {
+          success: 'var(--status-success)',
+          'success-bg': 'var(--status-success-bg)',
+          warning: 'var(--status-warning)',
+          'warning-bg': 'var(--status-warning-bg)',
+          danger: 'var(--status-danger)',
+          'danger-bg': 'var(--status-danger-bg)',
+          info: 'var(--status-info)',
+          'info-bg': 'var(--status-info-bg)',
+        },
+        prio: {
+          p0: 'var(--prio-p0)',
+          p1: 'var(--prio-p1)',
+          p2: 'var(--prio-p2)',
+          p3: 'var(--prio-p3)',
+        },
         slateMist: '#343A46',
         iceBlue: {
           DEFAULT: '#7DD3FC',

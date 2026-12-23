@@ -1,0 +1,396 @@
+/* ==========================================================================
+   FloatPlan Design Tokens — Tailwind v3 + 原生 CSS 通用底层
+   双属性驱动：data-preset ("celadon" | "mist" | "neon") × data-theme ("light" | "dark")
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. 默认预设：celadon（青瓷折射 -> 方案 A：宋瓷青雾）
+   -------------------------------------------------------------------------- */
+:root,
+:root[data-preset="celadon"][data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: #F4F9F9;
+  --bg-surface: #FCFEFE;
+  --bg-surface-elevated: #FFFFFF;
+  --bg-surface-sunken: #E9F0F0;
+
+  --border-subtle: #DBE3E3;
+  --border-default: #C7D1D0;
+  --border-strong: #839292;
+
+  --text-primary: #141E1F;
+  --text-secondary: #4D595A;
+  --text-tertiary: #667272;
+
+  --brand-primary: #176969;
+  --brand-hover: #085A5A;
+  --brand-active: #0F4A4B;
+  --brand-subtle-bg: #DFF2F0;
+  --brand-text: #0C5859;
+  --text-on-brand: #FAFCFC;
+
+  --accent-secondary: #AF752E;
+  --accent-secondary-bg: #FAF0E0;
+
+  --status-success: #296E4B;
+  --status-success-bg: #E3F3E9;
+  --status-warning: #8E5A14;
+  --status-warning-bg: #FBF0E0;
+  --status-danger: #A03F40;
+  --status-danger-bg: #FCEBEA;
+  --status-info: #17698B;
+  --status-info-bg: #E2F1FA;
+
+  --prio-p0: #AE4D4A;
+  --prio-p1: #B57B35;
+  --prio-p2: #267A7A;
+  --prio-p3: #899999;
+
+  --glass-bg: rgba(252, 254, 254, 0.90);
+  --glass-rim: rgba(255, 255, 255, 0.72);
+  --glass-stroke: rgba(20, 30, 31, 0.08);
+  --glass-text-secondary: rgba(20, 30, 31, 0.78);
+  --glass-shadow: 0 8px 28px -6px rgba(14, 30, 31, 0.10), 0 1px 2px rgba(14, 30, 31, 0.06), inset 0 1px 0 var(--glass-rim);
+
+  /* Legacy --fp-* surface RGB & ink bridges */
+  --fp-surface-rgb: 244, 249, 249;
+  --fp-capsule-rgb: 252, 254, 254;
+  --fp-card-rgb: 252, 254, 254;
+  --fp-card-hover-rgb: 255, 255, 255;
+  --fp-wc-1: rgba(23, 105, 105, 0.10);
+  --fp-wc-2: rgba(175, 117, 46, 0.08);
+  --fp-wc-3: rgba(23, 105, 139, 0.07);
+}
+
+:root[data-preset="celadon"][data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #0E1516;
+  --bg-surface: #161E1F;
+  --bg-surface-elevated: #1F292A;
+  --bg-surface-sunken: #080D0E;
+
+  --border-subtle: #252F30;
+  --border-default: #344041;
+  --border-strong: #5B6D6E;
+
+  --text-primary: #E7EDED;
+  --text-secondary: #B4C0C0;
+  --text-tertiary: #929D9E;
+
+  --brand-primary: #66C6BD;
+  --brand-hover: #79D4CB;
+  --brand-active: #55B6AE;
+  --brand-subtle-bg: #0F2928;
+  --brand-text: #74CFC7;
+  --text-on-brand: #091213;
+
+  --accent-secondary: #ECB870;
+  --accent-secondary-bg: #332514;
+
+  --status-success: #81D0A3;
+  --status-success-bg: #15281D;
+  --status-warning: #F0B96E;
+  --status-warning-bg: #312413;
+  --status-danger: #F9A4A1;
+  --status-danger-bg: #361E1D;
+  --status-info: #7CC7ED;
+  --status-info-bg: #132731;
+
+  --prio-p0: #F18B85;
+  --prio-p1: #EBB46C;
+  --prio-p2: #68C5BD;
+  --prio-p3: #748485;
+
+  --glass-bg: rgba(22, 30, 31, 0.90);
+  --glass-rim: rgba(180, 224, 220, 0.16);
+  --glass-stroke: rgba(231, 237, 237, 0.10);
+  --glass-text-secondary: rgba(231, 237, 237, 0.82);
+  --glass-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.52), inset 0 0.5px 0 var(--glass-rim);
+
+  --fp-surface-rgb: 14, 21, 22;
+  --fp-capsule-rgb: 22, 30, 31;
+  --fp-card-rgb: 22, 30, 31;
+  --fp-card-hover-rgb: 31, 41, 42;
+  --fp-wc-1: rgba(102, 198, 189, 0.11);
+  --fp-wc-2: rgba(129, 208, 163, 0.08);
+  --fp-wc-3: rgba(236, 184, 112, 0.06);
+}
+
+/* --------------------------------------------------------------------------
+   2. 预设二：mist（晨雾柔玻 -> 方案 C：手账素笺）
+   -------------------------------------------------------------------------- */
+:root[data-preset="mist"][data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: #F9F7F2;
+  --bg-surface: #FEFDFA;
+  --bg-surface-elevated: #FFFFFF;
+  --bg-surface-sunken: #F0EDE5;
+
+  --border-subtle: #E2DED6;
+  --border-default: #D0CAC1;
+  --border-strong: #948E83;
+
+  --text-primary: #1E1A16;
+  --text-secondary: #5B5650;
+  --text-tertiary: #76716A;
+
+  --brand-primary: #1E5F52;
+  --brand-hover: #154E43;
+  --brand-active: #103F36;
+  --brand-subtle-bg: #E1F1EC;
+  --brand-text: #185449;
+  --text-on-brand: #FCFBF7;
+
+  --accent-secondary: #B26140;
+  --accent-secondary-bg: #FEEBE2;
+
+  --status-success: #336A44;
+  --status-success-bg: #E5F2E7;
+  --status-warning: #905B1D;
+  --status-warning-bg: #FCEFE0;
+  --status-danger: #9C403C;
+  --status-danger-bg: #FBEBE9;
+  --status-info: #226880;
+  --status-info-bg: #E2F1F7;
+
+  --prio-p0: #AE5642;
+  --prio-p1: #B37F3D;
+  --prio-p2: #306F62;
+  --prio-p3: #9A948A;
+
+  --glass-bg: rgba(254, 253, 250, 0.91);
+  --glass-rim: rgba(255, 255, 255, 0.78);
+  --glass-stroke: rgba(30, 26, 22, 0.08);
+  --glass-text-secondary: rgba(30, 26, 22, 0.78);
+  --glass-shadow: 0 8px 28px -6px rgba(30, 24, 16, 0.09), 0 1px 2px rgba(30, 24, 16, 0.05), inset 0 1px 0 var(--glass-rim);
+
+  --fp-surface-rgb: 249, 247, 242;
+  --fp-capsule-rgb: 254, 253, 250;
+  --fp-card-rgb: 254, 253, 250;
+  --fp-card-hover-rgb: 255, 255, 255;
+  --fp-wc-1: rgba(178, 97, 64, 0.09);
+  --fp-wc-2: rgba(30, 95, 82, 0.08);
+  --fp-wc-3: rgba(179, 127, 61, 0.08);
+}
+
+:root[data-preset="mist"][data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #171410;
+  --bg-surface: #201D19;
+  --bg-surface-elevated: #2B2722;
+  --bg-surface-sunken: #0F0C0A;
+
+  --border-subtle: #322D28;
+  --border-default: #433D37;
+  --border-strong: #6F675F;
+
+  --text-primary: #EDEAE4;
+  --text-secondary: #C1BCB5;
+  --text-tertiary: #9F9A93;
+
+  --brand-primary: #7BC3B0;
+  --brand-hover: #8ED1BF;
+  --brand-active: #68B29F;
+  --brand-subtle-bg: #162924;
+  --brand-text: #88CEBA;
+  --text-on-brand: #0B1110;
+
+  --accent-secondary: #F5A27C;
+  --accent-secondary-bg: #352219;
+
+  --status-success: #8FCE9F;
+  --status-success-bg: #19281D;
+  --status-warning: #EFB872;
+  --status-warning-bg: #322414;
+  --status-danger: #F8A59D;
+  --status-danger-bg: #361E1C;
+  --status-info: #82C8E3;
+  --status-info-bg: #15272F;
+
+  --prio-p0: #EE9579;
+  --prio-p1: #E9B471;
+  --prio-p2: #7DC3B0;
+  --prio-p3: #867F77;
+
+  --glass-bg: rgba(32, 29, 25, 0.90);
+  --glass-rim: rgba(237, 234, 228, 0.14);
+  --glass-stroke: rgba(237, 234, 228, 0.10);
+  --glass-text-secondary: rgba(237, 234, 228, 0.82);
+  --glass-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.54), inset 0 0.5px 0 var(--glass-rim);
+
+  --fp-surface-rgb: 23, 20, 16;
+  --fp-capsule-rgb: 32, 29, 25;
+  --fp-card-rgb: 32, 29, 25;
+  --fp-card-hover-rgb: 43, 39, 34;
+  --fp-wc-1: rgba(123, 195, 176, 0.10);
+  --fp-wc-2: rgba(245, 162, 124, 0.08);
+  --fp-wc-3: rgba(239, 184, 114, 0.06);
+}
+
+/* --------------------------------------------------------------------------
+   3. 预设三：neon（流体霓光 -> 方案 B：黑曜极客）
+   -------------------------------------------------------------------------- */
+:root[data-preset="neon"][data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: #F7F8FA;
+  --bg-surface: #FDFEFE;
+  --bg-surface-elevated: #FFFFFF;
+  --bg-surface-sunken: #EDF0F4;
+
+  --border-subtle: #DEE2E7;
+  --border-default: #CBD0D7;
+  --border-strong: #888F99;
+
+  --text-primary: #141920;
+  --text-secondary: #4F565F;
+  --text-tertiary: #6A7079;
+
+  --brand-primary: #2457AA;
+  --brand-hover: #1C4994;
+  --brand-active: #153B7A;
+  --brand-subtle-bg: #E4EEFE;
+  --brand-text: #1A4C9F;
+  --text-on-brand: #FAFCFE;
+
+  /* AI Agent 专属薄荷绿信号色 */
+  --accent-secondary: #10795C;
+  --accent-secondary-bg: #E0F4EB;
+
+  --status-success: #17704E;
+  --status-success-bg: #E1F4EA;
+  --status-warning: #905B13;
+  --status-warning-bg: #FBF0E0;
+  --status-danger: #A43A41;
+  --status-danger-bg: #FCEBEB;
+  --status-info: #1C62A0;
+  --status-info-bg: #E4F0FD;
+
+  --prio-p0: #B3484D;
+  --prio-p1: #B67B31;
+  --prio-p2: #3568B2;
+  --prio-p3: #8E949E;
+
+  --glass-bg: rgba(253, 254, 254, 0.90);
+  --glass-rim: rgba(255, 255, 255, 0.75);
+  --glass-stroke: rgba(20, 25, 32, 0.08);
+  --glass-text-secondary: rgba(20, 25, 32, 0.78);
+  --glass-shadow: 0 8px 28px -6px rgba(15, 20, 30, 0.10), 0 1px 2px rgba(15, 20, 30, 0.06), inset 0 1px 0 var(--glass-rim);
+
+  --fp-surface-rgb: 247, 248, 250;
+  --fp-capsule-rgb: 253, 254, 254;
+  --fp-card-rgb: 253, 254, 254;
+  --fp-card-hover-rgb: 255, 255, 255;
+  --fp-wc-1: rgba(36, 87, 170, 0.09);
+  --fp-wc-2: rgba(16, 121, 92, 0.08);
+  --fp-wc-3: rgba(28, 98, 160, 0.07);
+}
+
+:root[data-preset="neon"][data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #0F1216;
+  --bg-surface: #181B20;
+  --bg-surface-elevated: #22252C;
+  --bg-surface-sunken: #090B0E;
+
+  --border-subtle: #272B32;
+  --border-default: #373C44;
+  --border-strong: #626976;
+
+  --text-primary: #EAEDF1;
+  --text-secondary: #B8BDC6;
+  --text-tertiary: #959AA2;
+
+  --brand-primary: #3F6CC3;
+  --brand-hover: #517DD4;
+  --brand-active: #325BAE;
+  --brand-subtle-bg: #182336;
+  --brand-text: #9CBEFC;
+  --text-on-brand: #F9FBFE;
+
+  --accent-secondary: #6DD3AF;
+  --accent-secondary-bg: #0F271E;
+
+  --status-success: #78D2A4;
+  --status-success-bg: #13261C;
+  --status-warning: #F1B96B;
+  --status-warning-bg: #312311;
+  --status-danger: #F9A4A3;
+  --status-danger-bg: #361C1C;
+  --status-info: #87C1FD;
+  --status-info-bg: #152433;
+
+  --prio-p0: #F48684;
+  --prio-p1: #EDB368;
+  --prio-p2: #8CB3F9;
+  --prio-p3: #797F89;
+
+  --glass-bg: rgba(24, 27, 32, 0.90);
+  --glass-rim: rgba(156, 190, 252, 0.16);
+  --glass-stroke: rgba(234, 237, 241, 0.10);
+  --glass-text-secondary: rgba(234, 237, 241, 0.82);
+  --glass-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.56), inset 0 0.5px 0 var(--glass-rim);
+
+  --fp-surface-rgb: 15, 18, 22;
+  --fp-capsule-rgb: 24, 27, 32;
+  --fp-card-rgb: 24, 27, 32;
+  --fp-card-hover-rgb: 34, 37, 44;
+  --fp-wc-1: rgba(63, 108, 195, 0.12);
+  --fp-wc-2: rgba(109, 211, 175, 0.09);
+  --fp-wc-3: rgba(135, 193, 253, 0.07);
+}
+
+/* --------------------------------------------------------------------------
+   4. 悬浮玻璃 HUD 护栏 & 无障碍降级（遵守跨 WebView 无 blur 守卫）
+   -------------------------------------------------------------------------- */
+.fp-glass-hud {
+  background: var(--glass-bg);
+  border: 0.5px solid var(--glass-stroke);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .fp-glass-hud {
+    background: var(--bg-surface-elevated);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-theme="light"] {
+    --text-primary: #000000;
+    --border-subtle: #667272;
+  }
+  :root[data-theme="dark"] {
+    --text-primary: #FFFFFF;
+    --border-subtle: #748485;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   5. 微澜回声 · 社交媒体分享海报固定色板（不随深色模式变黑）
+   -------------------------------------------------------------------------- */
+.fp-echo-poster {
+  --poster-bg: #F9F7F2;
+  --poster-card: #FEFDFA;
+  --poster-ink: #1E1A16;
+  --poster-muted: #5B5650;
+  --poster-accent: #176969;
+  --poster-warm: #B26140;
+  --poster-border: #E2DED6;
+
+  background-color: var(--poster-bg);
+  background-image:
+    radial-gradient(circle at 12% 14%, rgba(23, 105, 105, 0.08), transparent 46%),
+    radial-gradient(circle at 88% 82%, rgba(178, 97, 64, 0.09), transparent 48%);
+  color: var(--poster-ink);
+  border: 1px solid var(--poster-border);
+}

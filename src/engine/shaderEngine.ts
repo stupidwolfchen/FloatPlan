@@ -1,5 +1,5 @@
 import { hudStore, type SurgeEvent } from '../stores/hudStore';
-import type { CapsuleShaderStyle } from '../lib/appearance';
+import type { CapsuleShaderStyle, PresetId, ResolvedThemeMode } from '../lib/appearance';
 
 export const CALM_FRAME_INTERVAL_MS = 1000 / 30;
 export const BURST_FRAME_INTERVAL_MS = 1000 / 60;
@@ -24,75 +24,117 @@ export interface CapsuleThemeShaderPalette {
   baseMid: [number, number, number];
   rimTint: [number, number, number];
   railTint: [number, number, number];
+  glowMix: number;
   isLight: boolean;
 }
 
-const CAPSULE_THEME_PALETTES: Record<string, CapsuleThemeShaderPalette> = {
-  // 4 Light Themes (high-luminance frosted porcelain/crystal glass for dark high-contrast ink)
-  'apple-light': {
-    baseDark: [0.955, 0.949, 0.933],
-    baseMid: [0.902, 0.892, 0.870],
-    rimTint: [0.145, 0.388, 0.922],
-    railTint: [0.145, 0.388, 0.922],
+/**
+ * WebGL capsule shader uniforms contract (Handoff Spec Section 7).
+ */
+export const CAPSULE_UNIFORMS: Record<
+  PresetId,
+  {
+    tintLight: [number, number, number];
+    tintDark: [number, number, number];
+    rim: [number, number, number];
+    glowMix: number;
+  }
+> = {
+  celadon: {
+    tintLight: [0.090, 0.412, 0.412],
+    tintDark: [0.400, 0.776, 0.741],
+    rim: [0.875, 0.949, 0.941],
+    glowMix: 0.35,
+  },
+  mist: {
+    tintLight: [0.976, 0.969, 0.949],
+    tintDark: [0.125, 0.114, 0.098],
+    rim: [0.996, 0.992, 0.980],
+    glowMix: 0.12,
+  },
+  neon: {
+    tintLight: [0.400, 0.776, 0.741],
+    tintDark: [0.549, 0.702, 0.976],
+    rim: [0.918, 0.929, 0.945],
+    glowMix: 0.28,
+  },
+};
+
+const PRESET_THEME_PALETTES: Record<`${PresetId}:${ResolvedThemeMode}`, CapsuleThemeShaderPalette> = {
+  'celadon:light': {
+    baseDark: [0.957, 0.976, 0.976], // #F4F9F9
+    baseMid: [0.875, 0.949, 0.941],  // #DFF2F0
+    rimTint: CAPSULE_UNIFORMS.celadon.tintLight,
+    railTint: CAPSULE_UNIFORMS.celadon.tintLight,
+    glowMix: CAPSULE_UNIFORMS.celadon.glowMix,
     isLight: true,
   },
-  'silver-mist': {
-    baseDark: [0.949, 0.965, 0.984],
-    baseMid: [0.875, 0.910, 0.950],
-    rimTint: [0.000, 0.443, 0.890],
-    railTint: [0.000, 0.443, 0.890],
-    isLight: true,
-  },
-  'warm-paper': {
-    baseDark: [0.969, 0.953, 0.910],
-    baseMid: [0.918, 0.886, 0.820],
-    rimTint: [0.059, 0.463, 0.431],
-    railTint: [0.059, 0.463, 0.431],
-    isLight: true,
-  },
-  'celadon-light': {
-    baseDark: [0.925, 0.961, 0.949],
-    baseMid: [0.850, 0.918, 0.895],
-    rimTint: [0.051, 0.580, 0.533],
-    railTint: [0.051, 0.580, 0.533],
-    isLight: true,
-  },
-  // 4 Dark Themes (deep volumetric glass tuned for >10:1 light text readability)
-  graphite: {
-    baseDark: [0.105, 0.105, 0.125],
-    baseMid: [0.175, 0.178, 0.212],
-    rimTint: [0.376, 0.647, 0.980],
-    railTint: [0.376, 0.647, 0.980],
+  'celadon:dark': {
+    baseDark: [0.055, 0.082, 0.086], // #0E1516
+    baseMid: [0.086, 0.118, 0.122],  // #161E1F
+    rimTint: CAPSULE_UNIFORMS.celadon.tintDark,
+    railTint: CAPSULE_UNIFORMS.celadon.tintDark,
+    glowMix: CAPSULE_UNIFORMS.celadon.glowMix,
     isLight: false,
   },
-  'apple-dark': {
-    baseDark: [0.055, 0.062, 0.086],
-    baseMid: [0.115, 0.135, 0.188],
-    rimTint: [0.220, 0.630, 1.000],
-    railTint: [0.040, 0.518, 1.000],
+  'mist:light': {
+    baseDark: [0.976, 0.969, 0.949], // #F9F7F2
+    baseMid: [0.941, 0.929, 0.898],  // #F0EDE5
+    rimTint: [0.118, 0.373, 0.322],  // #1E5F52
+    railTint: [0.118, 0.373, 0.322],
+    glowMix: CAPSULE_UNIFORMS.mist.glowMix,
+    isLight: true,
+  },
+  'mist:dark': {
+    baseDark: [0.090, 0.078, 0.063], // #171410
+    baseMid: [0.125, 0.114, 0.098],  // #201D19
+    rimTint: [0.482, 0.765, 0.690],  // #7BC3B0
+    railTint: [0.482, 0.765, 0.690],
+    glowMix: CAPSULE_UNIFORMS.mist.glowMix,
     isLight: false,
   },
-  obsidian: {
-    baseDark: [0.062, 0.092, 0.152],
-    baseMid: [0.108, 0.175, 0.278],
-    rimTint: [0.220, 0.741, 0.973],
-    railTint: [0.220, 0.741, 0.973],
-    isLight: false,
+  'neon:light': {
+    baseDark: [0.969, 0.973, 0.980], // #F7F8FA
+    baseMid: [0.894, 0.933, 0.996],  // #E4EEFE
+    rimTint: [0.141, 0.341, 0.667],  // #2457AA
+    railTint: CAPSULE_UNIFORMS.neon.tintLight,
+    glowMix: CAPSULE_UNIFORMS.neon.glowMix,
+    isLight: true,
   },
-  forest: {
-    baseDark: [0.024, 0.118, 0.108],
-    baseMid: [0.052, 0.228, 0.198],
-    rimTint: [0.204, 0.827, 0.600],
-    railTint: [0.176, 0.831, 0.749],
+  'neon:dark': {
+    baseDark: [0.059, 0.071, 0.086], // #0F1216
+    baseMid: [0.094, 0.106, 0.125],  // #181B20
+    rimTint: CAPSULE_UNIFORMS.neon.tintDark,
+    railTint: [0.427, 0.827, 0.686], // #6DD3AF AI mint signal
+    glowMix: CAPSULE_UNIFORMS.neon.glowMix,
     isLight: false,
   },
 };
 
-export function resolveCapsuleThemePalette(themeId?: string | null): CapsuleThemeShaderPalette {
-  if (themeId && CAPSULE_THEME_PALETTES[themeId]) {
-    return CAPSULE_THEME_PALETTES[themeId];
+const LEGACY_TO_PRESET_KEY: Record<string, `${PresetId}:${ResolvedThemeMode}`> = {
+  'celadon-light': 'celadon:light',
+  forest: 'celadon:dark',
+  'warm-paper': 'mist:light',
+  'apple-light': 'mist:light',
+  graphite: 'mist:dark',
+  'silver-mist': 'neon:light',
+  'apple-dark': 'neon:dark',
+  obsidian: 'neon:dark',
+};
+
+export function resolveCapsuleThemePalette(
+  presetOrLegacy?: string | null,
+  themeMode?: ResolvedThemeMode | string | null,
+): CapsuleThemeShaderPalette {
+  if (presetOrLegacy && LEGACY_TO_PRESET_KEY[presetOrLegacy]) {
+    return PRESET_THEME_PALETTES[LEGACY_TO_PRESET_KEY[presetOrLegacy]];
   }
-  return CAPSULE_THEME_PALETTES.forest;
+  const preset: PresetId =
+    presetOrLegacy === 'mist' || presetOrLegacy === 'neon' || presetOrLegacy === 'celadon'
+      ? presetOrLegacy
+      : 'celadon';
+  const mode: ResolvedThemeMode = themeMode === 'light' ? 'light' : 'dark';
+  return PRESET_THEME_PALETTES[`${preset}:${mode}`];
 }
 
 export function resolveCapsuleStyleCode(style?: CapsuleShaderStyle | string | null): number {
