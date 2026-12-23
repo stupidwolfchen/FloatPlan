@@ -342,7 +342,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
             facing={facing}
             petName={petName}
             focusedSec={focusedSec}
-            showBubble
+            showBubble={false}
             bubbleAlign="right"
             bubblePlacement={resolvePetBubblePlacement({ petPct: posPct, surface: 'viewport' })}
             quiet={quiet}
@@ -454,7 +454,7 @@ export const EdgePatrolPet: React.FC<EdgePatrolPetProps> = ({
           facing={facing}
           petName={petName}
           focusedSec={focusedSec}
-          showBubble={!peeking}
+          showBubble={false}
           bubbleAlign={posPct > 52 ? 'right' : 'left'}
           bubblePlacement={resolvePetBubblePlacement({ petPct: posPct, surface })}
           quiet={quiet}

@@ -1223,7 +1223,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   accessory={petAccessory}
                   petName={petName}
                   focusedSec={todayFocusedSec}
-                  showBubble
+                  showBubble={false}
                   bubbleAlign="left"
                   quiet={presentationDnd || reduceMotion}
                   onOpenSettings={() => openSettingsSection('pet')}

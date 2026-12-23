@@ -1704,7 +1704,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     color: dragNavEdge === 'prev-month' ? 'var(--fp-accent)' : 'var(--fp-text-2)',
                     backgroundColor: dragNavEdge === 'prev-month' ? 'var(--fp-accent-soft)' : undefined,
                   }}
-                  aria-label="Previous month"
+                  aria-label={isZh ? '上个月' : 'Previous month'}
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
@@ -1726,7 +1726,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     backgroundColor: dragNavEdge === 'next-month' ? 'var(--fp-accent-soft)' : undefined,
                   }}
                   title={dragTaskId ? (isZh ? '悬停翻到下个月' : 'Hover to jump to next month') : undefined}
-                  aria-label="Next month"
+                  aria-label={isZh ? '下个月' : 'Next month'}
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>

@@ -710,9 +710,7 @@ Click to expand details · Double-click to edit · Right-click for more`
                 </button>
               ) : (
                 <span
-                  className={`min-w-0 break-words leading-relaxed select-text cursor-text ${
-                    task.sourceApp === 'onboarding' ? '' : 'line-clamp-2'
-                  }`}
+className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1"
                   title={task.notes}
                 >
                   {task.notes}
