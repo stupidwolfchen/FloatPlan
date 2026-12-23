@@ -550,7 +550,7 @@
         border-radius: 12px;
         padding: 10px 12px;
       }
-      .lp-desk-stage.is-docked .lp-demo-frame {
+      .lp-desk-stage.is-docked .lp-demo-frame:not(.lp-demo-fullscreen) {
         transform: translateX(calc(100% + 24px)) scale(0.94);
         opacity: 0;
         pointer-events: none;
@@ -940,26 +940,55 @@
       }
       body.lp-fs-active .lp-desk-stage {
         overflow: visible;
-        z-index: 9980;
+        z-index: auto;
+      }
+      .lp-fs-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 9985;
+        background: rgba(15, 23, 42, 0.48);
+      }
+      body.lp-fs-active .lp-fs-backdrop {
+        display: block;
       }
       .lp-demo-frame.lp-demo-fullscreen {
         position: fixed;
-        top: 50%;
+        top: calc(50% + 14px);
         left: 50%;
-        inset: auto;
+        right: auto;
+        bottom: auto;
         width: min(440px, calc(100vw - 32px));
-        height: min(740px, calc(100vh - 72px));
-        max-width: 440px;
+        height: min(740px, calc(100dvh - 84px));
+        max-width: calc(100vw - 32px);
+        max-height: calc(100dvh - 84px);
         z-index: 9990;
         border-radius: 22px;
-        padding-top: 34px;
+        padding: 0;
         transform: translate(-50%, -50%) !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
         box-sizing: border-box;
         background: transparent;
         box-shadow: 0 28px 84px rgba(15, 23, 42, 0.36);
       }
-      .lp-demo-frame.lp-demo-fullscreen #root {
+      .lp-desk-stage.is-capsule-hud .lp-demo-frame.lp-demo-fullscreen {
+        width: min(392px, calc(100vw - 32px));
+        height: 210px;
+        box-shadow: none;
+      }
+      .lp-demo-frame.lp-demo-fullscreen #root,
+      .lp-demo-frame.lp-demo-fullscreen #root > div {
+        width: 100%;
         height: 100%;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        max-width: 100% !important;
+        max-height: 100% !important;
+      }
+      .lp-demo-frame.lp-demo-fullscreen #root .min-w-\[392px\] {
+        min-width: 0 !important;
+        min-height: 0 !important;
       }
       .lp-fs-close {
         display: none;
@@ -967,14 +996,28 @@
         top: 24px;
         right: 28px;
         z-index: 9999;
-        background: rgba(24, 33, 47, 0.88);
+        background: rgba(24, 33, 47, 0.90);
         color: #ffffff;
-        border: none;
+        border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 999px;
         padding: 8px 14px;
         font-size: 12.5px;
         font-weight: 600;
         cursor: pointer;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.28);
+      }
+      @media (max-width: 640px) {
+        .lp-demo-frame.lp-demo-fullscreen {
+          top: calc(50% + 24px);
+          width: calc(100vw - 24px);
+          height: min(740px, calc(100dvh - 76px));
+          max-width: calc(100vw - 24px);
+          max-height: calc(100dvh - 76px);
+        }
+        .lp-fs-close {
+          top: 12px;
+          right: 14px;
+        }
       }
       body.lp-fs-active .lp-fs-close {
         display: inline-flex;
@@ -1865,6 +1908,7 @@
       </section>
     </main>
 
+    <div class="lp-fs-backdrop" id="lp-fs-backdrop" aria-hidden="true"></div>
     <button type="button" class="lp-fs-close" id="lp-fs-close">✕ 退出全屏试玩</button>
 
     <footer class="lp-footer">
@@ -1885,13 +1929,19 @@
         var frame = document.getElementById('lp-demo-frame');
         var toggleBtn = document.getElementById('lp-fs-toggle');
         var closeBtn = document.getElementById('lp-fs-close');
+        var fsBackdrop = document.getElementById('lp-fs-backdrop');
         function setFs(on) {
           if (!frame) return;
+          if (on && typeof currentWindowMode !== 'undefined' && currentWindowMode === 'capsule') {
+            if (typeof applyWindowModeVisual === 'function') applyWindowModeVisual('panel', false);
+            window.dispatchEvent(new CustomEvent('floatplan-demo-switch-mode', { detail: { mode: 'panel' } }));
+          }
           frame.classList.toggle('lp-demo-fullscreen', on);
           document.body.classList.toggle('lp-fs-active', on);
         }
         if (toggleBtn) toggleBtn.addEventListener('click', function () { setFs(true); });
         if (closeBtn) closeBtn.addEventListener('click', function () { setFs(false); });
+        if (fsBackdrop) fsBackdrop.addEventListener('click', function () { setFs(false); });
         document.addEventListener('keydown', function (e) {
           if (e.key !== 'Escape' || !document.body.classList.contains('lp-fs-active')) return;
           if (e.defaultPrevented) return;
