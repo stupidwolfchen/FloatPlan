@@ -179,7 +179,7 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
         : hudStore.getCapsulePointer();
       const targetMouseX = ptr.inside ? ptr.x : 0.5;
       const targetMouseY = ptr.inside ? ptr.y : 0.5;
-      const kMouse = dampAlpha(10.0, dtSec);
+      const kMouse = dampAlpha(8.0, dtSec);
       smoothMouseX += (targetMouseX - smoothMouseX) * kMouse;
       smoothMouseY += (targetMouseY - smoothMouseY) * kMouse;
 
@@ -193,7 +193,7 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
       smoothProgress += (cur.progress - smoothProgress) * kProg;
 
       const targetHover = cur.hovered || ptr.inside ? 1.0 : 0.0;
-      const kHover = dampAlpha(10.0, dtSec);
+      const kHover = dampAlpha(5.5, dtSec);
       smoothHover += (targetHover - smoothHover) * kHover;
 
       const targetFlow = computeFlowTier(cur.todayFocusedSec);

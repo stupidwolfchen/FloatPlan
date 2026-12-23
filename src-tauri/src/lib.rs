@@ -402,9 +402,10 @@ fn set_window_mode(
 #[tauri::command]
 fn set_panel_headroom(
     app: AppHandle,
-    db: State<'_, Database>,
+    state: State<DbState>,
     top_extra: f64,
 ) -> Result<f64, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     set_panel_headroom_window(&app, &db, top_extra)
 }
 
