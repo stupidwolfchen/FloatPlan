@@ -44,7 +44,7 @@ const CAPTION_TABS: Array<{ id: ShareCaptionStyle; labelZh: string; labelEn: str
 export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data, exiting = false, onClose }) => {
   const isZh = data.locale === 'zh-CN';
   const [layout, setLayout] = useState<ShareCardLayout>('mobile');
-  const [theme, setTheme] = useState<ShareCardThemeId>('morning-dew');
+  const [theme, setTheme] = useState<ShareCardThemeId>('warm-paper');
   const [hideTaskTitles, setHideTaskTitles] = useState(false);
   const [showBrandColophon, setShowBrandColophon] = useState<boolean>(() => {
     try {

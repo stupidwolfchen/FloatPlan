@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import { isTauriEnv } from './lib/api';
+import './styles/tokens.css';
 import './styles/index.css';
 
 // Tag OS platform, runtime, and reduced-effects mode on <html>

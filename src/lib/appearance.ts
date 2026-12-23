@@ -1,6 +1,10 @@
 export type AppearanceMode = 'system' | 'light' | 'dark';
 export type PriorityDisplayStyle = 'code';
 
+export type PresetId = 'celadon' | 'mist' | 'neon';
+export type ResolvedThemeMode = 'light' | 'dark';
+
+// Legacy aliases retained for automatic migration from pre-v0.3 preferences
 export type LightThemeId =
   | 'apple-light'
   | 'silver-mist'
@@ -9,7 +13,89 @@ export type LightThemeId =
 
 export type DarkThemeId = 'graphite' | 'apple-dark' | 'obsidian' | 'forest';
 
-export type ThemeId = LightThemeId | DarkThemeId;
+export type ThemeId = PresetId | LightThemeId | DarkThemeId;
+
+export interface ThemePresetOption {
+  id: PresetId;
+  nameZh: string;
+  nameEn: string;
+  schemeZh: string;
+  schemeEn: string;
+  descZh: string;
+  descEn: string;
+  capsuleStyle: CapsuleShaderStyle;
+  lightSwatch: { bg: string; card: string; accent: string };
+  darkSwatch: { bg: string; card: string; accent: string };
+}
+
+export const THEME_PRESETS: ThemePresetOption[] = [
+  {
+    id: 'celadon',
+    nameZh: '青瓷折射',
+    nameEn: 'Celadon Refraction',
+    schemeZh: '方案 A · 宋瓷青雾',
+    schemeEn: 'Scheme A · Song Celadon',
+    descZh: '品牌旗舰默认态，东方清透水波，全场景通吃',
+    descEn: 'Flagship serene celadon mist for all-day focus',
+    capsuleStyle: 'jade',
+    lightSwatch: { bg: '#F4F9F9', card: '#FCFEFE', accent: '#176969' },
+    darkSwatch: { bg: '#0E1516', card: '#161E1F', accent: '#66C6BD' },
+  },
+  {
+    id: 'mist',
+    nameZh: '晨雾柔玻',
+    nameEn: 'Morning Mist',
+    schemeZh: '方案 C · 手账素笺',
+    schemeEn: 'Scheme C · Warm Paper',
+    descZh: '宣纸暖白 / 浓缩咖啡暖炭，极致治愈与 ADHD 友好',
+    descEn: 'Warm rice paper & espresso charcoal for gentle clarity',
+    capsuleStyle: 'mercury',
+    lightSwatch: { bg: '#F9F7F2', card: '#FEFDFA', accent: '#1E5F52' },
+    darkSwatch: { bg: '#171410', card: '#201D19', accent: '#7BC3B0' },
+  },
+  {
+    id: 'neon',
+    nameZh: '流体霓光',
+    nameEn: 'Fluid Neon',
+    schemeZh: '方案 B · 黑曜极客',
+    schemeEn: 'Scheme B · Obsidian Geek',
+    descZh: '建筑冷岩灰 + 鸢尾蓝 + 薄荷绿 AI 专属信号色',
+    descEn: 'Architectural slate, iris blue & mint AI signal',
+    capsuleStyle: 'aurora',
+    lightSwatch: { bg: '#F7F8FA', card: '#FDFEFE', accent: '#2457AA' },
+    darkSwatch: { bg: '#0F1216', card: '#181B20', accent: '#3F6CC3' },
+  },
+];
+
+export function presetToCapsuleStyle(preset: PresetId): CapsuleShaderStyle {
+  if (preset === 'mist') return 'mercury';
+  if (preset === 'neon') return 'aurora';
+  return 'jade';
+}
+
+export function migrateLegacyPreset(
+  preset?: string | null,
+  preferredLight?: string | null,
+  preferredDark?: string | null,
+  capsuleStyle?: string | null,
+): PresetId {
+  if (preset === 'celadon' || preset === 'mist' || preset === 'neon') {
+    return preset;
+  }
+  const probe = preferredDark || preferredLight || '';
+  if (probe === 'warm-paper' || probe === 'apple-light' || probe === 'graphite') {
+    return 'mist';
+  }
+  if (probe === 'silver-mist' || probe === 'apple-dark' || probe === 'obsidian') {
+    return 'neon';
+  }
+  if (probe === 'celadon-light' || probe === 'forest') {
+    return 'celadon';
+  }
+  if (capsuleStyle === 'mercury') return 'mist';
+  if (capsuleStyle === 'aurora' || capsuleStyle === 'nebula') return 'neon';
+  return 'celadon';
+}
 
 export type FontPresetId = 'apple' | 'modern' | 'humanist' | 'serif' | 'mono' | 'custom';
 export type PetDisplayMode = 'off' | 'capsule' | 'panel' | 'both';
@@ -150,6 +236,7 @@ export const CAPSULE_SHADER_STYLES: CapsuleShaderStyleOption[] = [
 
 export interface AppearancePrefs {
   mode: AppearanceMode;
+  preset: PresetId;
   preferredLight: LightThemeId;
   preferredDark: DarkThemeId;
   fontPreset: FontPresetId;
@@ -362,9 +449,13 @@ export const RECOMMENDED_FONTS: FontPresetOption[] = [
 const STORAGE_KEY = 'floatplan_appearance_prefs_v1';
 const EVENT_NAME = 'floatplan-appearance-updated';
 
+const FP_PRESET_KEY = 'fp-preset';
+const FP_THEME_KEY = 'fp-theme';
+
 export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   mode: 'system',
-  preferredLight: 'apple-light',
+  preset: 'celadon',
+  preferredLight: 'celadon-light',
   preferredDark: 'forest',
   fontPreset: 'apple',
   customSystemFont: '',
@@ -408,11 +499,22 @@ const PET_ACTIVITY_MIGRATED_KEY = 'floatplan_pet_activity_migrated_v1';
 
 export function loadAppearancePrefs(): AppearancePrefs {
   try {
+    const storedPreset = localStorage.getItem(FP_PRESET_KEY);
+    const storedTheme = localStorage.getItem(FP_THEME_KEY);
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_APPEARANCE_PREFS };
+    if (!raw) {
+      const preset = migrateLegacyPreset(storedPreset);
+      const mode: AppearanceMode =
+        storedTheme === 'light' || storedTheme === 'dark' ? storedTheme : DEFAULT_APPEARANCE_PREFS.mode;
+      return {
+        ...DEFAULT_APPEARANCE_PREFS,
+        preset,
+        mode,
+        capsuleStyle: presetToCapsuleStyle(preset),
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<AppearancePrefs>;
     let petActivity = parsed.petActivity ?? DEFAULT_APPEARANCE_PREFS.petActivity;
-    // One-time migration for legacy default 'quiet' persisted before default switched to 'lively'
     if (localStorage.getItem(PET_ACTIVITY_MIGRATED_KEY) !== '1') {
       localStorage.setItem(PET_ACTIVITY_MIGRATED_KEY, '1');
       if (petActivity === 'quiet') {
@@ -423,9 +525,20 @@ export function loadAppearancePrefs(): AppearancePrefs {
         );
       }
     }
+    const preset = migrateLegacyPreset(
+      parsed.preset ?? storedPreset,
+      parsed.preferredLight,
+      parsed.preferredDark,
+      parsed.capsuleStyle,
+    );
+    const mode: AppearanceMode =
+      parsed.mode ?? (storedTheme === 'light' || storedTheme === 'dark' ? storedTheme : DEFAULT_APPEARANCE_PREFS.mode);
     return {
       ...DEFAULT_APPEARANCE_PREFS,
       ...parsed,
+      preset,
+      mode,
+      capsuleStyle: presetToCapsuleStyle(preset),
       petActivity,
     };
   } catch {
@@ -462,14 +575,28 @@ export function saveAppearancePrefs(patch: Partial<AppearancePrefs>): Appearance
           ? ''
           : (current.petName ?? '');
 
+  const nextPreset: PresetId = patch.preset
+    ? migrateLegacyPreset(patch.preset)
+    : patch.capsuleStyle
+      ? migrateLegacyPreset(undefined, undefined, undefined, patch.capsuleStyle)
+      : migrateLegacyPreset(current.preset, current.preferredLight, current.preferredDark, current.capsuleStyle);
+
   const next: AppearancePrefs = {
     ...current,
     ...patch,
+    preset: nextPreset,
+    capsuleStyle: presetToCapsuleStyle(nextPreset),
     petNames: mergedNames,
     petName: resolvedActiveName,
   };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    localStorage.setItem(FP_PRESET_KEY, next.preset);
+    if (next.mode === 'light' || next.mode === 'dark') {
+      localStorage.setItem(FP_THEME_KEY, next.mode);
+    } else {
+      localStorage.removeItem(FP_THEME_KEY);
+    }
   } catch {
     // Ignore storage quota errors
   }
@@ -485,6 +612,8 @@ export function resetAppearancePrefs(): AppearancePrefs {
   const next: AppearancePrefs = { ...DEFAULT_APPEARANCE_PREFS };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    localStorage.setItem(FP_PRESET_KEY, next.preset);
+    localStorage.removeItem(FP_THEME_KEY);
   } catch {
     // Ignore storage quota errors
   }
@@ -498,10 +627,18 @@ export function resetAppearancePrefs(): AppearancePrefs {
 export function resolveActiveTheme(
   prefs: AppearancePrefs,
   systemIsDark: boolean = getSystemPrefersDark(),
-): { themeId: ThemeId; isDark: boolean } {
+): { themeId: PresetId; preset: PresetId; resolvedTheme: ResolvedThemeMode; isDark: boolean } {
   const isDark = prefs.mode === 'dark' || (prefs.mode === 'system' && systemIsDark);
+  const preset = migrateLegacyPreset(
+    prefs.preset,
+    prefs.preferredLight,
+    prefs.preferredDark,
+    prefs.capsuleStyle,
+  );
   return {
-    themeId: isDark ? prefs.preferredDark : prefs.preferredLight,
+    themeId: preset,
+    preset,
+    resolvedTheme: isDark ? 'dark' : 'light',
     isDark,
   };
 }
@@ -527,18 +664,21 @@ export function resolveFontStacks(prefs: AppearancePrefs): {
 }
 
 export function applyAppearanceToDom(prefs: AppearancePrefs): {
-  themeId: ThemeId;
+  themeId: PresetId;
+  preset: PresetId;
+  resolvedTheme: ResolvedThemeMode;
   isDark: boolean;
 } {
   const resolved = resolveActiveTheme(prefs);
   if (typeof document === 'undefined') return resolved;
   const root = document.documentElement;
-  root.setAttribute('data-theme', resolved.themeId);
-  root.setAttribute('data-theme-mode', resolved.isDark ? 'dark' : 'light');
+  root.setAttribute('data-preset', resolved.preset);
+  root.setAttribute('data-theme', resolved.resolvedTheme);
+  root.setAttribute('data-theme-mode', resolved.resolvedTheme);
   root.setAttribute('data-font', prefs.fontPreset);
   root.setAttribute('data-reduce-motion', prefs.reduceMotion ? 'true' : 'false');
-  root.dataset.capsuleStyle = prefs.capsuleStyle ?? 'jade';
-  root.style.colorScheme = resolved.isDark ? 'dark' : 'light';
+  root.dataset.capsuleStyle = presetToCapsuleStyle(resolved.preset);
+  root.style.colorScheme = resolved.resolvedTheme;
 
   const stacks = resolveFontStacks(prefs);
   root.style.setProperty('--fp-font-sans', stacks.sans);
@@ -563,7 +703,7 @@ export function subscribeAppearance(
       : null;
 
   const handleStorage = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY) emit();
+    if (e.key === STORAGE_KEY || e.key === FP_PRESET_KEY || e.key === FP_THEME_KEY) emit();
   };
 
   window.addEventListener(EVENT_NAME, emit);

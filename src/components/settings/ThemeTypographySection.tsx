@@ -1,19 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Monitor, Moon, RefreshCw, Sun, Type } from 'lucide-react';
 import {
-  DARK_THEMES,
   detectInstalledSystemFonts,
-  LIGHT_THEMES,
   loadAppearancePrefs,
   queryLocalSystemFonts,
   RECOMMENDED_FONTS,
   resolveActiveTheme,
   saveAppearancePrefs,
   subscribeAppearance,
+  THEME_PRESETS,
   type AppearanceMode,
   type AppearancePrefs,
   type FontPresetOption,
-  type ThemeOption,
 } from '../../lib/appearance';
 import type { ResolvedLocale } from '../../lib/i18n';
 
@@ -67,9 +65,8 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
     { id: 'dark', label: isZh ? '深色' : 'Dark', icon: <Moon className="w-3 h-3" /> },
   ];
 
-  const activeThemeObj = resolvedIsDark
-    ? DARK_THEMES.find((t) => t.id === prefs.preferredDark) ?? DARK_THEMES[0]
-    : LIGHT_THEMES.find((t) => t.id === prefs.preferredLight) ?? LIGHT_THEMES[0];
+  const activePresetObj =
+    THEME_PRESETS.find((t) => t.id === prefs.preset) ?? THEME_PRESETS[0];
   const activeFontObj = RECOMMENDED_FONTS.find((f) => f.id === prefs.fontPreset);
 
   const activeFontStack =
@@ -77,67 +74,6 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
       ? `'${prefs.customSystemFont}', sans-serif`
       : (RECOMMENDED_FONTS.find((f) => f.id === prefs.fontPreset)?.stack ??
         RECOMMENDED_FONTS[0].stack);
-
-  const renderSwatchGrid = <T extends ThemeOption>(
-    items: T[],
-    selectedId: string,
-    onSelect: (id: T['id']) => void,
-  ) => (
-    <div className="grid grid-cols-4 gap-1.5">
-      {items.map((item) => {
-        const active = selectedId === item.id;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => onSelect(item.id)}
-            title={`${isZh ? item.nameZh : item.nameEn} · ${isZh ? item.descZh : item.descEn}`}
-            className="group rounded-xl px-1 py-1.5 text-center transition-[background-color,border-color,color] flex flex-col items-center gap-1.5 hover:bg-[var(--fp-card-subtle)]"
-            style={{
-              backgroundColor: active ? 'var(--fp-accent-soft)' : 'transparent',
-              border: `1px solid ${active ? 'var(--fp-accent-border)' : 'transparent'}`,
-            }}
-          >
-            <span
-              className="relative w-7 h-7 rounded-full shrink-0 transition-transform group-hover:scale-105"
-              style={{
-                background: `linear-gradient(135deg, ${item.bg} 0%, ${item.bg} 54%, ${item.accent} 54%, ${item.accent} 100%)`,
-                boxShadow: active
-                  ? `0 0 0 2px var(--fp-card), 0 0 0 3.5px ${item.accent}`
-                  : 'inset 0 0 0 1px rgba(128,128,128,0.28), 0 1px 2px rgba(0,0,0,0.06)',
-              }}
-            >
-              <span
-                className="absolute left-1 top-1 w-2 h-2 rounded-full"
-                style={{
-                  backgroundColor: item.card,
-                  boxShadow: '0 0 0 0.5px rgba(128,128,128,0.22)',
-                }}
-              />
-              {active && (
-                <span
-                  className="absolute -right-0.5 -bottom-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center shadow-sm"
-                  style={{
-                    backgroundColor: item.accent,
-                    color: '#ffffff',
-                    boxShadow: '0 0 0 1.5px var(--fp-card)',
-                  }}
-                >
-                  <Check className="w-2 h-2 stroke-[3]" />
-                </span>
-              )}
-            </span>
-            <span
-              className="text-[10px] font-medium truncate w-full leading-tight"
-              style={{ color: active ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
-            >
-              {isZh ? item.nameZh : item.nameEn}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
 
   return (
     <div className="space-y-2.5">
@@ -150,8 +86,8 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
             </div>
             <div className="text-[11px] leading-snug truncate" style={{ color: 'var(--fp-text-3)' }}>
               {isZh
-                ? `${activeThemeObj.nameZh} · ${activeThemeObj.descZh}`
-                : `${activeThemeObj.nameEn} · ${activeThemeObj.descEn}`}
+                ? `${activePresetObj.schemeZh} · ${activePresetObj.descZh}`
+                : `${activePresetObj.schemeEn} · ${activePresetObj.descEn}`}
             </div>
           </div>
           <div
@@ -183,32 +119,68 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
           </div>
         </div>
 
-        <div className="space-y-1 pt-0.5">
-          <div className="flex items-center justify-between text-[10.5px] px-0.5">
-            <span className="inline-flex items-center gap-1 font-medium" style={{ color: 'var(--fp-text-2)' }}>
-              <Sun className="w-3 h-3" style={{ color: 'var(--fp-amber)' }} />
-              {isZh ? '亮色主题' : 'Light'}
-            </span>
-          </div>
-          {renderSwatchGrid(
-            LIGHT_THEMES,
-            !resolvedIsDark ? prefs.preferredLight : '',
-            (id) => update({ preferredLight: id, mode: 'light' }),
-          )}
-        </div>
-
-        <div className="space-y-1 pt-1.5" style={{ borderTop: '1px solid var(--fp-border)' }}>
-          <div className="flex items-center justify-between text-[10.5px] px-0.5">
-            <span className="inline-flex items-center gap-1 font-medium" style={{ color: 'var(--fp-text-2)' }}>
-              <Moon className="w-3 h-3" style={{ color: 'var(--fp-indigo)' }} />
-              {isZh ? '暗色主题' : 'Dark'}
-            </span>
-          </div>
-          {renderSwatchGrid(
-            DARK_THEMES,
-            resolvedIsDark ? prefs.preferredDark : '',
-            (id) => update({ preferredDark: id, mode: 'dark' }),
-          )}
+        <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+          {THEME_PRESETS.map((item) => {
+            const active = prefs.preset === item.id;
+            const sw = resolvedIsDark ? item.darkSwatch : item.lightSwatch;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => update({ preset: item.id })}
+                title={`${isZh ? item.schemeZh : item.schemeEn} · ${isZh ? item.descZh : item.descEn}`}
+                className="group rounded-xl px-2 py-2 text-center transition-[background-color,border-color,color] flex flex-col items-center gap-1.5 hover:bg-[var(--fp-card-subtle)]"
+                style={{
+                  backgroundColor: active ? 'var(--fp-accent-soft)' : 'transparent',
+                  border: `1px solid ${active ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
+                }}
+              >
+                <span
+                  className="relative w-8 h-8 rounded-full shrink-0 transition-transform group-hover:scale-105"
+                  style={{
+                    background: `linear-gradient(135deg, ${sw.bg} 0%, ${sw.bg} 54%, ${sw.accent} 54%, ${sw.accent} 100%)`,
+                    boxShadow: active
+                      ? `0 0 0 2px var(--fp-card), 0 0 0 3.5px ${sw.accent}`
+                      : 'inset 0 0 0 1px rgba(128,128,128,0.28), 0 1px 2px rgba(0,0,0,0.06)',
+                  }}
+                >
+                  <span
+                    className="absolute left-1 top-1 w-2.5 h-2.5 rounded-full"
+                    style={{
+                      backgroundColor: sw.card,
+                      boxShadow: '0 0 0 0.5px rgba(128,128,128,0.22)',
+                    }}
+                  />
+                  {active && (
+                    <span
+                      className="absolute -right-0.5 -bottom-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center shadow-sm"
+                      style={{
+                        backgroundColor: sw.accent,
+                        color: 'var(--text-on-brand)',
+                        boxShadow: '0 0 0 1.5px var(--fp-card)',
+                      }}
+                    >
+                      <Check className="w-2 h-2 stroke-[3]" />
+                    </span>
+                  )}
+                </span>
+                <div className="w-full min-w-0">
+                  <div
+                    className="text-[11px] font-semibold truncate leading-tight"
+                    style={{ color: active ? 'var(--brand-text)' : 'var(--fp-text)' }}
+                  >
+                    {isZh ? item.nameZh : item.nameEn}
+                  </div>
+                  <div
+                    className="text-[9.5px] truncate leading-tight mt-0.5"
+                    style={{ color: 'var(--fp-text-3)' }}
+                  >
+                    {isZh ? item.schemeZh.replace(/^方案 [A-C] · /, '') : item.schemeEn.replace(/^Scheme [A-C] · /, '')}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </section>
 

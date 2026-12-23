@@ -3,6 +3,7 @@ import {
   BURST_FRAME_INTERVAL_MS,
   CALM_FRAME_INTERVAL_MS,
   CAPSULE_FRAG,
+  CAPSULE_UNIFORMS,
   LOW_POWER_FRAME_INTERVAL_MS,
   WAVE_FRAG,
   computeFlowTier,
@@ -46,18 +47,19 @@ describe('shaderEngine low-power scheduling & resolution clamping', () => {
     expect(WAVE_FRAG).toContain('uniform float uSurge;');
   });
 
-  it('resolves distinct high-contrast capsule shader palettes for all 8 built-in themes', () => {
-    const lightIds = ['apple-light', 'silver-mist', 'warm-paper', 'celadon-light'];
-    const darkIds = ['graphite', 'apple-dark', 'obsidian', 'forest'];
-    for (const id of lightIds) {
-      const p = resolveCapsuleThemePalette(id);
-      expect(p.isLight).toBe(true);
-      expect(p.baseDark[0]).toBeGreaterThan(0.8);
-    }
-    for (const id of darkIds) {
-      const p = resolveCapsuleThemePalette(id);
-      expect(p.isLight).toBe(false);
-      expect(p.baseDark[0]).toBeLessThan(0.25);
+  it('resolves high-contrast capsule shader palettes for all 3 presets x light/dark modes and CAPSULE_UNIFORMS', () => {
+    const presets = ['celadon', 'mist', 'neon'] as const;
+    for (const preset of presets) {
+      expect(CAPSULE_UNIFORMS[preset].glowMix).toBeGreaterThan(0);
+      const light = resolveCapsuleThemePalette(preset, 'light');
+      expect(light.isLight).toBe(true);
+      expect(light.baseDark[0]).toBeGreaterThan(0.85);
+      expect(light.glowMix).toBe(CAPSULE_UNIFORMS[preset].glowMix);
+
+      const dark = resolveCapsuleThemePalette(preset, 'dark');
+      expect(dark.isLight).toBe(false);
+      expect(dark.baseDark[0]).toBeLessThan(0.2);
+      expect(dark.glowMix).toBe(CAPSULE_UNIFORMS[preset].glowMix);
     }
   });
 

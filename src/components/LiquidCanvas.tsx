@@ -215,9 +215,10 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
       smoothSoundEnergy += (targetSoundEnergy - smoothSoundEnergy) * dampAlpha(8.0, dtSec);
 
       const docEl = typeof document !== 'undefined' ? document.documentElement : null;
-      const themeId = docEl ? docEl.getAttribute('data-theme') : null;
+      const presetId = docEl ? docEl.getAttribute('data-preset') : null;
+      const themeMode = docEl ? (docEl.getAttribute('data-theme') || docEl.getAttribute('data-theme-mode')) : null;
       const activeStyle = cur.styleId ?? docEl?.dataset.capsuleStyle ?? 'jade';
-      const palette = resolveCapsuleThemePalette(themeId);
+      const palette = resolveCapsuleThemePalette(presetId, themeMode);
       const styleCode = resolveCapsuleStyleCode(activeStyle);
 
       const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
