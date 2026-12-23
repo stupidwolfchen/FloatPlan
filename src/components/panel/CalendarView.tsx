@@ -42,6 +42,33 @@ interface CalendarViewProps {
   onRefresh?: () => Promise<void>;
 }
 
+type CalendarViewMode = 'week' | 'month';
+
+const LAST_CALENDAR_VIEW_KEY = 'floatplan_last_calendar_view_v1';
+let lastCalendarViewMode: CalendarViewMode = 'week';
+
+function readLastCalendarViewMode(): CalendarViewMode {
+  try {
+    const raw = window.sessionStorage.getItem(LAST_CALENDAR_VIEW_KEY);
+    if (raw === 'week' || raw === 'month') {
+      lastCalendarViewMode = raw;
+      return raw;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return lastCalendarViewMode;
+}
+
+function writeLastCalendarViewMode(mode: CalendarViewMode): void {
+  lastCalendarViewMode = mode;
+  try {
+    window.sessionStorage.setItem(LAST_CALENDAR_VIEW_KEY, mode);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function buildDefaultScheduledStartIso(targetDate: string, logicalToday: string): string {
   const [y, m, d] = targetDate.split('-').map(Number);
   let hour = 9;
@@ -73,6 +100,28 @@ function extractLocalDate(iso: string | null): string | null {
   return toYmd(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
+function getMondayUtcMs(ymd: string): number {
+  const { year, month, day } = parseYmd(ymd);
+  const dt = new Date(Date.UTC(year, month, day));
+  const dow = (dt.getUTCDay() + 6) % 7; // Monday = 0
+  return dt.getTime() - dow * 86_400_000;
+}
+
+function computeWeekOffsetForDate(targetYmd: string, logicalToday: string): number {
+  const diffMs = getMondayUtcMs(targetYmd) - getMondayUtcMs(logicalToday);
+  return Math.round(diffMs / (7 * 86_400_000));
+}
+
+function formatSelectedDateCaption(ymd: string, isZh: boolean): string {
+  const { year, month, day } = parseYmd(ymd);
+  const dt = new Date(year, month, day);
+  if (isZh) {
+    const wd = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][dt.getDay()] ?? '';
+    return `${month + 1}月${day}日 ${wd}`;
+  }
+  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', weekday: 'short' });
+}
+
 const WEEKDAYS_ZH = ['一', '二', '三', '四', '五', '六', '日'];
 const WEEKDAYS_EN = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -91,7 +140,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 }) => {
   const isZh = locale === 'zh-CN';
   const todayParts = useMemo(() => parseYmd(logicalToday), [logicalToday]);
-  const [viewMode, setViewMode] = useState<'week' | 'month'>('week');
+  const [viewMode, setViewModeState] = useState<CalendarViewMode>(() => readLastCalendarViewMode());
   const [weekOffset, setWeekOffset] = useState(0);
   const [weekOverview, setWeekOverview] = useState(false);
   const [viewYear, setViewYear] = useState(todayParts.year);
@@ -101,6 +150,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
   const [dropDate, setDropDate] = useState<string | null>(null);
   const [dropToFlex, setDropToFlex] = useState(false);
+  const [flexTrayOpen, setFlexTrayOpen] = useState(false);
   const [rescheduleTaskId, setRescheduleTaskId] = useState<string | null>(null);
   const [expandedDoneDates, setExpandedDoneDates] = useState<Set<string>>(() => new Set());
   const [toast, setToast] = useState<{ msg: string; tone: 'success' | 'warn' } | null>(null);
@@ -149,6 +199,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     weeklyModel.days.find((d) => d.dateStr === selectedDate) ??
     weeklyModel.days.find((d) => d.isToday) ??
     weeklyModel.days[0];
+
+  const handleSwitchViewMode = (nextMode: CalendarViewMode) => {
+    if (nextMode === viewMode) return;
+    writeLastCalendarViewMode(nextMode);
+    setRescheduleTaskId(null);
+    if (nextMode === 'week') {
+      setWeekOffset(computeWeekOffsetForDate(selectedDate, logicalToday));
+    } else {
+      const parts = parseYmd(selectedDate);
+      setViewYear(parts.year);
+      setViewMonth(parts.month);
+    }
+    setViewModeState(nextMode);
+  };
 
   const showToast = (msg: string, tone: 'success' | 'warn' = 'success') => {
     setToast({ msg, tone });
@@ -297,7 +361,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       if (startDate) {
         ensure(startDate).start.push(task);
       }
-      // Deduplicate same-day start === due so a task never appears twice on the same date (#26)
       if (dueDate && dueDate !== startDate) {
         ensure(dueDate).due.push(task);
       }
@@ -319,7 +382,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     return cells;
   }, [viewYear, viewMonth]);
 
-  // Project pending recurring tasks onto future dates in the visible month
   const projectedByDate = useMemo(() => {
     const map = new Map<string, Task[]>();
     for (const cell of calendarCells) {
@@ -362,12 +424,27 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     }
     return list;
   }, [selectedBucket]);
+
   const selectedProjectedRecurring = useMemo(
     () =>
       projectedByDate.get(selectedDate) ??
       getProjectedRecurringTasksForDate(tasks, selectedDate),
     [projectedByDate, selectedDate, tasks],
   );
+
+  // Reschedule quick-pick week options aligned with selectedDate (works in both week & month view)
+  const rescheduleWeekModel = useMemo(() => {
+    if (viewMode === 'week') return weeklyModel;
+    const offset = computeWeekOffsetForDate(selectedDate, logicalToday);
+    return buildWeeklyPlanDays({
+      logicalToday,
+      weekOffset: offset,
+      tasks: [],
+      sortMode,
+      dailyCapacityMin,
+      locale,
+    });
+  }, [viewMode, weeklyModel, selectedDate, logicalToday, sortMode, dailyCapacityMin, locale]);
 
   const shiftMonth = (delta: number) => {
     const d = new Date(viewYear, viewMonth + delta, 1);
@@ -376,6 +453,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   };
 
   const handleJumpToday = () => {
+    setWeekOffset(0);
+    setWeekOverview(false);
     setViewYear(todayParts.year);
     setViewMonth(todayParts.month);
     setSelectedDate(logicalToday);
@@ -388,259 +467,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         month: 'short',
       });
 
-  const renderTaskRow = (
-    task: Task,
-    accentType: 'start' | 'due' | 'completed' | 'history',
-  ) => {
-    const isCompleted = task.status === 'completed';
-    const isAbandoned = task.status === 'abandoned';
-    const isRunning = task.isFocused && task.focusStartedAt !== null;
-    const fState = task.focusState ?? 'focusing';
-    const durationText =
-      task.actualSec > 0 ? formatFocusedDuration(task.actualSec, locale) : null;
-    const startTimeStr = formatDueTime(task.startAt);
-    const dueTimeStr = formatDueTime(task.dueAt);
-    const dueDateStr = extractLocalDate(task.dueAt);
-    const isSameDayStartAndDue =
-      accentType === 'start' && dueDateStr === selectedDate;
-    const scheduleMeta = isSameDayStartAndDue
-      ? startTimeStr
-        ? isZh
-          ? `${startTimeStr} 开始 · 当天截止${dueTimeStr && dueTimeStr !== startTimeStr ? ` (${dueTimeStr})` : ''}`
-          : `${startTimeStr} start · Due today${dueTimeStr && dueTimeStr !== startTimeStr ? ` (${dueTimeStr})` : ''}`
-        : isZh
-          ? `当天截止${dueTimeStr ? ` ${dueTimeStr}` : ''}`
-          : `Due today${dueTimeStr ? ` ${dueTimeStr}` : ''}`
-      : accentType === 'due'
-        ? dueTimeStr
-          ? isZh
-            ? `${dueTimeStr} 截止`
-            : `Due ${dueTimeStr}`
-          : isZh
-            ? '当天截止'
-            : 'Due today'
-        : startTimeStr
-          ? isZh
-            ? `${startTimeStr} 开始`
-            : `Starts ${startTimeStr}`
-          : null;
-    const estText =
-      task.estimatedMin && task.estimatedMin > 0
-        ? formatMinutesCompact(task.estimatedMin)
-        : null;
-    const handleRestore = () => {
-      if (isAbandoned && onRestoreTask) {
-        onRestoreTask(task);
-      } else {
-        onToggleComplete(task);
-      }
-    };
-    return (
-      <div
-        key={`${accentType}-${task.id}`}
-        className="fp-bento-card rounded-xl px-2.5 py-2 flex items-start justify-between gap-2 text-xs"
-      >
-        <div className="flex items-start gap-2 min-w-0 flex-1">
-          {isAbandoned ? (
-            <span
-              className="mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 text-[11px]"
-              style={{
-                borderColor: 'var(--fp-border-strong)',
-                color: 'var(--fp-text-3)',
-              }}
-              title={isZh ? '已放弃' : 'Abandoned'}
-            >
-              ×
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleComplete(task);
-              }}
-              className="fp-hit-target mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors hover:border-[var(--fp-emerald)]"
-              style={{
-                borderColor: isCompleted ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
-                backgroundColor: isCompleted ? 'var(--fp-emerald-soft)' : 'transparent',
-              }}
-              title={isZh ? '切换完成状态' : 'Toggle complete'}
-              aria-label={isZh ? `切换完成：${task.title}` : `Toggle complete: ${task.title}`}
-            >
-              {isCompleted && (
-                <Check className="w-2.5 h-2.5" style={{ color: 'var(--fp-emerald)' }} />
-              )}
-            </button>
-          )}
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span
-                className={`shrink-0 rounded border px-1 py-0.5 text-[10px] font-mono font-semibold leading-none ${PRIORITY_BADGE[task.priority]}`}
-              >
-                {task.priority}
-              </span>
-              {onEditTask && !isCompleted && !isAbandoned ? (
-                <button
-                  type="button"
-                  onClick={() => onEditTask(task)}
-                  className="truncate text-left hover:underline hover:text-[var(--fp-accent)] transition-colors"
-                  style={{ color: 'var(--fp-text)' }}
-                  title={isZh ? `${task.title}（点击编辑）` : `${task.title} (click to edit)`}
-                >
-                  {task.title}
-                </button>
-              ) : (
-                <span
-                  className={`truncate ${isCompleted || isAbandoned ? 'line-through opacity-55' : ''}`}
-                  style={{ color: 'var(--fp-text)' }}
-                  title={task.title}
-                >
-                  {task.title}
-                </span>
-              )}
-            </div>
-            {(scheduleMeta || estText || task.recurrence || accentType === 'history') && (
-              <div className="flex items-center gap-1.5 flex-wrap text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
-                {scheduleMeta && (
-                  <span
-                    className="font-mono tabular-nums"
-                    style={{ color: isSameDayStartAndDue || accentType === 'due' ? 'var(--fp-rose)' : 'var(--fp-text-2)' }}
-                  >
-                    {scheduleMeta}
-                  </span>
-                )}
-                {estText && (
-                  <span
-                    className="rounded px-1 py-0.5 font-mono tabular-nums"
-                    style={{ backgroundColor: 'var(--fp-card-subtle)', color: 'var(--fp-text-2)' }}
-                  >
-                    {estText}
-                  </span>
-                )}
-                {accentType === 'history' && (
-                  <span
-                    className="shrink-0 rounded px-1 py-0.5"
-                    style={{
-                      backgroundColor: isAbandoned
-                        ? 'var(--fp-card-subtle)'
-                        : 'var(--fp-rose-soft)',
-                      color: isAbandoned ? 'var(--fp-text-3)' : 'var(--fp-rose)',
-                    }}
-                  >
-                    {isAbandoned
-                      ? isZh
-                        ? '已放弃'
-                        : 'Abandoned'
-                      : isZh
-                        ? '未完成'
-                        : 'Unfinished'}
-                  </span>
-                )}
-                {task.recurrence && (
-                  <span
-                    className="inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 font-medium shrink-0"
-                    style={{
-                      backgroundColor: 'var(--fp-amber-soft)',
-                      color: 'var(--fp-amber)',
-                    }}
-                  >
-                    <Repeat className="w-2.5 h-2.5" />
-                    {formatRecurrenceWithWeekday(task.recurrence, task.scheduledDate, locale)}
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
+  const getLoadColor = (ratio: number) =>
+    ratio >= 1
+      ? 'var(--fp-rose)'
+      : ratio >= 0.75
+        ? 'var(--fp-amber)'
+        : 'var(--fp-emerald)';
 
-        <div className="flex items-center gap-1 shrink-0">
-          {durationText && (
-            <span
-              className="rounded-md px-1.5 py-0.5 text-[11px] font-mono tabular-nums"
-              style={{
-                backgroundColor: 'var(--fp-card-subtle)',
-                color: 'var(--fp-text-3)',
-              }}
-            >
-              {durationText}
-            </span>
-          )}
-          {(isCompleted || isAbandoned) ? (
-            <button
-              type="button"
-              onClick={handleRestore}
-              className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11px] font-medium transition-opacity opacity-80 hover:opacity-100"
-              style={{
-                backgroundColor: 'var(--fp-card-subtle)',
-                color: 'var(--fp-text-2)',
-              }}
-              title={isZh ? '恢复为待办' : 'Restore to pending'}
-            >
-              <RotateCcw className="w-2.5 h-2.5" />
-              <span>{isZh ? '恢复' : 'Restore'}</span>
-            </button>
-          ) : (
-            <>
-              {onEditTask && (
-                <button
-                  type="button"
-                  onClick={() => onEditTask(task)}
-                  className="fp-hit-target inline-flex items-center justify-center w-6 h-6 rounded-lg transition-colors hover:bg-[var(--fp-accent-soft)]"
-                  style={{
-                    backgroundColor: 'var(--fp-card-subtle)',
-                    color: 'var(--fp-text-2)',
-                  }}
-                  title={isZh ? '编辑任务' : 'Edit task'}
-                  aria-label={isZh ? `编辑任务：${task.title}` : `Edit task: ${task.title}`}
-                >
-                  <Pencil className="w-3 h-3" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onToggleFocus(task.id)}
-                className="fp-hit-target inline-flex items-center justify-center w-6 h-6 rounded-lg transition-colors"
-                style={{
-                  backgroundColor: task.isFocused ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
-                  color: task.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-2)',
-                }}
-                title={
-                  isRunning
-                    ? isZh
-                      ? '暂停专注'
-                      : 'Pause focus'
-                    : isZh
-                      ? '开始专注'
-                      : 'Start focus'
-                }
-                aria-label={
-                  isRunning
-                    ? isZh
-                      ? `暂停专注：${task.title}`
-                      : `Pause focus: ${task.title}`
-                    : isZh
-                      ? `开始专注：${task.title}`
-                      : `Start focus: ${task.title}`
-                }
-              >
-                {task.isFocused ? (
-                  <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
-                ) : isRunning ? (
-                  <Pause className="w-3 h-3" />
-                ) : (
-                  <Play className="w-3 h-3" />
-                )}
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  const renderProjectedRow = (task: Task) => (
+  const renderProjectedRow = (task: Task, dateKey: string) => (
     <div
-      key={`projected-${task.id}-${selectedDate}`}
+      key={`projected-${task.id}-${dateKey}`}
       className="rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs"
       style={{
         backgroundColor: 'var(--fp-card-subtle)',
@@ -667,7 +503,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </span>
       </div>
       <span
-        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium shrink-0"
+        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium shrink-0"
         style={{
           backgroundColor: 'var(--fp-amber-soft)',
           color: 'var(--fp-amber)',
@@ -678,26 +514,64 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     </div>
   );
 
-  const getLoadColor = (ratio: number) =>
-    ratio >= 1
-      ? 'var(--fp-rose)'
-      : ratio >= 0.75
-        ? 'var(--fp-amber)'
-        : 'var(--fp-emerald)';
-
-  const renderWeekTaskCard = (task: Task, colDateStr: string) => {
-    const timeText = formatDueTime(task.startAt ?? task.dueAt);
-    const isPopoverOpen = rescheduleTaskId === task.id;
+  // Unified task card for both Week & Month views with hover-revealed secondary actions
+  const renderUnifiedTaskCard = (
+    task: Task,
+    colDateStr: string,
+    accentType: 'start' | 'due' | 'completed' | 'history' = 'start',
+  ) => {
+    const isCompleted = task.status === 'completed';
+    const isAbandoned = task.status === 'abandoned';
+    const isInteractive = !isCompleted && !isAbandoned;
+    const isPopoverOpen = isInteractive && rescheduleTaskId === task.id;
     const isDragging = dragTaskId === task.id;
     const isRunning = task.isFocused && task.focusStartedAt !== null;
     const fState = task.focusState ?? 'focusing';
     const subtasksDone = task.subtasks.filter((s) => s.completed).length;
 
+    const startTimeStr = formatDueTime(task.startAt);
+    const dueTimeStr = formatDueTime(task.dueAt);
+    const dueDateStr = extractLocalDate(task.dueAt);
+    const isSameDayStartAndDue = accentType === 'start' && dueDateStr === colDateStr;
+    const timeLabel = isSameDayStartAndDue
+      ? startTimeStr
+        ? isZh
+          ? `${startTimeStr} · 当天截止${dueTimeStr && dueTimeStr !== startTimeStr ? ` ${dueTimeStr}` : ''}`
+          : `${startTimeStr} · Due${dueTimeStr && dueTimeStr !== startTimeStr ? ` ${dueTimeStr}` : ''}`
+        : isZh
+          ? `当天截止${dueTimeStr ? ` ${dueTimeStr}` : ''}`
+          : `Due${dueTimeStr ? ` ${dueTimeStr}` : ''}`
+      : accentType === 'due'
+        ? dueTimeStr
+          ? isZh
+            ? `${dueTimeStr} 截止`
+            : `Due ${dueTimeStr}`
+          : isZh
+            ? '当天截止'
+            : 'Due today'
+        : startTimeStr ?? (isZh ? '随时' : 'Anytime');
+
+    const estText =
+      task.estimatedMin && task.estimatedMin > 0
+        ? formatMinutesCompact(task.estimatedMin)
+        : null;
+    const durationText =
+      task.actualSec > 0 ? formatFocusedDuration(task.actualSec, locale) : null;
+
+    const handleRestore = () => {
+      if (isAbandoned && onRestoreTask) {
+        onRestoreTask(task);
+      } else {
+        onToggleComplete(task);
+      }
+    };
+
     return (
       <div
-        key={`wk-${task.id}`}
-        draggable
+        key={`${accentType}-${colDateStr}-${task.id}`}
+        draggable={isInteractive}
         onDragStart={(e) => {
+          if (!isInteractive) return;
           setDragTaskId(task.id);
           e.dataTransfer.effectAllowed = 'move';
         }}
@@ -706,12 +580,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           setDropDate(null);
           setDropToFlex(false);
         }}
-        className={`fp-bento-card rounded-xl px-2.5 py-2 text-xs transition-all cursor-grab active:cursor-grabbing ${
-          isDragging ? 'opacity-45 ring-2 ring-[var(--fp-accent)]' : ''
-        }`}
+        className={`group relative fp-bento-card rounded-xl px-2.5 py-2 text-xs transition-all ${
+          isInteractive ? 'cursor-grab active:cursor-grabbing' : ''
+        } ${isDragging ? 'opacity-45 ring-2 ring-[var(--fp-accent)]' : ''}`}
       >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-start gap-2 min-w-0 flex-1">
+        <div className="flex items-start gap-2 min-w-0">
+          {isAbandoned ? (
+            <span
+              className="mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 text-[11px]"
+              style={{
+                borderColor: 'var(--fp-border-strong)',
+                color: 'var(--fp-text-3)',
+              }}
+              title={isZh ? '已放弃' : 'Abandoned'}
+            >
+              ×
+            </span>
+          ) : (
             <button
               type="button"
               onClick={(e) => {
@@ -719,83 +604,174 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 onToggleComplete(task);
               }}
               className="fp-hit-target mt-0.5 w-4 h-4 rounded-full border shrink-0 flex items-center justify-center transition-colors hover:border-[var(--fp-emerald)]"
-              style={{ borderColor: 'var(--fp-border-strong)' }}
-              title={isZh ? '标记完成' : 'Complete'}
+              style={{
+                borderColor: isCompleted ? 'var(--fp-emerald)' : 'var(--fp-border-strong)',
+                backgroundColor: isCompleted ? 'var(--fp-emerald-soft)' : 'transparent',
+              }}
+              title={isZh ? '切换完成状态' : 'Toggle complete'}
               aria-label={isZh ? `完成：${task.title}` : `Complete: ${task.title}`}
-            />
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex items-start gap-1.5 min-w-0">
-                <span
-                  className={`shrink-0 mt-[1px] rounded border px-1 py-0.5 text-[9.5px] font-mono font-semibold leading-none ${PRIORITY_BADGE[task.priority]}`}
-                >
-                  {task.priority}
-                </span>
-                {onEditTask ? (
-                  <button
-                    type="button"
-                    onClick={() => onEditTask(task)}
-                    className="text-left font-medium leading-snug break-words hover:text-[var(--fp-accent)] hover:underline transition-colors"
-                    style={{ color: 'var(--fp-text)' }}
-                    title={isZh ? `${task.title}（点击编辑）` : `${task.title} (click to edit)`}
-                  >
-                    {task.title}
-                  </button>
-                ) : (
-                  <span
-                    className="font-medium leading-snug break-words"
-                    style={{ color: 'var(--fp-text)' }}
-                  >
-                    {task.title}
-                  </span>
-                )}
-              </div>
-              <div
-                className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono"
-                style={{ color: 'var(--fp-text-3)' }}
+            >
+              {isCompleted && (
+                <Check className="w-2.5 h-2.5" style={{ color: 'var(--fp-emerald)' }} />
+              )}
+            </button>
+          )}
+
+          <div className={`min-w-0 flex-1 space-y-1 ${task.isFocused && isInteractive ? 'pr-7' : ''}`}>
+            <div className="flex items-start gap-1.5 min-w-0">
+              <span
+                className={`shrink-0 mt-[1px] rounded border px-1 py-0.5 text-[9.5px] font-mono font-semibold leading-none ${PRIORITY_BADGE[task.priority]}`}
               >
-                <span className="inline-flex items-center gap-0.5 tabular-nums">
-                  <Clock className="w-2.5 h-2.5 shrink-0 opacity-75" />
-                  {timeText ?? (isZh ? '随时' : 'Anytime')}
+                {task.priority}
+              </span>
+              {onEditTask && isInteractive ? (
+                <button
+                  type="button"
+                  onClick={() => onEditTask(task)}
+                  className="text-left font-medium leading-snug break-words hover:text-[var(--fp-accent)] hover:underline transition-colors"
+                  style={{ color: 'var(--fp-text)' }}
+                  title={isZh ? `${task.title}（点击编辑）` : `${task.title} (click to edit)`}
+                >
+                  {task.title}
+                </button>
+              ) : (
+                <span
+                  className={`font-medium leading-snug break-words ${
+                    isCompleted || isAbandoned ? 'line-through opacity-55' : ''
+                  }`}
+                  style={{ color: 'var(--fp-text)' }}
+                >
+                  {task.title}
                 </span>
+              )}
+            </div>
+
+            <div
+              className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono"
+              style={{ color: 'var(--fp-text-3)' }}
+            >
+              {isInteractive && (
+                <span
+                  className="inline-flex items-center gap-0.5 tabular-nums"
+                  style={{
+                    color:
+                      isSameDayStartAndDue || accentType === 'due'
+                        ? 'var(--fp-rose)'
+                        : 'var(--fp-text-3)',
+                  }}
+                >
+                  <Clock className="w-2.5 h-2.5 shrink-0 opacity-75" />
+                  {timeLabel}
+                </span>
+              )}
+              {estText && isInteractive && (
                 <span
                   className="rounded px-1 py-[1px] tabular-nums"
                   style={{
                     backgroundColor: 'var(--fp-card-subtle)',
-                    color:
-                      task.estimatedMin && task.estimatedMin > 0
-                        ? 'var(--fp-text-2)'
-                        : 'var(--fp-text-3)',
+                    color: 'var(--fp-text-2)',
                   }}
                 >
-                  {task.estimatedMin && task.estimatedMin > 0
-                    ? formatMinutesCompact(task.estimatedMin)
-                    : isZh
-                      ? '待估时'
-                      : 'Est?'}
+                  {estText}
                 </span>
-                {task.subtasks.length > 0 && (
-                  <span className="inline-flex items-center gap-0.5 tabular-nums">
-                    <ListChecks className="w-2.5 h-2.5 shrink-0 opacity-75" />
-                    {subtasksDone}/{task.subtasks.length}
-                  </span>
-                )}
-                {task.recurrence && (
-                  <span
-                    className="inline-flex items-center gap-0.5 rounded px-1 py-[1px] font-sans font-medium"
-                    style={{
-                      backgroundColor: 'var(--fp-amber-soft)',
-                      color: 'var(--fp-amber)',
-                    }}
-                  >
-                    <Repeat className="w-2.5 h-2.5 shrink-0" />
-                    {isZh ? '重复' : 'Repeat'}
-                  </span>
-                )}
-              </div>
+              )}
+              {durationText && (
+                <span
+                  className="rounded px-1 py-[1px] tabular-nums"
+                  style={{
+                    backgroundColor: 'var(--fp-card-subtle)',
+                    color: 'var(--fp-text-3)',
+                  }}
+                >
+                  {durationText}
+                </span>
+              )}
+              {task.subtasks.length > 0 && isInteractive && (
+                <span className="inline-flex items-center gap-0.5 tabular-nums">
+                  <ListChecks className="w-2.5 h-2.5 shrink-0 opacity-75" />
+                  {subtasksDone}/{task.subtasks.length}
+                </span>
+              )}
+              {accentType === 'history' && (
+                <span
+                  className="rounded px-1 py-[1px] font-sans"
+                  style={{
+                    backgroundColor: isAbandoned
+                      ? 'var(--fp-card-subtle)'
+                      : 'var(--fp-rose-soft)',
+                    color: isAbandoned ? 'var(--fp-text-3)' : 'var(--fp-rose)',
+                  }}
+                >
+                  {isAbandoned
+                    ? isZh
+                      ? '已放弃'
+                      : 'Abandoned'
+                    : isZh
+                      ? '未完成'
+                      : 'Unfinished'}
+                </span>
+              )}
+              {task.recurrence && (
+                <span
+                  className="inline-flex items-center gap-0.5 rounded px-1 py-[1px] font-sans font-medium"
+                  style={{
+                    backgroundColor: 'var(--fp-amber-soft)',
+                    color: 'var(--fp-amber)',
+                  }}
+                >
+                  <Repeat className="w-2.5 h-2.5 shrink-0" />
+                  {formatRecurrenceWithWeekday(task.recurrence, task.scheduledDate, locale)}
+                </span>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          {/* Completed / Abandoned restore button (hover-revealed) */}
+          {!isInteractive && (
+            <button
+              type="button"
+              onClick={handleRestore}
+              className="shrink-0 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10.5px] font-medium opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+              style={{
+                backgroundColor: 'var(--fp-card-subtle)',
+                color: 'var(--fp-text-2)',
+              }}
+              title={isZh ? '恢复为待办' : 'Restore to pending'}
+            >
+              <RotateCcw className="w-2.5 h-2.5" />
+              <span>{isZh ? '恢复' : 'Restore'}</span>
+            </button>
+          )}
+        </div>
+
+        {/* Always-visible running focus glyph when active (compact indicator) */}
+        {isInteractive && task.isFocused && !isPopoverOpen && (
+          <div className="absolute right-2 top-2 group-hover:opacity-0 group-focus-within:opacity-0 transition-opacity pointer-events-none">
+            <span
+              className="inline-flex items-center justify-center w-6 h-6 rounded-lg"
+              style={{
+                backgroundColor: 'var(--fp-accent-soft)',
+                color: 'var(--fp-accent)',
+              }}
+            >
+              <FocusStatusGlyph focusState={fState} isRunning={isRunning} size="sm" />
+            </span>
+          </div>
+        )}
+
+        {/* Hover-revealed Action Pill (keeps full title width at rest) */}
+        {isInteractive && (
+          <div
+            className={`absolute right-1.5 top-1.5 flex items-center gap-1 rounded-lg px-1 py-0.5 border transition-opacity ${
+              isPopoverOpen
+                ? 'opacity-100 pointer-events-auto'
+                : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto'
+            }`}
+            style={{
+              backgroundColor: 'var(--fp-card)',
+              borderColor: 'var(--fp-border)',
+            }}
+          >
             <button
               type="button"
               data-reschedule-popover
@@ -803,9 +779,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 e.stopPropagation();
                 setRescheduleTaskId((prev) => (prev === task.id ? null : task.id));
               }}
-              className="fp-hit-target inline-flex items-center justify-center w-6 h-6 rounded-lg transition-colors hover:bg-[var(--fp-accent-soft)]"
+              className="fp-hit-target inline-flex items-center justify-center w-6 h-6 rounded-md transition-colors hover:bg-[var(--fp-accent-soft)]"
               style={{
-                backgroundColor: isPopoverOpen ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+                backgroundColor: isPopoverOpen ? 'var(--fp-accent-soft)' : 'transparent',
                 color: isPopoverOpen ? 'var(--fp-accent)' : 'var(--fp-text-2)',
               }}
               title={isZh ? '改期' : 'Reschedule'}
@@ -820,11 +796,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   e.stopPropagation();
                   onEditTask(task);
                 }}
-                className="fp-hit-target inline-flex items-center justify-center w-6 h-6 rounded-lg transition-colors hover:bg-[var(--fp-accent-soft)]"
-                style={{
-                  backgroundColor: 'var(--fp-card-subtle)',
-                  color: 'var(--fp-text-2)',
-                }}
+                className="fp-hit-target inline-flex items-center justify-center w-6 h-6 rounded-md transition-colors hover:bg-[var(--fp-accent-soft)]"
+                style={{ color: 'var(--fp-text-2)' }}
                 title={isZh ? '编辑任务' : 'Edit task'}
                 aria-label={isZh ? `编辑任务：${task.title}` : `Edit task: ${task.title}`}
               >
@@ -837,9 +810,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 e.stopPropagation();
                 onToggleFocus(task.id);
               }}
-              className="fp-hit-target inline-flex items-center justify-center w-6 h-6 rounded-lg transition-colors"
+              className="fp-hit-target inline-flex items-center justify-center w-6 h-6 rounded-md transition-colors hover:bg-[var(--fp-accent-soft)]"
               style={{
-                backgroundColor: task.isFocused ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
+                backgroundColor: task.isFocused ? 'var(--fp-accent-soft)' : 'transparent',
                 color: task.isFocused ? 'var(--fp-accent)' : 'var(--fp-text-2)',
               }}
               title={
@@ -870,8 +843,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               )}
             </button>
           </div>
-        </div>
+        )}
 
+        {/* Inline Quick Reschedule Strip (works in both Week & Month views) */}
         {isPopoverOpen && (
           <div
             data-reschedule-popover
@@ -882,7 +856,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <span className="text-[10.5px] mr-0.5" style={{ color: 'var(--fp-text-3)' }}>
               {isZh ? '移至' : 'Move:'}
             </span>
-            {weeklyModel.days.map((d) => {
+            {rescheduleWeekModel.days.map((d) => {
               const isCurrent = d.dateStr === colDateStr;
               return (
                 <button
@@ -903,7 +877,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             })}
             <button
               type="button"
-              onClick={() => void handleMoveTaskToDate(task, weeklyModel.nextMondayDateStr)}
+              onClick={() => void handleMoveTaskToDate(task, rescheduleWeekModel.nextMondayDateStr)}
               className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium border hover:bg-[var(--fp-card-hover)] transition-colors"
               style={{
                 backgroundColor: 'var(--fp-card-subtle)',
@@ -968,7 +942,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               : undefined
         }
       >
-        {/* Day Header + Load Bar */}
+        {/* Day Header + Compact Load Indicator */}
         <div className="flex items-center justify-between gap-2 px-0.5">
           <div className="flex items-center gap-1.5 min-w-0">
             {isOverviewMode ? (
@@ -1017,7 +991,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               {formatHoursCompact(col.pendingMin)}/{formatHoursCompact(weeklyModel.dailyCapacityMin)}
             </span>
             <div
-              className="w-12 h-1.5 rounded-full overflow-hidden"
+              className="w-10 h-1 rounded-full overflow-hidden"
               style={{ backgroundColor: 'var(--fp-border)' }}
             >
               <div
@@ -1028,12 +1002,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 }}
               />
             </div>
-            <span
-              className="text-[10.5px] font-mono tabular-nums whitespace-nowrap"
-              style={{ color: 'var(--fp-text-3)' }}
-            >
-              {col.pendingTasks.length}
-            </span>
           </div>
         </div>
 
@@ -1052,7 +1020,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
         {col.pendingTasks.length > 0 ? (
           <div className="space-y-1.5">
-            {col.pendingTasks.map((tk) => renderWeekTaskCard(tk, col.dateStr))}
+            {col.pendingTasks.map((tk) => renderUnifiedTaskCard(tk, col.dateStr, 'start'))}
           </div>
         ) : (
           col.projectedTasks.length === 0 && (
@@ -1065,15 +1033,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   ? '当日无待办事项'
                   : 'No pending tasks'
                 : isZh
-                  ? '空档日 · 可在底部记下任务或从下方「随时」拖入排期'
-                  : 'Open day · capture below or drag from Anytime'}
+                  ? '空档日 · 在底部直接记下任务，或从「随时」排入'
+                  : 'Open day · capture below or schedule from Anytime'}
             </div>
           )
         )}
 
         {col.projectedTasks.length > 0 && (
           <div className="space-y-1">
-            {col.projectedTasks.map((pt) => renderProjectedRow(pt))}
+            {col.projectedTasks.map((pt) => renderProjectedRow(pt, col.dateStr))}
           </div>
         )}
 
@@ -1096,7 +1064,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </button>
             {isDoneExpanded && (
               <div className="mt-1 space-y-1">
-                {col.completedTasks.map((tk) => renderTaskRow(tk, 'completed'))}
+                {col.completedTasks.map((tk) => renderUnifiedTaskCard(tk, col.dateStr, 'completed'))}
               </div>
             )}
           </div>
@@ -1105,9 +1073,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     );
   };
 
-  const overviewDays = weeklyModel.days.filter(
-    (col) => !col.isEmptyDay || col.isToday,
-  );
+  const overviewDays = weeklyModel.days.filter((col) => !col.isEmptyDay || col.isToday);
 
   const viewSwitcher = (
     <div
@@ -1123,7 +1089,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         type="button"
         role="tab"
         aria-selected={viewMode === 'week'}
-        onClick={() => setViewMode('week')}
+        onClick={() => handleSwitchViewMode('week')}
         className="px-2 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap transition-colors"
         style={
           viewMode === 'week'
@@ -1137,7 +1103,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         type="button"
         role="tab"
         aria-selected={viewMode === 'month'}
-        onClick={() => setViewMode('month')}
+        onClick={() => handleSwitchViewMode('month')}
         className="px-2 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap transition-colors"
         style={
           viewMode === 'month'
@@ -1153,24 +1119,32 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const weekLabelSuffix =
     weekOffset === 0
       ? isZh
-        ? '· 本周'
-        : '· This week'
+        ? '本周'
+        : 'This wk'
       : weekOffset === 1
         ? isZh
-          ? '· 下周'
-          : '· Next week'
+          ? '下周'
+          : 'Next wk'
         : weekOffset === -1
           ? isZh
-            ? '· 上周'
-            : '· Last week'
+            ? '上周'
+            : 'Last wk'
           : '';
 
+  const monthSelectedTotalActive =
+    selectedBucket.start.length + selectedBucket.due.length + selectedProjectedRecurring.length;
+  const monthSelectedEmpty = isPastDate
+    ? selectedBucket.completed.length === 0 && pastUnfinishedAndAbandoned.length === 0
+    : monthSelectedTotalActive === 0 && selectedBucket.completed.length === 0;
+
+  const showFlexibleTray = weeklyModel.flexibleTasks.length > 0 || Boolean(dragTaskId);
+
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-y-auto fp-scroll pr-0.5 pb-3 fp-surface-enter">
-      {viewMode === 'week' ? (
-        <>
-          {/* Week Switcher + 7-Day Load Strip Card */}
-          <div className="fp-bento-card rounded-[16px] p-3 shrink-0 space-y-2">
+    <div className="flex-1 min-h-0 flex flex-col gap-2 fp-surface-enter">
+      {/* Sticky Top Calendar Card (never scrolls away while browsing/dragging tasks) */}
+      <div className="fp-bento-card rounded-[16px] p-2.5 shrink-0 space-y-2">
+        {viewMode === 'week' ? (
+          <>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1 min-w-0">
                 <button
@@ -1190,10 +1164,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 </span>
                 {weekLabelSuffix && (
                   <span
-                    className="text-[10.5px] whitespace-nowrap hidden sm:inline"
+                    className="text-[10.5px] whitespace-nowrap"
                     style={{ color: 'var(--fp-text-3)' }}
                   >
-                    {weekLabelSuffix}
+                    · {weekLabelSuffix}
                   </span>
                 )}
                 <button
@@ -1208,11 +1182,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 {weekOffset !== 0 && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setWeekOffset(0);
-                      setWeekOverview(false);
-                      selectDateAndSyncMonth(logicalToday);
-                    }}
+                    onClick={handleJumpToday}
                     className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap"
                     style={{
                       backgroundColor: 'var(--fp-accent-soft)',
@@ -1223,16 +1193,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   </button>
                 )}
               </div>
-
               {viewSwitcher}
             </div>
 
-            {/* 7-Day Load Strip (Click to select day, drop to reschedule) */}
-            <div className="grid grid-cols-7 gap-1">
-              {weeklyModel.days.map((col) => {
+            {/* Borderless Minimal 7-Day Strip (Click to select, drop to reschedule) */}
+            <div className="grid grid-cols-7 gap-0.5">
+              {weeklyModel.days.map((col, idx) => {
                 const isSelected = !weekOverview && col.dateStr === selectedDate;
                 const isDropTarget = dropDate === col.dateStr && !col.isPast;
                 const isPastDrop = dropDate === col.dateStr && col.isPast;
+                const isWeekend = idx >= 5;
                 return (
                   <button
                     key={`wk-strip-${col.dateStr}`}
@@ -1242,6 +1212,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       setWeekOverview(false);
                     }}
                     onDragOver={(e) => {
+                      if (!dragTaskId) return;
                       e.preventDefault();
                       if (dropDate !== col.dateStr) setDropDate(col.dateStr);
                     }}
@@ -1252,38 +1223,43 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       e.preventDefault();
                       void handleDropToDate(col.dateStr);
                     }}
-                    className={`flex flex-col items-center rounded-xl px-1 py-1.5 transition-all ${
-                      isDropTarget || isPastDrop ? 'border border-dashed' : 'border'
+                    className={`flex flex-col items-center rounded-xl py-1.5 px-0.5 transition-all ${
+                      isDropTarget || isPastDrop
+                        ? 'border border-dashed'
+                        : 'border border-transparent hover:bg-[var(--fp-card-subtle)]'
                     }`}
                     style={{
                       backgroundColor: isPastDrop
                         ? 'var(--fp-amber-soft)'
                         : isDropTarget || isSelected
                           ? 'var(--fp-accent-soft)'
-                          : col.isToday
-                            ? 'var(--fp-card)'
-                            : 'var(--fp-card-subtle)',
+                          : undefined,
                       borderColor: isPastDrop
                         ? 'var(--fp-amber)'
                         : isDropTarget
                           ? 'var(--fp-accent)'
-                          : isSelected || col.isToday
+                          : isSelected
                             ? 'var(--fp-accent-border)'
-                            : 'var(--fp-border)',
-                      opacity: col.isPast && !isSelected && !col.isToday ? 0.72 : 1,
+                            : undefined,
+                      opacity: col.isPast && !isSelected && !col.isToday ? 0.65 : 1,
                     }}
                     title={`${col.weekdayLabel} ${col.mmdd} · ${col.pendingTasks.length} ${isZh ? '待办' : 'pending'} (${formatHoursCompact(col.pendingMin)})`}
                   >
                     <span
-                      className="text-[9.5px] font-medium leading-none"
+                      className="text-[10px] font-medium leading-none"
                       style={{
-                        color: isSelected || col.isToday ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                        color:
+                          isSelected || col.isToday
+                            ? 'var(--fp-accent)'
+                            : isWeekend
+                              ? 'var(--fp-text-3)'
+                              : 'var(--fp-text-2)',
                       }}
                     >
                       {col.weekdayShort}
                     </span>
                     <span
-                      className="mt-1 text-[11px] font-mono font-semibold leading-none"
+                      className="mt-1.5 text-[12px] font-mono font-semibold leading-none tabular-nums"
                       style={{
                         color: isSelected || col.isToday ? 'var(--fp-accent)' : 'var(--fp-text)',
                       }}
@@ -1291,44 +1267,43 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       {col.dayNum}
                     </span>
                     <div
-                      className="mt-1.5 h-1 w-full rounded-full overflow-hidden"
-                      style={{ backgroundColor: 'var(--fp-border)' }}
+                      className="mt-1.5 h-[2.5px] w-6 rounded-full overflow-hidden"
+                      style={{
+                        backgroundColor:
+                          col.pendingTasks.length > 0 ? 'var(--fp-border)' : 'transparent',
+                      }}
                     >
-                      <div
-                        className="h-full rounded-full transition-all"
-                        style={{
-                          width: `${Math.round(col.loadRatio * 100)}%`,
-                          backgroundColor: getLoadColor(col.loadRatio),
-                        }}
-                      />
+                      {col.pendingTasks.length > 0 && (
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${Math.max(22, Math.round(col.loadRatio * 100))}%`,
+                            backgroundColor: getLoadColor(col.loadRatio),
+                          }}
+                        />
+                      )}
                     </div>
-                    <span
-                      className="mt-1 text-[9px] font-mono leading-none"
-                      style={{ color: 'var(--fp-text-3)' }}
-                    >
-                      {col.pendingTasks.length > 0 ? col.pendingTasks.length : '·'}
-                    </span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Summary & Week Overview Toggle */}
+            {/* Compact Week Summary & Overview Toggle */}
             <div
               className="flex items-center justify-between pt-1.5 text-[10.5px]"
               style={{ borderTop: '1px solid var(--fp-border)', color: 'var(--fp-text-3)' }}
             >
               <span className="font-mono tabular-nums">
                 {isZh
-                  ? `本周待办 ${weeklyModel.totalPendingCount} · ${formatHoursCompact(weeklyModel.totalPendingMin)}`
+                  ? `本周 ${weeklyModel.totalPendingCount} 项 · ${formatHoursCompact(weeklyModel.totalPendingMin)}`
                   : `${weeklyModel.totalPendingCount} pending · ${formatHoursCompact(weeklyModel.totalPendingMin)}`}
               </span>
               <button
                 type="button"
                 onClick={() => setWeekOverview((v) => !v)}
-                className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-colors"
+                className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-colors hover:bg-[var(--fp-card-subtle)]"
                 style={{
-                  backgroundColor: weekOverview ? 'var(--fp-accent-soft)' : 'transparent',
+                  backgroundColor: weekOverview ? 'var(--fp-accent-soft)' : undefined,
                   color: weekOverview ? 'var(--fp-accent)' : 'var(--fp-text-2)',
                 }}
               >
@@ -1341,181 +1316,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     : 'Full week'}
               </button>
             </div>
-          </div>
-
-          {toast && (
-            <div
-              className="self-start inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium fp-surface-enter shrink-0"
-              style={
-                toast.tone === 'warn'
-                  ? { backgroundColor: 'var(--fp-amber-soft)', color: 'var(--fp-amber)' }
-                  : { backgroundColor: 'var(--fp-emerald-soft)', color: 'var(--fp-emerald)' }
-              }
-            >
-              <Check className="w-3 h-3" />
-              <span>{toast.msg}</span>
-            </div>
-          )}
-
-          {/* Selected Day or Full Week Overview Task Area */}
-          <div className="space-y-3 shrink-0">
-            {weekOverview ? (
-              overviewDays.length === 0 ? (
-                <div
-                  className="rounded-xl border border-dashed px-3 py-5 text-center text-[11px]"
-                  style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-3)' }}
-                >
-                  {isZh ? '本周暂无已排期任务' : 'No scheduled tasks this week'}
-                </div>
-              ) : (
-                overviewDays.map((col) => renderWeekDaySection(col, true))
-              )
-            ) : (
-              renderWeekDaySection(selectedDayCol, false)
-            )}
-          </div>
-
-          {/* Persistent Anytime · Flexible Tray */}
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              if (!dropToFlex) setDropToFlex(true);
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                setDropToFlex(false);
-              }
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              void handleDropToFlexibleTray();
-            }}
-            className={`rounded-2xl p-2.5 space-y-2 transition-all shrink-0 ${
-              dropToFlex ? 'border-2 border-dashed' : 'border'
-            }`}
-            style={{
-              backgroundColor: dropToFlex ? 'var(--fp-accent-soft)' : 'var(--fp-card)',
-              borderColor: dropToFlex ? 'var(--fp-accent)' : 'var(--fp-border)',
-            }}
-          >
+          </>
+        ) : (
+          <>
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Inbox className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-text-2)' }} />
-                <span className="text-[11.5px] font-semibold" style={{ color: 'var(--fp-text)' }}>
-                  {isZh ? '随时 · 待安排' : 'Anytime · Flexible'}
-                </span>
-                <span
-                  className="rounded-full px-1.5 py-[1px] text-[10px] font-mono"
-                  style={{ backgroundColor: 'var(--fp-card-subtle)', color: 'var(--fp-text-2)' }}
-                >
-                  {weeklyModel.flexibleTasks.length}
-                </span>
-              </div>
-              <span className="text-[10px] truncate" style={{ color: 'var(--fp-text-3)' }}>
-                {dropToFlex
-                  ? isZh
-                    ? '松开清除具体时间'
-                    : 'Drop to clear time'
-                  : isZh
-                    ? '拖入上方排期 / 拖回清时间'
-                    : 'Drag up to schedule / here to clear'}
-              </span>
-            </div>
-
-            {weeklyModel.flexibleTasks.length === 0 ? (
-              <div className="text-[11px] py-1" style={{ color: 'var(--fp-text-3)' }}>
-                {isZh ? '本周所有待办均已安排具体时间。' : 'All pending tasks have scheduled times.'}
-              </div>
-            ) : (
-              <div className="space-y-1">
-                {weeklyModel.flexibleTasks.map((task) => (
-                  <div
-                    key={`wk-flex-${task.id}`}
-                    draggable
-                    onDragStart={(e) => {
-                      setDragTaskId(task.id);
-                      e.dataTransfer.effectAllowed = 'move';
-                    }}
-                    onDragEnd={() => {
-                      setDragTaskId(null);
-                      setDropDate(null);
-                      setDropToFlex(false);
-                    }}
-                    className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-[11.5px] cursor-grab active:cursor-grabbing hover:border-[var(--fp-accent-border)] transition-all ${
-                      dragTaskId === task.id ? 'opacity-45 ring-2 ring-[var(--fp-accent)]' : ''
-                    }`}
-                    style={{
-                      backgroundColor: 'var(--fp-card-subtle)',
-                      borderColor: 'var(--fp-border)',
-                      color: 'var(--fp-text)',
-                    }}
-                  >
-                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                      <span
-                        className={`rounded px-1 py-[0.5px] text-[9.5px] font-mono font-semibold border shrink-0 ${PRIORITY_BADGE[task.priority]}`}
-                      >
-                        {task.priority}
-                      </span>
-                      {onEditTask ? (
-                        <button
-                          type="button"
-                          onClick={() => onEditTask(task)}
-                          className="truncate font-medium text-left hover:text-[var(--fp-accent)] hover:underline"
-                          title={task.title}
-                        >
-                          {task.title}
-                        </button>
-                      ) : (
-                        <span className="truncate font-medium" title={task.title}>
-                          {task.title}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span
-                        className="text-[10px] font-mono tabular-nums"
-                        style={{ color: 'var(--fp-text-3)' }}
-                      >
-                        {task.estimatedMin && task.estimatedMin > 0
-                          ? formatMinutesCompact(task.estimatedMin)
-                          : task.scheduledDate.slice(5)}
-                      </span>
-                      {!weekOverview && !selectedDayCol.isPast && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleMoveTaskToDate(task, selectedDayCol.dateStr);
-                          }}
-                          className="fp-hit-target p-1 rounded-md hover:bg-[var(--fp-accent-soft)] transition-colors"
-                          style={{ color: 'var(--fp-accent)' }}
-                          title={
-                            isZh
-                              ? `排期到 ${selectedDayCol.weekdayLabel} ${selectedDayCol.mmdd}`
-                              : `Schedule on ${selectedDayCol.weekdayLabel} ${selectedDayCol.mmdd}`
-                          }
-                          aria-label={
-                            isZh
-                              ? `排期到 ${selectedDayCol.weekdayLabel}：${task.title}`
-                              : `Schedule ${task.title}`
-                          }
-                        >
-                          <CalendarDays className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </>
-      ) : (
-        <>
-          {/* Month Grid Bento Tile */}
-          <div className="fp-bento-card rounded-[16px] p-3 shrink-0">
-            <div className="flex items-center justify-between mb-2 gap-2">
-              <div className="flex items-center gap-1.5 min-w-0">
+              <div className="flex items-center gap-1 min-w-0">
                 <button
                   type="button"
                   onClick={() => shiftMonth(-1)}
@@ -1525,7 +1330,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-                <span className="text-xs font-semibold whitespace-nowrap" style={{ color: 'var(--fp-text)' }}>
+                <span className="text-[12px] font-semibold whitespace-nowrap" style={{ color: 'var(--fp-text)' }}>
                   {monthTitle}
                 </span>
                 <button
@@ -1556,283 +1361,460 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               {viewSwitcher}
             </div>
 
-        <div className="grid grid-cols-7 gap-0.5 text-center mb-1">
-          {(isZh ? WEEKDAYS_ZH : WEEKDAYS_EN).map((w, i) => (
-            <div
-              key={`${w}-${i}`}
-              className="text-[11px] font-medium py-0.5"
-              style={{ color: 'var(--fp-text-3)' }}
-            >
-              {w}
+            <div className="grid grid-cols-7 gap-0.5 text-center">
+              {(isZh ? WEEKDAYS_ZH : WEEKDAYS_EN).map((w, i) => (
+                <div
+                  key={`${w}-${i}`}
+                  className="text-[10px] font-medium py-0.5"
+                  style={{ color: i >= 5 ? 'var(--fp-text-3)' : 'var(--fp-text-2)' }}
+                >
+                  {w}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
 
-        <div className="grid grid-cols-7 gap-0.5">
-          {calendarCells.map((cell, idx) => {
-            if (!cell.dateStr || !cell.day) {
-              return <div key={`empty-${idx}`} className="h-7" />;
-            }
-            const bucket = dateIndex.get(cell.dateStr);
-            const hasStart = Boolean(bucket && bucket.start.length > 0);
-            const hasDue = Boolean(
-              bucket &&
-                (bucket.due.length > 0 ||
-                  bucket.start.some((t) => extractLocalDate(t.dueAt) === cell.dateStr)),
-            );
-            const hasCompleted = Boolean(bucket && bucket.completed.length > 0);
-            const hasRecurring =
-              (projectedByDate.get(cell.dateStr)?.length ?? 0) > 0 ||
-              Boolean(bucket && bucket.start.some((t) => t.recurrence));
-            const hasAbandonedOnly = Boolean(
-              bucket &&
-                bucket.abandoned.length > 0 &&
-                !hasStart &&
-                !hasDue &&
-                !hasCompleted &&
-                !hasRecurring,
-            );
-            const isSelected = cell.dateStr === selectedDate;
-            const isToday = cell.dateStr === logicalToday;
+            <div className="grid grid-cols-7 gap-0.5">
+              {calendarCells.map((cell, idx) => {
+                if (!cell.dateStr || !cell.day) {
+                  return <div key={`empty-${idx}`} className="h-8" />;
+                }
+                const bucket = dateIndex.get(cell.dateStr);
+                const hasPlanned =
+                  Boolean(bucket && bucket.start.length > 0) ||
+                  (projectedByDate.get(cell.dateStr)?.length ?? 0) > 0;
+                const hasDue = Boolean(
+                  bucket &&
+                    (bucket.due.length > 0 ||
+                      bucket.start.some((t) => extractLocalDate(t.dueAt) === cell.dateStr)),
+                );
+                const hasCompleted = Boolean(bucket && bucket.completed.length > 0);
+                const isSelected = cell.dateStr === selectedDate;
+                const isToday = cell.dateStr === logicalToday;
+                const isPastCell = cell.dateStr < logicalToday;
+                const isDropTarget = dropDate === cell.dateStr && !isPastCell;
+                const isPastDrop = dropDate === cell.dateStr && isPastCell;
 
-            return (
-              <button
-                key={cell.dateStr}
-                type="button"
-                onClick={() => setSelectedDate(cell.dateStr!)}
-                className="h-7 rounded-lg flex flex-col items-center justify-center relative transition-[background-color,border-color,color] text-[11px] tabular-nums"
-                style={{
-                  backgroundColor: isSelected
-                    ? 'var(--fp-accent)'
-                    : isToday
-                      ? 'var(--fp-accent-soft)'
-                      : 'transparent',
-                  color: isSelected
-                    ? 'var(--fp-on-accent)'
-                    : isToday
-                      ? 'var(--fp-accent)'
-                      : 'var(--fp-text)',
-                  fontWeight: isSelected || isToday ? 600 : 400,
-                }}
-              >
-                <span className="leading-none">{cell.day}</span>
-                {(hasStart || hasDue || hasCompleted || hasRecurring || hasAbandonedOnly) && (
-                  <span className="flex items-center gap-0.5 mt-0.5">
-                    {hasStart && (
-                      <span
-                        className="w-1 h-1 rounded-full"
-                        style={{ backgroundColor: isSelected ? 'var(--fp-on-accent)' : 'var(--fp-accent)' }}
-                      />
+                return (
+                  <button
+                    key={cell.dateStr}
+                    type="button"
+                    onClick={() => setSelectedDate(cell.dateStr!)}
+                    onDragOver={(e) => {
+                      if (!dragTaskId) return;
+                      e.preventDefault();
+                      if (dropDate !== cell.dateStr) setDropDate(cell.dateStr!);
+                    }}
+                    onDragLeave={() => {
+                      if (dropDate === cell.dateStr) setDropDate(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      void handleDropToDate(cell.dateStr!);
+                    }}
+                    className={`h-8 rounded-lg flex flex-col items-center justify-center relative transition-colors text-[11.5px] tabular-nums ${
+                      isDropTarget || isPastDrop
+                        ? 'border border-dashed'
+                        : isSelected
+                          ? ''
+                          : 'hover:bg-[var(--fp-card-subtle)]'
+                    }`}
+                    style={{
+                      backgroundColor: isPastDrop
+                        ? 'var(--fp-amber-soft)'
+                        : isDropTarget
+                          ? 'var(--fp-accent-soft)'
+                          : isSelected
+                            ? 'var(--fp-accent)'
+                            : isToday
+                              ? 'var(--fp-accent-soft)'
+                              : undefined,
+                      borderColor: isPastDrop
+                        ? 'var(--fp-amber)'
+                        : isDropTarget
+                          ? 'var(--fp-accent)'
+                          : undefined,
+                      color: isSelected
+                        ? 'var(--fp-on-accent)'
+                        : isToday
+                          ? 'var(--fp-accent)'
+                          : 'var(--fp-text)',
+                      fontWeight: isSelected || isToday ? 600 : 400,
+                      opacity: isPastCell && !isSelected && !isToday ? 0.68 : 1,
+                    }}
+                  >
+                    <span className="leading-none">{cell.day}</span>
+                    {(hasPlanned || hasDue || hasCompleted) && (
+                      <span className="flex items-center gap-0.5 mt-1">
+                        {hasPlanned && (
+                          <span
+                            className="w-1 h-1 rounded-full"
+                            style={{
+                              backgroundColor: isSelected ? 'var(--fp-on-accent)' : 'var(--fp-accent)',
+                            }}
+                          />
+                        )}
+                        {hasDue && (
+                          <span
+                            className="w-1 h-1 rounded-full"
+                            style={{
+                              backgroundColor: isSelected ? 'var(--fp-on-accent)' : 'var(--fp-rose)',
+                            }}
+                          />
+                        )}
+                        {hasCompleted && (
+                          <span
+                            className="w-1 h-1 rounded-full"
+                            style={{
+                              backgroundColor: isSelected ? 'var(--fp-on-accent)' : 'var(--fp-emerald)',
+                            }}
+                          />
+                        )}
+                      </span>
                     )}
-                    {hasDue && (
-                      <span
-                        className="w-1 h-1 rounded-full"
-                        style={{ backgroundColor: isSelected ? 'var(--fp-on-accent)' : 'var(--fp-rose)' }}
-                      />
-                    )}
-                    {hasCompleted && (
-                      <span
-                        className="w-1 h-1 rounded-full"
-                        style={{ backgroundColor: isSelected ? 'var(--fp-on-accent)' : 'var(--fp-emerald)' }}
-                      />
-                    )}
-                    {hasRecurring && (
-                      <span
-                        className="w-1 h-1 rounded-full"
-                        style={{ backgroundColor: isSelected ? 'var(--fp-on-accent)' : 'var(--fp-amber)' }}
-                      />
-                    )}
-                    {hasAbandonedOnly && (
-                      <span
-                        className="w-1 h-1 rounded-full"
-                        style={{ backgroundColor: isSelected ? 'var(--fp-on-accent)' : 'var(--fp-text-3)' }}
-                      />
-                    )}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+                  </button>
+                );
+              })}
+            </div>
 
-        {/* Legend */}
-        <div
-          className="mt-2 pt-1.5 flex items-center justify-between text-[11px]"
-          style={{ borderTop: '1px solid var(--fp-border)', color: 'var(--fp-text-3)' }}
-        >
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-accent)' }} />
-              {isZh ? '计划开始' : 'Planned'}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-rose)' }} />
-              {isZh ? '当天截止' : 'Due'}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-emerald)' }} />
-              {isZh ? '已完成' : 'Done'}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-amber)' }} />
-              {isZh ? '周期预计' : 'Recurring'}
-            </span>
-          </div>
-          <span className="font-mono tabular-nums">{selectedDate}</span>
-        </div>
+            {/* Minimal Selected-Day Summary Line (replaces noisy 4-color text legend) */}
+            <div
+              className="pt-1.5 flex items-center justify-between text-[10.5px]"
+              style={{ borderTop: '1px solid var(--fp-border)', color: 'var(--fp-text-3)' }}
+            >
+              <span className="font-medium" style={{ color: 'var(--fp-text-2)' }}>
+                {formatSelectedDateCaption(selectedDate, isZh)}
+              </span>
+              <span className="font-mono tabular-nums">
+                {isPastDate
+                  ? isZh
+                    ? `已完成 ${selectedBucket.completed.length} 项`
+                    : `${selectedBucket.completed.length} done`
+                  : monthSelectedTotalActive > 0
+                    ? isZh
+                      ? `${monthSelectedTotalActive} 项安排`
+                      : `${monthSelectedTotalActive} scheduled`
+                    : isZh
+                      ? '空档日'
+                      : 'Open day'}
+              </span>
+            </div>
+          </>
+        )}
       </div>
 
-      {/* Selected Day View: Past History vs Today/Future Planning */}
-      <div className="space-y-2.5 pb-1">
-        {isPastDate ? (
+      {toast && (
+        <div
+          className="self-start inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium fp-surface-enter shrink-0"
+          style={
+            toast.tone === 'warn'
+              ? { backgroundColor: 'var(--fp-amber-soft)', color: 'var(--fp-amber)' }
+              : { backgroundColor: 'var(--fp-emerald-soft)', color: 'var(--fp-emerald)' }
+          }
+        >
+          <Check className="w-3 h-3" />
+          <span>{toast.msg}</span>
+        </div>
+      )}
+
+      {/* Independently Scrollable Task List Area */}
+      <div className="flex-1 min-h-0 overflow-y-auto fp-scroll pr-0.5 space-y-2.5 pb-1">
+        {viewMode === 'week' ? (
+          weekOverview ? (
+            overviewDays.length === 0 ? (
+              <div
+                className="rounded-xl border border-dashed px-3 py-5 text-center text-[11px]"
+                style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-3)' }}
+              >
+                {isZh ? '本周暂无已排期任务' : 'No scheduled tasks this week'}
+              </div>
+            ) : (
+              overviewDays.map((col) => renderWeekDaySection(col, true))
+            )
+          ) : (
+            renderWeekDaySection(selectedDayCol, false)
+          )
+        ) : monthSelectedEmpty ? (
+          <div
+            className="rounded-xl border border-dashed px-3 py-4 text-center text-[11px]"
+            style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-3)' }}
+          >
+            {isPastDate
+              ? isZh
+                ? '当日暂无任务记录'
+                : 'No records on this day'
+              : isZh
+                ? '空档日 · 在底部直接记下任务，或拖拽任务到上方日期格排期'
+                : 'Open day · capture below or drag a task onto a date above'}
+          </div>
+        ) : isPastDate ? (
           <>
-            <section className="space-y-1">
-              <div className="flex items-center justify-between px-0.5">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
-                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-emerald)' }} />
-                  {isZh ? '已完成' : 'Completed'}
-                </span>
-                <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
-                  {selectedBucket.completed.length}
-                </span>
-              </div>
-              {selectedBucket.completed.length === 0 ? (
-                <div
-                  className="rounded-xl px-3 py-2 text-[11px]"
-                  style={{
-                    backgroundColor: 'var(--fp-card-subtle)',
-                    color: 'var(--fp-text-3)',
-                  }}
-                >
-                  {isZh ? '当日暂无已完成事项' : 'No completed tasks'}
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {selectedBucket.completed.map((tk) => renderTaskRow(tk, 'completed'))}
-                </div>
-              )}
-            </section>
-
-            <section className="space-y-1">
-              <div className="flex items-center justify-between px-0.5">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
-                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-rose)' }} />
-                  {isZh ? '未完成 / 已放弃' : 'Unfinished / Abandoned'}
-                </span>
-                <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
-                  {pastUnfinishedAndAbandoned.length}
-                </span>
-              </div>
-              {pastUnfinishedAndAbandoned.length === 0 ? (
-                <div
-                  className="rounded-xl px-3 py-2 text-[11px]"
-                  style={{
-                    backgroundColor: 'var(--fp-card-subtle)',
-                    color: 'var(--fp-text-3)',
-                  }}
-                >
-                  {isZh ? '当日无未完成或已放弃事项' : 'No unfinished or abandoned tasks'}
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {pastUnfinishedAndAbandoned.map((tk) => renderTaskRow(tk, 'history'))}
-                </div>
-              )}
-            </section>
-          </>
-        ) : (
-          <>
-            <section className="space-y-1">
-              <div className="flex items-center justify-between px-0.5">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
-                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-accent)' }} />
-                  {isZh ? '计划开始' : 'Planned to Start'}
-                </span>
-                <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
-                  {selectedBucket.start.length}
-                </span>
-              </div>
-              {selectedBucket.start.length === 0 ? (
-                <div
-                  className="rounded-xl px-3 py-2 text-[11px]"
-                  style={{
-                    backgroundColor: 'var(--fp-card-subtle)',
-                    color: 'var(--fp-text-3)',
-                  }}
-                >
-                  {isZh ? '当日暂无计划开始事项' : 'No planned tasks'}
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {selectedBucket.start.map((tk) => renderTaskRow(tk, 'start'))}
-                </div>
-              )}
-            </section>
-
-            {selectedProjectedRecurring.length > 0 && (
-              <section className="space-y-1">
-                <div className="flex items-center justify-between px-0.5">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
-                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-amber)' }} />
-                    {isZh ? '周期预计' : 'Recurring Preview'}
-                  </span>
-                  <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
-                    {selectedProjectedRecurring.length}
-                  </span>
-                </div>
-                <div className="space-y-1">
-                  {selectedProjectedRecurring.map((tk) => renderProjectedRow(tk))}
-                </div>
-              </section>
-            )}
-
-            <section className="space-y-1">
-              <div className="flex items-center justify-between px-0.5">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
-                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-rose)' }} />
-                  {isZh ? '当天截止' : 'Due on This Day'}
-                </span>
-                <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
-                  {selectedBucket.due.length}
-                </span>
-              </div>
-              {selectedBucket.due.length === 0 ? (
-                <div
-                  className="rounded-xl px-3 py-2 text-[11px]"
-                  style={{
-                    backgroundColor: 'var(--fp-card-subtle)',
-                    color: 'var(--fp-text-3)',
-                  }}
-                >
-                  {isZh ? '当日暂无截止事项' : 'No tasks due'}
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {selectedBucket.due.map((tk) => renderTaskRow(tk, 'due'))}
-                </div>
-              )}
-            </section>
-
             {selectedBucket.completed.length > 0 && (
-              <section className="space-y-1">
+              <section className="space-y-1.5">
                 <div className="flex items-center justify-between px-0.5">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
                     <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-emerald)' }} />
                     {isZh ? '已完成' : 'Completed'}
                   </span>
-                  <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                  <span className="text-[10.5px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
                     {selectedBucket.completed.length}
                   </span>
                 </div>
+                <div className="space-y-1.5">
+                  {selectedBucket.completed.map((tk) =>
+                    renderUnifiedTaskCard(tk, selectedDate, 'completed'),
+                  )}
+                </div>
+              </section>
+            )}
+
+            {pastUnfinishedAndAbandoned.length > 0 && (
+              <section className="space-y-1.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-rose)' }} />
+                    {isZh ? '未完成 / 已放弃' : 'Unfinished / Abandoned'}
+                  </span>
+                  <span className="text-[10.5px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                    {pastUnfinishedAndAbandoned.length}
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {pastUnfinishedAndAbandoned.map((tk) =>
+                    renderUnifiedTaskCard(tk, selectedDate, 'history'),
+                  )}
+                </div>
+              </section>
+            )}
+          </>
+        ) : (
+          <>
+            {selectedBucket.start.length > 0 && (
+              <section className="space-y-1.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-accent)' }} />
+                    {isZh ? '计划开始' : 'Planned'}
+                  </span>
+                  <span className="text-[10.5px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                    {selectedBucket.start.length}
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {selectedBucket.start.map((tk) =>
+                    renderUnifiedTaskCard(tk, selectedDate, 'start'),
+                  )}
+                </div>
+              </section>
+            )}
+
+            {selectedProjectedRecurring.length > 0 && (
+              <section className="space-y-1.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-amber)' }} />
+                    {isZh ? '周期预计' : 'Recurring'}
+                  </span>
+                  <span className="text-[10.5px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                    {selectedProjectedRecurring.length}
+                  </span>
+                </div>
                 <div className="space-y-1">
-                  {selectedBucket.completed.map((tk) => renderTaskRow(tk, 'completed'))}
+                  {selectedProjectedRecurring.map((tk) => renderProjectedRow(tk, selectedDate))}
+                </div>
+              </section>
+            )}
+
+            {selectedBucket.due.length > 0 && (
+              <section className="space-y-1.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-rose)' }} />
+                    {isZh ? '当天截止' : 'Due'}
+                  </span>
+                  <span className="text-[10.5px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                    {selectedBucket.due.length}
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {selectedBucket.due.map((tk) => renderUnifiedTaskCard(tk, selectedDate, 'due'))}
+                </div>
+              </section>
+            )}
+
+            {selectedBucket.completed.length > 0 && (
+              <section className="space-y-1.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fp-emerald)' }} />
+                    {isZh ? '已完成' : 'Completed'}
+                  </span>
+                  <span className="text-[10.5px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                    {selectedBucket.completed.length}
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {selectedBucket.completed.map((tk) =>
+                    renderUnifiedTaskCard(tk, selectedDate, 'completed'),
+                  )}
                 </div>
               </section>
             )}
           </>
         )}
       </div>
-        </>
+
+      {/* Compact Collapsible Anytime · Flexible Tray (hidden when empty & idle; always drop-ready while dragging) */}
+      {showFlexibleTray && (
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!dropToFlex) setDropToFlex(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setDropToFlex(false);
+            }
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            void handleDropToFlexibleTray();
+          }}
+          className={`rounded-xl transition-all shrink-0 overflow-hidden ${
+            dropToFlex ? 'border-2 border-dashed' : 'border'
+          }`}
+          style={{
+            backgroundColor: dropToFlex ? 'var(--fp-accent-soft)' : 'var(--fp-card)',
+            borderColor: dropToFlex ? 'var(--fp-accent)' : 'var(--fp-border)',
+          }}
+        >
+          <button
+            type="button"
+            aria-expanded={flexTrayOpen}
+            onClick={() => setFlexTrayOpen((v) => !v)}
+            className="w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
+          >
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Inbox className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-text-2)' }} />
+              <span className="text-[11.5px] font-medium truncate" style={{ color: 'var(--fp-text)' }}>
+                {dropToFlex
+                  ? isZh
+                    ? '松开移入「随时 · 待安排」'
+                    : 'Drop to clear scheduled time'
+                  : isZh
+                    ? '随时 · 待安排'
+                    : 'Anytime · Flexible'}
+              </span>
+              {weeklyModel.flexibleTasks.length > 0 && (
+                <span
+                  className="rounded-full px-1.5 py-[1px] text-[10px] font-mono shrink-0"
+                  style={{ backgroundColor: 'var(--fp-card-subtle)', color: 'var(--fp-text-2)' }}
+                >
+                  {weeklyModel.flexibleTasks.length}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1 shrink-0 text-[10px]" style={{ color: 'var(--fp-text-3)' }}>
+              {!dropToFlex && weeklyModel.flexibleTasks.length > 0 && (
+                <span>{flexTrayOpen ? (isZh ? '收起' : 'Hide') : isZh ? '展开排期' : 'Expand'}</span>
+              )}
+              {weeklyModel.flexibleTasks.length > 0 && (
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${flexTrayOpen ? 'rotate-180' : ''}`}
+                />
+              )}
+            </div>
+          </button>
+
+          {flexTrayOpen && weeklyModel.flexibleTasks.length > 0 && (
+            <div
+              className="px-2 pb-2 pt-1.5 space-y-1 max-h-[140px] overflow-y-auto fp-scroll"
+              style={{ borderTop: '1px solid var(--fp-border)' }}
+            >
+              {weeklyModel.flexibleTasks.map((task) => {
+                const targetDate = viewMode === 'week' ? selectedDayCol.dateStr : selectedDate;
+                const canQuickSchedule = !weekOverview && targetDate >= logicalToday;
+                return (
+                  <div
+                    key={`wk-flex-${task.id}`}
+                    draggable
+                    onDragStart={(e) => {
+                      setDragTaskId(task.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                    }}
+                    onDragEnd={() => {
+                      setDragTaskId(null);
+                      setDropDate(null);
+                      setDropToFlex(false);
+                    }}
+                    className={`flex items-center justify-between gap-2 rounded-lg border px-2 py-1 text-[11px] cursor-grab active:cursor-grabbing hover:border-[var(--fp-accent-border)] transition-all ${
+                      dragTaskId === task.id ? 'opacity-45 ring-2 ring-[var(--fp-accent)]' : ''
+                    }`}
+                    style={{
+                      backgroundColor: 'var(--fp-card-subtle)',
+                      borderColor: 'var(--fp-border)',
+                      color: 'var(--fp-text)',
+                    }}
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                      <span
+                        className={`rounded px-1 py-[0.5px] text-[9.5px] font-mono font-semibold border shrink-0 ${PRIORITY_BADGE[task.priority]}`}
+                      >
+                        {task.priority}
+                      </span>
+                      {onEditTask ? (
+                        <button
+                          type="button"
+                          onClick={() => onEditTask(task)}
+                          className="truncate font-medium text-left hover:text-[var(--fp-accent)] hover:underline"
+                          title={task.title}
+                        >
+                          {task.title}
+                        </button>
+                      ) : (
+                        <span className="truncate font-medium" title={task.title}>
+                          {task.title}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span
+                        className="text-[10px] font-mono tabular-nums"
+                        style={{ color: 'var(--fp-text-3)' }}
+                      >
+                        {task.estimatedMin && task.estimatedMin > 0
+                          ? formatMinutesCompact(task.estimatedMin)
+                          : task.scheduledDate.slice(5)}
+                      </span>
+                      {canQuickSchedule && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleMoveTaskToDate(task, targetDate);
+                          }}
+                          className="fp-hit-target p-1 rounded-md hover:bg-[var(--fp-accent-soft)] transition-colors"
+                          style={{ color: 'var(--fp-accent)' }}
+                          title={
+                            isZh
+                              ? `排期到 ${targetDate.slice(5)}`
+                              : `Schedule on ${targetDate.slice(5)}`
+                          }
+                          aria-label={
+                            isZh
+                              ? `排期到 ${targetDate.slice(5)}：${task.title}`
+                              : `Schedule ${task.title}`
+                          }
+                        >
+                          <CalendarDays className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
