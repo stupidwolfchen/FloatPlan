@@ -1151,8 +1151,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                             : '14px',
                           paddingBottom: '14px',
                           backgroundImage:
-                            'radial-gradient(var(--fp-border-strong) 1px, transparent 1px)',
-                          backgroundSize: '14px 14px',
+                            'radial-gradient(var(--fp-border-strong) 1px, transparent 1px), radial-gradient(ellipse 75% 85% at 22% 18%, var(--fp-wc-1), transparent 72%), radial-gradient(ellipse 70% 80% at 82% 85%, var(--fp-wc-2), transparent 70%)',
+                          backgroundSize: '14px 14px, 100% 100%, 100% 100%',
                           backgroundColor: 'var(--fp-card-subtle)',
                         }}
                       >
@@ -1246,32 +1246,34 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                 previewStageMode === 'edge_peek'
                                   ? 'fp-capsule-aurora-amber fp-peek-care-glow'
                                   : 'fp-capsule-aurora-accent'
-                              } ${previewDims.px} ${
+                              } ${previewHovered ? 'glass-capsule-hovered' : ''} ${previewDims.px} ${
                                 capsuleTimelineEnabled
                                   ? settings.capsuleSize === 'compact'
                                     ? 'pb-[7px]'
                                     : 'pb-[9px]'
                                   : ''
                               } flex items-center justify-between gap-2 w-full cursor-pointer transition-[height] duration-200`}
-                              style={{
-                                height: `${previewDims.h}px`,
-                                backgroundColor: `rgba(var(--fp-capsule-rgb), ${capsuleOpacity})`,
-                                borderColor:
-                                  previewStageMode === 'edge_peek'
-                                    ? 'var(--fp-amber-border)'
-                                    : 'var(--fp-accent-border)',
-                              }}
+                              style={
+                                {
+                                  height: `${previewDims.h}px`,
+                                  '--capsule-opacity': String(capsuleOpacity),
+                                  borderColor:
+                                    previewStageMode === 'edge_peek'
+                                      ? 'var(--fp-amber-border)'
+                                      : undefined,
+                                } as React.CSSProperties
+                              }
                             >
                               <LiquidCapsuleCanvas
                                 priority={previewStageMode === 'edge_peek' ? 'P1' : 'P2'}
                                 progress={capsuleTimelineEnabled ? 0.56 : 0.62}
                                 reduceMotion={Boolean(appearancePrefsSnap.reduceMotion)}
-                                bloom={0.92}
+                                bloom={1.15}
                                 styleId={capsuleStyle}
                                 hovered={previewHovered}
                                 soundReactive={capsuleSoundReactive}
                                 sampleSoundSignal={samplePreviewSoundSignal}
-                                surfaceOpacity={Math.max(0.24, Math.min(0.96, capsuleOpacity))}
+                                surfaceOpacity={Math.max(0.28, Math.min(0.96, capsuleOpacity + 0.1))}
                               />
                               <div
                                 ref={previewContentRef}
@@ -1283,12 +1285,18 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                 }`}
                               >
                                 <span
-                                  className="w-[6px] h-[6px] rounded-full shrink-0 animate-pulse"
+                                  className={`w-[6px] h-[6px] rounded-full shrink-0 ${
+                                    appearancePrefsSnap.reduceMotion ? '' : 'animate-pulse'
+                                  }`}
                                   style={{
                                     backgroundColor:
                                       previewStageMode === 'edge_peek'
                                         ? 'var(--fp-amber)'
-                                        : 'var(--fp-accent)',
+                                        : 'var(--fp-emerald)',
+                                    boxShadow:
+                                      previewStageMode === 'edge_peek'
+                                        ? '0 0 6px var(--fp-amber-soft, rgba(245, 158, 11, 0.45))'
+                                        : '0 0 6px var(--fp-emerald-soft, rgba(16, 185, 129, 0.45))',
                                   }}
                                   aria-hidden="true"
                                 />
@@ -1313,7 +1321,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                   </span>
                                 )}
                                 <span
-                                  className="rounded-full px-1.5 py-0.5 text-[9.5px] font-mono tabular-nums leading-none"
+                                  className="rounded-full px-2 py-[3px] text-[9.5px] font-mono tabular-nums leading-none fp-capsule-timer-chip-active"
                                   style={{
                                     backgroundColor:
                                       previewStageMode === 'edge_peek'
@@ -1323,7 +1331,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                       previewStageMode === 'edge_peek'
                                         ? 'var(--fp-amber)'
                                         : 'var(--fp-accent)',
-                                    border: '1px solid var(--fp-border-strong)',
+                                    borderColor:
+                                      previewStageMode === 'edge_peek'
+                                        ? 'var(--fp-amber-border)'
+                                        : undefined,
                                   }}
                                 >
                                   {previewStageMode === 'edge_peek'
@@ -1334,24 +1345,31 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                 </span>
                               </div>
 
-                              {/* Live Bottom Day Timeline Rail synced with capsuleTimelineEnabled */}
+                              {/* Live Bottom Day Timeline Rail synced with real FocusCapsule optics */}
                               {capsuleTimelineEnabled && (
                                 <div
-                                  className="pointer-events-none absolute inset-x-0 bottom-[1px] h-[10px] px-3 flex items-center z-20"
+                                  className="pointer-events-none absolute inset-x-0 bottom-[1px] h-[11px] px-3 flex items-center z-20"
                                   aria-hidden="true"
                                 >
                                   <div
                                     className="relative flex-1 h-[3px] rounded-full overflow-visible"
-                                    style={{ backgroundColor: 'var(--fp-capsule-tl-track)' }}
+                                    style={{
+                                      backgroundColor: appearancePrefsSnap.reduceMotion
+                                        ? 'var(--fp-capsule-tl-track)'
+                                        : 'transparent',
+                                    }}
                                   >
-                                    <div
-                                      className="absolute left-0 top-0 bottom-0 rounded-full"
-                                      style={{
-                                        width: '56%',
-                                        backgroundImage: 'var(--fp-capsule-tl-fill)',
-                                        opacity: 0.92,
-                                      }}
-                                    />
+                                    {appearancePrefsSnap.reduceMotion && (
+                                      <div
+                                        className="absolute left-0 top-0 bottom-0 rounded-full"
+                                        style={{
+                                          width: '56%',
+                                          backgroundImage: 'var(--fp-capsule-tl-fill)',
+                                          opacity: 0.95,
+                                          boxShadow: 'var(--fp-capsule-tl-glow)',
+                                        }}
+                                      />
+                                    )}
                                     {[25, 50, 75].map((pct) => (
                                       <span
                                         key={`prev-grid-${pct}`}
@@ -1362,16 +1380,24 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                     {[22, 56, 78].map((pct, i) => (
                                       <span
                                         key={`prev-tick-${pct}`}
-                                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full"
-                                        style={{
-                                          left: `${pct}%`,
-                                          width: i === 1 ? '6px' : '4px',
-                                          height: i === 1 ? '6px' : '4px',
-                                          backgroundColor:
-                                            i === 1 ? 'var(--fp-accent)' : 'var(--fp-text-2)',
-                                          boxShadow:
-                                            i === 1 ? '0 0 6px var(--fp-accent)' : undefined,
-                                        }}
+                                        className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full ${
+                                          i === 1 ? 'w-[7px] h-[7px] border-[1.5px]' : 'w-[2px] h-[5.5px] opacity-90'
+                                        }`}
+                                        style={
+                                          i === 1
+                                            ? {
+                                                left: `${pct}%`,
+                                                backgroundColor: '#ffffff',
+                                                borderColor: 'var(--fp-accent)',
+                                                boxShadow: 'var(--fp-capsule-orb-shadow)',
+                                              }
+                                            : {
+                                                left: `${pct}%`,
+                                                backgroundColor:
+                                                  'color-mix(in srgb, var(--fp-accent) 78%, var(--fp-text-2))',
+                                                boxShadow: '0 0 4px rgba(0,0,0,0.22)',
+                                              }
+                                        }
                                       />
                                     ))}
                                   </div>

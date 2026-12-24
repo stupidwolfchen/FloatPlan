@@ -202,10 +202,10 @@ export const CapsulePreviewWindow: React.FC = () => {
         <LiquidCapsuleCanvas
           priority={payload.kind === 'edge_peek' ? 'P1' : 'P2'}
           progress={0.65}
-          bloom={0.92}
+          bloom={1.15}
           styleId={capsuleStyle}
           hovered={false}
-          surfaceOpacity={Math.max(0.24, Math.min(0.96, opacity))}
+          surfaceOpacity={Math.max(0.28, Math.min(0.96, opacity + 0.04))}
         />
         {payload.kind !== 'edge_peek' && (
           <div className="pointer-events-none absolute inset-x-0 bottom-[2px] h-[10px] px-3 flex items-center gap-1.5 z-20">
@@ -253,7 +253,7 @@ export const CapsulePreviewWindow: React.FC = () => {
         </div>
 
         <span
-          className="relative z-[2] shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-mono"
+          className="relative z-[2] shrink-0 rounded-full px-2 py-[3px] text-[9.5px] font-mono tabular-nums leading-none fp-capsule-timer-chip-active"
           style={{
             backgroundColor: 'var(--fp-accent-soft)',
             color: 'var(--fp-accent)',
