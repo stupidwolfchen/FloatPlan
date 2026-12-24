@@ -309,6 +309,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   const [hovered, setHovered] = useState(false);
   const [pillOrToolbarHovered, setPillOrToolbarHovered] = useState(false);
   const [keyboardFocused, setKeyboardFocused] = useState(false);
+  const lastInputModalityRef = useRef<'pointer' | 'keyboard'>('pointer');
   const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1486,6 +1487,46 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     setKeyboardFocused(false);
   }, []);
 
+  useEffect(() => {
+    const onPointerDownCapture = () => {
+      lastInputModalityRef.current = 'pointer';
+      setKeyboardFocused(false);
+    };
+    const onKeyDownCapture = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (
+        e.key === 'Tab' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight' ||
+        e.key === 'Enter' ||
+        e.key === ' '
+      ) {
+        lastInputModalityRef.current = 'keyboard';
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDownCapture, true);
+    window.addEventListener('keydown', onKeyDownCapture, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDownCapture, true);
+      window.removeEventListener('keydown', onKeyDownCapture, true);
+    };
+  }, []);
+
+  const handleCapsuleFocus = useCallback((e: React.FocusEvent<HTMLDivElement>) => {
+    if (lastInputModalityRef.current === 'keyboard') {
+      setKeyboardFocused(true);
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (target && typeof target.matches === 'function' && target.matches(':focus-visible')) {
+      setKeyboardFocused(true);
+    } else {
+      setKeyboardFocused(false);
+    }
+  }, []);
+
   const handleMouseEnter = () => {
     if (passivePeekingRef.current) return;
     pointerInsideRef.current = true;
@@ -1525,6 +1566,13 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       if (!pointerInsideRef.current) {
         setHovered(false);
         setPillOrToolbarHovered(false);
+        if (lastInputModalityRef.current !== 'keyboard') {
+          setKeyboardFocused(false);
+          const active = document.activeElement as HTMLElement | null;
+          if (active && capsuleRootRef.current?.contains(active) && active.tagName !== 'INPUT' && active.tagName !== 'TEXTAREA') {
+            active.blur();
+          }
+        }
       }
     }, 220);
   };
@@ -1549,6 +1597,13 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         if (!pointerInsideRef.current) {
           setHovered(false);
           setPillOrToolbarHovered(false);
+          if (lastInputModalityRef.current !== 'keyboard') {
+            setKeyboardFocused(false);
+            const active = document.activeElement as HTMLElement | null;
+            if (active && capsuleRootRef.current?.contains(active) && active.tagName !== 'INPUT' && active.tagName !== 'TEXTAREA') {
+              active.blur();
+            }
+          }
         }
       }, 180);
     };
@@ -2624,6 +2679,8 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           progress={hasPending ? 0.38 : 0.76}
           reduceMotion={prefersReducedMotion || reduceMotion}
           bloom={0.92}
+          styleId={capsuleStyle}
+          hovered={hovered || keyboardFocused}
         />
         <div
           onClick={handleIdleBodyClick}
@@ -2721,7 +2778,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
         aria-label={isZh ? '专注时间胶囊' : 'Focus Capsule'}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        onFocus={() => setKeyboardFocused(true)}
+        onFocus={handleCapsuleFocus}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
             setKeyboardFocused(false);
@@ -3712,7 +3769,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
       }
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      onFocus={() => setKeyboardFocused(true)}
+      onFocus={handleCapsuleFocus}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
           setKeyboardFocused(false);
