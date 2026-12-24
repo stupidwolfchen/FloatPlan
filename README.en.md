@@ -26,7 +26,7 @@
 
 Desktop to-do apps usually get in the way: **keep them open and they block your work; minimize them and you forget they exist**. Floating Todo folds into a slim, translucent Focus Capsule at the edge of your screen — built for everyday office work, studying, and creative flow:
 
-- **Always in Sight, Never in the Way**: Collapse your list into a compact edge-docked Focus Capsule that stays calmly above fullscreen documents, spreadsheets, lectures, or calls without stealing focus.
+- **Always in Sight, Calm & Uncluttered**: Collapse your list into a slim, edge-docked Focus Capsule free of distracting timers or badges—showing only your active task and a calm bottom progress rail above fullscreen documents, lectures, or calls, with auto-dismissing hover controls and a 1:1 live optics preview in Settings.
 - **One-Line Capture & Effortless Weekly Planning**: Press `Alt + Space` and type naturally (e.g., `"Tomorrow 3pm Design review 45m"`) to parse time and priority automatically. Drag tasks across days in the Weekly Planner, or park flexible items in the Anytime tray.
 - **Gentle Daily Recaps & Three Eye-Friendly Themes**: Automatically tracks real screen-on focus time and exports watermark-free warm-paper recap cards. Includes **Celadon, Mist, and Neon** Light/Dark themes, offline ambient soundscapes, lunch-break quiet hours, and optional watercolor companion pets.
 - **100% Local, Offline & Open Source**: Every task stays on your device in local SQLite with 7-day automatic backups — no account, no ads, no subscription.
@@ -78,7 +78,7 @@ Grab the latest installer from **[GitHub Releases](https://github.com/stupidwolf
   <tr>
     <td align="center" width="33%">
       <img src="docs/assets/en/screenshot-settings.png" alt="Floating Todo v0.2.0 Settings Hub" width="240" /><br />
-      <sub><strong>Themes &amp; Settings</strong><br />Celadon / Mist / Neon presets, pets &amp; reminders</sub>
+      <sub><strong>6-Tab Settings Hub</strong><br />Theme / Pet / 1:1 Capsule Preview / Alerts / MCP / General</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/en/demo_01_capsule_switch.gif" alt="Switch between Main Panel and Focus Capsule" width="240" /><br />
@@ -122,7 +122,7 @@ Grab the latest installer from **[GitHub Releases](https://github.com/stupidwolf
 
 <br />
 
-Using Claude Code, Cursor, Codex, Antigravity, WorkBuddy, QCode, Trae, or Windsurf? Enable **Settings → MCP & Local API** to auto-detect local tools, write MCP configs in one click, or read/write tasks via the loopback REST API and CLI:
+Using Claude Code, Cursor IDE, Codex CLI, Antigravity, WorkBuddy, QCode, Trae, Windsurf, OpenCode, Claude Desktop, or Gemini CLI (11 tools auto-detected)? Enable **Settings → MCP & Local API** to write MCP configs in one click, or read/write tasks via the loopback REST API and CLI:
 
 - **Built-in MCP Server (`floatplan mcp`, 13 tools)**: Read/write tasks and subtasks, post task updates (`notify_task`), and pull daily summaries (`get_daily_summary`). Local tool auto-detection, one-click connect, and absolute-path JSON/TOML copy are built into Settings:
 
@@ -157,6 +157,7 @@ Using Claude Code, Cursor, Codex, Antigravity, WorkBuddy, QCode, Trae, or Windsu
 
 | Version | Date | Highlights |
 | --- | --- | --- |
+| **main (latest)** | 2026-12-24 | Simplified Focus Capsule (removed capsule timer/duration displays, fixed hover toolbar auto-dismiss after pointer click, and unified Settings live preview optics with the real capsule); removed AI Squad supervisor and refactored into **Settings → MCP & Local API** with 11-tool auto-detection and one-click MCP setup. |
 | **v0.2.0** | 2026-12-23 | Unified **Celadon / Mist / Neon** Light & Dark themes with low-power capsule optics; removed bottom gliding aurora trail for a calm static progress rail; optional watercolor companion pets (off by default); gallery-paper locked (`#F9F7F2`) Echo recap posters. |
 | **v0.1.8** | 2026-12-20 | Redesigned Focus Capsule with timed + anytime mini-schedule, upgraded Weekly Planner with daily load bars and cross-day drag, and hardened Quick Capture time conflict detection. |
 | **v0.1.7** | 2026-12-15 | Rebranded to **Floating Todo · 微澜待办**; added screen-on real focus tracking, lunch-break quiet hours (`12:00–13:30`), optional desktop pets, and AI Squad supervisor. |
