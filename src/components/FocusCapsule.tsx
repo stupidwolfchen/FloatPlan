@@ -252,7 +252,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
     }
     setQuickSwitchOpen(false);
     setContextMenuOpen(false);
-    setAiHudCardOpen(false);
     setSubtasksClosing(false);
     setSubtasksOpen(true);
   };
