@@ -544,7 +544,6 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   useEffect(() => {
     setQuickSwitchOpen(false);
     setContextMenuOpen(false);
-    setAiHudCardOpen(false);
     setIdleDrawerMode('none');
     closeSubtasks(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
