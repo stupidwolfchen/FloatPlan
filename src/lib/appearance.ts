@@ -254,13 +254,6 @@ export interface AppearancePrefs {
   petAccessory: PetAccessoryId;
   petRippleEnergy: number;
   reduceMotion: boolean;
-  aiSquadEnabled: boolean;
-  aiSquadCapsuleHud: boolean;
-  aiSquadGroupByRepo: boolean;
-  aiSquadPetSync: boolean;
-  aiSquadQuietFilter: boolean;
-  aiSquadForegroundSuppress: boolean;
-  aiSquadLongTaskCelebrate: boolean;
   capsuleTimelineEnabled: boolean;
   capsuleDndBarrierEnabled: boolean;
   capsuleDndAutoFullscreen: boolean;
@@ -472,13 +465,6 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   petAccessory: 'none',
   petRippleEnergy: 0,
   reduceMotion: false,
-  aiSquadEnabled: true,
-  aiSquadCapsuleHud: true,
-  aiSquadGroupByRepo: true,
-  aiSquadPetSync: true,
-  aiSquadQuietFilter: true,
-  aiSquadForegroundSuppress: true,
-  aiSquadLongTaskCelebrate: true,
   capsuleTimelineEnabled: true,
   capsuleDndBarrierEnabled: true,
   capsuleDndAutoFullscreen: false,

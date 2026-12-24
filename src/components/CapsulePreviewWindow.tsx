@@ -208,10 +208,7 @@ export const CapsulePreviewWindow: React.FC = () => {
           surfaceOpacity={Math.max(0.28, Math.min(0.96, opacity + 0.04))}
         />
         {payload.kind !== 'edge_peek' && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-[2px] h-[10px] px-3 flex items-center gap-1.5 z-20">
-            <span className="shrink-0 text-[8.5px] font-mono tabular-nums leading-none opacity-80" style={{ color: 'var(--fp-text-2)' }}>
-              08:00
-            </span>
+          <div className="pointer-events-none absolute inset-x-0 bottom-[2px] h-[10px] px-3 flex items-center z-20">
             <div className="relative flex-1 h-[2.5px] rounded-full overflow-visible" style={{ backgroundColor: 'var(--fp-capsule-tl-track)' }}>
               <div
                 className="absolute left-0 top-0 bottom-0 rounded-full"
@@ -232,12 +229,20 @@ export const CapsulePreviewWindow: React.FC = () => {
                 }}
               />
             </div>
-            <span className="shrink-0 text-[8.5px] font-mono tabular-nums leading-none opacity-80" style={{ color: 'var(--fp-text-2)' }}>
-              23:00
-            </span>
           </div>
         )}
         <div className="relative z-[2] flex items-center gap-2 min-w-0 flex-1">
+          <span
+            className="w-[6px] h-[6px] rounded-full shrink-0"
+            style={{
+              backgroundColor: payload.kind === 'edge_peek' ? 'var(--fp-amber)' : 'var(--fp-emerald)',
+              boxShadow:
+                payload.kind === 'edge_peek'
+                  ? '0 0 6px var(--fp-amber-soft, rgba(245, 158, 11, 0.45))'
+                  : '0 0 6px var(--fp-emerald-soft, rgba(16, 185, 129, 0.45))',
+            }}
+            aria-hidden="true"
+          />
           <span
             className={`${spec.titleClass} font-medium truncate`}
             style={{ color: 'var(--fp-text)' }}
@@ -251,16 +256,6 @@ export const CapsulePreviewWindow: React.FC = () => {
                 : `Floating Todo Capsule · ${spec.labelEn}`}
           </span>
         </div>
-
-        <span
-          className="relative z-[2] shrink-0 rounded-full px-2 py-[3px] text-[9.5px] font-mono tabular-nums leading-none fp-capsule-timer-chip-active"
-          style={{
-            backgroundColor: 'var(--fp-accent-soft)',
-            color: 'var(--fp-accent)',
-          }}
-        >
-          {isZh ? '示例预览' : 'Sample'}
-        </span>
       </div>
 
       {payload.kind === 'edge_peek' && (

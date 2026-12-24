@@ -1,5 +1,4 @@
 import type { Task } from '../types';
-import type { ResolvedLocale } from './i18n';
 
 /**
  * Dual-hotspot gesture debounce thresholds for the floating capsule.
@@ -11,44 +10,6 @@ export const CAPSULE_GESTURE = {
   CAPSULE_HOVER_DELAY_MS: 250,
   DOUBLE_CLICK_MAX_MS: 280,
 } as const;
-
-function formatCompactMinutes(totalMin: number): string {
-  if (totalMin < 60) return `${totalMin}m`;
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
-  return m === 0 ? `${h}h` : `${h}h${m}m`;
-}
-
-/**
- * Computes calm, minute-level right-side duration text for the resting capsule pill (#44).
- * Shows remaining time when an estimate is active and not yet exceeded; otherwise elapsed time.
- */
-export function formatCapsuleRightDuration(
-  task: Task,
-  locale: ResolvedLocale,
-  nowMs: number = Date.now(),
-): string {
-  const isZh = locale === 'zh-CN';
-  const startedMs = task.focusStartedAt ? Date.parse(task.focusStartedAt) : NaN;
-  const liveDeltaSec = Number.isFinite(startedMs)
-    ? Math.max(0, Math.floor((nowMs - startedMs) / 1000))
-    : 0;
-  const elapsedSec = Math.max(0, (task.actualSec || 0) + liveDeltaSec);
-
-  if (task.estimatedMin && task.estimatedMin > 0) {
-    const estSec = task.estimatedMin * 60;
-    if (elapsedSec < estSec) {
-      const remMin = Math.max(1, Math.ceil((estSec - elapsedSec) / 60));
-      return isZh ? `剩${formatCompactMinutes(remMin)}` : `${formatCompactMinutes(remMin)} left`;
-    }
-  }
-
-  const elapsedMin = Math.floor(elapsedSec / 60);
-  if (elapsedMin <= 0) {
-    return task.focusStartedAt ? '<1m' : '0m';
-  }
-  return formatCompactMinutes(elapsedMin);
-}
 
 /**
  * Resolves the edge-docked breathing light bar color strictly by task state (#44):

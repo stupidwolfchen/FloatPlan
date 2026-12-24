@@ -440,13 +440,13 @@ export function getMessages(locale: ResolvedLocale) {
       importJsonBtn: isEn ? 'Import JSON' : '导入 JSON',
       exportedNotice: (p: string) => (isEn ? `Exported to ${p}` : `已导出到 ${p}`),
       importedNotice: (c: number) => (isEn ? `Imported ${c} tasks` : `已导入 ${c} 条任务`),
-      aiTitle: isEn ? 'AI Squad Monitor (Collab Watch)' : 'AI 小队监工（协作监听）',
+      aiTitle: isEn ? 'MCP & Local API' : 'MCP 与本地接口',
       aiSubtitle: isEn ? 'Local HTTP API · MCP · CLI' : '本地 HTTP API + MCP + CLI',
       aiStatusRunning: (host: string, port: number) =>
         isEn ? `Running · ${host}:${port}` : `运行中 ${host}:${port}`,
       aiStatusStopped: isEn ? 'Stopped' : '未启动',
       aiStatusDisabled: isEn ? 'Disabled' : '已关闭',
-      aiEnableLabel: isEn ? 'Enable Local AI API' : '启用本地 AI 接口',
+      aiEnableLabel: isEn ? 'Enable Local MCP / HTTP API' : '启用本地 MCP 与 HTTP 接口',
       aiEnableHint: isEn
         ? 'Loopback 127.0.0.1 only · Bearer Token auth'
         : '仅监听 127.0.0.1，需 Bearer Token 鉴权',

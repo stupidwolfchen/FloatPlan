@@ -1,9 +1,9 @@
 mod ai_service;
-mod ai_squad;
 mod api_server;
 mod cli;
 mod commands;
 mod db;
+mod mcp_config;
 mod mcp_server;
 mod platform;
 mod screen_state;
@@ -14,8 +14,11 @@ pub use cli::run_cli;
 pub use mcp_server::run_mcp_stdio;
 
 use ai_service::{build_ai_integration_info, AiIntegrationInfo};
-use ai_squad::{configure_local_ai_tool_mcp as apply_local_ai_tool_mcp, detect_local_ai_tools as probe_local_ai_tools, AiSquadEventInput, AiSquadSession, AiSquadSnapshot, ConfigureMcpResult, DetectedAiTool};
 use api_server::{ApiServerState, OnTasksMutated};
+use mcp_config::{
+    configure_local_ai_tool_mcp as apply_local_ai_tool_mcp,
+    detect_local_ai_tools as probe_local_ai_tools, ConfigureMcpResult, DetectedAiTool,
+};
 use db::{AppSnapshot, CreateTaskInput, Database, Settings, Subtask, Task, UpdateTaskInput};
 use std::fs;
 use std::str::FromStr;
@@ -870,54 +873,6 @@ fn configure_local_ai_tool_mcp(
 }
 
 #[tauri::command]
-fn list_ai_squad_sessions(
-    quiet_filter: Option<bool>,
-    api_server: State<'_, ApiServerState>,
-) -> Result<AiSquadSnapshot, String> {
-    let store = api_server.ai_squad();
-    let mut guard = store
-        .lock()
-        .map_err(|_| "ai_squad lock poisoned".to_string())?;
-    Ok(guard.snapshot(quiet_filter.unwrap_or(true)))
-}
-
-#[tauri::command]
-fn upsert_ai_squad_event(
-    app: AppHandle,
-    event: AiSquadEventInput,
-    api_server: State<'_, ApiServerState>,
-) -> Result<AiSquadSession, String> {
-    let store = api_server.ai_squad();
-    let session = {
-        let mut guard = store
-            .lock()
-            .map_err(|_| "ai_squad lock poisoned".to_string())?;
-        guard.upsert_event(event)
-    };
-    let _ = app.emit("ai-squad-updated", &session);
-    Ok(session)
-}
-
-#[tauri::command]
-fn dismiss_ai_squad_session(
-    app: AppHandle,
-    session_id: String,
-    api_server: State<'_, ApiServerState>,
-) -> Result<bool, String> {
-    let store = api_server.ai_squad();
-    let removed = {
-        let mut guard = store
-            .lock()
-            .map_err(|_| "ai_squad lock poisoned".to_string())?;
-        guard.dismiss(&session_id)
-    };
-    if removed {
-        let _ = app.emit("ai-squad-updated", serde_json::json!({ "dismissed": session_id }));
-    }
-    Ok(removed)
-}
-
-#[tauri::command]
 fn regenerate_ai_api_token(
     app: AppHandle,
     state: State<DbState>,
@@ -1527,10 +1482,6 @@ pub fn run() {
             api_server.set_activity_handler(Arc::new(move |payload| {
                 let _ = app_handle_for_activity.emit("ai-activity", payload);
             }));
-            let app_handle_for_squad = app.handle().clone();
-            api_server.set_ai_squad_handler(Arc::new(move |payload| {
-                let _ = app_handle_for_squad.emit("ai-squad-updated", payload);
-            }));
             if let Err(e) = api_server.sync(&initial_settings) {
                 eprintln!("AI API server startup warning: {e}");
             }
@@ -1674,9 +1625,6 @@ pub fn run() {
             regenerate_ai_api_token,
             detect_local_ai_tools,
             configure_local_ai_tool_mcp,
-            list_ai_squad_sessions,
-            upsert_ai_squad_event,
-            dismiss_ai_squad_session,
             commands::window::open_sub_window,
             hud_set_mode,
         ])

@@ -24,7 +24,6 @@ export type SurgeSource =
   | 'reschedule'
   | 'feed'
   | 'focus'
-  | 'ai_ping'
   | 'manual';
 
 export interface SurgeEvent {
@@ -33,7 +32,7 @@ export interface SurgeEvent {
   timestamp: number;
 }
 
-export type CapsuleRippleKind = 'tap' | 'pet' | 'complete' | 'ai';
+export type CapsuleRippleKind = 'tap' | 'pet' | 'complete';
 
 export interface CapsulePointerState {
   /** Normalized horizontal coordinate [0..1] */
@@ -71,7 +70,6 @@ export const PRIORITY_ACCENT_MAP: Record<PriorityAccentKey, PriorityAccentRgb> =
 export interface HudState {
   mode: HudMode;
   priorityAccent: PriorityAccentKey;
-  aiWaitingCount: number;
   reducedMotion: boolean;
   lowPowerMode: boolean;
   lastSurge: SurgeEvent | null;
@@ -107,7 +105,6 @@ function detectSystemReducedMotion(): boolean {
 let state: HudState = {
   mode: 'capsule',
   priorityAccent: 'idle',
-  aiWaitingCount: 0,
   reducedMotion: detectSystemReducedMotion(),
   lowPowerMode: false,
   lastSurge: null,
@@ -169,7 +166,6 @@ async function syncNativeHudMode(mode: HudMode, spec: HudModeSpec): Promise<void
 function rippleKindToSurgeSource(kind: CapsuleRippleKind): SurgeSource {
   if (kind === 'complete') return 'complete';
   if (kind === 'pet') return 'feed';
-  if (kind === 'ai') return 'ai_ping';
   return 'manual';
 }
 
@@ -272,13 +268,6 @@ export const hudStore = {
     emitState();
   },
 
-  setAiWaitingCount(count: number): void {
-    const normalized = Math.max(0, Math.floor(count));
-    if (state.aiWaitingCount === normalized) return;
-    state = { ...state, aiWaitingCount: normalized };
-    emitState();
-  },
-
   setReducedMotion(reducedMotion: boolean): void {
     if (state.reducedMotion === reducedMotion) return;
     state = { ...state, reducedMotion };
@@ -315,7 +304,6 @@ export const hudStore = {
     state = {
       mode: 'capsule',
       priorityAccent: 'idle',
-      aiWaitingCount: 0,
       reducedMotion: false,
       lowPowerMode: false,
       lastSurge: null,

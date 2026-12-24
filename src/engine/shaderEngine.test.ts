@@ -42,7 +42,7 @@ describe('shaderEngine low-power scheduling & resolution clamping', () => {
     expect(CAPSULE_FRAG).toContain('uniform float uFlowTier;');
     expect(CAPSULE_FRAG).toContain('uniform float uSoundKind;');
     expect(CAPSULE_FRAG).toContain('uniform float uSoundEnergy;');
-    expect(CAPSULE_FRAG).toContain('uniform vec2 uAiMode;');
+    expect(CAPSULE_FRAG).not.toContain('uAiMode');
     expect(CAPSULE_FRAG).toContain('uniform float uDash;');
     expect(WAVE_FRAG).toContain('uniform float uSurge;');
   });

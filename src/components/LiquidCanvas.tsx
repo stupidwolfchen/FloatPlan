@@ -17,11 +17,6 @@ import {
 } from '../stores/hudStore';
 import type { CapsuleShaderStyle } from '../lib/appearance';
 
-export interface CapsuleAiVisualMode {
-  running: number;
-  alert: number;
-}
-
 export interface SoundVisualSignal {
   kindCode: 0 | 1 | 2 | 3;
   energy: number;
@@ -37,7 +32,6 @@ interface LiquidCapsuleCanvasProps {
   hovered?: boolean;
   radiusPx?: number;
   todayFocusedSec?: number;
-  aiVisualMode?: CapsuleAiVisualMode;
   soundReactive?: boolean;
   sampleSoundSignal?: () => SoundVisualSignal;
   /** Optional canvas surface opacity (0.2..1), defaults to 0.94 so live preview reflects capsuleOpacity. */
@@ -64,7 +58,6 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
   hovered = false,
   radiusPx = 13,
   todayFocusedSec = 0,
-  aiVisualMode,
   soundReactive = true,
   sampleSoundSignal,
   surfaceOpacity = 0.94,
@@ -84,7 +77,6 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
     hovered,
     radiusPx,
     todayFocusedSec,
-    aiVisualMode,
     soundReactive,
     sampleSoundSignal,
   });
@@ -97,7 +89,6 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
     hovered,
     radiusPx,
     todayFocusedSec,
-    aiVisualMode,
     soundReactive,
     sampleSoundSignal,
   };
@@ -131,7 +122,6 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
       'uFlowTier',
       'uSoundKind',
       'uSoundEnergy',
-      'uAiMode',
       'uDash',
     ]);
     if (!surface) {
@@ -149,8 +139,6 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
     let smoothProgress = propsRef.current.progress;
     let smoothHover = propsRef.current.hovered ? 1.0 : 0.0;
     let smoothFlowTier = computeFlowTier(propsRef.current.todayFocusedSec);
-    let smoothAiRun = propsRef.current.aiVisualMode?.running ?? 0;
-    let smoothAiAlert = propsRef.current.aiVisualMode?.alert ?? 0;
     let smoothSoundEnergy = 0;
     let hasDrawnFirstFrame = false;
 
@@ -199,12 +187,6 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
       const targetFlow = computeFlowTier(cur.todayFocusedSec);
       smoothFlowTier += (targetFlow - smoothFlowTier) * dampAlpha(4.0, dtSec);
 
-      const targetAiRun = cur.aiVisualMode?.running ?? 0;
-      const targetAiAlert = cur.aiVisualMode?.alert ?? 0;
-      const kAi = dampAlpha(6.0, dtSec);
-      smoothAiRun += (targetAiRun - smoothAiRun) * kAi;
-      smoothAiAlert += (targetAiAlert - smoothAiAlert) * kAi;
-
       let soundKind = 0;
       let targetSoundEnergy = 0;
       if (cur.soundReactive && cur.sampleSoundSignal) {
@@ -247,7 +229,6 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
       if (uniforms.uFlowTier) gl.uniform1f(uniforms.uFlowTier, smoothFlowTier);
       if (uniforms.uSoundKind) gl.uniform1f(uniforms.uSoundKind, soundKind);
       if (uniforms.uSoundEnergy) gl.uniform1f(uniforms.uSoundEnergy, smoothSoundEnergy);
-      if (uniforms.uAiMode) gl.uniform2f(uniforms.uAiMode, smoothAiRun, smoothAiAlert);
       if (uniforms.uDash) gl.uniform1f(uniforms.uDash, dashProgress);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);

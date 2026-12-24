@@ -15,7 +15,6 @@ describe('computeCapsuleToolbarLayout', () => {
       capsuleSize: 'large',
       capsuleWidth: 340,
       locale: 'zh-CN',
-      durationText: '12h 31m',
       hasCarousel: false,
       hasSubtasks: true,
       subtaskLabel: '17/17',
@@ -25,10 +24,8 @@ describe('computeCapsuleToolbarLayout', () => {
       hasSource: false,
       hasNoteUrl: false,
       isDocked: true,
-      hasAiPulse: false,
     });
 
-    expect(layout.showDurationPrefix).toBe(true);
     expect(layout.showSubtasksButton).toBe(true);
     expect(layout.showSubtaskCount).toBe(true);
     expect(layout.denseContainer).toBe(false);
@@ -36,12 +33,11 @@ describe('computeCapsuleToolbarLayout', () => {
     expect(layout.estimatedWidth).toBeLessThanOrEqual(layout.maxWidth);
   });
 
-  it('never clips standard toolbar with long duration, subtasks, and dock pin', () => {
+  it('gives standard toolbar room for subtask count and dock pin without clipping', () => {
     const layout = computeCapsuleToolbarLayout({
       capsuleSize: 'standard',
       capsuleWidth: 280,
       locale: 'zh-CN',
-      durationText: '12h 31m',
       hasCarousel: false,
       hasSubtasks: true,
       subtaskLabel: '17/17',
@@ -51,21 +47,18 @@ describe('computeCapsuleToolbarLayout', () => {
       hasSource: false,
       hasNoteUrl: false,
       isDocked: true,
-      hasAiPulse: false,
     });
 
-    expect(layout.showDurationPrefix).toBe(false);
     expect(layout.showSubtasksButton).toBe(true);
-    expect(layout.showSubtaskCount).toBe(false);
+    expect(layout.showSubtaskCount).toBe(true);
     expect(layout.estimatedWidth).toBeLessThanOrEqual(layout.maxWidth);
   });
 
-  it('progressively degrades crowded large toolbar instead of clipping right-edge buttons', () => {
+  it('keeps all controls visible on a crowded large toolbar without clipping', () => {
     const layout = computeCapsuleToolbarLayout({
       capsuleSize: 'large',
       capsuleWidth: 340,
       locale: 'en',
-      durationText: '23h 59m',
       hasCarousel: true,
       hasSubtasks: true,
       subtaskLabel: '17/17',
@@ -75,7 +68,6 @@ describe('computeCapsuleToolbarLayout', () => {
       hasSource: true,
       hasNoteUrl: true,
       isDocked: true,
-      hasAiPulse: true,
     });
 
     expect(layout.estimatedWidth).toBeLessThanOrEqual(layout.maxWidth);
@@ -99,25 +91,21 @@ describe('computeCapsuleToolbarLayout', () => {
                 for (const hasSource of [false, true]) {
                   for (const hasNoteUrl of [false, true]) {
                     for (const isDocked of [false, true]) {
-                      for (const hasAiPulse of [false, true]) {
-                        const layout = computeCapsuleToolbarLayout({
-                          capsuleSize,
-                          capsuleWidth: WIDTH_BY_SIZE[capsuleSize],
-                          locale,
-                          durationText: '23h 59m',
-                          hasCarousel,
-                          hasSubtasks,
-                          subtaskLabel: '99/99',
-                          hasFocusState,
-                          focusState,
-                          focusStateShortLabel: locale === 'zh-CN' ? '专注' : 'Focus',
-                          hasSource,
-                          hasNoteUrl,
-                          isDocked,
-                          hasAiPulse,
-                        });
-                        expect(layout.estimatedWidth).toBeLessThanOrEqual(layout.maxWidth);
-                      }
+                      const layout = computeCapsuleToolbarLayout({
+                        capsuleSize,
+                        capsuleWidth: WIDTH_BY_SIZE[capsuleSize],
+                        locale,
+                        hasCarousel,
+                        hasSubtasks,
+                        subtaskLabel: '99/99',
+                        hasFocusState,
+                        focusState,
+                        focusStateShortLabel: locale === 'zh-CN' ? '专注' : 'Focus',
+                        hasSource,
+                        hasNoteUrl,
+                        isDocked,
+                      });
+                      expect(layout.estimatedWidth).toBeLessThanOrEqual(layout.maxWidth);
                     }
                   }
                 }
