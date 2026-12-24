@@ -118,14 +118,13 @@ Grab the latest installer from **[GitHub Releases](https://github.com/stupidwolf
 ## Power Features & Developers
 
 <details>
-<summary><strong>AI Coding Agent HUD (MCP · AI Squad · CLI · Local REST API)</strong></summary>
+<summary><strong>Local Integration & MCP (MCP · CLI · Local REST API)</strong></summary>
 
 <br />
 
-Running parallel sessions in Claude Code, Cursor, Codex, Antigravity, WorkBuddy, QCode, Trae, or Windsurf? Enable **Settings → AI Squad** to turn Floating Todo into a lightweight multi-agent desktop supervisor:
+Using Claude Code, Cursor, Codex, Antigravity, WorkBuddy, QCode, Trae, or Windsurf? Enable **Settings → MCP & Local API** to auto-detect local tools, write MCP configs in one click, or read/write tasks via the loopback REST API and CLI:
 
-- **AI Squad Supervisor**: Auto-discovers local AI coding sessions and shows compact *running / waiting-for-approval / done* indicators in the header and Focus Capsule with 1-click jump back to the source window and 7 anti-spam toggles.
-- **Built-in MCP Server (`floatplan mcp`, 13 tools)**: Read/write tasks and subtasks, broadcast progress or approval prompts (`notify_task`), and pull daily summaries (`get_daily_summary`). One-click absolute-path JSON copy is built into Settings:
+- **Built-in MCP Server (`floatplan mcp`, 13 tools)**: Read/write tasks and subtasks, post task updates (`notify_task`), and pull daily summaries (`get_daily_summary`). Local tool auto-detection, one-click connect, and absolute-path JSON/TOML copy are built into Settings:
 
 ```json
 {

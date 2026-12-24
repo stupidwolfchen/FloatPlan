@@ -47,8 +47,8 @@ import { parseBatchImportText } from '../lib/batchImport';
 import { ThemeTypographySection } from './settings/ThemeTypographySection';
 import { GlassCheckbox, GlassToggle } from './settings/SettingsControls';
 import { CompanionPetSettingsCard } from './CompanionPetSettingsCard';
-import { AiSquadSettingsCard } from './AiSquadSettingsCard';
-import { AI_TOOL_COLORS, buildIdeMcpConfig, type McpIdeTarget } from '../lib/aiSquad';
+import { McpToolsSettingsCard } from './McpToolsSettingsCard';
+import { AI_TOOL_COLORS, buildIdeMcpConfig, type McpIdeTarget } from '../lib/mcpTools';
 import { CompactTimeSelect } from './TimeRangePicker';
 import {
   THEME_PRESETS,
@@ -81,7 +81,6 @@ interface SettingsDrawerProps {
   onImported: () => Promise<void>;
   onPreviewPeriodic?: () => void;
   onPreviewTaskAlert?: () => void;
-  onSimulateAiActivity?: () => void;
   onOpenQuickGuide?: () => void;
   activePreviewTaskTitle?: string;
   initialSection?: 'batchImport' | 'pet' | 'ai' | 'capsule';
@@ -149,7 +148,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onClose,
   embedded = false,
   onImported,
-  onSimulateAiActivity,
   onOpenQuickGuide,
   activePreviewTaskTitle,
   initialSection,
@@ -202,7 +200,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const [capsuleAdvancedOpen, setCapsuleAdvancedOpen] = useState(false);
   const [dataBackupOpen, setDataBackupOpen] = useState(() => initialSection === 'batchImport');
-  const [aiManualSnippetOpen, setAiManualSnippetOpen] = useState(false);
   const [appearancePrefsSnap, setAppearancePrefsSnap] = useState(() => loadAppearancePrefs());
 
   const [notice, setNotice] = useState<string | null>(null);
@@ -411,7 +408,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   };
 
   const handleToggleAiMaster = (next: boolean) => {
-    saveAppearancePrefs({ aiSquadEnabled: next });
     void onSaveSettings({ ...settings, aiApiEnabled: next });
   };
 
@@ -799,8 +795,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     {
       id: 'ai',
       icon: <Cpu className="w-3.5 h-3.5 shrink-0" />,
-      label: 'AI',
-      title: isZh ? 'AI 协作与监工' : 'AI Collaboration',
+      label: 'MCP',
+      title: isZh ? 'MCP 与本地接口' : 'MCP & Local API',
     },
     {
       id: 'general',
@@ -1307,43 +1303,34 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                   {previewTitle}
                                 </span>
                               </div>
-                              <div className="relative z-[2] shrink-0 flex items-center gap-1">
-                                {capsuleAutoCarousel && (
-                                  <span
-                                    className="rounded-full px-1.5 py-0.5 text-[9px] font-mono tabular-nums leading-none"
-                                    style={{
-                                      backgroundColor: 'var(--fp-card-subtle)',
-                                      color: 'var(--fp-text-2)',
-                                      border: '1px solid var(--fp-border)',
-                                    }}
-                                  >
-                                    {showingSecondTask ? '2/2' : '1/2'}
-                                  </span>
-                                )}
-                                <span
-                                  className="rounded-full px-2 py-[3px] text-[9.5px] font-mono tabular-nums leading-none fp-capsule-timer-chip-active"
-                                  style={{
-                                    backgroundColor:
-                                      previewStageMode === 'edge_peek'
-                                        ? 'var(--fp-amber-soft)'
-                                        : 'var(--fp-accent-soft)',
-                                    color:
-                                      previewStageMode === 'edge_peek'
-                                        ? 'var(--fp-amber)'
-                                        : 'var(--fp-accent)',
-                                    borderColor:
-                                      previewStageMode === 'edge_peek'
-                                        ? 'var(--fp-amber-border)'
-                                        : undefined,
-                                  }}
-                                >
-                                  {previewStageMode === 'edge_peek'
-                                    ? isZh
-                                      ? '轻探'
-                                      : 'Peek'
-                                    : '18:24'}
-                                </span>
-                              </div>
+                              {(capsuleAutoCarousel || previewStageMode === 'edge_peek') && (
+                                <div className="relative z-[2] shrink-0 flex items-center gap-1">
+                                  {capsuleAutoCarousel && (
+                                    <span
+                                      className="rounded-full px-1.5 py-0.5 text-[9px] font-mono tabular-nums leading-none"
+                                      style={{
+                                        backgroundColor: 'var(--fp-card-subtle)',
+                                        color: 'var(--fp-text-2)',
+                                        border: '1px solid var(--fp-border)',
+                                      }}
+                                    >
+                                      {showingSecondTask ? '2/2' : '1/2'}
+                                    </span>
+                                  )}
+                                  {previewStageMode === 'edge_peek' && (
+                                    <span
+                                      className="rounded-full px-2 py-[3px] text-[9.5px] font-mono tabular-nums leading-none border"
+                                      style={{
+                                        backgroundColor: 'var(--fp-amber-soft)',
+                                        color: 'var(--fp-amber)',
+                                        borderColor: 'var(--fp-amber-border)',
+                                      }}
+                                    >
+                                      {isZh ? '轻探' : 'Peek'}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
 
                               {/* Live Bottom Day Timeline Rail synced with real FocusCapsule optics */}
                               {capsuleTimelineEnabled && (
@@ -2153,7 +2140,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </>
             )}
 
-            {/* 4. AI 协作小队 */}
+            {/* 4. MCP 与本地接口 */}
             {activePage === 'ai' && (
               <>
                 <section
@@ -2182,18 +2169,37 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     </span>
                   </div>
 
-                  <AiSquadSettingsCard
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--fp-border)]">
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-medium text-[var(--fp-text)]">
+                        {s.aiEnableLabel}
+                      </div>
+                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                        {s.aiEnableHint}
+                      </div>
+                    </div>
+                    <GlassToggle
+                      checked={settings.aiApiEnabled}
+                      onChange={handleToggleAiMaster}
+                      ariaLabel={s.aiEnableLabel}
+                    />
+                  </div>
+                </section>
+
+                {/* Local MCP Tool Auto-Probe & One-Click Connect */}
+                <section
+                  data-setting-id="sec-ai-mcp-probe"
+                  className="rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5"
+                >
+                  <McpToolsSettingsCard
                     locale={locale}
-                    aiApiEnabled={settings.aiApiEnabled}
                     apiPort={aiInfo?.port ?? settings.aiApiPort}
                     apiToken={aiInfo?.token || settings.aiApiToken}
                     binaryPath={aiInfo?.binaryPath}
-                    sectionMode="summary"
-                    onToggleMaster={handleToggleAiMaster}
                   />
                 </section>
 
-                {/* Single Default-Collapsed Advanced Section: MCP Probe + IDE Config + Token + curl (#38) */}
+                {/* Manual IDE MCP Config + HTTP Token + curl */}
                 <section
                   data-setting-id="sec-ai-advanced"
                   className={`rounded-xl bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden`}
@@ -2213,51 +2219,17 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       <Terminal className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
                       <span>
                         {isZh
-                          ? '高级配置（MCP 探测 · IDE 配置 · Token · HTTP）'
-                          : 'Advanced (MCP Probe · IDE Config · Token · HTTP)'}
+                          ? '手动配置片段与 HTTP Token'
+                          : 'Manual MCP Snippets & HTTP Token'}
                       </span>
                     </span>
-                    <span className="text-[10.5px] text-[var(--fp-text-3)] shrink-0">
-                      {isZh ? '开发者' : 'Dev'}
+                    <span className="text-[10.5px] text-[var(--fp-text-3)] font-mono shrink-0">
+                      JSON / curl
                     </span>
                   </button>
 
                   {aiAdvancedOpen && (
-                    <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-3">
-                      {/* Local MCP Tool Probe & Connect */}
-                      <AiSquadSettingsCard
-                        locale={locale}
-                        aiApiEnabled={settings.aiApiEnabled}
-                        apiPort={aiInfo?.port ?? settings.aiApiPort}
-                        apiToken={aiInfo?.token || settings.aiApiToken}
-                        binaryPath={aiInfo?.binaryPath}
-                        sectionMode="mcp"
-                      />
-
-                      {/* Manual IDE MCP Config + HTTP Token + curl (collapsed by default to avoid duplicating auto-probe above) */}
-                      <div className="pt-2 border-t border-[var(--fp-border)] space-y-2">
-                        <button
-                          type="button"
-                          aria-expanded={aiManualSnippetOpen}
-                          onClick={() => setAiManualSnippetOpen((o) => !o)}
-                          className="w-full flex items-center justify-between gap-2 text-left text-[11.5px] font-medium text-[var(--fp-text-2)] hover:text-[var(--fp-text)] transition-colors"
-                        >
-                          <span className="inline-flex items-center gap-1.5">
-                            {aiManualSnippetOpen ? (
-                              <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
-                            ) : (
-                              <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
-                            )}
-                            <span>
-                              {isZh ? '手动配置片段与 HTTP Token' : 'Manual MCP Snippets & HTTP Token'}
-                            </span>
-                          </span>
-                          <span className="text-[10px] text-[var(--fp-text-3)] font-mono">
-                            JSON / curl
-                          </span>
-                        </button>
-                        {aiManualSnippetOpen && (
-                          <div className="space-y-2.5 pt-1">
+                    <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-2.5">
                       {(() => {
                         const ideTabs: Array<{ id: McpIdeTarget; label: string; color: string }> = [
                           { id: 'claude', label: 'Claude Code', color: AI_TOOL_COLORS.claude },
@@ -2271,7 +2243,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         const isMcpCopied = copiedKey === 'mcp';
                         const isCliCmdCopied = copiedKey === 'mcp-cli';
                         return (
-                          <div className="space-y-2 pt-2 border-t border-[var(--fp-border)]">
+                          <div className="space-y-2">
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-medium text-[var(--fp-text)] text-[12px]">
                                 {isZh ? 'IDE MCP 配置一键复制' : '1-Click IDE MCP Config'}
@@ -2283,7 +2255,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
                             <div
                               role="tablist"
-                              aria-label={isZh ? '选择 AI 编程工具' : 'Select AI coding tool'}
+                              aria-label={isZh ? '选择编程工具' : 'Select coding tool'}
                               className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] p-0.5"
                             >
                               {ideTabs.map((tab) => {
@@ -2473,24 +2445,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           )}
                           <span>{copiedKey === 'curl' ? s.aiCopiedLabel : s.aiCopyCurlBtn}</span>
                         </button>
-
-                        {(import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV && onSimulateAiActivity && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onSimulateAiActivity();
-                              onClose?.();
-                            }}
-                            className="w-full inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] py-1.5 text-[11px] font-medium text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] hover:border-[var(--fp-accent-border)] transition-colors"
-                          >
-                            <Sparkles className="w-3 h-3" />
-                            {isZh ? '模拟 AI 协作感知' : 'Simulate AI Sync'}
-                          </button>
-                        )}
-                      </div>
-
-                          </div>
-                        )}
                       </div>
 
                       {aiFeedback && (

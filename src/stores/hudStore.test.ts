@@ -63,17 +63,12 @@ describe('hudStore', () => {
     unsub();
   });
 
-  it('tracks reducedMotion, lowPowerMode, and aiWaitingCount safely', () => {
+  it('tracks reducedMotion and lowPowerMode safely', () => {
     hudStore.setReducedMotion(true);
     hudStore.setLowPowerMode(true);
-    hudStore.setAiWaitingCount(-3);
 
     expect(hudStore.getState().reducedMotion).toBe(true);
     expect(hudStore.getState().lowPowerMode).toBe(true);
-    expect(hudStore.getState().aiWaitingCount).toBe(0);
-
-    hudStore.setAiWaitingCount(2.9);
-    expect(hudStore.getState().aiWaitingCount).toBe(2);
   });
 
   it('updates capsule pointer without triggering React state subscribers', () => {
@@ -102,20 +97,20 @@ describe('hudStore', () => {
     const unsubSurge = hudStore.subscribeSurge(surgeListener);
 
     hudStore.triggerCapsuleRipple(0.14, 0.06, 0.9, 'pet');
-    hudStore.triggerCapsuleRipple(0.92, 0.5, 0.75, 'ai');
+    hudStore.triggerCapsuleRipple(0.92, 0.5, 0.75, 'tap');
 
     const slots = hudStore.getCapsuleRipples();
     expect(stateListener).not.toHaveBeenCalled();
     expect(surgeListener).toHaveBeenCalledTimes(2);
     expect(slots[0].kind).toBe('pet');
     expect(slots[0].x).toBeCloseTo(0.14, 4);
-    expect(slots[1].kind).toBe('ai');
+    expect(slots[1].kind).toBe('tap');
     expect(slots[1].x).toBeCloseTo(0.92, 4);
 
     // 3rd ripple overwrites slot 0
     hudStore.triggerCapsuleRipple(0.5, 0.5, 1.25, 'complete');
     expect(slots[0].kind).toBe('complete');
-    expect(slots[1].kind).toBe('ai');
+    expect(slots[1].kind).toBe('tap');
 
     unsubState();
     unsubSurge();

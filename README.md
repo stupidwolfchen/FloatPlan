@@ -126,14 +126,13 @@
 ## 进阶玩法与开发者
 
 <details>
-<summary><strong>AI 编程助手联动（MCP · AI 小队监工 · CLI · 本地 REST API）</strong></summary>
+<summary><strong>本地接口与 MCP 联动（MCP · CLI · 本地 REST API）</strong></summary>
 
 <br />
 
-如果你在日常开发中使用 Claude Code、Cursor、Codex、Antigravity、WorkBuddy、QCode、Trae 或 Windsurf，可在 **「设置 → AI 协作小队」** 中开启联动，将微澜待办变为轻量的桌面多 Agent 悬浮监工 HUD：
+如果你在日常开发中使用 Claude Code、Cursor、Codex、Antigravity、WorkBuddy、QCode、Trae 或 Windsurf，可在 **「设置 → MCP 与本地接口」** 中开启本地接口并一键写入或复制 MCP 配置，实现待办的自动读写与同步：
 
-- **AI 小队监工**：自动探测本机 AI 编程会话，在顶栏与胶囊边缘安静显示「运行中 / 等你确认 / 已完成」状态点，支持一键跳回源窗口，并提供 7 项防刷屏独立开关。
-- **内置 MCP Server（`floatplan mcp`，13 个工具）**：支持任务与子步骤读写、进度/审批播报（`notify_task`）及每日复盘拉取（`get_daily_summary`）；设置页支持一键复制绝对路径配置：
+- **内置 MCP Server（`floatplan mcp`，13 个工具）**：支持任务与子步骤读写、进度播报（`notify_task`）及每日复盘拉取（`get_daily_summary`）；设置页支持本机工具自动探测、一键接入与绝对路径配置复制：
 
 ```json
 {

@@ -1,10 +1,9 @@
 import type { Task } from '../types';
-import type { AiSquadSession } from './aiSquad';
 
 /**
  * Deterministic built-in demo dataset shared between Web Demo and Desktop App
  * (`?demo=1` or `?parity=1`, #92 P2) so both environments can be compared
- * side-by-side with identical tasks and simulated AI squad sessions.
+ * side-by-side with identical tasks.
  */
 
 export const PARITY_DEMO_QUERY_PARAM = 'demo';
@@ -96,48 +95,6 @@ export function buildParityDemoTasks(logicalToday: string): Task[] {
       completedAt: `${logicalToday}T10:15:00.000Z`,
       deletedAt: null,
       subtasks: [],
-    },
-  ];
-}
-
-export function buildParityDemoAiSessions(nowMs = Date.now()): AiSquadSession[] {
-  return [
-    {
-      sessionId: 'parity-ai-claude',
-      tool: 'claude',
-      repo: 'FloatPlan',
-      stage: '等待确认：更新 CI 截图基线',
-      status: 'needs_approval',
-      startedAt: nowMs - 140_000,
-      updatedAt: nowMs - 8_000,
-      elapsedSecs: 140,
-      promoted: true,
-      toolCalls: 6,
-      boundTaskId: 'parity-task-1',
-    },
-    {
-      sessionId: 'parity-ai-codex',
-      tool: 'codex',
-      repo: 'FloatPlan',
-      stage: '运行单元测试并校验构建产物',
-      status: 'running',
-      startedAt: nowMs - 65_000,
-      updatedAt: nowMs - 2_000,
-      elapsedSecs: 65,
-      promoted: false,
-      toolCalls: 4,
-    },
-    {
-      sessionId: 'parity-ai-cursor',
-      tool: 'cursor',
-      repo: 'FloatPlan',
-      stage: '完成字体与间距令牌抽离',
-      status: 'completed',
-      startedAt: nowMs - 420_000,
-      updatedAt: nowMs - 120_000,
-      elapsedSecs: 300,
-      promoted: false,
-      toolCalls: 9,
     },
   ];
 }

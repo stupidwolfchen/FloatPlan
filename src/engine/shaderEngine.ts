@@ -169,7 +169,6 @@ export function computeFlowTier(todayFocusedSec: number): number {
  * - 4 orthogonal optical material styles (0=jade, 1=mercury, 2=aurora, 3=nebula)
  * - Dual-slot localized circular ripples (uRipple0, uRipple1)
  * - Ambient audio reactivity (uSoundKind, uSoundEnergy)
- * - AI right-edge optical pulse (uAiMode)
  * - Progressive Flow Aura (uFlowTier) & Completion Comet Dash (uDash)
  */
 export const CAPSULE_FRAG = `
@@ -195,7 +194,6 @@ export const CAPSULE_FRAG = `
   uniform float uFlowTier;
   uniform float uSoundKind;
   uniform float uSoundEnergy;
-  uniform vec2 uAiMode;
   uniform float uDash;
 
   float hash(vec2 p) {
@@ -401,24 +399,7 @@ export const CAPSULE_FRAG = `
       }
     }
 
-    // 7. AI Squad Right-Edge Optical Pulse (uAiMode.x=running, uAiMode.y=alert)
-    if (uAiMode.x > 0.01) {
-      float rightEdge = smoothstep(0.82, 1.0, uv.x);
-      float feedFlow = exp(-abs(uv.y - 0.16) * 16.0) * rightEdge * (0.65 + 0.35 * sin(t * 3.2 - uv.x * 16.0));
-      col += mix(uRimTint, vec3(0.45, 0.96, 0.92), 0.4) * feedFlow * uAiMode.x * (uIsLight > 0.5 ? 0.26 : 0.46);
-    }
-    if (uAiMode.y > 0.01) {
-      float alertZone = smoothstep(0.76, 1.0, uv.x);
-      float alertPulse = (0.55 + 0.45 * sin(t * 3.6)) * alertZone * uAiMode.y;
-      vec3 amberCol = vec3(0.96, 0.62, 0.06);
-      if (uIsLight > 0.5) {
-        col = mix(col, amberCol, alertPulse * 0.24);
-      } else {
-        col += amberCol * alertPulse * 0.36;
-      }
-    }
-
-    // 8. Calm static bottom progress rail (y ~ 0.12) & static anchor dot (gliding comet trail removed)
+    // 7. Calm static bottom progress rail (y ~ 0.12) & static anchor dot (gliding comet trail removed)
     float railY = 0.12;
     float pad = 0.055;
     float inRail = smoothstep(pad - 0.01, pad, uv.x) * (1.0 - smoothstep(1.0 - pad, 1.0 - pad + 0.01, uv.x));

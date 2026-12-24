@@ -29,7 +29,6 @@ import {
   playSoftChime,
 } from './lib/reminders';
 import { computeTodayFocusedSec } from './lib/sorting';
-import { listAiSquadSessions } from './lib/aiSquad';
 import { formatDndSummaryText, type DndEventDigest } from './lib/capsuleTimeline';
 import { ambientSound } from './lib/ambientSound';
 import { computeNextOccurrenceDate, formatNextDateFriendly, normalizeRecurrence } from './lib/recurrence';
@@ -165,7 +164,6 @@ const MainAppView: React.FC = () => {
     aiFailed: 0,
     taskReminders: 0,
   });
-  const dndSeenAiRef = useRef<Map<string, string>>(new Map());
   const [dndExitSummary, setDndExitSummary] = useState<string | null>(null);
   const [modeTransition, setModeTransition] = useState<'to-capsule' | 'to-panel' | null>(null);
   const [modeEnterAnim, setModeEnterAnim] = useState<'capsule' | 'panel' | null>(null);
@@ -1354,34 +1352,6 @@ const MainAppView: React.FC = () => {
   };
   handleUndoAiActivityRef.current = handleUndoAiActivity;
 
-  const handleSimulateAiActivity = async () => {
-    if (!snapshot) return;
-    const samplesZh = [
-      '整理本周接口变更说明',
-      '复核设计稿暗色对比度',
-      '同步下周版本发布清单',
-    ];
-    const samplesEn = [
-      'Draft API changelog notes',
-      'Audit dark mode contrast tokens',
-      'Prepare next release checklist',
-    ];
-    const pool = locale === 'en' ? samplesEn : samplesZh;
-    const title = pool[aiActivities.length % pool.length];
-    const created = await api.createTask({
-      title,
-      priority: 'P1',
-      scheduledDate: snapshot.logicalToday,
-    });
-    await refresh();
-    recordAiActivity({
-      kind: 'created',
-      taskId: created.id,
-      title: created.title,
-      sourceApp: 'MCP',
-    });
-  };
-
   const handleSaveSettings = async (next: Settings) => {
     document.documentElement.style.setProperty('--panel-opacity', String(next.opacity));
     const capOpacity = next.capsuleOpacity ?? 0.84;
@@ -1432,17 +1402,7 @@ const MainAppView: React.FC = () => {
         aiFailed: 0,
         taskReminders: 0,
       };
-      dndSeenAiRef.current = new Map();
       setDndExitSummary(null);
-      if (isTauriEnv()) {
-        void listAiSquadSessions(true)
-          .then((snap) => {
-            for (const s of snap.sessions) {
-              dndSeenAiRef.current.set(s.sessionId, s.status);
-            }
-          })
-          .catch(() => {});
-      }
       return;
     }
     if (wasDnd && !presentationDnd) {
@@ -1456,32 +1416,6 @@ const MainAppView: React.FC = () => {
       };
     }
   }, [presentationDnd, locale]);
-
-  useEffect(() => {
-    if (!presentationDnd || !isTauriEnv()) return;
-    let cancelled = false;
-    const pollAi = () => {
-      void listAiSquadSessions(true)
-        .then((snap) => {
-          if (cancelled) return;
-          for (const s of snap.sessions) {
-            const prevStatus = dndSeenAiRef.current.get(s.sessionId);
-            if (prevStatus !== s.status) {
-              dndSeenAiRef.current.set(s.sessionId, s.status);
-              if (s.status === 'completed') dndDigestRef.current.aiCompleted += 1;
-              else if (s.status === 'needs_approval') dndDigestRef.current.aiNeedsApproval += 1;
-              else if (s.status === 'failed') dndDigestRef.current.aiFailed += 1;
-            }
-          }
-        })
-        .catch(() => {});
-    };
-    const id = window.setInterval(pollAi, 4000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [presentationDnd]);
 
   useEffect(() => {
     ambientSound.setDndSuppressed(presentationDnd);
@@ -1765,7 +1699,6 @@ const MainAppView: React.FC = () => {
           locale={locale}
           activePeriodicReminder={activePeriodic}
           activeTaskAlert={activeTaskAlert}
-          latestAiActivity={aiActivities[0] ?? null}
           onDismissPeriodic={handleDismissPeriodic}
           onSnoozePeriodic={handleSnoozePeriodic}
           onDismissTaskAlert={() => setActiveTaskAlert(null)}
@@ -1814,7 +1747,6 @@ const MainAppView: React.FC = () => {
           onDismissAiRibbon={() => setActiveAiRibbon(null)}
           onPauseAiRibbon={setAiRibbonPaused}
           onUndoAiActivity={(ev) => void handleUndoAiActivity(ev)}
-          onSimulateAiActivity={() => void handleSimulateAiActivity()}
           onPreviewPeriodic={handlePreviewPeriodic}
           onPreviewTaskAlert={handlePreviewTaskAlert}
           onDismissPeriodic={handleDismissPeriodic}

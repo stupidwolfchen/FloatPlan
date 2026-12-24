@@ -48,12 +48,6 @@ import {
 } from '../lib/appearance';
 import { CompanionPetButton, resolveAutoPetMood } from './CompanionPet';
 import { EdgePatrolPet } from './EdgePatrolPet';
-import {
-  dismissAiSquadSession,
-  listAiSquadSessions,
-  type AiSquadSession,
-} from '../lib/aiSquad';
-import { AiSquadStatusBar } from './panel/AiSquadStatusBar';
 import { LiquidWaveCanvas } from './LiquidCanvas';
 import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
@@ -133,7 +127,6 @@ interface MainPanelProps {
   onDismissAiRibbon: () => void;
   onPauseAiRibbon?: (paused: boolean) => void;
   onUndoAiActivity?: (ev: AiActivityEvent) => void;
-  onSimulateAiActivity: () => void;
   onPreviewPeriodic: () => void;
   onPreviewTaskAlert: () => void;
   onDismissPeriodic: () => void;
@@ -198,7 +191,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   onDismissAiRibbon,
   onPauseAiRibbon,
   onUndoAiActivity,
-  onSimulateAiActivity,
   onPreviewPeriodic,
   onPreviewTaskAlert,
   onDismissPeriodic,
@@ -242,13 +234,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     if (!externalSettingsJump?.nonce) return;
     openSettingsSection(externalSettingsJump.section);
   }, [externalSettingsJump?.nonce, externalSettingsJump?.section]);
-  const [aiSquadEnabled, setAiSquadEnabled] = useState<boolean>(
-    () => loadAppearancePrefs().aiSquadEnabled !== false,
-  );
-  const [aiSquadQuietFilter, setAiSquadQuietFilter] = useState<boolean>(
-    () => loadAppearancePrefs().aiSquadQuietFilter !== false,
-  );
-  const [aiSquadSessions, setAiSquadSessions] = useState<AiSquadSession[]>([]);
   const captureInputRef = useRef<HTMLInputElement | null>(null);
   const [showQuickGuide, setShowQuickGuide] = useState(false);
   const [showExitRitual, setShowExitRitual] = useState(false);
@@ -280,7 +265,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [reduceMotion, setReduceMotion] = useState<boolean>(
     () => Boolean(loadAppearancePrefs().reduceMotion),
   );
-  const [demoAiWaiting, setDemoAiWaiting] = useState(false);
   const [petAccessory, setPetAccessory] = useState<PetAccessoryId>(() => {
     const p0 = loadAppearancePrefs();
     const unlocked = getUnlockedPetAccessories(p0.petRippleEnergy || 0);
@@ -357,42 +341,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setPetActivity(prefs.petActivity ?? 'lively');
       setPetName(resolvePetCustomName(prefs, resolveActivePetVariant(prefs)));
       setReduceMotion(Boolean(prefs.reduceMotion));
-      setAiSquadEnabled(prefs.aiSquadEnabled !== false);
-      setAiSquadQuietFilter(prefs.aiSquadQuietFilter !== false);
       const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
       setPetAccessory(unlocked.includes(prefs.petAccessory) ? prefs.petAccessory : 'none');
     });
-  }, []);
-
-  // Poll live AI Squad sessions for the always-visible status bar (#101)
-  useEffect(() => {
-    if (!aiSquadEnabled || !isTauriEnv()) {
-      setAiSquadSessions([]);
-      return;
-    }
-    let cancelled = false;
-    const loadSessions = () => {
-      void listAiSquadSessions(aiSquadQuietFilter)
-        .then((snap) => {
-          if (!cancelled) setAiSquadSessions(snap.sessions);
-        })
-        .catch(() => {});
-    };
-    loadSessions();
-    const id = window.setInterval(loadSessions, 3000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [aiSquadEnabled, aiSquadQuietFilter, dataVersion]);
-
-  useEffect(() => {
-    const onDemoAi = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ waiting?: boolean }>).detail;
-      setDemoAiWaiting(Boolean(detail?.waiting));
-    };
-    window.addEventListener('floatplan-demo-ai-waiting', onDemoAi);
-    return () => window.removeEventListener('floatplan-demo-ai-waiting', onDemoAi);
   }, []);
 
   const handleQuickToggleTheme = () => {
@@ -1068,11 +1019,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     () => focusedTasks.filter((t) => t.focusState === 'needs_attention'),
     [focusedTasks],
   );
-  const hasAiWaitingTask =
-    demoAiWaiting ||
-    Boolean(activeAiRibbon) ||
-    attentionFocusedTasks.length > 0 ||
-    aiSquadSessions.some((s) => s.status === 'needs_approval' || s.status === 'failed');
+  const hasAiWaitingTask = attentionFocusedTasks.length > 0;
 
   const panelPetMood = resolveAutoPetMood({
     isFocusing: hasFocusingTask,
@@ -1276,23 +1223,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
-            <AiSquadStatusBar
-              sessions={aiSquadSessions}
-              attentionTasks={attentionFocusedTasks}
-              enabled={aiSquadEnabled}
-              reduceMotion={reduceMotion}
-              locale={locale}
-              onJumpToSource={(taskId) => void onJumpToSource(taskId)}
-              onDismissSession={(sessionId) => {
-                setAiSquadSessions((prev) => prev.filter((s) => s.sessionId !== sessionId));
-                void dismissAiSquadSession(sessionId).catch(() => {});
-              }}
-              onFocusTask={(taskId) => {
-                setActiveTab('tasks');
-                flashMovedTask(taskId);
-              }}
-              onOpenAiSettings={() => openSettingsSection('ai')}
-            />
             <button
               type="button"
               onClick={() => {
@@ -1786,7 +1716,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     onImported={onRefresh}
                     onPreviewPeriodic={onPreviewPeriodic}
                     onPreviewTaskAlert={onPreviewTaskAlert}
-                    onSimulateAiActivity={onSimulateAiActivity}
                     onOpenQuickGuide={() => setShowQuickGuide(true)}
                     activePreviewTaskTitle={focusedTasks[0]?.title ?? pendingTasks[0]?.title}
                     initialSection={settingsJump.section}

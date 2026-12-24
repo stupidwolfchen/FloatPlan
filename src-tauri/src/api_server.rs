@@ -3,7 +3,6 @@ use crate::ai_service::{
     remove_discovery_file, write_discovery_file, ApiDiscoveryFile,
 };
 use crate::db::{CreateTaskInput, Database, Settings, TaskFilter, UpdateTaskInput};
-use crate::ai_squad::{AiSquadEventInput, AiSquadStore};
 use crate::source_window::SourceWindowMeta;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -30,11 +29,9 @@ struct RunningServer {
 pub struct ApiServerState {
     app_data_dir: PathBuf,
     db: Arc<Mutex<Database>>,
-    ai_squad: Arc<Mutex<AiSquadStore>>,
     on_tasks_mutated: OnTasksMutated,
     on_focus_attention: Arc<Mutex<Option<OnFocusAttention>>>,
     on_ai_activity: Arc<Mutex<Option<OnFocusAttention>>>,
-    on_ai_squad_updated: Arc<Mutex<Option<OnFocusAttention>>>,
     inner: Mutex<Option<RunningServer>>,
 }
 
@@ -47,17 +44,11 @@ impl ApiServerState {
         Self {
             app_data_dir,
             db,
-            ai_squad: Arc::new(Mutex::new(AiSquadStore::new())),
             on_tasks_mutated,
             on_focus_attention: Arc::new(Mutex::new(None)),
             on_ai_activity: Arc::new(Mutex::new(None)),
-            on_ai_squad_updated: Arc::new(Mutex::new(None)),
             inner: Mutex::new(None),
         }
-    }
-
-    pub fn ai_squad(&self) -> Arc<Mutex<AiSquadStore>> {
-        Arc::clone(&self.ai_squad)
     }
 
     pub fn set_attention_handler(&self, handler: OnFocusAttention) {
@@ -68,12 +59,6 @@ impl ApiServerState {
 
     pub fn set_activity_handler(&self, handler: OnFocusAttention) {
         if let Ok(mut guard) = self.on_ai_activity.lock() {
-            *guard = Some(handler);
-        }
-    }
-
-    pub fn set_ai_squad_handler(&self, handler: OnFocusAttention) {
-        if let Ok(mut guard) = self.on_ai_squad_updated.lock() {
             *guard = Some(handler);
         }
     }
@@ -101,11 +86,9 @@ impl ApiServerState {
         let shutdown = Arc::new(AtomicBool::new(false));
         let shutdown_flag = Arc::clone(&shutdown);
         let db = Arc::clone(&self.db);
-        let ai_squad = Arc::clone(&self.ai_squad);
         let on_mutated = Arc::clone(&self.on_tasks_mutated);
         let on_attention = Arc::clone(&self.on_focus_attention);
         let on_activity = Arc::clone(&self.on_ai_activity);
-        let on_squad_updated = Arc::clone(&self.on_ai_squad_updated);
         let expected_token = token.clone();
 
         let handle = thread::spawn(move || {
@@ -113,21 +96,17 @@ impl ApiServerState {
                 match listener.accept() {
                     Ok((stream, _)) => {
                         let db = Arc::clone(&db);
-                        let ai_squad = Arc::clone(&ai_squad);
                         let on_mutated = Arc::clone(&on_mutated);
                         let on_attention = Arc::clone(&on_attention);
                         let on_activity = Arc::clone(&on_activity);
-                        let on_squad_updated = Arc::clone(&on_squad_updated);
                         let expected_token = expected_token.clone();
                         thread::spawn(move || {
                             handle_connection(
                                 stream,
                                 &db,
-                                &ai_squad,
                                 &on_mutated,
                                 &on_attention,
                                 &on_activity,
-                                &on_squad_updated,
                                 &expected_token,
                                 bound_port,
                             );
@@ -334,11 +313,9 @@ fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, (u16, String
 fn handle_connection(
     mut stream: TcpStream,
     db: &Arc<Mutex<Database>>,
-    ai_squad: &Arc<Mutex<AiSquadStore>>,
     on_mutated: &OnTasksMutated,
     on_attention: &Arc<Mutex<Option<OnFocusAttention>>>,
     on_activity: &Arc<Mutex<Option<OnFocusAttention>>>,
-    on_squad_updated: &Arc<Mutex<Option<OnFocusAttention>>>,
     expected_token: &str,
     bound_port: u16,
 ) {
@@ -370,18 +347,7 @@ fn handle_connection(
     };
 
     let (status, payload, mutated) =
-        dispatch_route(&req.method, raw_path, raw_query, &req.body, db, ai_squad, bound_port);
-
-    if status < 300
-        && req.method == "POST"
-        && (raw_path == "/api/v1/agents/event" || raw_path == "/api/v1/agents/event/")
-    {
-        if let Ok(guard) = on_squad_updated.lock() {
-            if let Some(cb) = guard.as_ref() {
-                cb(payload["data"].clone());
-            }
-        }
-    }
+        dispatch_route(&req.method, raw_path, raw_query, &req.body, db, bound_port);
 
     if mutated {
         on_mutated();
@@ -645,7 +611,6 @@ fn dispatch_route(
     raw_query: Option<&str>,
     body: &[u8],
     db: &Arc<Mutex<Database>>,
-    ai_squad: &Arc<Mutex<AiSquadStore>>,
     bound_port: u16,
 ) -> (u16, Value, bool) {
     let path = raw_path.trim_end_matches('/');
@@ -661,31 +626,6 @@ fn dispatch_route(
             }),
             false,
         );
-    }
-
-    if method == "GET" && path == "/api/v1/agents" {
-        let quiet = query
-            .get("quiet")
-            .map(|v| v != "false" && v != "0")
-            .unwrap_or(true);
-        let mut store = match ai_squad.lock() {
-            Ok(g) => g,
-            Err(_) => return err_response(500, "INTERNAL_ERROR", "ai_squad lock poisoned"),
-        };
-        return ok_response(200, json!(store.snapshot(quiet)), false);
-    }
-
-    if method == "POST" && path == "/api/v1/agents/event" {
-        let input: AiSquadEventInput = match parse_json_body(body) {
-            Ok(v) => v,
-            Err(resp) => return resp,
-        };
-        let mut store = match ai_squad.lock() {
-            Ok(g) => g,
-            Err(_) => return err_response(500, "INTERNAL_ERROR", "ai_squad lock poisoned"),
-        };
-        let session = store.upsert_event(input);
-        return ok_response(200, json!(session), false);
     }
 
     if method == "GET" && path == "/api/v1/summary" {

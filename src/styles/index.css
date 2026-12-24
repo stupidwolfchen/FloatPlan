@@ -806,22 +806,6 @@ body,
   animation: fp-ai-card-ripple 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-@keyframes fp-capsule-ai-glow {
-  0% {
-    box-shadow: 0 0 0 0 var(--fp-accent-border), var(--glass-shadow);
-  }
-  50% {
-    box-shadow: 0 0 18px 2px var(--fp-accent-soft), var(--glass-shadow);
-  }
-  100% {
-    box-shadow: var(--glass-shadow);
-  }
-}
-
-.fp-capsule-ai-pulse {
-  animation: fp-capsule-ai-glow 2s ease-out;
-}
-
 /* Fresh, airy line-art weight for all Lucide icons */
 svg.lucide {
   stroke-width: 1.65;
@@ -1422,7 +1406,6 @@ input:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .fp-spark-dot,
   .fp-ai-ripple,
-  .fp-capsule-ai-pulse,
   .fp-dew-ring,
   .fp-subtask-done-wash {
     animation: none !important;
@@ -2545,19 +2528,6 @@ input:focus-visible {
 .fp-capsule-aurora-amber {
   --fp-aurora-color: var(--fp-amber);
   --fp-aurora-dur: 5s;
-}
-
-/* Recessed optical right duration pill */
-.fp-capsule-timer-chip {
-  border: 1px solid var(--fp-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
-}
-
-.fp-capsule-timer-chip-active {
-  border: 1px solid var(--fp-accent-border);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 0 10px -4px var(--fp-accent-soft);
 }
 
 :root[data-reduce-motion="true"] .fp-capsule-aurora::after {
