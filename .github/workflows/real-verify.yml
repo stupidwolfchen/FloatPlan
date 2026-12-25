@@ -1,0 +1,315 @@
+name: Real Desktop Verify (macOS & Windows)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/real-verify.yml'
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Target platform to verify'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - macos
+          - windows
+      wait_seconds:
+        description: 'Seconds to wait after launching app before capturing'
+        required: false
+        default: '10'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify-macos:
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'macos'
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Tauri binary (no installer bundle)
+        run: npx tauri build --no-bundle
+
+      - name: Run real macOS launch, health check & screenshot capture
+        shell: bash
+        env:
+          WAIT_SECONDS: ${{ inputs.wait_seconds || '10' }}
+        run: |
+          set -uo pipefail
+          mkdir -p artifacts
+
+          BIN="src-tauri/target/release/floatplan"
+          LOG="artifacts/app-macos.log"
+          ENV_REPORT="artifacts/env-macos.txt"
+
+          {
+            echo "=== macOS Environment ==="
+            sw_vers
+            echo ""
+            echo "=== Display & GPU ==="
+            system_profiler SPDisplaysDataType 2>&1 | head -n 40 || true
+            echo ""
+            echo "=== Binary ==="
+            ls -lh "$BIN"
+            echo ""
+            echo "=== CLI Version Check ==="
+            "$BIN" --version 2>&1 || true
+          } > "$ENV_REPORT"
+
+          cat "$ENV_REPORT"
+
+          if [ ! -x "$BIN" ]; then
+            echo "::error::Built binary not found at $BIN"
+            exit 1
+          fi
+
+          VERSION_OUT="$("$BIN" --version 2>&1 || true)"
+          echo "VERSION_OUT=$VERSION_OUT"
+
+          # Launch the real Tauri app (WKWebView)
+          "$BIN" > "$LOG" 2>&1 &
+          APP_PID=$!
+          echo "Launched floatplan with PID=$APP_PID"
+
+          sleep "$WAIT_SECONDS"
+
+          ALIVE="false"
+          if kill -0 "$APP_PID" 2>/dev/null; then
+            ALIVE="true"
+            echo "Process $APP_PID is alive after ${WAIT_SECONDS}s."
+          else
+            echo "::error::Process $APP_PID exited prematurely!"
+          fi
+
+          # Inspect visible windows via AppleScript/System Events (best-effort)
+          WINDOW_INFO="unavailable"
+          WINDOW_INFO="$(osascript -e 'tell application "System Events" to get name of every process whose unix id is '"$APP_PID"'' 2>&1 || true)"
+          echo "WINDOW_PROCESS=$WINDOW_INFO"
+
+          # Capture screen (best-effort: hosted runners may restrict Screen Recording TCC)
+          SHOT_STATUS="skipped"
+          if screencapture -x artifacts/macos-screen.png 2> artifacts/screencapture-stderr.txt; then
+            if [ -s artifacts/macos-screen.png ]; then
+              SHOT_STATUS="captured ($(wc -c < artifacts/macos-screen.png | tr -d ' ') bytes)"
+            else
+              SHOT_STATUS="empty_file"
+            fi
+          else
+            SHOT_STATUS="failed ($(cat artifacts/screencapture-stderr.txt | tr '\n' ' '))"
+          fi
+          echo "SCREENSHOT_STATUS=$SHOT_STATUS"
+
+          # Stop the app cleanly
+          if kill -0 "$APP_PID" 2>/dev/null; then
+            kill "$APP_PID" 2>/dev/null || true
+            sleep 2
+            kill -9 "$APP_PID" 2>/dev/null || true
+          fi
+
+          {
+            echo "## macOS Real Verification Summary"
+            echo ""
+            echo "- **Runner**: \`macos-latest\`"
+            echo "- **CLI \`--version\`**: \`$VERSION_OUT\`"
+            echo "- **Alive after ${WAIT_SECONDS}s**: \`$ALIVE\`"
+            echo "- **Screenshot**: \`$SHOT_STATUS\`"
+            echo ""
+            echo "### App Log (tail)"
+            echo '```text'
+            tail -n 60 "$LOG" 2>/dev/null || echo "(empty)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$ALIVE" != "true" ]; then
+            exit 1
+          fi
+
+      - name: Upload macOS verification artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-verify-macos
+          path: artifacts/
+          if-no-files-found: warn
+
+  verify-windows:
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'windows'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Tauri binary (no installer bundle)
+        run: npx tauri build --no-bundle
+
+      - name: Run real Windows launch, WebView2 check & screenshot capture
+        shell: pwsh
+        env:
+          WAIT_SECONDS: ${{ inputs.wait_seconds || '10' }}
+        run: |
+          $ErrorActionPreference = "Continue"
+          New-Item -ItemType Directory -Force -Path "artifacts" | Out-Null
+
+          $bin = "src-tauri\target\release\floatplan.exe"
+          $stdoutLog = "artifacts\app-windows-stdout.log"
+          $stderrLog = "artifacts\app-windows-stderr.log"
+          $envReport = "artifacts\env-windows.txt"
+
+          $wv2 = $null
+          $regPaths = @(
+            "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+            "HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+          )
+          foreach ($rp in $regPaths) {
+            if (Test-Path $rp) {
+              $wv2 = (Get-ItemProperty -Path $rp -ErrorAction SilentlyContinue).pv
+              if ($wv2) { break }
+            }
+          }
+
+          $versionOut = (& $bin --version 2>&1) -join "`n"
+          if (-not $versionOut) { $versionOut = "(empty - windows GUI subsystem)" }
+
+          @(
+            "=== Windows Environment ==="
+            (Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Out-String).Trim()
+            ""
+            "=== WebView2 Runtime ==="
+            "Version: $($wv2 ?? 'not found')"
+            ""
+            "=== Display ==="
+            (Get-CimInstance Win32_VideoController | Select-Object Name, CurrentHorizontalResolution, CurrentVerticalResolution, DriverVersion | Out-String).Trim()
+            ""
+            "=== Binary ==="
+            (Get-Item $bin | Select-Object Name, Length, LastWriteTime | Out-String).Trim()
+          ) | Set-Content -Path $envReport -Encoding UTF8
+
+          Get-Content $envReport
+
+          if (-not (Test-Path $bin)) {
+            Write-Error "Built binary not found at $bin"
+            exit 1
+          }
+
+          $proc = Start-Process -FilePath $bin -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog -PassThru
+          Write-Host "Launched floatplan.exe with PID=$($proc.Id)"
+
+          $waitSec = [int]$env:WAIT_SECONDS
+          Start-Sleep -Seconds $waitSec
+
+          $alive = -not $proc.HasExited
+          $winTitle = ""
+          $winHandle = "0"
+          if ($alive) {
+            $proc.Refresh()
+            $winTitle = $proc.MainWindowTitle
+            $winHandle = "$($proc.MainWindowHandle)"
+            Write-Host "Process $($proc.Id) is alive after ${waitSec}s. MainWindowHandle=$winHandle MainWindowTitle='$winTitle'"
+          } else {
+            Write-Error "Process $($proc.Id) exited prematurely with code $($proc.ExitCode)"
+          }
+
+          # Capture desktop screenshot (best-effort)
+          $shotStatus = "skipped"
+          try {
+            Add-Type -AssemblyName System.Windows.Forms
+            Add-Type -AssemblyName System.Drawing
+            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            $shotPath = (Join-Path (Get-Location) "artifacts\windows-screen.png")
+            $bmp.Save($shotPath, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose()
+            $bmp.Dispose()
+            $len = (Get-Item $shotPath).Length
+            $shotStatus = "captured ($len bytes, $($bounds.Width)x$($bounds.Height))"
+          } catch {
+            $shotStatus = "failed ($($_.Exception.Message))"
+          }
+          Write-Host "SCREENSHOT_STATUS=$shotStatus"
+
+          # Stop process cleanly
+          if (-not $proc.HasExited) {
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          }
+
+          $stderrTail = if (Test-Path $stderrLog) { (Get-Content $stderrLog -Tail 40) -join "`n" } else { "(empty)" }
+          $stdoutTail = if (Test-Path $stdoutLog) { (Get-Content $stdoutLog -Tail 40) -join "`n" } else { "(empty)" }
+
+          @(
+            "## Windows Real Verification Summary"
+            ""
+            "- **Runner**: ``windows-latest``"
+            "- **WebView2**: ``$($wv2 ?? 'not found')``"
+            "- **Alive after ${waitSec}s**: ``$alive``"
+            "- **MainWindowHandle**: ``$winHandle``"
+            "- **MainWindowTitle**: ``$winTitle``"
+            "- **Screenshot**: ``$shotStatus``"
+            ""
+            "### App Stderr (tail)"
+            '```text'
+            $stderrTail
+            '```'
+            ""
+            "### App Stdout (tail)"
+            '```text'
+            $stdoutTail
+            '```'
+          ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
+
+          if (-not $alive) {
+            exit 1
+          }
+
+      - name: Upload Windows verification artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-verify-windows
+          path: artifacts/
+          if-no-files-found: warn
