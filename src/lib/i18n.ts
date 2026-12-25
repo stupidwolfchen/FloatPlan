@@ -367,10 +367,10 @@ export function getMessages(locale: ResolvedLocale) {
         : '含时间胶囊、极速录入与独立提醒浮窗',
       panelSizeLabel: isEn ? 'Main Panel Size' : '主面板尺寸',
       panelSizeHint: isEn ? 'Drag window edges to resize and remember' : '拖拽边缘可自由调整并记忆',
-      resetSizeBtn: isEn ? 'Reset 520×660' : '恢复 520×660',
+      resetSizeBtn: isEn ? 'Reset 520×760' : '恢复 520×760',
       resetSizeNotice: isEn
-        ? 'Restored default window size (520×660)'
-        : '已恢复默认窗口尺寸 (520×660)',
+        ? 'Restored default window size (520×760)'
+        : '已恢复默认窗口尺寸 (520×760)',
 
       remindersStatusTitle: isEn ? 'Alerts & DND' : '提醒与免打扰',
       mutedForever: isEn ? 'Muted' : '持续屏蔽',

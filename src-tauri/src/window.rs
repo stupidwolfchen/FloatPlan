@@ -5,11 +5,11 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 pub const PANEL_WIDTH: f64 = 520.0;
-pub const PANEL_HEIGHT: f64 = 660.0;
+pub const PANEL_HEIGHT: f64 = 760.0;
 pub const MIN_PANEL_WIDTH: f64 = 440.0;
 pub const MIN_PANEL_HEIGHT: f64 = 540.0;
 pub const MAX_PANEL_WIDTH: f64 = 720.0;
-pub const MAX_PANEL_HEIGHT: f64 = 960.0;
+pub const MAX_PANEL_HEIGHT: f64 = 1080.0;
 pub const CAPSULE_WIDTH: f64 = 332.0;
 pub const CAPSULE_HEIGHT: f64 = 40.0;
 pub const MIN_CAPSULE_WIDTH: f64 = 210.0;
