@@ -1,0 +1,113 @@
+{
+  "version": "1.0.0",
+  "capsule": {
+    "widths": {
+      "compact": 240,
+      "standard": 280,
+      "wide": 340
+    },
+    "height": 42,
+    "borderRadius": 21,
+    "progressRailHeight": 2,
+    "glassBlurPx": 0,
+    "strokeWidth": 0.5
+  },
+  "presets": {
+    "celadon": {
+      "light": {
+        "bgCanvas": "#F4F9F9",
+        "bgSurface": "#FCFEFE",
+        "textPrimary": "#141E1F",
+        "brandPrimary": "#176969",
+        "glassBg": "rgba(252, 254, 254, 0.90)",
+        "glassStroke": "rgba(20, 30, 31, 0.08)",
+        "glassOpacity": 0.90,
+        "priority": {
+          "P0": "#AE4D4A",
+          "P1": "#B57B35",
+          "P2": "#267A7A",
+          "P3": "#899999"
+        }
+      },
+      "dark": {
+        "bgCanvas": "#0E1516",
+        "bgSurface": "#161E1F",
+        "textPrimary": "#E7EDED",
+        "brandPrimary": "#66C6BD",
+        "glassBg": "rgba(22, 30, 31, 0.90)",
+        "glassStroke": "rgba(231, 237, 237, 0.10)",
+        "glassOpacity": 0.90,
+        "priority": {
+          "P0": "#F18B85",
+          "P1": "#EBB46C",
+          "P2": "#68C5BD",
+          "P3": "#748485"
+        }
+      }
+    },
+    "mist": {
+      "light": {
+        "bgCanvas": "#F9F7F2",
+        "bgSurface": "#FEFDFA",
+        "textPrimary": "#1E1A16",
+        "brandPrimary": "#1E5F52",
+        "glassBg": "rgba(254, 253, 250, 0.91)",
+        "glassStroke": "rgba(30, 26, 22, 0.08)",
+        "glassOpacity": 0.91,
+        "priority": {
+          "P0": "#AE5642",
+          "P1": "#B37F3D",
+          "P2": "#306F62",
+          "P3": "#9A948A"
+        }
+      },
+      "dark": {
+        "bgCanvas": "#171410",
+        "bgSurface": "#201D19",
+        "textPrimary": "#EDEAE4",
+        "brandPrimary": "#7BC3B0",
+        "glassBg": "rgba(32, 29, 25, 0.90)",
+        "glassStroke": "rgba(237, 234, 228, 0.10)",
+        "glassOpacity": 0.90,
+        "priority": {
+          "P0": "#EE9579",
+          "P1": "#E9B471",
+          "P2": "#7DC3B0",
+          "P3": "#867F77"
+        }
+      }
+    },
+    "neon": {
+      "light": {
+        "bgCanvas": "#F7F8FA",
+        "bgSurface": "#FDFEFE",
+        "textPrimary": "#141920",
+        "brandPrimary": "#2457AA",
+        "glassBg": "rgba(253, 254, 254, 0.90)",
+        "glassStroke": "rgba(20, 25, 32, 0.08)",
+        "glassOpacity": 0.90,
+        "priority": {
+          "P0": "#B3484D",
+          "P1": "#B67B31",
+          "P2": "#3568B2",
+          "P3": "#8E949E"
+        }
+      },
+      "dark": {
+        "bgCanvas": "#0F1216",
+        "bgSurface": "#181B20",
+        "textPrimary": "#EAEDF1",
+        "brandPrimary": "#3F6CC3",
+        "glassBg": "rgba(24, 27, 32, 0.90)",
+        "glassStroke": "rgba(234, 237, 241, 0.10)",
+        "glassOpacity": 0.90,
+        "priority": {
+          "P0": "#F48684",
+          "P1": "#EDB368",
+          "P2": "#8CB3F9",
+          "P3": "#797F89"
+        }
+      }
+    }
+  }
+}

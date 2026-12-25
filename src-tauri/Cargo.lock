@@ -1019,6 +1019,7 @@ name = "floatplan"
 version = "0.2.0"
 dependencies = [
  "chrono",
+ "floatplan-core",
  "objc2",
  "objc2-app-kit",
  "rusqlite",
@@ -1031,6 +1032,15 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-notification",
  "uuid",
+]
+
+[[package]]
+name = "floatplan-core"
+version = "0.2.0"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
