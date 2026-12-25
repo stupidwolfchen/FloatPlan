@@ -2326,6 +2326,46 @@ fn normalize_priority(raw: &str) -> String {
     }
 }
 
+#[cfg(feature = "verify-harness")]
+impl Database {
+    pub(crate) fn query_journal_mode(&self) -> Result<String, String> {
+        self.conn
+            .query_row("PRAGMA journal_mode;", [], |row| row.get::<_, String>(0))
+            .map_err(|e| format!("query journal_mode: {e}"))
+    }
+
+    pub(crate) fn list_index_names(&self) -> Result<Vec<String>, String> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name;")
+            .map_err(|e| format!("prepare index query: {e}"))?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| format!("query index names: {e}"))?;
+        let mut names = Vec::new();
+        for row in rows {
+            names.push(row.map_err(|e| format!("read index name: {e}"))?);
+        }
+        Ok(names)
+    }
+
+    pub(crate) fn query_row_counts(&self) -> Result<(i64, i64, i64), String> {
+        let tasks: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM tasks;", [], |r| r.get(0))
+            .map_err(|e| format!("count tasks: {e}"))?;
+        let subtasks: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM subtasks;", [], |r| r.get(0))
+            .map_err(|e| format!("count subtasks: {e}"))?;
+        let daily_focus: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM daily_focus_logs;", [], |r| r.get(0))
+            .map_err(|e| format!("count daily_focus_logs: {e}"))?;
+        Ok((tasks, subtasks, daily_focus))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

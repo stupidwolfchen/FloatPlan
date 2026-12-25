@@ -1374,6 +1374,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 key={tab.id}
                 type="button"
                 role="tab"
+                data-tab-id={tab.id}
                 aria-selected={active}
                 tabIndex={active ? 0 : -1}
                 onKeyDown={(e) => {

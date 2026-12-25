@@ -9,6 +9,8 @@ mod mcp_server;
 mod platform;
 mod screen_state;
 mod source_window;
+#[cfg(feature = "verify-harness")]
+mod verify_harness;
 mod window;
 
 pub use cli::run_cli;
@@ -1562,7 +1564,7 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
 pub fn run() {
     platform::init_platform_env();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
@@ -1582,6 +1584,15 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
+            #[cfg(feature = "verify-harness")]
+            let app_data_dir = match verify_harness::resolve_verify_data_dir() {
+                Some(custom_dir) => custom_dir,
+                None => app
+                    .path()
+                    .app_data_dir()
+                    .map_err(|e| format!("app_data_dir: {e}"))?,
+            };
+            #[cfg(not(feature = "verify-harness"))]
             let app_data_dir = app
                 .path()
                 .app_data_dir()
@@ -1704,68 +1715,91 @@ pub fn run() {
             }
 
             Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![
-            get_snapshot,
-            list_recent_tasks,
-            create_task,
-            update_task,
-            toggle_complete,
-            set_task_completed,
-            toggle_focus,
-            stop_focus,
-            set_focus_state,
-            jump_to_source_window,
-            soft_delete_task,
-            restore_task,
-            defer_task,
-            rollover_tasks,
-            reorder_tasks,
-            add_subtask,
-            toggle_subtask,
-            rename_subtask,
-            delete_subtask,
-            reorder_subtasks,
-            get_settings,
-            save_settings,
-            set_window_mode,
-            set_panel_headroom,
-            set_capsule_layout,
-            set_capsule_collapsed,
-            finish_capsule_drag,
-            read_clipboard_text,
-            open_external_url,
-            toggle_quick_capture,
-            hide_quick_capture,
-            set_quick_capture_expanded,
-            set_quick_capture_height,
-            show_reminder_popup,
-            get_reminder_popup,
-            hide_reminder_popup,
-            show_capsule_preview,
-            get_capsule_preview,
-            hide_capsule_preview,
-            save_reminder_popup_position,
-            handle_reminder_popup_action,
-            set_presentation_dnd,
-            is_fullscreen_app_active,
-            quit_app,
-            reset_panel_size,
-            update_shortcuts,
-            export_to_file,
-            save_share_image,
-            import_from_file,
-            get_ai_integration_info,
-            regenerate_ai_api_token,
-            detect_local_ai_tools,
-            configure_local_ai_tool_mcp,
-            commands::window::open_sub_window,
-            hud_set_mode,
-            get_panel_bootstrap,
-            save_share_image_raw,
-            webview_lifecycle_set_guards,
-            get_capsule_engine_status,
-        ])
+        });
+
+    macro_rules! attach_invoke_handler {
+        ($b:expr $(, $extra:path)* $(,)?) => {
+            $b.invoke_handler(tauri::generate_handler![
+                get_snapshot,
+                list_recent_tasks,
+                create_task,
+                update_task,
+                toggle_complete,
+                set_task_completed,
+                toggle_focus,
+                stop_focus,
+                set_focus_state,
+                jump_to_source_window,
+                soft_delete_task,
+                restore_task,
+                defer_task,
+                rollover_tasks,
+                reorder_tasks,
+                add_subtask,
+                toggle_subtask,
+                rename_subtask,
+                delete_subtask,
+                reorder_subtasks,
+                get_settings,
+                save_settings,
+                set_window_mode,
+                set_panel_headroom,
+                set_capsule_layout,
+                set_capsule_collapsed,
+                finish_capsule_drag,
+                read_clipboard_text,
+                open_external_url,
+                toggle_quick_capture,
+                hide_quick_capture,
+                set_quick_capture_expanded,
+                set_quick_capture_height,
+                show_reminder_popup,
+                get_reminder_popup,
+                hide_reminder_popup,
+                show_capsule_preview,
+                get_capsule_preview,
+                hide_capsule_preview,
+                save_reminder_popup_position,
+                handle_reminder_popup_action,
+                set_presentation_dnd,
+                is_fullscreen_app_active,
+                quit_app,
+                reset_panel_size,
+                update_shortcuts,
+                export_to_file,
+                save_share_image,
+                import_from_file,
+                get_ai_integration_info,
+                regenerate_ai_api_token,
+                detect_local_ai_tools,
+                configure_local_ai_tool_mcp,
+                commands::window::open_sub_window,
+                hud_set_mode,
+                get_panel_bootstrap,
+                save_share_image_raw,
+                webview_lifecycle_set_guards,
+                get_capsule_engine_status,
+                $($extra,)*
+            ])
+        };
+    }
+
+    #[cfg(feature = "verify-harness")]
+    let builder = attach_invoke_handler!(
+        builder,
+        verify_harness::verify_get_config,
+        verify_harness::verify_get_db_diagnostics,
+        verify_harness::verify_get_window_geometry,
+        verify_harness::verify_prepare_window,
+        verify_harness::verify_capture_window,
+        verify_harness::verify_write_report,
+        verify_harness::verify_read_report,
+        verify_harness::verify_exit,
+    );
+    #[cfg(not(feature = "verify-harness"))]
+    let builder = attach_invoke_handler!(builder);
+
+    builder
         .build(tauri::generate_context!())
         .expect("error while building FloatPlan")
         .run(|app_handle, event| {

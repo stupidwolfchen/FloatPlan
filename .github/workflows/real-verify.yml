@@ -3,8 +3,7 @@ name: Real Desktop Verify (macOS & Windows)
 on:
   pull_request:
     branches: [main]
-    paths:
-      - '.github/workflows/real-verify.yml'
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
     inputs:
       platform:
@@ -16,20 +15,62 @@ on:
           - all
           - macos
           - windows
-      wait_seconds:
-        description: 'Seconds to wait after launching app before capturing'
+      update_baselines:
+        description: 'Export fresh baseline PNGs without failing on visual diff'
         required: false
-        default: '10'
-        type: string
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      reason: ${{ steps.decide.outputs.reason }}
+    steps:
+      - name: Checkout repository (for changed-file detection on PRs)
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'real-verify')
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether real-device verification should run
+        id: decide
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "reason=workflow_dispatch" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "${{ contains(github.event.pull_request.labels.*.name, 'real-verify') }}" = "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "reason=pr-label:real-verify" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          if git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -Eq '^(\.github/workflows/real-verify\.yml|src-tauri/src/verify_harness\.rs|src/lib/verifyHarness\.ts|scripts/verify-visual-regression\.mjs|tests/visual-baselines/)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "reason=verify-harness-files-changed" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "run=false" >> "$GITHUB_OUTPUT"
+          echo "reason=no-real-verify-label-or-harness-change" >> "$GITHUB_OUTPUT"
+
   verify-macos:
-    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'macos'
+    needs: gate
+    if: >-
+      needs.gate.outputs.run == 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'macos')
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -51,27 +92,25 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build Tauri binary (no installer bundle)
-        run: npx tauri build --no-bundle
+      - name: Build Tauri binary with verify-harness feature
+        run: npx tauri build --no-bundle --features verify-harness
 
-      - name: Run real macOS launch, health check & screenshot capture
+      - name: Run two-phase macOS real verification (WKWebView)
         shell: bash
-        env:
-          WAIT_SECONDS: ${{ inputs.wait_seconds || '10' }}
         run: |
           set -uo pipefail
           mkdir -p artifacts
+          OUT_DIR="$(pwd)/artifacts"
+          DATA_DIR="${RUNNER_TEMP}/fp-verify-data-macos"
+          rm -rf "$DATA_DIR"
+          mkdir -p "$DATA_DIR"
 
           BIN="src-tauri/target/release/floatplan"
-          LOG="artifacts/app-macos.log"
-          ENV_REPORT="artifacts/env-macos.txt"
+          ENV_REPORT="$OUT_DIR/env-macos.txt"
 
           {
             echo "=== macOS Environment ==="
             sw_vers
-            echo ""
-            echo "=== Display & GPU ==="
-            system_profiler SPDisplaysDataType 2>&1 | head -n 40 || true
             echo ""
             echo "=== Binary ==="
             ls -lh "$BIN"
@@ -79,7 +118,6 @@ jobs:
             echo "=== CLI Version Check ==="
             "$BIN" --version 2>&1 || true
           } > "$ENV_REPORT"
-
           cat "$ENV_REPORT"
 
           if [ ! -x "$BIN" ]; then
@@ -87,66 +125,116 @@ jobs:
             exit 1
           fi
 
-          VERSION_OUT="$("$BIN" --version 2>&1 || true)"
-          echo "VERSION_OUT=$VERSION_OUT"
+          # Best-effort hide unrelated windows so backdrop stays clean
+          osascript -e 'tell application "System Events" to set visible of every process whose visible is true and name is not "Finder" to false' 2>/dev/null || true
 
-          # Launch the real Tauri app (WKWebView)
-          "$BIN" > "$LOG" 2>&1 &
-          APP_PID=$!
-          echo "Launched floatplan with PID=$APP_PID"
+          run_phase() {
+            local phase="$1"
+            local timeout_sec="$2"
+            local log_file="$OUT_DIR/app-macos-${phase}.log"
+            echo "=== Starting macOS ${phase} (timeout ${timeout_sec}s) ==="
 
-          sleep "$WAIT_SECONDS"
+            FLOATPLAN_VERIFY_SUITE="$phase" \
+            FLOATPLAN_VERIFY_OUT_DIR="$OUT_DIR" \
+            FLOATPLAN_VERIFY_PLATFORM="macos" \
+            FLOATPLAN_VERIFY_FIXED_DATE="2026-12-25" \
+            FLOATPLAN_DATA_DIR="$DATA_DIR" \
+            "$BIN" > "$log_file" 2>&1 &
+            local pid=$!
 
-          ALIVE="false"
-          if kill -0 "$APP_PID" 2>/dev/null; then
-            ALIVE="true"
-            echo "Process $APP_PID is alive after ${WAIT_SECONDS}s."
-          else
-            echo "::error::Process $APP_PID exited prematurely!"
-          fi
+            local elapsed=0
+            while kill -0 "$pid" 2>/dev/null; do
+              if [ "$elapsed" -ge "$timeout_sec" ]; then
+                echo "::error::macOS ${phase} timed out after ${timeout_sec}s"
+                kill "$pid" 2>/dev/null || true
+                sleep 2
+                kill -9 "$pid" 2>/dev/null || true
+                return 124
+              fi
+              sleep 1
+              elapsed=$((elapsed + 1))
+            done
 
-          # Inspect visible windows via AppleScript/System Events (best-effort)
-          WINDOW_INFO="unavailable"
-          WINDOW_INFO="$(osascript -e 'tell application "System Events" to get name of every process whose unix id is '"$APP_PID"'' 2>&1 || true)"
-          echo "WINDOW_PROCESS=$WINDOW_INFO"
+            wait "$pid"
+            local rc=$?
+            echo "macOS ${phase} exited with code ${rc} after ${elapsed}s"
+            return "$rc"
+          }
 
-          # Capture screen (best-effort: hosted runners may restrict Screen Recording TCC)
-          SHOT_STATUS="skipped"
-          if screencapture -x artifacts/macos-screen.png 2> artifacts/screencapture-stderr.txt; then
-            if [ -s artifacts/macos-screen.png ]; then
-              SHOT_STATUS="captured ($(wc -c < artifacts/macos-screen.png | tr -d ' ') bytes)"
-            else
-              SHOT_STATUS="empty_file"
-            fi
-          else
-            SHOT_STATUS="failed ($(cat artifacts/screencapture-stderr.txt | tr '\n' ' '))"
-          fi
-          echo "SCREENSHOT_STATUS=$SHOT_STATUS"
+          PHASE1_RC=0
+          run_phase "phase1" 120 || PHASE1_RC=$?
 
-          # Stop the app cleanly
-          if kill -0 "$APP_PID" 2>/dev/null; then
-            kill "$APP_PID" 2>/dev/null || true
+          PHASE2_RC=0
+          if [ "$PHASE1_RC" -eq 0 ]; then
             sleep 2
-            kill -9 "$APP_PID" 2>/dev/null || true
+            run_phase "phase2" 90 || PHASE2_RC=$?
+          else
+            PHASE2_RC=1
           fi
 
-          {
-            echo "## macOS Real Verification Summary"
-            echo ""
-            echo "- **Runner**: \`macos-latest\`"
-            echo "- **CLI \`--version\`**: \`$VERSION_OUT\`"
-            echo "- **Alive after ${WAIT_SECONDS}s**: \`$ALIVE\`"
-            echo "- **Screenshot**: \`$SHOT_STATUS\`"
-            echo ""
-            echo "### App Log (tail)"
-            echo '```text'
-            tail -n 60 "$LOG" 2>/dev/null || echo "(empty)"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "PHASE1_RC=$PHASE1_RC" >> "$GITHUB_ENV"
+          echo "PHASE2_RC=$PHASE2_RC" >> "$GITHUB_ENV"
 
-          if [ "$ALIVE" != "true" ]; then
+          if [ "$PHASE1_RC" -ne 0 ] || [ "$PHASE2_RC" -ne 0 ]; then
+            echo "::error::macOS verify phases failed (phase1=${PHASE1_RC}, phase2=${PHASE2_RC})"
             exit 1
           fi
+
+      - name: Run macOS visual regression comparison
+        if: always() && hashFiles('artifacts/screenshots/*.png') != ''
+        shell: bash
+        run: |
+          UPDATE_FLAG=""
+          if [ "${{ inputs.update_baselines }}" = "true" ]; then
+            UPDATE_FLAG="--update-baselines"
+          fi
+          node scripts/verify-visual-regression.mjs \
+            --platform macos \
+            --captures-dir artifacts/screenshots \
+            --baselines-dir tests/visual-baselines/macos \
+            --out-dir artifacts/visual-regression \
+            --threshold 0.1 \
+            --max-diff-ratio 0.015 \
+            $UPDATE_FLAG
+
+      - name: Publish macOS verification summary
+        if: always()
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const readJson = (p) => (fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : null);
+            const p1 = readJson("artifacts/verify-phase1.json");
+            const p2 = readJson("artifacts/verify-phase2.json");
+            const vr = readJson("artifacts/visual-regression/visual-regression-report.json");
+            const lines = ["## macOS Real Verification Summary (WKWebView)", ""];
+            lines.push(`- **Phase 1 (10 scenes + Route B + Write)**: ${p1 ? (p1.passed ? "PASS" : "FAIL") : "MISSING"}`);
+            lines.push(`- **Phase 2 (Cold-Restart SQLite Recovery)**: ${p2 ? (p2.passed ? "PASS" : "FAIL") : "MISSING"}`);
+            if (p1?.webgl?.length) {
+              for (const g of p1.webgl) {
+                lines.push(`- **WebGL (${g.sceneId})**: ready=\`${g.webglReady}\`, fallback=\`${g.hasFallback}\`, renderer=\`${g.renderer || "none"}\``);
+              }
+            }
+            if (vr) {
+              lines.push(`- **Visual Regression**: pass=${vr.passCount}, missing=${vr.missingCount}, fail=${vr.failCount} (maxDiff=${(vr.maxDiffRatio * 100).toFixed(1)}%)`);
+            }
+            const renderAssertions = (title, rep) => {
+              if (!rep) return;
+              lines.push("", `### ${title}`, "| Assertion | Status | Detail |", "| :--- | :---: | :--- |");
+              for (const a of rep.assertions || []) {
+                lines.push(`| \`${a.name}\` | ${a.passed ? "PASS" : "FAIL"} | ${String(a.detail).replace(/\|/g, "/")} |`);
+              }
+            };
+            renderAssertions("Phase 1 Assertions", p1);
+            renderAssertions("Phase 2 Assertions", p2);
+            if (vr?.results?.length) {
+              lines.push("", "### Visual Regression Scenes", "| Scene | Status | Diff % | Pixels |", "| :--- | :---: | ---: | ---: |");
+              for (const r of vr.results) {
+                lines.push(`| \`${r.sceneId}\` | \`${r.status}\` | ${(r.diffRatio * 100).toFixed(3)}% | ${r.diffPixels}/${r.totalPixels} |`);
+              }
+            }
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          '
 
       - name: Upload macOS verification artifacts
         if: always()
@@ -157,9 +245,12 @@ jobs:
           if-no-files-found: warn
 
   verify-windows:
-    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'windows'
+    needs: gate
+    if: >-
+      needs.gate.outputs.run == 'true' &&
+      (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'windows')
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -183,21 +274,21 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build Tauri binary (no installer bundle)
-        run: npx tauri build --no-bundle
+      - name: Build Tauri binary with verify-harness feature
+        run: npx tauri build --no-bundle --features verify-harness
 
-      - name: Run real Windows launch, WebView2 check & screenshot capture
+      - name: Run two-phase Windows real verification (WebView2 + clean backdrop)
         shell: pwsh
-        env:
-          WAIT_SECONDS: ${{ inputs.wait_seconds || '10' }}
         run: |
           $ErrorActionPreference = "Continue"
-          New-Item -ItemType Directory -Force -Path "artifacts" | Out-Null
+          $outDir = Join-Path (Get-Location) "artifacts"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $dataDir = Join-Path $env:RUNNER_TEMP "fp-verify-data-windows"
+          if (Test-Path $dataDir) { Remove-Item -Recurse -Force $dataDir }
+          New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
 
-          $bin = "src-tauri\target\release\floatplan.exe"
-          $stdoutLog = "artifacts\app-windows-stdout.log"
-          $stderrLog = "artifacts\app-windows-stderr.log"
-          $envReport = "artifacts\env-windows.txt"
+          $bin = Join-Path (Get-Location) "src-tauri\target\release\floatplan.exe"
+          $envReport = Join-Path $outDir "env-windows.txt"
 
           $wv2 = $null
           $regPaths = @(
@@ -210,9 +301,6 @@ jobs:
               if ($wv2) { break }
             }
           }
-
-          $versionOut = (& $bin --version 2>&1) -join "`n"
-          if (-not $versionOut) { $versionOut = "(empty - windows GUI subsystem)" }
 
           @(
             "=== Windows Environment ==="
@@ -227,7 +315,6 @@ jobs:
             "=== Binary ==="
             (Get-Item $bin | Select-Object Name, Length, LastWriteTime | Out-String).Trim()
           ) | Set-Content -Path $envReport -Encoding UTF8
-
           Get-Content $envReport
 
           if (-not (Test-Path $bin)) {
@@ -235,76 +322,132 @@ jobs:
             exit 1
           }
 
-          $proc = Start-Process -FilePath $bin -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog -PassThru
-          Write-Host "Launched floatplan.exe with PID=$($proc.Id)"
-
-          $waitSec = [int]$env:WAIT_SECONDS
-          Start-Sleep -Seconds $waitSec
-
-          $alive = -not $proc.HasExited
-          $winTitle = ""
-          $winHandle = "0"
-          if ($alive) {
-            $proc.Refresh()
-            $winTitle = $proc.MainWindowTitle
-            $winHandle = "$($proc.MainWindowHandle)"
-            Write-Host "Process $($proc.Id) is alive after ${waitSec}s. MainWindowHandle=$winHandle MainWindowTitle='$winTitle'"
-          } else {
-            Write-Error "Process $($proc.Id) exited prematurely with code $($proc.ExitCode)"
-          }
-
-          # Capture desktop screenshot (best-effort)
-          $shotStatus = "skipped"
+          # Minimize runner console & open a deterministic solid #1E242B backdrop window behind FloatPlan
           try {
-            Add-Type -AssemblyName System.Windows.Forms
-            Add-Type -AssemblyName System.Drawing
-            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
-            $g = [System.Drawing.Graphics]::FromImage($bmp)
-            $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
-            $shotPath = (Join-Path (Get-Location) "artifacts\windows-screen.png")
-            $bmp.Save($shotPath, [System.Drawing.Imaging.ImageFormat]::Png)
-            $g.Dispose()
-            $bmp.Dispose()
-            $len = (Get-Item $shotPath).Length
-            $shotStatus = "captured ($len bytes, $($bounds.Width)x$($bounds.Height))"
+            (New-Object -ComObject Shell.Application).MinimizeAll()
+            Start-Sleep -Milliseconds 500
           } catch {
-            $shotStatus = "failed ($($_.Exception.Message))"
-          }
-          Write-Host "SCREENSHOT_STATUS=$shotStatus"
-
-          # Stop process cleanly
-          if (-not $proc.HasExited) {
-            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            Write-Host "MinimizeAll skipped: $($_.Exception.Message)"
           }
 
-          $stderrTail = if (Test-Path $stderrLog) { (Get-Content $stderrLog -Tail 40) -join "`n" } else { "(empty)" }
-          $stdoutTail = if (Test-Path $stdoutLog) { (Get-Content $stdoutLog -Tail 40) -join "`n" } else { "(empty)" }
+          $backdropScript = @'
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          $form = New-Object System.Windows.Forms.Form
+          $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+          $form.WindowState = [System.Windows.Forms.FormWindowState]::Maximized
+          $form.BackColor = [System.Drawing.Color]::FromArgb(30, 36, 43)
+          $form.TopMost = $false
+          $form.ShowInTaskbar = $false
+          $form.Cursor = [System.Windows.Forms.Cursors]::Arrow
+          [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(5, 5)
+          [System.Windows.Forms.Application]::Run($form)
+          '@
+          $backdropFile = Join-Path $env:RUNNER_TEMP "fp-verify-backdrop.ps1"
+          Set-Content -Path $backdropFile -Value $backdropScript -Encoding UTF8
+          $backdropProc = Start-Process -FilePath "pwsh" -ArgumentList @("-NoProfile", "-WindowStyle", "Hidden", "-File", $backdropFile) -PassThru
+          Start-Sleep -Seconds 2
 
-          @(
-            "## Windows Real Verification Summary"
-            ""
-            "- **Runner**: ``windows-latest``"
-            "- **WebView2**: ``$($wv2 ?? 'not found')``"
-            "- **Alive after ${waitSec}s**: ``$alive``"
-            "- **MainWindowHandle**: ``$winHandle``"
-            "- **MainWindowTitle**: ``$winTitle``"
-            "- **Screenshot**: ``$shotStatus``"
-            ""
-            "### App Stderr (tail)"
-            '```text'
-            $stderrTail
-            '```'
-            ""
-            "### App Stdout (tail)"
-            '```text'
-            $stdoutTail
-            '```'
-          ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding UTF8
+          function Invoke-VerifyPhase {
+            param(
+              [string]$Phase,
+              [int]$TimeoutSec
+            )
+            Write-Host "=== Starting Windows $Phase (timeout ${TimeoutSec}s) ==="
+            $stdoutLog = Join-Path $outDir "app-windows-${Phase}-stdout.log"
+            $stderrLog = Join-Path $outDir "app-windows-${Phase}-stderr.log"
 
-          if (-not $alive) {
+            $env:FLOATPLAN_VERIFY_SUITE = $Phase
+            $env:FLOATPLAN_VERIFY_OUT_DIR = $outDir
+            $env:FLOATPLAN_VERIFY_PLATFORM = "windows"
+            $env:FLOATPLAN_VERIFY_FIXED_DATE = "2026-12-25"
+            $env:FLOATPLAN_DATA_DIR = $dataDir
+
+            $proc = Start-Process -FilePath $bin -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog -PassThru
+            $exited = $proc.WaitForExit($TimeoutSec * 1000)
+            if (-not $exited) {
+              Write-Error "Windows $Phase timed out after ${TimeoutSec}s"
+              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+              return 124
+            }
+            Write-Host "Windows $Phase exited with code $($proc.ExitCode)"
+            return $proc.ExitCode
+          }
+
+          $phase1Rc = 1
+          $phase2Rc = 1
+          try {
+            $phase1Rc = Invoke-VerifyPhase -Phase "phase1" -TimeoutSec 120
+            if ($phase1Rc -eq 0) {
+              Start-Sleep -Seconds 2
+              $phase2Rc = Invoke-VerifyPhase -Phase "phase2" -TimeoutSec 90
+            }
+          } finally {
+            if ($backdropProc -and -not $backdropProc.HasExited) {
+              Stop-Process -Id $backdropProc.Id -Force -ErrorAction SilentlyContinue
+            }
+          }
+
+          if ($phase1Rc -ne 0 -or $phase2Rc -ne 0) {
+            Write-Error "Windows verify phases failed (phase1=$phase1Rc, phase2=$phase2Rc)"
             exit 1
           }
+
+      - name: Run Windows visual regression comparison
+        if: always() && hashFiles('artifacts/screenshots/*.png') != ''
+        shell: pwsh
+        run: |
+          $extra = @()
+          if ("${{ inputs.update_baselines }}" -eq "true") {
+            $extra += "--update-baselines"
+          }
+          node scripts/verify-visual-regression.mjs `
+            --platform windows `
+            --captures-dir artifacts/screenshots `
+            --baselines-dir tests/visual-baselines/windows `
+            --out-dir artifacts/visual-regression `
+            --threshold 0.1 `
+            --max-diff-ratio 0.015 `
+            @extra
+
+      - name: Publish Windows verification summary
+        if: always()
+        shell: pwsh
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const readJson = (p) => (fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : null);
+            const p1 = readJson("artifacts/verify-phase1.json");
+            const p2 = readJson("artifacts/verify-phase2.json");
+            const vr = readJson("artifacts/visual-regression/visual-regression-report.json");
+            const lines = ["## Windows Real Verification Summary (WebView2)", ""];
+            lines.push(`- **Phase 1 (10 scenes + Route B + Write)**: ${p1 ? (p1.passed ? "PASS" : "FAIL") : "MISSING"}`);
+            lines.push(`- **Phase 2 (Cold-Restart SQLite Recovery)**: ${p2 ? (p2.passed ? "PASS" : "FAIL") : "MISSING"}`);
+            if (p1?.webgl?.length) {
+              for (const g of p1.webgl) {
+                lines.push(`- **WebGL (${g.sceneId})**: ready=\`${g.webglReady}\`, fallback=\`${g.hasFallback}\`, renderer=\`${g.renderer || "none"}\``);
+              }
+            }
+            if (vr) {
+              lines.push(`- **Visual Regression**: pass=${vr.passCount}, missing=${vr.missingCount}, fail=${vr.failCount} (maxDiff=${(vr.maxDiffRatio * 100).toFixed(1)}%)`);
+            }
+            const renderAssertions = (title, rep) => {
+              if (!rep) return;
+              lines.push("", `### ${title}`, "| Assertion | Status | Detail |", "| :--- | :---: | :--- |");
+              for (const a of rep.assertions || []) {
+                lines.push(`| \`${a.name}\` | ${a.passed ? "PASS" : "FAIL"} | ${String(a.detail).replace(/\|/g, "/")} |`);
+              }
+            };
+            renderAssertions("Phase 1 Assertions", p1);
+            renderAssertions("Phase 2 Assertions", p2);
+            if (vr?.results?.length) {
+              lines.push("", "### Visual Regression Scenes", "| Scene | Status | Diff % | Pixels |", "| :--- | :---: | ---: | ---: |");
+              for (const r of vr.results) {
+                lines.push(`| \`${r.sceneId}\` | \`${r.status}\` | ${(r.diffRatio * 100).toFixed(3)}% | ${r.diffPixels}/${r.totalPixels} |`);
+              }
+            }
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          '
 
       - name: Upload Windows verification artifacts
         if: always()

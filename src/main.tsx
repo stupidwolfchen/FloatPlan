@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import { isTauriEnv } from './lib/api';
+import { bootstrapVerifyHarness } from './lib/verifyHarness';
 import './styles/tokens.css';
 import './styles/index.css';
 
@@ -51,8 +52,10 @@ if (isTauriEnv()) {
   });
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+void bootstrapVerifyHarness().finally(() => {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  );
+});
