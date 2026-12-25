@@ -589,6 +589,11 @@ impl Database {
         self.ensure_task_column("source_cwd", "TEXT")?;
         self.ensure_task_column("recurrence", "TEXT")?;
 
+        floatplan_core::storage::apply_route_b_pragmas(&self.conn)
+            .map_err(|e| format!("apply route b pragmas: {e}"))?;
+        floatplan_core::storage::ensure_route_b_indexes(&self.conn)
+            .map_err(|e| format!("ensure route b indexes: {e}"))?;
+
         Ok(())
     }
 
@@ -718,8 +723,6 @@ impl Database {
     }
 
     pub fn get_snapshot(&self, logical_today: &str) -> Result<AppSnapshot, String> {
-        let all_subtasks = self.load_subtasks_map()?;
-
         let snapshot_sql = format!(
             "
                 SELECT {TASK_SELECT_COLS}
@@ -734,7 +737,7 @@ impl Database {
         );
         let mut stmt = self
             .conn
-            .prepare(&snapshot_sql)
+            .prepare_cached(&snapshot_sql)
             .map_err(|e| format!("prepare snapshot: {e}"))?;
 
         let rows = stmt
@@ -745,10 +748,7 @@ impl Database {
         let mut rollover_tasks = Vec::new();
 
         for task_res in rows {
-            let mut task = task_res.map_err(|e| format!("read task row: {e}"))?;
-            if let Some(subs) = all_subtasks.get(&task.id) {
-                task.subtasks = subs.clone();
-            }
+            let task = task_res.map_err(|e| format!("read task row: {e}"))?;
             let is_ongoing_cross_day = task
                 .due_at
                 .as_deref()
@@ -779,19 +779,45 @@ impl Database {
         );
         let mut upcoming_stmt = self
             .conn
-            .prepare(&upcoming_sql)
+            .prepare_cached(&upcoming_sql)
             .map_err(|e| format!("prepare upcoming: {e}"))?;
         let upcoming_rows = upcoming_stmt
             .query_map(params![logical_today, upcoming_end], task_from_row)
             .map_err(|e| format!("query upcoming: {e}"))?;
         let mut upcoming_tasks = Vec::new();
         for task_res in upcoming_rows {
-            let mut task = task_res.map_err(|e| format!("read upcoming row: {e}"))?;
-            if let Some(subs) = all_subtasks.get(&task.id) {
-                task.subtasks = subs.clone();
-            }
-            upcoming_tasks.push(task);
+            upcoming_tasks.push(task_res.map_err(|e| format!("read upcoming row: {e}"))?);
         }
+
+        // Route B T1.1: Targeted subtask loading strictly for returned task IDs (zero full-table scan)
+        let task_ids: Vec<&str> = today_tasks
+            .iter()
+            .chain(rollover_tasks.iter())
+            .chain(upcoming_tasks.iter())
+            .map(|t| t.id.as_str())
+            .collect();
+        let mut targeted_subtasks = floatplan_core::storage::load_subtasks_for_task_ids(&self.conn, &task_ids)
+            .map_err(|e| format!("load targeted subtasks: {e}"))?;
+        let attach_subs = |tasks: &mut Vec<Task>, map: &mut HashMap<String, Vec<floatplan_core::storage::CoreSubtask>>| {
+            for task in tasks.iter_mut() {
+                if let Some(subs) = map.remove(&task.id) {
+                    task.subtasks = subs
+                        .into_iter()
+                        .map(|s| Subtask {
+                            id: s.id,
+                            task_id: s.task_id,
+                            title: s.title,
+                            completed: s.completed,
+                            sort_order: s.sort_order,
+                            created_at: s.created_at,
+                        })
+                        .collect();
+                }
+            }
+        };
+        attach_subs(&mut today_tasks, &mut targeted_subtasks);
+        attach_subs(&mut rollover_tasks, &mut targeted_subtasks);
+        attach_subs(&mut upcoming_tasks, &mut targeted_subtasks);
 
         let today_focused_sec = self.get_daily_focused_sec(logical_today);
         let settings = self.get_settings()?;

@@ -1,4 +1,5 @@
 mod ai_service;
+mod capsule_host;
 mod api_server;
 mod cli;
 mod commands;
@@ -48,6 +49,24 @@ use window::{
 pub struct DbState(pub Arc<Mutex<Database>>);
 pub struct PresentationDndState(pub Mutex<bool>);
 pub struct ScreenMonitorStopState(pub Arc<AtomicBool>);
+pub struct HotStateRev(pub std::sync::atomic::AtomicU64);
+pub struct WebViewLifecycleStateStore(pub Mutex<floatplan_core::capsule::WebViewLifecycleManager>);
+pub struct CapsuleHostState(pub Mutex<Box<dyn capsule_host::CapsuleHost>>);
+pub struct CapsuleEngineStatusState(pub capsule_host::CapsuleEngineStatus);
+
+#[derive(serde::Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum PanelBootstrapPayload {
+    Unchanged {
+        #[serde(rename = "stateRev")]
+        state_rev: u64,
+    },
+    Full {
+        #[serde(rename = "stateRev")]
+        state_rev: u64,
+        snapshot: AppSnapshot,
+    },
+}
 
 pub struct TrayMenuHandles {
     pub primary_item: IconMenuItem<tauri::Wry>,
@@ -67,6 +86,9 @@ pub struct ActiveShortcuts {
 pub struct ShortcutStateStore(pub Mutex<ActiveShortcuts>);
 
 fn emit_tasks_updated(app: &AppHandle) {
+    if let Some(rev) = app.try_state::<HotStateRev>() {
+        rev.0.fetch_add(1, Ordering::AcqRel);
+    }
     let _ = app.emit("tasks-updated", ());
 }
 
@@ -85,6 +107,44 @@ fn hud_set_mode(
 fn get_snapshot(state: State<DbState>, logical_today: String) -> Result<AppSnapshot, String> {
     let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     db.get_snapshot(&logical_today)
+}
+
+#[tauri::command]
+fn get_panel_bootstrap(
+    state: State<DbState>,
+    rev_state: State<HotStateRev>,
+    logical_today: String,
+    since_rev: Option<u64>,
+) -> Result<PanelBootstrapPayload, String> {
+    let current_rev = rev_state.0.load(Ordering::Acquire);
+    if since_rev == Some(current_rev) {
+        return Ok(PanelBootstrapPayload::Unchanged {
+            state_rev: current_rev,
+        });
+    }
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let snapshot = db.get_snapshot(&logical_today)?;
+    Ok(PanelBootstrapPayload::Full {
+        state_rev: current_rev,
+        snapshot,
+    })
+}
+
+#[tauri::command]
+fn webview_lifecycle_set_guards(
+    state: State<WebViewLifecycleStateStore>,
+    guards: floatplan_core::capsule::ActiveOperationGuards,
+) -> Result<(), String> {
+    let mut mgr = state.0.lock().map_err(|_| "lifecycle lock poisoned".to_string())?;
+    mgr.set_guards(guards);
+    Ok(())
+}
+
+#[tauri::command]
+fn get_capsule_engine_status(
+    state: State<CapsuleEngineStatusState>,
+) -> capsule_host::CapsuleEngineStatus {
+    state.0.clone()
 }
 
 #[tauri::command]
@@ -792,6 +852,53 @@ async fn save_share_image(
     })
     .await
     .map_err(|e| format!("save share image task failed: {e}"))?
+}
+
+/// Route B T2.1: Zero-Base64 Tauri v2 Raw Binary poster save command.
+/// Accepts `ArrayBuffer` / `Uint8Array` directly via `tauri::ipc::Request` with
+/// `x-default-name` header — zero Base64 encoding or UTF-8 bloat on IPC.
+#[tauri::command]
+async fn save_share_image_raw(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<Option<String>, String> {
+    let raw_bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
+        tauri::ipc::InvokeBody::Json(_) => {
+            return Err("expected raw binary PNG payload".to_string());
+        }
+    };
+    let default_name = request
+        .headers()
+        .get("x-default-name")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "FloatPlan-share.png".to_string());
+
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dialog = app_clone
+            .dialog()
+            .file()
+            .add_filter("PNG Image", &["png"])
+            .set_file_name(&default_name);
+        if let Some(main_win) = app_clone.get_webview_window("main") {
+            if main_win.is_visible().unwrap_or(false) {
+                dialog = dialog.set_parent(&main_win);
+            }
+        }
+        let Some(path) = dialog.blocking_save_file() else {
+            return Ok(None);
+        };
+        let path_buf = path
+            .into_path()
+            .map_err(|e| format!("invalid image save path: {e}"))?;
+        fs::write(&path_buf, raw_bytes).map_err(|e| format!("write share image: {e}"))?;
+        Ok(Some(path_buf.to_string_lossy().to_string()))
+    })
+    .await
+    .map_err(|e| format!("save raw share image task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -1508,6 +1615,15 @@ pub fn run() {
 
             let screen_stop = Arc::new(AtomicBool::new(false));
             app.manage(ScreenMonitorStopState(Arc::clone(&screen_stop)));
+            app.manage(HotStateRev(std::sync::atomic::AtomicU64::new(1)));
+            app.manage(WebViewLifecycleStateStore(Mutex::new(
+                floatplan_core::capsule::WebViewLifecycleManager::new(
+                    floatplan_core::capsule::WebViewLifecycleManager::DEFAULT_IDLE_TTL_SECS,
+                ),
+            )));
+            let (capsule_host_impl, capsule_engine_status) = capsule_host::create_capsule_host();
+            app.manage(CapsuleHostState(Mutex::new(capsule_host_impl)));
+            app.manage(CapsuleEngineStatusState(capsule_engine_status));
             screen_state::spawn_screen_state_monitor(
                 Arc::clone(&db_arc),
                 app.handle().clone(),
@@ -1627,6 +1743,10 @@ pub fn run() {
             configure_local_ai_tool_mcp,
             commands::window::open_sub_window,
             hud_set_mode,
+            get_panel_bootstrap,
+            save_share_image_raw,
+            webview_lifecycle_set_guards,
+            get_capsule_engine_status,
         ])
         .build(tauri::generate_context!())
         .expect("error while building FloatPlan")

@@ -45,11 +45,76 @@ impl CliError {
     }
 }
 
+fn resolve_offline_db_path() -> Option<PathBuf> {
+    if let Ok(explicit) = std::env::var("FLOATPLAN_DB_PATH") {
+        let p = PathBuf::from(explicit);
+        if p.exists() {
+            return Some(p);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            let p = PathBuf::from(home)
+                .join("Library/Application Support/com.floatingtodo.desktop/floating-todo.db");
+            if p.exists() {
+                return Some(p);
+            }
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            let p = PathBuf::from(appdata)
+                .join("com.floatingtodo.desktop")
+                .join("floating-todo.db");
+            if p.exists() {
+                return Some(p);
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            let p = PathBuf::from(home)
+                .join(".local/share/com.floatingtodo.desktop/floating-todo.db");
+            if p.exists() {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
 pub fn run_cli(args: &[String]) -> i32 {
     let json_mode = args.iter().any(|a| a == "--json");
+    let is_summary_cmd = args.iter().any(|a| a == "summary");
     let client = match AiHttpClient::from_env() {
         Ok(c) => c,
         Err(e) => {
+            // Route B T2.4: Transparent offline SQLite WAL fallback when desktop app is not running
+            if is_summary_cmd {
+                if let Some(db_path) = resolve_offline_db_path() {
+                    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+                    if let Ok(summary) =
+                        floatplan_core::ipc::execute_offline_wal_summary(&db_path, &today)
+                    {
+                        if json_mode {
+                            println!("{}", json!({ "ok": true, "data": summary }));
+                        } else {
+                            println!(
+                                "[offline-wal] {} | total: {}, todo: {}, focusing: {}, done: {}",
+                                today,
+                                summary["total"],
+                                summary["todo"],
+                                summary["focusing"],
+                                summary["done"]
+                            );
+                        }
+                        return 0;
+                    }
+                }
+            }
             let err = CliError::from_client(e, json_mode);
             if json_mode {
                 println!("{}", err.format_output());
