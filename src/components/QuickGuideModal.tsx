@@ -1,9 +1,6 @@
 import React, { useRef } from 'react';
 import {
-  BookOpen,
   Headphones,
-  MonitorOff,
-  MoreHorizontal,
   Repeat,
   RotateCcw,
   Sparkles,
@@ -52,8 +49,8 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
       title: isEn ? 'Quick Capture & Smart Parsing' : '全局极速录入 & 智能识别',
       badge: qcKey,
       body: isEn
-        ? 'Press the shortcut or click "+" at bottom-right to jot down a task. Type "Tomorrow 9:00 !must Weekly report weekdays" to auto-fill time, priority, and recurrence.'
-        : '按快捷键或点右下角「+」记一笔。支持自然语言，如输入「明早9点 必做 写周报 工作日」，自动识别时间、优先级与重复周期。',
+        ? 'Press the shortcut or type directly in the bottom capture bar to jot down a task. Type "Tomorrow 9:00 !must Weekly report weekdays" to auto-fill time, priority, and recurrence.'
+        : '按快捷键或在底部输入框直接记一笔。支持自然语言，如输入「明早9点 必做 写周报 工作日」，自动识别时间、优先级与重复周期。',
     },
     {
       icon: Timer,
@@ -109,7 +106,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
       className={`fixed inset-0 z-50 flex items-center justify-center p-3 ${
         exiting ? 'fp-backdrop-exit' : 'fp-backdrop-enter'
       }`}
-      style={{ backgroundColor: 'rgba(15, 23, 42, 0.45)', backdropFilter: 'blur(8px)' }}
+      style={{ backgroundColor: 'rgba(10, 14, 16, 0.42)' }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -132,22 +129,9 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
           className="flex items-center justify-between px-4 py-3 shrink-0"
           style={{ borderBottom: '1px solid var(--fp-border)' }}
         >
-          <div className="flex items-center gap-2">
-            <span
-              className="w-7 h-7 rounded-xl flex items-center justify-center"
-              style={{ backgroundColor: 'var(--fp-accent-soft)', color: 'var(--fp-accent)' }}
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-            </span>
-            <div>
-              <h2 className="text-[13.5px] font-semibold leading-tight" style={{ color: 'var(--fp-text)' }}>
-                {isEn ? '30-Second Quick Guide' : '微澜待办 30 秒速查卡'}
-              </h2>
-              <p className="text-[11px]" style={{ color: 'var(--fp-text-3)' }}>
-                {isEn ? 'Core gestures, shortcuts & calm focus rituals' : '核心手势、快捷键与沉浸玩法'}
-              </p>
-            </div>
-          </div>
+          <h2 className="text-[13.5px] font-semibold leading-tight" style={{ color: 'var(--fp-text)' }}>
+            {isEn ? 'Quick Guide' : '30 秒速查'}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -160,71 +144,34 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto fp-scroll fp-scroll-shadow px-3.5 py-3 space-y-2.5">
+        <div className="flex-1 min-h-0 overflow-y-auto fp-scroll fp-scroll-shadow px-4 py-1 divide-y divide-[var(--fp-border)]">
           {cards.map((card) => {
             const Icon = card.icon;
             return (
-              <div
-                key={card.title}
-                className="rounded-2xl px-3 py-2.5"
-                style={{
-                  backgroundColor: 'rgba(var(--fp-card-rgb), 0.96)',
-                  border: '1px solid var(--fp-border)',
-                }}
-              >
-                <div className="flex items-center justify-between gap-2 mb-1">
+              <div key={card.title} className="py-2.5">
+                <div className="flex items-center justify-between gap-2 mb-0.5">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0"
-                      style={card.iconStyle}
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                    </span>
-                    <span className="text-[12.5px] font-semibold truncate" style={{ color: 'var(--fp-text)' }}>
+                    <Icon
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{ color: card.iconStyle.color }}
+                    />
+                    <span className="text-[12px] font-semibold truncate" style={{ color: 'var(--fp-text)' }}>
                       {card.title}
                     </span>
                   </div>
                   <span
-                    className="shrink-0 text-[10.5px] font-mono px-1.5 py-0.5 rounded-md"
-                    style={{
-                      backgroundColor: 'var(--fp-card-subtle)',
-                      color: 'var(--fp-text-2)',
-                      border: '1px solid var(--fp-border)',
-                    }}
+                    className="shrink-0 text-[10.5px] font-mono"
+                    style={{ color: 'var(--fp-text-3)' }}
                   >
                     {card.badge}
                   </span>
                 </div>
-                <p className="text-[11.5px] leading-relaxed pl-8" style={{ color: 'var(--fp-text-2)' }}>
+                <p className="text-[11.5px] leading-relaxed pl-[22px]" style={{ color: 'var(--fp-text-2)' }}>
                   {card.body}
                 </p>
               </div>
             );
           })}
-
-          <div
-            className="flex items-center gap-2 rounded-xl px-3 py-2 text-[11px]"
-            style={{ backgroundColor: 'var(--fp-card-subtle)', color: 'var(--fp-text-2)' }}
-          >
-            <MoreHorizontal className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-text-2)' }} />
-            <span>
-              {isEn
-                ? 'Tip: Click any task in Calendar or Upcoming 7 Days to edit its schedule and priority directly.'
-                : '提示：日历与「未来 7 天规划」中的任务也支持直接点击编辑时间与优先级。'}
-            </span>
-          </div>
-
-          <div
-            className="flex items-center gap-2 rounded-xl px-3 py-2 text-[11px]"
-            style={{ backgroundColor: 'var(--fp-card-subtle)', color: 'var(--fp-text-2)' }}
-          >
-            <MonitorOff className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-text-2)' }} />
-            <span>
-              {isEn
-                ? 'Tip: You can also toggle Presentation DND anytime from the system tray icon.'
-                : '提示：隐藏胶囊后，随时可点击系统托盘图标再次恢复窗口或退出投屏免打扰。'}
-            </span>
-          </div>
         </div>
 
         <div

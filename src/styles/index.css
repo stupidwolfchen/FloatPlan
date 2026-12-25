@@ -698,14 +698,14 @@ body,
 
   @keyframes fp-card-bloom {
     0% {
-      box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.48);
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--fp-emerald) 32%, transparent);
       border-color: var(--fp-emerald-border);
     }
     45% {
-      box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.16), 0 0 22px rgba(52, 211, 153, 0.25);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--fp-emerald) 14%, transparent);
     }
     100% {
-      box-shadow: 0 0 0 0 rgba(52, 211, 153, 0);
+      box-shadow: 0 0 0 0 transparent;
     }
   }
 
@@ -744,10 +744,10 @@ body,
 
   @keyframes attention-pulse {
     0%, 100% {
-      box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55), var(--glass-shadow);
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--fp-accent) 34%, transparent), var(--glass-shadow);
     }
     50% {
-      box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.22), 0 0 18px rgba(52, 211, 153, 0.4), var(--glass-shadow);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--fp-accent) 16%, transparent), var(--glass-shadow);
     }
   }
 
@@ -989,7 +989,7 @@ svg.lucide {
 }
 
 .fp-mode-exit-to-panel {
-  animation: fp-mode-exit-to-panel 110ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: fp-mode-exit-to-panel 100ms cubic-bezier(0.3, 0, 1, 1) forwards;
   transform-origin: center top;
   pointer-events: none;
   will-change: transform, opacity;
@@ -1010,70 +1010,43 @@ svg.lucide {
   }
 }
 
-/* 450ms Liquid Morph Entrances (Capsule jelly settle & Panel liquid bloom) */
+/* Crisp decelerating entrances (Capsule & Panel) */
 .fp-liquid-enter-capsule {
-  animation: fp-liquid-enter-capsule 450ms cubic-bezier(0.22, 1.24, 0.36, 1) both;
+  animation: fp-liquid-enter-capsule 200ms cubic-bezier(0.2, 0, 0, 1) both;
   transform-origin: center top;
   will-change: transform, opacity;
 }
 
 @keyframes fp-liquid-enter-capsule {
-  0% {
+  from {
     opacity: 0;
-    transform: scale(0.92, 1.22) translateY(8px);
+    transform: scale(0.97) translateY(-4px);
   }
-  48% {
+  to {
     opacity: 1;
-    transform: scale(1.042, 0.915) translateY(-1px);
-  }
-  76% {
-    opacity: 1;
-    transform: scale(0.988, 1.028) translateY(0);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1, 1) translateY(0);
+    transform: scale(1) translateY(0);
   }
 }
 
 .fp-liquid-enter-panel {
-  animation: fp-liquid-enter-panel 450ms cubic-bezier(0.22, 1.12, 0.36, 1) both;
+  animation: fp-liquid-enter-panel 220ms cubic-bezier(0.2, 0, 0, 1) both;
   transform-origin: center top;
   will-change: transform, opacity;
 }
 
 @keyframes fp-liquid-enter-panel {
-  0% {
+  from {
     opacity: 0;
-    transform: scale(0.93, 0.74) translateY(-14px);
+    transform: scale(0.985) translateY(-6px);
   }
-  62% {
+  to {
     opacity: 1;
-    transform: scale(1.008, 1.012) translateY(2px);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1, 1) translateY(0);
+    transform: scale(1) translateY(0);
   }
 }
 
 .fp-liquid-enter-panel #fp-main-panel-card > * {
-  animation: fp-panel-child-stagger 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.fp-liquid-enter-panel #fp-main-panel-card > *:nth-child(2) { animation-delay: 45ms; }
-.fp-liquid-enter-panel #fp-main-panel-card > *:nth-child(3) { animation-delay: 90ms; }
-.fp-liquid-enter-panel #fp-main-panel-card > *:nth-child(4) { animation-delay: 135ms; }
-.fp-liquid-enter-panel #fp-main-panel-card > *:nth-child(5) { animation-delay: 170ms; }
-
-@keyframes fp-panel-child-stagger {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  animation: none;
 }
 
 .fp-backdrop-enter {
@@ -1081,7 +1054,7 @@ svg.lucide {
 }
 
 .fp-backdrop-exit {
-  animation: fp-backdrop-out 160ms ease-in forwards;
+  animation: fp-backdrop-out 110ms cubic-bezier(0.3, 0, 1, 1) forwards;
   pointer-events: none;
 }
 
@@ -2640,10 +2613,8 @@ input:focus-visible {
 }
 
 .fp-liquid-panel-card {
-  border-color: rgba(16, 185, 129, 0.22);
-  box-shadow:
-    0 18px 42px -18px rgba(4, 24, 20, 0.32),
-    inset 0 1px 0 rgba(167, 243, 208, 0.28);
+  border-color: var(--glass-stroke);
+  box-shadow: var(--glass-shadow);
 }
 
 @keyframes fpMascotRippleRing {
@@ -2846,36 +2817,32 @@ input:focus-visible {
   }
 }
 
-/* Direction-aware Blur-Slide for task switching */
+/* Direction-aware crisp vertical slide for task switching */
 @keyframes fp-carousel-blur-up-kf {
-  0% {
+  from {
     opacity: 0;
-    transform: translateY(7px);
-    filter: blur(2px);
+    transform: translateY(4px);
   }
-  100% {
+  to {
     opacity: 1;
     transform: translateY(0);
-    filter: blur(0);
   }
 }
 @keyframes fp-carousel-blur-down-kf {
-  0% {
+  from {
     opacity: 0;
-    transform: translateY(-7px);
-    filter: blur(2px);
+    transform: translateY(-4px);
   }
-  100% {
+  to {
     opacity: 1;
     transform: translateY(0);
-    filter: blur(0);
   }
 }
 .fp-carousel-blur-up {
-  animation: fp-carousel-blur-up-kf 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: fp-carousel-blur-up-kf 150ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 .fp-carousel-blur-down {
-  animation: fp-carousel-blur-down-kf 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: fp-carousel-blur-down-kf 150ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 
 /* Magnetic hover toolbar buttons */

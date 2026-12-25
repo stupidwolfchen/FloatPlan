@@ -343,12 +343,14 @@ export async function configureLocalAiToolMcp(params: {
         : '已断开模拟 MCP 连接',
     };
   }
-  return invoke<ConfigureMcpResult>('configure_local_ai_tool_mcp', {
+  const res = await invoke<ConfigureMcpResult>('configure_local_ai_tool_mcp', {
     tool: slug,
     configPath: params.configPath,
     connect: params.connect,
     apiPort: port,
   });
+  invalidateLocalAiToolsCache();
+  return res;
 }
 
 const LOCAL_AI_TOOLS_CACHE_TTL_MS = 60_000;

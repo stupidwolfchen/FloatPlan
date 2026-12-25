@@ -168,7 +168,28 @@ pub fn verify_prepare_window(
     }
 
     let _ = win.show();
+    #[cfg(not(target_os = "macos"))]
     let _ = win.set_focus();
+    #[cfg(target_os = "macos")]
+    {
+        crate::window::apply_macos_fullscreen_overlay_mode(&win, true, true);
+        let win_front = win.clone();
+        let _ = win.run_on_main_thread(move || {
+            if let Ok(raw_ptr) = win_front.ns_window() {
+                let ptr = raw_ptr as *mut objc2_app_kit::NSWindow;
+                if !ptr.is_null() {
+                    unsafe {
+                        let ns_win = &*ptr;
+                        ns_win.setLevel(objc2_app_kit::NSStatusWindowLevel);
+                        if !ns_win.isOnActiveSpace() {
+                            ns_win.orderOut(None);
+                        }
+                        ns_win.orderFrontRegardless();
+                    }
+                }
+            }
+        });
+    }
     verify_get_window_geometry(app, window_label)
 }
 
@@ -180,7 +201,25 @@ fn capture_region_native(
     phys_w: u32,
     phys_h: u32,
     scale: f64,
+    window_id: Option<isize>,
 ) -> Result<(), String> {
+    if let Some(wid) = window_id.filter(|id| *id > 0) {
+        let wid_str = wid.to_string();
+        let output = Command::new("screencapture")
+            .args(["-x", "-o", "-l", &wid_str, out_file.to_string_lossy().as_ref()])
+            .output()
+            .map_err(|e| format!("spawn screencapture -l: {e}"))?;
+        if output.status.success() && out_file.exists() && fs::metadata(out_file).map(|m| m.len() > 0).unwrap_or(false) {
+            return Ok(());
+        }
+        eprintln!(
+            "[verify_capture] screencapture -l {} failed (status={:?}, stderr={}), falling back to -R",
+            wid,
+            output.status.code(),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
     let lx = ((phys_x as f64) / scale).round().max(0.0) as i32;
     let ly = ((phys_y as f64) / scale).round().max(0.0) as i32;
     let lw = ((phys_w as f64) / scale).round().max(1.0) as u32;
@@ -272,7 +311,7 @@ fn capture_region_native(
 }
 
 #[tauri::command]
-pub fn verify_capture_window(
+pub async fn verify_capture_window(
     app: AppHandle,
     window_label: String,
     scene_id: String,
@@ -292,7 +331,43 @@ pub fn verify_capture_window(
     let file_name = format!("{scene_id}.png");
     let out_file = dir.join(&file_name);
 
-    capture_region_native(&out_file, pos.x, pos.y, size.width, size.height, scale)?;
+    #[cfg(target_os = "macos")]
+    let window_id: Option<isize> = {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let win_id_clone = win.clone();
+        let _ = win.run_on_main_thread(move || {
+            let wid = win_id_clone
+                .ns_window()
+                .ok()
+                .and_then(|raw_ptr| {
+                    let ptr = raw_ptr as *mut objc2_app_kit::NSWindow;
+                    if ptr.is_null() {
+                        None
+                    } else {
+                        Some(unsafe { (&*ptr).windowNumber() })
+                    }
+                });
+            let _ = tx.send(wid);
+        });
+        rx.recv_timeout(std::time::Duration::from_secs(2))
+            .ok()
+            .flatten()
+    };
+
+    let out_file_clone = out_file.clone();
+    let (px, py, pw, ph) = (pos.x, pos.y, size.width, size.height);
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "macos")]
+        {
+            capture_region_native(&out_file_clone, px, py, pw, ph, scale, window_id)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            capture_region_native(&out_file_clone, px, py, pw, ph, scale)
+        }
+    })
+    .await
+    .map_err(|e| format!("capture task join error: {e}"))??;
 
     let bytes = fs::metadata(&out_file)
         .map(|m| m.len())

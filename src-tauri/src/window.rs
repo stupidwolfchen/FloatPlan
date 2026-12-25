@@ -272,8 +272,111 @@ pub fn resolve_reminder_preview_position(
     (x, y, edge)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrimaryRecallAction {
+    SwitchToPanel,
+    BringPanelToFront,
+    CollapseToCapsule,
+}
+
+/// Decide what the tray primary action or `Alt+M` shortcut should do:
+/// - If DND was active, the window is hidden, or we are in capsule mode -> open Panel.
+/// - If Panel is already open but buried behind other windows -> bring Panel to front.
+/// - If Panel is open and already frontmost -> collapse into floating Capsule.
+pub fn resolve_primary_recall_action(
+    window_mode: &str,
+    was_dnd: bool,
+    is_visible: bool,
+    is_frontmost: bool,
+) -> PrimaryRecallAction {
+    if was_dnd || !is_visible || window_mode == "capsule" {
+        PrimaryRecallAction::SwitchToPanel
+    } else if !is_frontmost {
+        PrimaryRecallAction::BringPanelToFront
+    } else {
+        PrimaryRecallAction::CollapseToCapsule
+    }
+}
+
 #[cfg(target_os = "macos")]
-unsafe fn ensure_nspanel(ptr: *mut objc2_app_kit::NSWindow) {
+fn is_macos_app_active() -> bool {
+    unsafe {
+        if let Some(cls) = objc2::runtime::AnyClass::get(c"NSApplication") {
+            let app_obj: *mut objc2::runtime::AnyObject = objc2::msg_send![cls, sharedApplication];
+            if !app_obj.is_null() {
+                let active: objc2::runtime::Bool = objc2::msg_send![app_obj, isActive];
+                return active.as_bool();
+            }
+        }
+    }
+    false
+}
+
+/// Determine whether the main window is currently frontmost and ready to toggle away.
+/// On macOS, clicking a menu-bar tray menu briefly resigns key focus from the window while
+/// keeping `NSApp.isActive == true`, so `for_tray_menu = true` treats an active app with a
+/// visible panel as frontmost while a panel buried behind Chrome/IDE (`isActive == false`)
+/// is treated as unfocused and brought to front instead of collapsed.
+pub fn is_main_window_frontmost(win: &WebviewWindow, for_tray_menu: bool) -> bool {
+    if !win.is_visible().unwrap_or(false) || win.is_minimized().unwrap_or(false) {
+        return false;
+    }
+    if win.is_focused().unwrap_or(false) {
+        return true;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if for_tray_menu && is_macos_app_active() {
+            return true;
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = for_tray_menu;
+    }
+    false
+}
+
+/// Raise and focus the normal (non-always-on-top) main panel window onto the active desktop.
+pub fn bring_main_panel_to_front(win: &WebviewWindow) {
+    let _ = win.unminimize();
+    let _ = win.show();
+    let _ = win.set_focus();
+
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSNormalWindowLevel, NSWindow, NSWindowCollectionBehavior};
+
+        let win_clone = win.clone();
+        let _ = win.run_on_main_thread(move || {
+            if let Ok(raw_ptr) = win_clone.ns_window() {
+                let ptr = raw_ptr as *mut NSWindow;
+                if !ptr.is_null() {
+                    unsafe {
+                        let ns_win: &NSWindow = &*ptr;
+                        ns_win.setCollectionBehavior(NSWindowCollectionBehavior::MoveToActiveSpace);
+                        ns_win.setLevel(NSNormalWindowLevel);
+                        if !ns_win.isOnActiveSpace() {
+                            ns_win.orderOut(None);
+                        }
+                        if let Some(cls) = objc2::runtime::AnyClass::get(c"NSApplication") {
+                            let app_obj: *mut objc2::runtime::AnyObject =
+                                objc2::msg_send![cls, sharedApplication];
+                            if !app_obj.is_null() {
+                                let _: () =
+                                    objc2::msg_send![app_obj, activateIgnoringOtherApps: true];
+                            }
+                        }
+                        ns_win.makeKeyAndOrderFront(None);
+                    }
+                }
+            }
+        });
+    }
+}
+
+#[cfg(target_os = "macos")]
+unsafe fn ensure_nspanel(ptr: *mut objc2_app_kit::NSWindow, floating: bool) {
     use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
     use objc2::{sel, ClassType};
     use objc2_app_kit::NSPanel;
@@ -312,9 +415,48 @@ unsafe fn ensure_nspanel(ptr: *mut objc2_app_kit::NSWindow) {
     }
 
     let panel: &NSPanel = &*(ptr as *const NSPanel);
-    panel.setFloatingPanel(true);
+    panel.setFloatingPanel(floating);
     panel.setHidesOnDeactivate(false);
     panel.setBecomesKeyOnlyIfNeeded(false);
+}
+
+/// Configure the main panel window as a regular non-always-on-top desktop window on macOS:
+/// normal window level, stays in its current desktop Space, and never forces over fullscreen apps.
+#[cfg(target_os = "macos")]
+pub fn apply_macos_normal_panel_mode(win: &WebviewWindow) {
+    use objc2_app_kit::{
+        NSNormalWindowLevel, NSPanel, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
+    };
+
+    let _ = win.set_always_on_top(false);
+    let win_clone = win.clone();
+    let _ = win.run_on_main_thread(move || {
+        if let Ok(raw_ptr) = win_clone.ns_window() {
+            let ptr = raw_ptr as *mut NSWindow;
+            if !ptr.is_null() {
+                unsafe {
+                    ensure_nspanel(ptr, false);
+                    let ns_win: &NSWindow = &*ptr;
+                    let mut mask = ns_win.styleMask();
+                    mask.remove(NSWindowStyleMask::NonactivatingPanel);
+                    ns_win.setStyleMask(mask);
+                    let panel: &NSPanel = &*(ptr as *const NSPanel);
+                    panel.setFloatingPanel(false);
+                    panel.setBecomesKeyOnlyIfNeeded(false);
+                    ns_win.setCollectionBehavior(NSWindowCollectionBehavior::MoveToActiveSpace);
+                    ns_win.setLevel(NSNormalWindowLevel);
+                    ns_win.setHidesOnDeactivate(false);
+                    ns_win.invalidateShadow();
+                    ns_win.displayIfNeeded();
+                }
+            }
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn apply_macos_normal_panel_mode(win: &WebviewWindow) {
+    let _ = win.set_always_on_top(false);
 }
 
 #[cfg(target_os = "macos")]
@@ -334,7 +476,7 @@ pub fn apply_macos_fullscreen_overlay_mode(
             let ptr = raw_ptr as *mut NSWindow;
             if !ptr.is_null() {
                 unsafe {
-                    ensure_nspanel(ptr);
+                    ensure_nspanel(ptr, true);
                     let ns_win: &NSWindow = &*ptr;
                     let mut mask = ns_win.styleMask();
                     // Only use NonactivatingPanel for non-typing overlay surfaces (capsule / reminder).
@@ -367,8 +509,15 @@ pub fn apply_macos_fullscreen_overlay_mode(
                         ns_win.setHidesOnDeactivate(false);
                         ns_win.invalidateShadow();
                         ns_win.displayIfNeeded();
-                        if win_clone.is_visible().unwrap_or(false) && non_activating {
-                            ns_win.orderFrontRegardless();
+                        if win_clone.is_visible().unwrap_or(false) {
+                            if !ns_win.isOnActiveSpace() {
+                                // Re-order the window after updating NSPanel + FullScreenAuxiliary so
+                                // macOS WindowServer migrates it onto the active (including fullscreen) Space.
+                                ns_win.orderOut(None);
+                                ns_win.orderFrontRegardless();
+                            } else if non_activating {
+                                ns_win.orderFrontRegardless();
+                            }
                         }
                     } else {
                         ns_win.setCollectionBehavior(NSWindowCollectionBehavior::MoveToActiveSpace);
@@ -403,7 +552,7 @@ fn show_non_activating_window(win: &WebviewWindow) {
             let ptr = raw_ptr as *mut NSWindow;
             if !ptr.is_null() {
                 unsafe {
-                    ensure_nspanel(ptr);
+                    ensure_nspanel(ptr, true);
                     let ns_win: &NSWindow = &*ptr;
                     let mut mask = ns_win.styleMask();
                     mask.insert(NSWindowStyleMask::NonactivatingPanel);
@@ -501,6 +650,7 @@ fn refresh_macos_window_frame(
     cx: f64,
     cy: f64,
     epoch: Option<u64>,
+    bring_to_front: bool,
 ) {
     use objc2_app_kit::NSWindow;
 
@@ -538,7 +688,7 @@ fn refresh_macos_window_frame(
                     }
                     ns_win.invalidateShadow();
                     ns_win.displayIfNeeded();
-                    if win_clone.is_visible().unwrap_or(false) {
+                    if bring_to_front && win_clone.is_visible().unwrap_or(false) {
                         ns_win.orderFrontRegardless();
                     }
                 }
@@ -559,6 +709,7 @@ fn refresh_macos_window_frame(
     _cx: f64,
     _cy: f64,
     _epoch: Option<u64>,
+    _bring_to_front: bool,
 ) {}
 
 fn primary_logical_bounds(win: &WebviewWindow) -> (f64, f64, f64, f64) {
@@ -802,14 +953,21 @@ pub fn apply_window_mode(
     };
     mark_programmatic_move(260);
     let _ = win.set_position(LogicalPosition::new(cx, cy));
-    let _ = win.show();
-    // Keep FullScreenAuxiliary + CanJoinAllSpaces in BOTH capsule and expanded panel modes
-    // when fullscreen overlay is enabled, and re-assert size/position on the main thread
-    // after collectionBehavior/styleMask updates so macOS Space switches never clip the panel.
     CAPSULE_DRAWER_ACTIVE.store(false, Ordering::SeqCst);
-    apply_macos_fullscreen_overlay_mode(&win, settings.capsule_show_over_fullscreen, target_mode == "capsule");
-    apply_windows_nonactivating_style(&win, target_mode == "capsule");
-    refresh_macos_window_frame(&win, w, h, cx, cy, Some(frame_epoch));
+    if target_mode == "capsule" {
+        let _ = win.set_always_on_top(true);
+        apply_macos_fullscreen_overlay_mode(&win, settings.capsule_show_over_fullscreen, true);
+        apply_windows_nonactivating_style(&win, true);
+        let _ = win.show();
+        refresh_macos_window_frame(&win, w, h, cx, cy, Some(frame_epoch), true);
+    } else {
+        let _ = win.set_always_on_top(false);
+        apply_macos_normal_panel_mode(&win);
+        apply_windows_nonactivating_style(&win, false);
+        let _ = win.show();
+        refresh_macos_window_frame(&win, w, h, cx, cy, Some(frame_epoch), false);
+        bring_main_panel_to_front(&win);
+    }
     let _ = app.emit("window-mode-changed", &target_mode);
 
     Ok(target_mode)
@@ -949,7 +1107,7 @@ pub fn set_capsule_collapsed_window(
         win.set_size(LogicalSize::new(cw, ch))
             .map_err(|e| format!("set collapsed size: {e}"))?;
         let _ = win.set_position(LogicalPosition::new(cx, cy));
-        refresh_macos_window_frame(&win, cw, ch, cx, cy, Some(frame_epoch));
+        refresh_macos_window_frame(&win, cw, ch, cx, cy, Some(frame_epoch), true);
         let _ = app.emit("capsule-collapsed-changed", true);
         Ok(true)
     } else {
@@ -989,7 +1147,7 @@ pub fn set_capsule_collapsed_window(
         win.set_size(LogicalSize::new(base_w, base_h + peek_extra))
             .map_err(|e| format!("restore capsule size: {e}"))?;
         let _ = win.set_position(LogicalPosition::new(cx, cy));
-        refresh_macos_window_frame(&win, base_w, base_h + peek_extra, cx, cy, Some(frame_epoch));
+        refresh_macos_window_frame(&win, base_w, base_h + peek_extra, cx, cy, Some(frame_epoch), true);
         let _ = app.emit("capsule-collapsed-changed", false);
         Ok(false)
     }
@@ -1062,7 +1220,7 @@ pub fn set_panel_headroom_window(
     mark_programmatic_move(240);
     #[cfg(target_os = "macos")]
     {
-        refresh_macos_window_frame(&win, card_w, new_h, new_x, new_y, Some(frame_epoch));
+        refresh_macos_window_frame(&win, card_w, new_h, new_x, new_y, Some(frame_epoch), false);
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -1199,7 +1357,7 @@ pub fn set_capsule_layout_window(
         mark_programmatic_move(240);
         #[cfg(target_os = "macos")]
         {
-            refresh_macos_window_frame(&win, clamped_w, win_h, cx, cy, Some(frame_epoch));
+            refresh_macos_window_frame(&win, clamped_w, win_h, cx, cy, Some(frame_epoch), true);
         }
         #[cfg(not(target_os = "macos"))]
         {
@@ -1332,9 +1490,9 @@ pub fn toggle_quick_capture_window(app: &AppHandle) -> Result<(), String> {
         .map(|s| s.capsule_show_over_fullscreen)
         .unwrap_or(true);
     LAST_QUICK_CAPTURE_SHOW_MS.store(now_epoch_ms(), Ordering::Relaxed);
+    apply_macos_fullscreen_overlay_mode(&win, show_over_fullscreen, false);
     let _ = win.show();
     let _ = win.set_focus();
-    apply_macos_fullscreen_overlay_mode(&win, show_over_fullscreen, false);
     let _ = app.emit("quick-capture-opened", ());
     Ok(())
 }
@@ -1501,7 +1659,7 @@ pub fn show_reminder_popup_window(
         let _ = win.show();
     }
     apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
-    refresh_macos_window_frame(&win, REMINDER_POPUP_WIDTH, REMINDER_POPUP_HEIGHT, x, y, None);
+    refresh_macos_window_frame(&win, REMINDER_POPUP_WIDTH, REMINDER_POPUP_HEIGHT, x, y, None, true);
     let _ = win.emit("reminder-popup-data", &payload);
     let _ = app.emit("reminder-popup-data", &payload);
     Ok(())
@@ -1674,7 +1832,7 @@ pub fn show_capsule_preview_window(
     let _ = win.set_position(LogicalPosition::new(x, y));
     show_non_activating_window(&win);
     apply_macos_fullscreen_overlay(&win, settings.capsule_show_over_fullscreen);
-    refresh_macos_window_frame(&win, w, h, x, y, None);
+    refresh_macos_window_frame(&win, w, h, x, y, None, true);
     let _ = win.emit("capsule-preview-data", &payload);
     let _ = app.emit("capsule-preview-data", &payload);
     Ok(payload)
@@ -1745,17 +1903,55 @@ pub fn apply_hud_mode_window(
         resolve_hud_mode_geometry(cur_x, cur_y, cur_w, target_w, target_h, bounds);
 
     let epoch = MAIN_WINDOW_FRAME_EPOCH.fetch_add(1, Ordering::SeqCst) + 1;
-    let _ = win.set_resizable(mode != "capsule");
-    apply_macos_fullscreen_overlay_mode(&win, true, non_activating);
+    let is_capsule = mode == "capsule";
+    let _ = win.set_resizable(!is_capsule);
+    if is_capsule {
+        let _ = win.set_always_on_top(true);
+        apply_macos_fullscreen_overlay_mode(&win, true, non_activating);
+    } else {
+        let _ = win.set_always_on_top(false);
+        apply_macos_normal_panel_mode(&win);
+    }
     let _ = win.set_size(LogicalSize::new(target_w, target_h));
     let _ = win.set_position(LogicalPosition::new(next_x, next_y));
-    refresh_macos_window_frame(&win, target_w, target_h, next_x, next_y, Some(epoch));
+    refresh_macos_window_frame(&win, target_w, target_h, next_x, next_y, Some(epoch), is_capsule);
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{clamp_to_bounds, resolve_hud_mode_geometry};
+    use super::{
+        clamp_to_bounds, resolve_hud_mode_geometry, resolve_primary_recall_action,
+        PrimaryRecallAction,
+    };
+
+    #[test]
+    fn resolve_primary_recall_action_brings_buried_panel_to_front_before_collapsing() {
+        assert_eq!(
+            resolve_primary_recall_action("panel", false, true, false),
+            PrimaryRecallAction::BringPanelToFront
+        );
+        assert_eq!(
+            resolve_primary_recall_action("panel", false, true, true),
+            PrimaryRecallAction::CollapseToCapsule
+        );
+        assert_eq!(
+            resolve_primary_recall_action("capsule", false, true, true),
+            PrimaryRecallAction::SwitchToPanel
+        );
+        assert_eq!(
+            resolve_primary_recall_action("capsule", false, true, false),
+            PrimaryRecallAction::SwitchToPanel
+        );
+        assert_eq!(
+            resolve_primary_recall_action("panel", true, false, false),
+            PrimaryRecallAction::SwitchToPanel
+        );
+        assert_eq!(
+            resolve_primary_recall_action("panel", false, false, false),
+            PrimaryRecallAction::SwitchToPanel
+        );
+    }
 
     #[test]
     fn clamp_to_bounds_handles_window_taller_or_wider_than_screen() {

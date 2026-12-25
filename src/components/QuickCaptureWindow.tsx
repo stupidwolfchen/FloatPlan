@@ -40,7 +40,7 @@ export const QuickCaptureWindow: React.FC = () => {
     const el = cardRef.current;
     if (!el) return;
     // Outer wrapper has p-2.5 (10px top + 10px bottom = 20px) for soft shadow headroom.
-    const extraHeadroom = petPrefs.petMode !== 'off' ? 52 : 20;
+    const extraHeadroom = petPrefs.petMode !== 'off' ? 60 : 20;
     const nextHeight = Math.ceil(el.getBoundingClientRect().height) + extraHeadroom;
     if (Math.abs(nextHeight - lastHeightRef.current) <= 1) return;
     lastHeightRef.current = nextHeight;
@@ -233,7 +233,7 @@ export const QuickCaptureWindow: React.FC = () => {
   };
 
   return (
-    <div className={`w-full px-2.5 pb-2.5 bg-transparent ${petPrefs.petMode !== 'off' ? "pt-10" : "pt-2.5"}`}>
+    <div className={`w-full px-2.5 pb-2.5 bg-transparent ${petPrefs.petMode !== 'off' ? "pt-12" : "pt-2.5"}`}>
       <div className="relative w-full">
         {petPrefs.petMode !== 'off' && (
           <CapsuleCornerPet
@@ -252,19 +252,10 @@ export const QuickCaptureWindow: React.FC = () => {
         <LiquidWaveCanvas height={36} />
         <div className="relative z-[1] w-full max-h-[496px] overflow-y-auto fp-scroll px-4 py-3 pb-5 flex flex-col gap-1.5">
         {defaultScheduledDate && defaultScheduledDate !== logicalToday && (
-          <div
-            className="inline-flex self-start items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
-            style={{
-              backgroundColor: 'var(--fp-card-subtle)',
-              border: '1px solid var(--fp-border)',
-              color: 'var(--fp-text-2)',
-            }}
-          >
-            <span>
-              {locale === 'zh-CN'
-                ? `默认录入至 ${defaultScheduledDate.slice(5)}（也可输入其他日期覆盖）`
-                : `Defaults to ${defaultScheduledDate.slice(5)} (type any date to override)`}
-            </span>
+          <div className="self-start px-1 text-[11px] font-mono text-[var(--fp-text-3)]">
+            {locale === 'zh-CN'
+              ? `排期至 ${defaultScheduledDate.slice(5)}`
+              : `Scheduled ${defaultScheduledDate.slice(5)}`}
           </div>
         )}
         <TaskCaptureBar

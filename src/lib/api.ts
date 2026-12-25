@@ -1113,8 +1113,13 @@ const rawApi = {
         return await invoke<string | null>('save_share_image_raw', arrayBuffer, {
           headers: { 'x-default-name': encodeURIComponent(defaultName) },
         });
-      } catch {
-        // Fallback to raw Vec<u8> command if older backend binary is running
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        const isUnsupportedRawCmd = /unknown command|not found|expected raw binary|not allowed/i.test(errMsg);
+        if (!isUnsupportedRawCmd) {
+          throw err;
+        }
+        // Fallback to raw Vec<u8> command only if an older backend binary lacks save_share_image_raw
         return invokeTauri<string | null>('save_share_image', {
           bytes: Array.from(new Uint8Array(arrayBuffer)),
           defaultName,

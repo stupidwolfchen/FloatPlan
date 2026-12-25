@@ -1327,9 +1327,10 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
         <div>
           <div
             className="mt-2 ml-2 pl-2.5 space-y-1.5"
-            style={{ borderLeft: '1.5px solid var(--fp-border-strong)' }}
+            style={{ borderLeft: '1px solid var(--fp-border)' }}
           >
-            {/* Lightweight Quick-Action Chips & Optional Note */}
+            {/* Lightweight Quick-Action Chips & Optional Note (hidden while inline editor is open to avoid duplicate controls) */}
+            {!isEditing && (
             <div className="flex items-center justify-between gap-1 flex-wrap px-1 pt-0.5">
               <div className="flex items-center gap-1 flex-wrap">
                 <button
@@ -1382,6 +1383,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                 </button>
               </div>
             </div>
+            )}
             {task.notes && task.notes.trim() && (
               <div
                 className="mx-1 rounded-lg px-2 py-1 text-[11px] leading-relaxed break-words"
@@ -1491,9 +1493,8 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                       style={
                         sub.completed
                           ? {
-                              background: 'linear-gradient(135deg, var(--fp-emerald), #34D399)',
+                              backgroundColor: 'var(--fp-emerald)',
                               borderColor: 'var(--fp-emerald)',
-                              boxShadow: '0 2px 6px rgba(16, 185, 129, 0.28)',
                             }
                           : {
                               backgroundColor: 'var(--fp-card)',
@@ -1665,6 +1666,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                 </button>
               </div>
             )}
+            {!isEditing && (
             <div className="flex items-center gap-1.5 px-1.5 pt-0.5">
               <Plus className="w-3 h-3 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
               <input
@@ -1703,6 +1705,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                 </button>
               )}
             </div>
+            )}
           </div>
         </div>
       </div>

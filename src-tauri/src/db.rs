@@ -868,7 +868,6 @@ impl Database {
     }
 
     pub fn list_tasks_filtered(&self, filter: &TaskFilter) -> Result<Vec<Task>, String> {
-        let all_subtasks = self.load_subtasks_map()?;
         let sql = if filter.include_deleted {
             format!(
                 "SELECT {TASK_SELECT_COLS} FROM tasks ORDER BY manual_order ASC, created_at ASC"
@@ -881,7 +880,7 @@ impl Database {
 
         let mut stmt = self
             .conn
-            .prepare(&sql)
+            .prepare_cached(&sql)
             .map_err(|e| format!("prepare list tasks: {e}"))?;
 
         let rows = stmt
@@ -912,7 +911,7 @@ impl Database {
 
         let mut tasks = Vec::new();
         for row in rows {
-            let mut task = row.map_err(|e| format!("read task row: {e}"))?;
+            let task = row.map_err(|e| format!("read task row: {e}"))?;
             if let Some(d) = date_filter {
                 if task.scheduled_date != d {
                     continue;
@@ -933,10 +932,30 @@ impl Database {
                     continue;
                 }
             }
-            if let Some(subs) = all_subtasks.get(&task.id) {
-                task.subtasks = subs.clone();
-            }
             tasks.push(task);
+        }
+
+        // Route B T1.1: Targeted subtask loading strictly for matched task IDs
+        if !tasks.is_empty() {
+            let task_ids: Vec<&str> = tasks.iter().map(|t| t.id.as_str()).collect();
+            let mut targeted_subtasks =
+                floatplan_core::storage::load_subtasks_for_task_ids(&self.conn, &task_ids)
+                    .map_err(|e| format!("load filtered subtasks: {e}"))?;
+            for task in tasks.iter_mut() {
+                if let Some(subs) = targeted_subtasks.remove(&task.id) {
+                    task.subtasks = subs
+                        .into_iter()
+                        .map(|s| Subtask {
+                            id: s.id,
+                            task_id: s.task_id,
+                            title: s.title,
+                            completed: s.completed,
+                            sort_order: s.sort_order,
+                            created_at: s.created_at,
+                        })
+                        .collect();
+                }
+            }
         }
 
         Ok(tasks)

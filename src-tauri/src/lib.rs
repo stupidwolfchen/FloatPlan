@@ -36,22 +36,40 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use window::{
-    apply_hud_mode_window, apply_macos_fullscreen_overlay_mode, apply_window_mode, finish_capsule_drag_window,
+    apply_hud_mode_window, apply_macos_fullscreen_overlay_mode, apply_macos_normal_panel_mode,
+    apply_window_mode, bring_main_panel_to_front, finish_capsule_drag_window,
     get_capsule_preview_data, get_reminder_popup_data, hide_capsule_preview_window,
-    hide_quick_capture_window, hide_reminder_popup_window, reposition_reminder_popup_if_visible,
-    reset_panel_size_window, save_current_window_geometry, save_reminder_popup_position_window,
+    hide_quick_capture_window, hide_reminder_popup_window, is_main_window_frontmost,
+    reposition_reminder_popup_if_visible, reset_panel_size_window, resolve_primary_recall_action,
+    save_current_window_geometry, save_reminder_popup_position_window,
     set_capsule_collapsed_window, set_capsule_layout_window, set_panel_headroom_window,
-    set_quick_capture_expanded_window, set_quick_capture_height_window, show_capsule_preview_window, show_reminder_popup_window,
-    toggle_quick_capture_window, CapsuleCollapsedState, CapsuleLayoutState, CapsulePreviewPayload, PanelHeadroomState,
-    CapsulePreviewState, PassiveEdgePeekState, ReminderPopupActionEvent,
-    ReminderPopupPayload,
-    ReminderPopupState,
+    set_quick_capture_expanded_window, set_quick_capture_height_window,
+    show_capsule_preview_window, show_reminder_popup_window, toggle_quick_capture_window,
+    CapsuleCollapsedState, CapsuleLayoutState, CapsulePreviewPayload, CapsulePreviewState,
+    PanelHeadroomState, PassiveEdgePeekState, PrimaryRecallAction, ReminderPopupActionEvent,
+    ReminderPopupPayload, ReminderPopupState,
 };
 
 pub struct DbState(pub Arc<Mutex<Database>>);
 pub struct PresentationDndState(pub Mutex<bool>);
 pub struct ScreenMonitorStopState(pub Arc<AtomicBool>);
-pub struct HotStateRev(pub std::sync::atomic::AtomicU64);
+pub struct HotStateRev {
+    pub rev: std::sync::atomic::AtomicU64,
+    pub last_logical_today: Mutex<String>,
+}
+
+impl HotStateRev {
+    pub fn new(initial: u64) -> Self {
+        Self {
+            rev: std::sync::atomic::AtomicU64::new(initial),
+            last_logical_today: Mutex::new(String::new()),
+        }
+    }
+
+    pub fn bump(&self) {
+        self.rev.fetch_add(1, Ordering::AcqRel);
+    }
+}
 pub struct WebViewLifecycleStateStore(pub Mutex<floatplan_core::capsule::WebViewLifecycleManager>);
 pub struct CapsuleHostState(pub Mutex<Box<dyn capsule_host::CapsuleHost>>);
 pub struct CapsuleEngineStatusState(pub capsule_host::CapsuleEngineStatus);
@@ -89,9 +107,15 @@ pub struct ShortcutStateStore(pub Mutex<ActiveShortcuts>);
 
 fn emit_tasks_updated(app: &AppHandle) {
     if let Some(rev) = app.try_state::<HotStateRev>() {
-        rev.0.fetch_add(1, Ordering::AcqRel);
+        rev.bump();
     }
     let _ = app.emit("tasks-updated", ());
+}
+
+fn bump_hot_state_rev(app: &AppHandle) {
+    if let Some(rev) = app.try_state::<HotStateRev>() {
+        rev.bump();
+    }
 }
 
 #[tauri::command]
@@ -118,14 +142,22 @@ fn get_panel_bootstrap(
     logical_today: String,
     since_rev: Option<u64>,
 ) -> Result<PanelBootstrapPayload, String> {
-    let current_rev = rev_state.0.load(Ordering::Acquire);
-    if since_rev == Some(current_rev) {
+    let current_rev = rev_state.rev.load(Ordering::Acquire);
+    let same_logical_day = rev_state
+        .last_logical_today
+        .lock()
+        .map(|day| *day == logical_today)
+        .unwrap_or(false);
+    if since_rev == Some(current_rev) && same_logical_day {
         return Ok(PanelBootstrapPayload::Unchanged {
             state_rev: current_rev,
         });
     }
     let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     let snapshot = db.get_snapshot(&logical_today)?;
+    if let Ok(mut day) = rev_state.last_logical_today.lock() {
+        *day = logical_today;
+    }
     Ok(PanelBootstrapPayload::Full {
         state_rev: current_rev,
         snapshot,
@@ -252,9 +284,20 @@ async fn jump_to_source_window(
     let (meta, was_attention) = {
         let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
         let task = db.get_task_by_id(&id)?;
+        let external_source_app = task
+            .source_app
+            .filter(|s| !s.trim().eq_ignore_ascii_case("onboarding"));
+        if external_source_app.is_none()
+            && task.source_bundle_id.is_none()
+            && task.source_window_title.is_none()
+            && task.source_pid.is_none()
+            && task.source_cwd.is_none()
+        {
+            return Err("该任务未关联外部来源应用窗口".to_string());
+        }
         (
             source_window::SourceWindowMeta {
-                source_app: task.source_app,
+                source_app: external_source_app,
                 source_bundle_id: task.source_bundle_id,
                 source_window_title: task.source_window_title,
                 source_pid: task.source_pid,
@@ -433,7 +476,12 @@ fn save_settings(
         let _ = autolaunch.disable();
     }
     if let Some(main_win) = app.get_webview_window("main") {
-        apply_macos_fullscreen_overlay_mode(&main_win, saved.capsule_show_over_fullscreen, saved.window_mode == "capsule");
+        if saved.window_mode == "capsule" {
+            let _ = main_win.set_always_on_top(true);
+            apply_macos_fullscreen_overlay_mode(&main_win, saved.capsule_show_over_fullscreen, true);
+        } else {
+            apply_macos_normal_panel_mode(&main_win);
+        }
     }
     reposition_reminder_popup_if_visible(&app, &saved);
     sync_tray_menu_state(
@@ -443,6 +491,7 @@ fn save_settings(
         Some(&saved.shortcut_quick_capture),
         Some(&saved.shortcut_toggle_mode),
     );
+    bump_hot_state_rev(&app);
     let _ = app.emit("settings-updated", &saved);
     Ok(saved)
 }
@@ -524,12 +573,28 @@ async fn read_clipboard_text() -> Result<String, String> {
         #[cfg(target_os = "macos")]
         {
             let output = std::process::Command::new("pbpaste")
+                .args(["-Prefer", "txt"])
+                .env("LANG", "en_US.UTF-8")
+                .env("LC_CTYPE", "UTF-8")
                 .output()
                 .map_err(|e| format!("pbpaste failed: {e}"))?;
             if !output.status.success() {
                 return Ok(String::new());
             }
-            return Ok(String::from_utf8_lossy(&output.stdout).to_string());
+            // Reject non-UTF8 / binary clipboard payloads so Quick Capture never shows mojibake
+            return match String::from_utf8(output.stdout) {
+                Ok(text) => {
+                    let has_ctrl_garbage = text
+                        .chars()
+                        .any(|c| c == '\u{FFFD}' || (c.is_control() && !matches!(c, '\n' | '\r' | '\t')));
+                    if has_ctrl_garbage {
+                        Ok(String::new())
+                    } else {
+                        Ok(text)
+                    }
+                }
+                Err(_) => Ok(String::new()),
+            };
         }
         #[cfg(target_os = "windows")]
         {
@@ -737,6 +802,7 @@ fn update_shortcuts(
         Some(&saved.shortcut_quick_capture),
         Some(&saved.shortcut_toggle_mode),
     );
+    bump_hot_state_rev(&app);
     let _ = app.emit("settings-updated", &saved);
     Ok(saved)
 }
@@ -1267,52 +1333,51 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                     .try_state::<PresentationDndState>()
                     .and_then(|s| s.0.lock().ok().map(|v| *v))
                     .unwrap_or(false);
-                let visible = app
-                    .get_webview_window("main")
+                let main_win = app.get_webview_window("main");
+                let visible = main_win
+                    .as_ref()
                     .and_then(|w| w.is_visible().ok())
                     .unwrap_or(false);
+                let frontmost = main_win
+                    .as_ref()
+                    .map(|w| is_main_window_frontmost(w, true))
+                    .unwrap_or(false);
+                let current_mode = app
+                    .try_state::<DbState>()
+                    .and_then(|s| s.0.lock().ok().and_then(|db| db.get_settings().ok()))
+                    .map(|s| s.window_mode)
+                    .unwrap_or_else(|| "panel".to_string());
 
-                if was_dnd || !visible {
-                    if was_dnd {
-                        if let Some(dnd_state) = app.try_state::<PresentationDndState>() {
-                            if let Ok(mut guard) = dnd_state.0.lock() {
-                                *guard = false;
+                match resolve_primary_recall_action(&current_mode, was_dnd, visible, frontmost) {
+                    PrimaryRecallAction::SwitchToPanel => {
+                        if was_dnd {
+                            if let Some(dnd_state) = app.try_state::<PresentationDndState>() {
+                                if let Ok(mut guard) = dnd_state.0.lock() {
+                                    *guard = false;
+                                }
+                            }
+                            let _ = app.emit("presentation-dnd-changed", false);
+                        }
+                        if let Some(db_state) = app.try_state::<DbState>() {
+                            if let Ok(db) = db_state.0.lock() {
+                                let _ = apply_window_mode(app, &db, "panel");
                             }
                         }
-                        let _ = app.emit("presentation-dnd-changed", false);
+                        sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
                     }
-                    if let Some(db_state) = app.try_state::<DbState>() {
-                        if let Ok(db) = db_state.0.lock() {
-                            let _ = apply_window_mode(app, &db, "panel");
+                    PrimaryRecallAction::BringPanelToFront => {
+                        if let Some(win) = main_win {
+                            bring_main_panel_to_front(&win);
                         }
+                        sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
                     }
-                    if let Some(win) = app.get_webview_window("main") {
-                        let _ = win.show();
-                        let _ = win.set_focus();
-                    }
-                    sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
-                } else {
-                    let next_mode = if let Some(db_state) = app.try_state::<DbState>() {
-                        if let Ok(db) = db_state.0.lock() {
-                            if let Ok(settings) = db.get_settings() {
-                                let next = if settings.window_mode == "capsule" {
-                                    "panel"
-                                } else {
-                                    "capsule"
-                                };
-                                let _ = apply_window_mode(app, &db, next);
-                                Some(next)
-                            } else {
-                                None
+                    PrimaryRecallAction::CollapseToCapsule => {
+                        if let Some(db_state) = app.try_state::<DbState>() {
+                            if let Ok(db) = db_state.0.lock() {
+                                let _ = apply_window_mode(app, &db, "capsule");
                             }
-                        } else {
-                            None
                         }
-                    } else {
-                        None
-                    };
-                    if let Some(next) = next_mode {
-                        sync_tray_menu_state(app, Some(next), Some(false), None, None);
+                        sync_tray_menu_state(app, Some("capsule"), Some(false), None, None);
                     }
                 }
             }
@@ -1341,8 +1406,16 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                         let _ = win.hide();
                     }
                 } else if let Some(win) = app.get_webview_window("main") {
-                    let _ = win.show();
-                    let _ = win.set_focus();
+                    let is_capsule = app
+                        .try_state::<DbState>()
+                        .and_then(|s| s.0.lock().ok().and_then(|db| db.get_settings().ok()))
+                        .map(|s| s.window_mode == "capsule")
+                        .unwrap_or(false);
+                    if is_capsule {
+                        let _ = win.show();
+                    } else {
+                        bring_main_panel_to_front(&win);
+                    }
                 }
                 let _ = app.emit("presentation-dnd-changed", next_enabled);
                 sync_tray_menu_state(app, None, Some(next_enabled), None, None);
@@ -1401,8 +1474,7 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                                 }
                             }
                         }
-                        let _ = win.show();
-                        let _ = win.set_focus();
+                        bring_main_panel_to_front(&win);
                         sync_tray_menu_state(app, None, Some(false), None, None);
                     }
                 }
@@ -1520,27 +1592,44 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
                         }
                         let _ = app.emit("presentation-dnd-changed", false);
                     }
-                    let next_mode = if let Some(db_state) = app.try_state::<DbState>() {
-                        if let Ok(db) = db_state.0.lock() {
-                            if let Ok(s) = db.get_settings() {
-                                let next = if was_dnd || s.window_mode == "capsule" {
-                                    "panel"
-                                } else {
-                                    "capsule"
-                                };
-                                let _ = apply_window_mode(app, &db, next);
-                                Some(next)
-                            } else {
-                                None
+                    let main_win = app.get_webview_window("main");
+                    let visible = main_win
+                        .as_ref()
+                        .and_then(|w| w.is_visible().ok())
+                        .unwrap_or(false);
+                    let frontmost = main_win
+                        .as_ref()
+                        .map(|w| is_main_window_frontmost(w, false))
+                        .unwrap_or(false);
+                    let current_mode = app
+                        .try_state::<DbState>()
+                        .and_then(|s| s.0.lock().ok().and_then(|db| db.get_settings().ok()))
+                        .map(|s| s.window_mode)
+                        .unwrap_or_else(|| "panel".to_string());
+
+                    match resolve_primary_recall_action(&current_mode, was_dnd, visible, frontmost) {
+                        PrimaryRecallAction::SwitchToPanel => {
+                            if let Some(db_state) = app.try_state::<DbState>() {
+                                if let Ok(db) = db_state.0.lock() {
+                                    let _ = apply_window_mode(app, &db, "panel");
+                                }
                             }
-                        } else {
-                            None
+                            sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
                         }
-                    } else {
-                        None
-                    };
-                    if let Some(next) = next_mode {
-                        sync_tray_menu_state(app, Some(next), Some(false), None, None);
+                        PrimaryRecallAction::BringPanelToFront => {
+                            if let Some(win) = main_win {
+                                bring_main_panel_to_front(&win);
+                            }
+                            sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
+                        }
+                        PrimaryRecallAction::CollapseToCapsule => {
+                            if let Some(db_state) = app.try_state::<DbState>() {
+                                if let Ok(db) = db_state.0.lock() {
+                                    let _ = apply_window_mode(app, &db, "capsule");
+                                }
+                            }
+                            sync_tray_menu_state(app, Some("capsule"), Some(false), None, None);
+                        }
                     }
                 }
             })
@@ -1644,7 +1733,7 @@ pub fn run() {
 
             let screen_stop = Arc::new(AtomicBool::new(false));
             app.manage(ScreenMonitorStopState(Arc::clone(&screen_stop)));
-            app.manage(HotStateRev(std::sync::atomic::AtomicU64::new(1)));
+            app.manage(HotStateRev::new(1));
             app.manage(WebViewLifecycleStateStore(Mutex::new(
                 floatplan_core::capsule::WebViewLifecycleManager::new(
                     floatplan_core::capsule::WebViewLifecycleManager::DEFAULT_IDLE_TTL_SECS,

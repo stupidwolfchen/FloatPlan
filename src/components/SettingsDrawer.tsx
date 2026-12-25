@@ -1143,7 +1143,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         className="relative flex items-center justify-center rounded-xl border border-[var(--fp-border)] px-2 overflow-visible"
                         style={{
                           paddingTop: previewPetActive
-                            ? `${Math.max(20, Math.round(previewPetSizePx * 0.72))}px`
+                            ? `${Math.max(32, Math.round(previewPetSizePx * 0.92))}px`
                             : '14px',
                           paddingBottom: '14px',
                           backgroundImage:
@@ -1154,17 +1154,17 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       >
                         {previewStageMode === 'dnd' ? (
                           <div
-                            className="h-[18px] rounded-full glass-capsule fp-dnd-barrier-bar flex items-center justify-between gap-2 px-2.5 transition-[width] duration-200"
+                            className="h-[18px] rounded-full glass-capsule fp-dnd-barrier-bar flex items-center justify-between gap-2 px-2.5 transition-[width] duration-200 ease-surface-enter"
                             style={{
                               width: `min(100%, ${previewDims.w}px)`,
-                              borderColor: 'var(--fp-amber-border, rgba(217,119,6,0.68))',
-                              backgroundColor: 'rgba(245, 158, 11, 0.20)',
+                              borderColor: 'var(--status-warning)',
+                              backgroundColor: 'var(--status-warning-bg)',
                             }}
                           >
                             <div className="flex items-center gap-1.5 min-w-0">
                               <span
                                 className="w-2 h-2 rounded-full shrink-0"
-                                style={{ backgroundColor: '#d97706' }}
+                                style={{ backgroundColor: 'var(--status-warning)' }}
                                 aria-hidden="true"
                               />
                               <span className="text-[9.5px] font-medium text-[var(--fp-text-2)] truncate leading-none">
@@ -1173,7 +1173,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
                               <span
-                                className="w-1.5 h-1.5 rounded-full bg-[#d97706] animate-pulse"
+                                className="w-1.5 h-1.5 rounded-full animate-pulse"
+                                style={{ backgroundColor: 'var(--status-warning)' }}
                                 aria-hidden="true"
                               />
                               <span className="text-[9px] text-[var(--fp-text-3)]">
@@ -2866,52 +2867,28 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       {backupStatus.dbOk ? s.dbOk : s.dbErr}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {embedded && onOpenQuickGuide && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    {onOpenQuickGuide && (
                       <button
                         type="button"
-                        onClick={onOpenQuickGuide}
-                        className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-85"
-                        style={{
-                          backgroundColor: 'var(--fp-accent-soft)',
-                          color: 'var(--fp-accent)',
+                        onClick={() => {
+                          onClose?.();
+                          onOpenQuickGuide();
                         }}
+                        className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-[var(--fp-accent)] hover:bg-[var(--fp-accent-soft)] transition-colors"
                       >
                         {isZh ? '速查卡' : 'Guide'}
                       </button>
                     )}
                     <span
                       data-testid="settings-build-info"
-                      className="font-mono font-medium rounded-md px-1.5 py-0.5 shrink-0"
-                      style={{
-                        backgroundColor: 'var(--fp-accent-soft)',
-                        color: 'var(--fp-accent)',
-                      }}
+                      className="font-mono text-[10.5px] text-[var(--fp-text-3)] shrink-0"
                       title={isZh ? '当前构建版本与 commit 短哈希（与 Web 演示页对齐）' : 'Build version & short commit hash'}
                     >
                       {BUILD_INFO.label}
                     </span>
                   </div>
                 </section>
-
-                <div className="flex items-center justify-between px-1.5 pt-1 text-[11px] text-[var(--fp-text-3)]">
-                  <span data-testid="settings-build-info" className="font-mono">
-                    {BUILD_INFO.label}
-                  </span>
-                  {onOpenQuickGuide && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose?.();
-                        onOpenQuickGuide();
-                      }}
-                      className="text-[11px] font-medium hover:underline"
-                      style={{ color: 'var(--fp-accent)' }}
-                    >
-                      {isZh ? '使用引导' : 'Quick Guide'}
-                    </button>
-                  )}
-                </div>
               </>
             )}
         </>

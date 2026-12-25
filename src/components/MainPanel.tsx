@@ -1077,18 +1077,20 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     !presentationDnd &&
     !reduceMotion &&
     (petActivity === 'lively' || petActivity === 'roam');
+  // Reserve full headroom for pet body + ears/sprouts + hop motion so the pet never clips at y=0,
+  // even when monitor work-area height clamps OS window expansion below requested headroom.
+  const requiredPanelHeadroomPx = panelEdgePatrolActive ? panelPetSizePx + 14 : 0;
   const [panelHeadroomPx, setPanelHeadroomPx] = useState<number>(0);
 
   // Expand transparent Tauri window top headroom upward so the pet roams outside
-  // the panel top border with 0px height lost inside the main panel card.
+  // the panel top border with 0px height lost inside the main panel card whenever space allows.
   useEffect(() => {
     if (!isTauriEnv()) {
       setPanelHeadroomPx(0);
       return;
     }
     let cancelled = false;
-    const requested = panelEdgePatrolActive ? panelPetSizePx + 6 : 0;
-    void api.setPanelHeadroom(requested).then((applied) => {
+    void api.setPanelHeadroom(requiredPanelHeadroomPx).then((applied) => {
       if (!cancelled) {
         setPanelHeadroomPx(applied);
       }
@@ -1096,7 +1098,13 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [panelEdgePatrolActive, panelPetSizePx]);
+  }, [requiredPanelHeadroomPx]);
+
+  const effectivePanelPaddingTop = panelEdgePatrolActive
+    ? Math.max(panelHeadroomPx, requiredPanelHeadroomPx)
+    : panelHeadroomPx > 0
+      ? panelHeadroomPx
+      : undefined;
 
   return (
     <div
@@ -1104,7 +1112,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         isTauriEnv() ? 'px-2 pb-2 pt-1' : 'p-1'
       }`}
       style={{
-        paddingTop: isTauriEnv() && panelHeadroomPx > 0 ? `${panelHeadroomPx}px` : undefined,
+        paddingTop: effectivePanelPaddingTop ? `${effectivePanelPaddingTop}px` : undefined,
       }}
     >
       <div className="relative flex-1 min-h-0 w-full overflow-visible">
@@ -1283,18 +1291,20 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               }}
               className="relative fp-btn-icon"
               style={{
-                color: isDarkTheme ? 'var(--fp-amber)' : 'var(--fp-accent)',
+                color: 'var(--fp-text-2)',
               }}
-              title={isZh ? '切换主题' : 'Toggle theme'}
+              title={
+                appearanceMode === 'system'
+                  ? isZh
+                    ? '切换深浅色（当前跟随系统，右键重置）'
+                    : 'Toggle theme (Following system)'
+                  : isZh
+                    ? '切换深浅色（右键恢复跟随系统）'
+                    : 'Toggle theme (Right-click for system)'
+              }
               aria-label={isZh ? '快速切换亮暗色' : 'Toggle light/dark theme'}
             >
               {isDarkTheme ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-              {appearanceMode === 'system' && (
-                <span
-                  className="absolute right-1 bottom-1 w-1.5 h-1.5 rounded-full"
-                  style={{ backgroundColor: 'var(--fp-emerald)' }}
-                />
-              )}
             </button>
             <button
               type="button"

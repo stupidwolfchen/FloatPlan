@@ -21,6 +21,7 @@ import {
   buildUniversalToolSnippets,
   configureLocalAiToolMcp,
   detectLocalAiTools,
+  invalidateLocalAiToolsCache,
   getAiToolColor,
   hashAiToolColor,
   loadAiToolProbePrefs,
@@ -75,9 +76,10 @@ export const McpToolsSettingsCard: React.FC<McpToolsSettingsCardProps> = ({
   useEffect(() => subscribeCustomAiTools(setCustomTools), []);
   useEffect(() => subscribeAiToolProbePrefs(setProbePrefs), []);
 
-  const runScan = async () => {
+  const runScan = async (forceRefresh = false) => {
     setScanning(true);
     try {
+      if (forceRefresh) invalidateLocalAiToolsCache();
       const list = await detectLocalAiTools();
       setTools(list);
     } catch {
@@ -272,10 +274,10 @@ export const McpToolsSettingsCard: React.FC<McpToolsSettingsCardProps> = ({
             type="button"
             onClick={() => {
               if (probePrefs.collapsed) updateProbePrefs({ collapsed: false });
-              void runScan();
+              void runScan(true);
             }}
             disabled={scanning}
-            className="fp-hit-target rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card)] px-2 py-0.5 text-[11px] text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] transition-colors"
+            className="fp-hit-target rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card)] px-2 py-0.5 text-[11px] text-[var(--fp-text-2)] hover:border-[var(--fp-border-strong)] hover:text-[var(--fp-accent)] transition-colors"
           >
             {scanning ? (isZh ? '扫描中…' : 'Scanning…') : isZh ? '扫描' : 'Scan'}
           </button>
@@ -307,14 +309,14 @@ export const McpToolsSettingsCard: React.FC<McpToolsSettingsCardProps> = ({
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
                   placeholder={isZh ? '工具名（如 Cline / Dify）' : 'Tool name (e.g. Cline)'}
-                  className="min-w-0 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[11px] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:outline-none focus:border-[var(--fp-accent)]"
+                  className="min-w-0 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[11px] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:outline-none focus:border-[var(--fp-accent)] transition-colors"
                 />
                 <input
                   type="text"
                   value={customSlugInput}
                   onChange={(e) => setCustomSlugInput(e.target.value)}
                   placeholder={isZh ? '标识 slug（可选）' : 'Tool slug (optional)'}
-                  className="min-w-0 rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 font-mono text-[11px] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:outline-none focus:border-[var(--fp-accent)]"
+                  className="min-w-0 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-1 font-mono text-[11px] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:outline-none focus:border-[var(--fp-accent)] transition-colors"
                 />
               </div>
 
@@ -327,7 +329,7 @@ export const McpToolsSettingsCard: React.FC<McpToolsSettingsCardProps> = ({
                     ? '配置文件路径（填写后支持一键写入，如 ~/.cline/mcp.json）'
                     : 'Config path (enables 1-click write, e.g. ~/.cline/mcp.json)'
                 }
-                className="w-full rounded-lg border border-[var(--fp-border-strong)] bg-[var(--fp-card-subtle)] px-2 py-1 font-mono text-[11px] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:outline-none focus:border-[var(--fp-accent)]"
+                className="w-full rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-1 font-mono text-[11px] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:outline-none focus:border-[var(--fp-accent)] transition-colors"
               />
 
               <div className="flex flex-wrap items-center justify-between gap-2">

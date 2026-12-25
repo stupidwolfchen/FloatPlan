@@ -7,7 +7,11 @@ vi.mock('@tauri-apps/api/core', () => ({
 }));
 
 import { api } from '../api';
-import { detectLocalAiTools, invalidateLocalAiToolsCache } from '../mcpTools';
+import {
+  configureLocalAiToolMcp,
+  detectLocalAiTools,
+  invalidateLocalAiToolsCache,
+} from '../mcpTools';
 
 describe('Route B frontend optimizations (T2.1 raw binary IPC & T3.2 AI tool cache)', () => {
   beforeEach(() => {
@@ -93,5 +97,45 @@ describe('Route B frontend optimizations (T2.1 raw binary IPC & T3.2 AI tool cac
     vi.advanceTimersByTime(61_000);
     await detectLocalAiTools();
     expect(invokeMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('invalidates detectLocalAiTools cache automatically after configureLocalAiToolMcp', async () => {
+    const beforeTools = [
+      {
+        id: 'cursor',
+        tool: 'cursor',
+        name: 'Cursor',
+        configPath: '~/.cursor/mcp.json',
+        integrationMode: 'MCP',
+        installed: true,
+        connected: false,
+      },
+    ];
+    const afterTools = [{ ...beforeTools[0], connected: true }];
+    invokeMock
+      .mockResolvedValueOnce(beforeTools)
+      .mockResolvedValueOnce({ ok: true, connected: true, configPath: '~/.cursor/mcp.json', message: 'Connected' })
+      .mockResolvedValueOnce(afterTools);
+
+    const first = await detectLocalAiTools();
+    expect(first[0].connected).toBe(false);
+
+    await configureLocalAiToolMcp({
+      tool: 'cursor',
+      configPath: '~/.cursor/mcp.json',
+      connect: true,
+    });
+
+    const refreshed = await detectLocalAiTools();
+    expect(refreshed[0].connected).toBe(true);
+    expect(invokeMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not reopen fallback save dialog on genuine write errors from save_share_image_raw', async () => {
+    invokeMock.mockRejectedValueOnce(new Error('write share image: Permission denied'));
+    const blob = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' });
+
+    await expect(api.saveShareImage(blob, 'report.png')).rejects.toThrow('Permission denied');
+    expect(invokeMock).toHaveBeenCalledTimes(1);
   });
 });

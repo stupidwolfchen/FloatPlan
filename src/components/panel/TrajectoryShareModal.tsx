@@ -79,11 +79,23 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
   );
 
   // Render live high-DPI poster preview using Blob ObjectURL (zero Base64 string allocation)
+  const previewObjectUrlRef = useRef<string | null>(null);
+  const previewSeqRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (previewObjectUrlRef.current) {
+        URL.revokeObjectURL(previewObjectUrlRef.current);
+        previewObjectUrlRef.current = null;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
-    let activeObjectUrl: string | null = null;
     const renderPreview = () => {
       if (cancelled) return;
+      const seq = ++previewSeqRef.current;
       const canvas = renderTrajectoryShareCard(data, {
         theme,
         hideTaskTitles,
@@ -94,23 +106,23 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
       });
       if (typeof canvas.toBlob === 'function' && typeof URL.createObjectURL === 'function') {
         canvas.toBlob((blob) => {
-          if (cancelled || !blob) return;
+          if (cancelled || !blob || seq !== previewSeqRef.current) return;
           const nextUrl = URL.createObjectURL(blob);
-          if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
-          activeObjectUrl = nextUrl;
+          const prevUrl = previewObjectUrlRef.current;
+          previewObjectUrlRef.current = nextUrl;
           setPreviewUrl(nextUrl);
+          if (prevUrl) URL.revokeObjectURL(prevUrl);
         }, 'image/png');
       } else {
         setPreviewUrl(canvas.toDataURL('image/png'));
       }
     };
     renderPreview();
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
+    if (typeof document !== 'undefined' && document.fonts?.ready && document.fonts.status !== 'loaded') {
       void document.fonts.ready.then(renderPreview);
     }
     return () => {
       cancelled = true;
-      if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
     };
   }, [data, theme, hideTaskTitles, layout, showBrandColophon]);
 
@@ -181,9 +193,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
         exiting ? 'fp-backdrop-exit' : 'fp-backdrop-enter'
       }`}
       style={{
-        backgroundColor: 'rgba(10, 18, 22, 0.48)',
-        backdropFilter: 'blur(6px)',
-        WebkitBackdropFilter: 'blur(6px)',
+        backgroundColor: 'rgba(10, 14, 16, 0.42)',
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -197,7 +207,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
         tabIndex={-1}
         className={`w-full ${layout === 'desktop' ? 'max-w-[440px]' : 'max-w-[392px]'} max-h-full rounded-2xl fp-bezel-surface flex flex-col overflow-hidden shadow-2xl focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-surface-enter'
-        } transition-[max-width] duration-200`}
+        } transition-[max-width] duration-200 ease-surface-enter`}
         style={{
           backgroundColor: 'var(--fp-panel-solid, var(--fp-card))',
           color: 'var(--fp-text)',

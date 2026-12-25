@@ -118,7 +118,20 @@ function sleep(ms: number): Promise<void> {
 
 async function waitForFrames(count = 3): Promise<void> {
   for (let i = 0; i < count; i += 1) {
-    await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      // Guard against macOS WKWebView throttling requestAnimationFrame when occluded
+      const fallbackTimer = window.setTimeout(done, 120);
+      window.requestAnimationFrame(() => {
+        window.clearTimeout(fallbackTimer);
+        done();
+      });
+    });
   }
 }
 

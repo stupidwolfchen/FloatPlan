@@ -2195,7 +2195,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                 className={`${sizeSpec.titleClass} font-medium truncate transition-colors group-hover/idletitle:text-[var(--fp-accent)]`}
                 style={{ color: 'var(--fp-text)' }}
               >
-                <span className="opacity-75 mr-1">{isZh ? '待开始 ·' : 'Next ·'}</span>
+                <span className="opacity-75 mr-1">{isZh ? '待开始 · ' : 'Next · '}</span>
                 {topPending?.title}
               </span>
             </>
@@ -2571,8 +2571,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
 
   const isRunning = primaryTask.focusStartedAt !== null;
   const fState: FocusState = primaryTask.focusState ?? 'focusing';
+  const primaryExternalSourceApp =
+    primaryTask.sourceApp && primaryTask.sourceApp !== 'onboarding' ? primaryTask.sourceApp : null;
   const hasSource = Boolean(
-    primaryTask.sourceApp ||
+    primaryExternalSourceApp ||
       primaryTask.sourceBundleId ||
       primaryTask.sourceWindowTitle ||
       primaryTask.sourcePid,
@@ -3764,8 +3766,10 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             .map((t) => {
               const running = t.focusStartedAt !== null;
               const slotState: FocusState = t.focusState ?? 'focusing';
+              const slotExternalSourceApp =
+                t.sourceApp && t.sourceApp !== 'onboarding' ? t.sourceApp : null;
               const slotHasSource = Boolean(
-                t.sourceApp || t.sourceBundleId || t.sourceWindowTitle || t.sourcePid,
+                slotExternalSourceApp || t.sourceBundleId || t.sourceWindowTitle || t.sourcePid,
               );
               const selected = t.id === primaryTask.id;
               return (
