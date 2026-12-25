@@ -41,8 +41,8 @@ interface VisualRegressionModule {
 }
 
 async function loadVisualModule(): Promise<VisualRegressionModule> {
-  const modPath = '../../../scripts/verify-visual-regression.mjs';
-  return (await import(/* @vite-ignore */ modPath)) as VisualRegressionModule;
+  const modUrl = new URL('../../../scripts/verify-visual-regression.mjs', import.meta.url).href;
+  return (await import(/* @vite-ignore */ modUrl)) as VisualRegressionModule;
 }
 
 function makeSolidRgba(width: number, height: number, r: number, g: number, b: number, a = 255): Uint8Array {

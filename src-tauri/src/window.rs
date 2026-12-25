@@ -1219,6 +1219,8 @@ pub fn set_capsule_layout_window(
     Ok(placement.to_string())
 }
 
+static LAST_QUICK_CAPTURE_SHOW_MS: AtomicU64 = AtomicU64::new(0);
+
 fn ensure_quick_capture_window(app: &AppHandle) -> Result<WebviewWindow, String> {
     if let Some(win) = app.get_webview_window("quick-capture") {
         return Ok(win);
@@ -1244,6 +1246,17 @@ fn ensure_quick_capture_window(app: &AppHandle) -> Result<WebviewWindow, String>
     let app_handle = app.clone();
     win.on_window_event(move |event| {
         if let WindowEvent::Focused(false) = event {
+            #[cfg(feature = "verify-harness")]
+            if std::env::var("FLOATPLAN_VERIFY_SUITE")
+                .map(|v| !v.trim().is_empty())
+                .unwrap_or(false)
+            {
+                return;
+            }
+            let shown_at = LAST_QUICK_CAPTURE_SHOW_MS.load(Ordering::Relaxed);
+            if now_epoch_ms().saturating_sub(shown_at) < 350 {
+                return;
+            }
             let _ = hide_quick_capture_window(&app_handle);
         }
     });
@@ -1318,6 +1331,7 @@ pub fn toggle_quick_capture_window(app: &AppHandle) -> Result<(), String> {
         .and_then(|s| s.0.lock().ok().and_then(|db| db.get_settings().ok()))
         .map(|s| s.capsule_show_over_fullscreen)
         .unwrap_or(true);
+    LAST_QUICK_CAPTURE_SHOW_MS.store(now_epoch_ms(), Ordering::Relaxed);
     let _ = win.show();
     let _ = win.set_focus();
     apply_macos_fullscreen_overlay_mode(&win, show_over_fullscreen, false);

@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Zero-dependency PNG Visual Regression Comparator for FloatPlan Real Desktop Verify.
  *

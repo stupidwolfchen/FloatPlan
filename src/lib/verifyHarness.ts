@@ -526,18 +526,20 @@ async function runPhase1(config: VerifyConfig): Promise<VerifyPhaseReport> {
     });
     await api.toggleQuickCapture();
     let qcGeom: VerifyWindowGeometry | null = null;
+    let qcLastDetail = 'not found';
     for (let attempt = 0; attempt < 25; attempt += 1) {
       await sleep(200);
       try {
         const g = await invokeTauri<VerifyWindowGeometry>('verify_get_window_geometry', {
           windowLabel: 'quick-capture',
         });
+        qcLastDetail = `visible=${g.visible} logical=${g.logicalWidth}x${g.logicalHeight}`;
         if (g.visible && g.logicalWidth >= 300) {
           qcGeom = g;
           break;
         }
-      } catch {
-        // window not yet created
+      } catch (err) {
+        qcLastDetail = String(err);
       }
     }
     assert(
@@ -545,7 +547,7 @@ async function runPhase1(config: VerifyConfig): Promise<VerifyPhaseReport> {
       Boolean(qcGeom && qcGeom.visible && qcGeom.logicalWidth >= 400 && qcGeom.logicalHeight >= 140),
       qcGeom
         ? `visible=${qcGeom.visible} logical=${qcGeom.logicalWidth}x${qcGeom.logicalHeight}`
-        : 'quick-capture window did not become visible',
+        : `quick-capture window did not become visible (${qcLastDetail})`,
     );
     if (qcGeom) {
       await invokeTauri<VerifyWindowGeometry>('verify_prepare_window', {
