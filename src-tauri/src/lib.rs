@@ -872,7 +872,25 @@ async fn save_share_image_raw(
         .headers()
         .get("x-default-name")
         .and_then(|v| v.to_str().ok())
-        .map(|s| s.to_string())
+        .map(|s| {
+            let mut out = Vec::with_capacity(s.len());
+            let bytes = s.as_bytes();
+            let mut i = 0;
+            while i < bytes.len() {
+                if bytes[i] == b'%' && i + 2 < bytes.len() {
+                    if let Ok(hex_str) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                        if let Ok(val) = u8::from_str_radix(hex_str, 16) {
+                            out.push(val);
+                            i += 3;
+                            continue;
+                        }
+                    }
+                }
+                out.push(bytes[i]);
+                i += 1;
+            }
+            String::from_utf8(out).unwrap_or_else(|_| s.to_string())
+        })
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "FloatPlan-share.png".to_string());
 

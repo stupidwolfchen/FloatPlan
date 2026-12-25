@@ -351,6 +351,13 @@ export async function configureLocalAiToolMcp(params: {
   });
 }
 
+const LOCAL_AI_TOOLS_CACHE_TTL_MS = 60_000;
+let localAiToolsCache: { at: number; tools: DetectedAiTool[] } | null = null;
+
+export function invalidateLocalAiToolsCache(): void {
+  localAiToolsCache = null;
+}
+
 export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
   if (!isTauriRuntime()) {
     const webConnected = readWebConnectedTools();
@@ -402,7 +409,13 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
       },
     ];
   }
-  return invoke<DetectedAiTool[]>('detect_local_ai_tools');
+  const now = Date.now();
+  if (localAiToolsCache && now - localAiToolsCache.at < LOCAL_AI_TOOLS_CACHE_TTL_MS) {
+    return localAiToolsCache.tools;
+  }
+  const tools = await invoke<DetectedAiTool[]>('detect_local_ai_tools');
+  localAiToolsCache = { at: now, tools };
+  return tools;
 }
 
 export interface AiToolProbePrefs {

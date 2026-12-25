@@ -1,0 +1,54 @@
+{
+  "branch": "feat/route-b-perf-refactor",
+  "base_commit": "547aec5",
+  "measured_at": "2026-12-24",
+  "environment": "Linux Debian 12 x86_64 (cargo 1.100.1, rustc 1.100.1, node v18.20.4)",
+  "dataset": {
+    "tasks": 10000,
+    "subtasks": 30000,
+    "daily_focus_logs_days": 365,
+    "recurring_tasks": 50
+  },
+  "verified_metrics": {
+    "kpi5_sqlite_snapshot_10k_p99_ms": {
+      "before": 48.225,
+      "after": 6.681,
+      "speedup": "7.2x",
+      "notes": "Eliminated full-table SCAN subtasks and USE TEMP B-TREE via idx_subtasks_task_order + targeted task_id batch loading + WAL/mmap/cache_size/prepare_cached"
+    },
+    "kpi5_hotstore_bootstrap_p99_ms": {
+      "target": "< 0.2",
+      "after": 0.0001,
+      "pass": true,
+      "notes": "Rust CQRS HotStore get_panel_bootstrap(since_rev) with monotonic state_rev"
+    },
+    "kpi7_uds_ipc_roundtrip_p99_ms": {
+      "target": "< 3.0",
+      "after": 0.1359,
+      "pass": true,
+      "notes": "4-byte BE length-prefixed UTF-8 JSON over 0600 UDS socket (50 roundtrips)"
+    },
+    "kpi7_offline_wal_summary_10k_p99_ms": {
+      "target": "< 3.0",
+      "after": 0.674,
+      "pass": true,
+      "notes": "Direct SQLite WAL covering-index aggregate fallback when desktop app is offline"
+    },
+    "t1_3_scheduler_property_test": {
+      "cases": 10000,
+      "drift_seconds": 0,
+      "pass": true
+    },
+    "frontend_tests_and_builds": {
+      "vitest": "23 files / 136 tests passed (includes shared/capsule-tokens.json parity contract)",
+      "tsc_and_vite_build": "passed",
+      "web_demo_sync_check": "passed"
+    }
+  },
+  "pending_macos_windows_hardware_verification": [
+    "KPI-1: Resident capsule RSS (< 12 MB macOS / < 15 MB Windows) via scripts/bench/collect_runtime_metrics.sh & .ps1",
+    "KPI-2: Idle CPU & wakeups (< 0.2/s) on macOS powermetrics / Windows ETW",
+    "KPI-3 & KPI-4: Cold TTFP (< 40 ms) & capsule<->panel switch (< 16 ms) on Release macOS/Windows bundles",
+    "KPI-6: 16:9 poster export wall-clock (< 60 ms) on macOS/Windows desktop binary"
+  ]
+}

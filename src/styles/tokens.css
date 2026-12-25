@@ -456,3 +456,10 @@ html {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Route B T3.2: Zero-Idle WebView — pause decorative animations when hidden/blurred */
+:root[data-window-idle="true"] *,
+:root[data-window-idle="true"] *::before,
+:root[data-window-idle="true"] *::after {
+  animation-play-state: paused !important;
+}

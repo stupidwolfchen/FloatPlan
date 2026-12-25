@@ -78,9 +78,10 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
     [data, captionStyle, hideTaskTitles],
   );
 
-  // Render live high-DPI poster preview whenever layout, theme, privacy, or data changes
+  // Render live high-DPI poster preview using Blob ObjectURL (zero Base64 string allocation)
   useEffect(() => {
     let cancelled = false;
+    let activeObjectUrl: string | null = null;
     const renderPreview = () => {
       if (cancelled) return;
       const canvas = renderTrajectoryShareCard(data, {
@@ -91,7 +92,17 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
         petVariant: petPosterMeta.petVariant,
         petName: petPosterMeta.petName,
       });
-      setPreviewUrl(canvas.toDataURL('image/png'));
+      if (typeof canvas.toBlob === 'function' && typeof URL.createObjectURL === 'function') {
+        canvas.toBlob((blob) => {
+          if (cancelled || !blob) return;
+          const nextUrl = URL.createObjectURL(blob);
+          if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
+          activeObjectUrl = nextUrl;
+          setPreviewUrl(nextUrl);
+        }, 'image/png');
+      } else {
+        setPreviewUrl(canvas.toDataURL('image/png'));
+      }
     };
     renderPreview();
     if (typeof document !== 'undefined' && document.fonts?.ready) {
@@ -99,6 +110,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
     }
     return () => {
       cancelled = true;
+      if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
     };
   }, [data, theme, hideTaskTitles, layout, showBrandColophon]);
 
