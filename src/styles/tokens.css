@@ -456,3 +456,30 @@ html {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Route B T3.2: Zero-Idle WebView — pause infinite decorative animations when hidden/blurred.
+   IMPORTANT: Never pause one-shot entrance/exit animations (e.g. .fp-surface-enter,
+   .fp-liquid-enter-capsule, .fp-capsule-popover-enter) because floating macOS NSPanel
+   windows mount and switch modes while unfocused and would freeze at opacity: 0. */
+:root[data-window-idle="true"] .fp-edge-glow,
+:root[data-window-idle="true"] .fp-attention-pulse,
+:root[data-window-idle="true"] .fp-ambient-shimmer::after,
+:root[data-window-idle="true"] .fp-idle-breathe,
+:root[data-window-idle="true"] .fp-eq-1,
+:root[data-window-idle="true"] .fp-eq-2,
+:root[data-window-idle="true"] .fp-eq-3,
+:root[data-window-idle="true"] .fp-spin-slow,
+:root[data-window-idle="true"] .fp-emerald-ripple,
+:root[data-window-idle="true"] .fp-slot-pip-running,
+:root[data-window-idle="true"] .fp-ai-dot-breathe,
+:root[data-window-idle="true"] .fp-capsule-prism-active::after,
+:root[data-window-idle="true"] .fp-capsule-aurora::after,
+:root[data-window-idle="true"] .fp-mascot-float,
+:root[data-window-idle="true"] .fp-dewdrop-3d-jelly,
+:root[data-window-idle="true"] [class*="fp-pet-"],
+:root[data-window-idle="true"] .animate-pulse,
+:root[data-window-idle="true"] .animate-spin,
+:root[data-window-idle="true"] .animate-bounce,
+:root[data-window-idle="true"] .animate-ping {
+  animation-play-state: paused !important;
+}

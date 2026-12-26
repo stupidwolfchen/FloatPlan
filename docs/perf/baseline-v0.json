@@ -1,0 +1,42 @@
+{
+  "commit": "547aec5",
+  "dataset": {
+    "tasks": 10000,
+    "subtasks": 30000,
+    "daily_focus_logs_days": 365,
+    "recurring_tasks": 50
+  },
+  "sqlite_baseline_benchmarks": {
+    "get_snapshot_full_subtasks_load": {
+      "p50_ms": 44.161,
+      "p99_ms": 48.225,
+      "mean_ms": 42.964
+    },
+    "trajectory_30d_aggregate": {
+      "p50_ms": 0.478,
+      "p99_ms": 0.5,
+      "mean_ms": 0.477
+    },
+    "calendar_week_range": {
+      "p50_ms": 0.166,
+      "p99_ms": 0.189,
+      "mean_ms": 0.168
+    }
+  },
+  "explain_query_plan": {
+    "snapshot_tasks": [
+      "SEARCH tasks USING INDEX idx_tasks_scheduled_date (scheduled_date<?)",
+      "USE TEMP B-TREE FOR ORDER BY"
+    ],
+    "load_all_subtasks": [
+      "SCAN subtasks",
+      "USE TEMP B-TREE FOR ORDER BY"
+    ]
+  },
+  "frontend_tests": {
+    "files": 22,
+    "tests": 134,
+    "status": "passed"
+  },
+  "web_demo_sync_check": "passed"
+}

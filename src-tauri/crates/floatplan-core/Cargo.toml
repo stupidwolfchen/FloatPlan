@@ -1,0 +1,10 @@
+[package]
+name = "floatplan-core"
+version = "0.2.0"
+edition = "2021"
+description = "Pure-Rust Route B core engine for FloatPlan: SQLite WAL storage, CQRS HotStore, event-driven scheduler, UDS/WAL IPC, and Native Capsule / WebView lifecycle state machines."
+
+[dependencies]
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

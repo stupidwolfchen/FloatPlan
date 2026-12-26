@@ -810,8 +810,10 @@ export function shouldShowFocusState(
   if (showAll) return true;
   if (task.focusState && task.focusState !== 'focusing') return true;
   if (task.attentionMessage) return true;
+  const externalSourceApp =
+    task.sourceApp && task.sourceApp !== 'onboarding' ? task.sourceApp : null;
   return Boolean(
-    task.sourceApp ||
+    externalSourceApp ||
       task.sourceBundleId ||
       task.sourceWindowTitle ||
       task.sourcePid ||

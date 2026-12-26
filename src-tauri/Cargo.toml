@@ -1,3 +1,6 @@
+[workspace]
+members = [".", "crates/floatplan-core"]
+
 [package]
 name = "floatplan"
 version = "0.2.0"
@@ -9,10 +12,15 @@ edition = "2021"
 name = "floatplan_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+default = []
+verify-harness = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+floatplan-core = { path = "crates/floatplan-core" }
 tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"

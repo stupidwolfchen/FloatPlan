@@ -98,7 +98,7 @@ export function getOnboardingSeeds(locale: ResolvedLocale): OnboardingTaskSeed[]
       ],
     },
     {
-      title: '按 Alt + Space 或点右下角「+」输入「买咖啡 15:00 15m」试一试',
+      title: '按 Alt + Space 或在底部输入框输入「买咖啡 15:00 15m」试一试',
       priority: 'P2',
       estimatedMin: 15,
       recurrence: null,

@@ -343,12 +343,21 @@ export async function configureLocalAiToolMcp(params: {
         : '已断开模拟 MCP 连接',
     };
   }
-  return invoke<ConfigureMcpResult>('configure_local_ai_tool_mcp', {
+  const res = await invoke<ConfigureMcpResult>('configure_local_ai_tool_mcp', {
     tool: slug,
     configPath: params.configPath,
     connect: params.connect,
     apiPort: port,
   });
+  invalidateLocalAiToolsCache();
+  return res;
+}
+
+const LOCAL_AI_TOOLS_CACHE_TTL_MS = 60_000;
+let localAiToolsCache: { at: number; tools: DetectedAiTool[] } | null = null;
+
+export function invalidateLocalAiToolsCache(): void {
+  localAiToolsCache = null;
 }
 
 export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
@@ -402,7 +411,13 @@ export async function detectLocalAiTools(): Promise<DetectedAiTool[]> {
       },
     ];
   }
-  return invoke<DetectedAiTool[]>('detect_local_ai_tools');
+  const now = Date.now();
+  if (localAiToolsCache && now - localAiToolsCache.at < LOCAL_AI_TOOLS_CACHE_TTL_MS) {
+    return localAiToolsCache.tools;
+  }
+  const tools = await invoke<DetectedAiTool[]>('detect_local_ai_tools');
+  localAiToolsCache = { at: now, tools };
+  return tools;
 }
 
 export interface AiToolProbePrefs {

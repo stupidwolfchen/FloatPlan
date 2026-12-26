@@ -214,8 +214,10 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
           {orderedFocused.map((ft) => {
             const running = ft.focusStartedAt !== null;
             const fState: FocusState = ft.focusState ?? 'focusing';
+            const externalSourceApp =
+              ft.sourceApp && ft.sourceApp !== 'onboarding' ? ft.sourceApp : null;
             const hasSource = Boolean(
-              ft.sourceApp || ft.sourceBundleId || ft.sourceWindowTitle || ft.sourcePid,
+              externalSourceApp || ft.sourceBundleId || ft.sourceWindowTitle || ft.sourcePid,
             );
 
             // Show badge ONLY for AI collaborative states (waiting / needs_attention), never redundant "专注"
@@ -227,9 +229,9 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                 ? locale === 'en'
                   ? 'Review'
                   : '待确认'
-                : ft.sourceApp
+                : externalSourceApp
                   ? locale === 'en'
-                    ? `Waiting · ${ft.sourceApp}`
+                    ? `Waiting · ${externalSourceApp}`
                     : 'AI 处理中'
                   : locale === 'en'
                     ? 'Waiting'

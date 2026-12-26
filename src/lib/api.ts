@@ -1106,20 +1106,25 @@ const rawApi = {
 
   async saveShareImage(blob: Blob, defaultName: string): Promise<string | null> {
     if (isTauriEnv()) {
-      const bytesBase64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const result = typeof reader.result === 'string' ? reader.result : '';
-          const commaIdx = result.indexOf(',');
-          resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
-        };
-        reader.onerror = () => reject(reader.error ?? new Error('Failed to read image blob'));
-        reader.readAsDataURL(blob);
-      });
-      return invokeTauri<string | null>('save_share_image', {
-        bytesBase64,
-        defaultName,
-      });
+      // Route B T2.1: Zero-Base64 Tauri v2 Raw Binary IPC (ArrayBuffer -> InvokeBody::Raw)
+      const arrayBuffer = await blob.arrayBuffer();
+      try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        return await invoke<string | null>('save_share_image_raw', arrayBuffer, {
+          headers: { 'x-default-name': encodeURIComponent(defaultName) },
+        });
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        const isUnsupportedRawCmd = /unknown command|not found|expected raw binary|not allowed/i.test(errMsg);
+        if (!isUnsupportedRawCmd) {
+          throw err;
+        }
+        // Fallback to raw Vec<u8> command only if an older backend binary lacks save_share_image_raw
+        return invokeTauri<string | null>('save_share_image', {
+          bytes: Array.from(new Uint8Array(arrayBuffer)),
+          defaultName,
+        });
+      }
     }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

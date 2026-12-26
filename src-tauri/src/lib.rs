@@ -1,4 +1,5 @@
 mod ai_service;
+mod capsule_host;
 mod api_server;
 mod cli;
 mod commands;
@@ -8,6 +9,8 @@ mod mcp_server;
 mod platform;
 mod screen_state;
 mod source_window;
+#[cfg(feature = "verify-harness")]
+mod verify_harness;
 mod window;
 
 pub use cli::run_cli;
@@ -33,21 +36,57 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use window::{
-    apply_hud_mode_window, apply_macos_fullscreen_overlay_mode, apply_window_mode, finish_capsule_drag_window,
+    apply_hud_mode_window, apply_macos_fullscreen_overlay_mode, apply_macos_normal_panel_mode,
+    apply_window_mode, bring_main_panel_to_front, finish_capsule_drag_window,
     get_capsule_preview_data, get_reminder_popup_data, hide_capsule_preview_window,
-    hide_quick_capture_window, hide_reminder_popup_window, reposition_reminder_popup_if_visible,
-    reset_panel_size_window, save_current_window_geometry, save_reminder_popup_position_window,
+    hide_quick_capture_window, hide_reminder_popup_window, is_main_window_frontmost,
+    reposition_reminder_popup_if_visible, reset_panel_size_window, resolve_primary_recall_action,
+    save_current_window_geometry, save_reminder_popup_position_window,
     set_capsule_collapsed_window, set_capsule_layout_window, set_panel_headroom_window,
-    set_quick_capture_expanded_window, set_quick_capture_height_window, show_capsule_preview_window, show_reminder_popup_window,
-    toggle_quick_capture_window, CapsuleCollapsedState, CapsuleLayoutState, CapsulePreviewPayload, PanelHeadroomState,
-    CapsulePreviewState, PassiveEdgePeekState, ReminderPopupActionEvent,
-    ReminderPopupPayload,
-    ReminderPopupState,
+    set_quick_capture_expanded_window, set_quick_capture_height_window,
+    show_capsule_preview_window, show_reminder_popup_window, toggle_quick_capture_window,
+    CapsuleCollapsedState, CapsuleLayoutState, CapsulePreviewPayload, CapsulePreviewState,
+    PanelHeadroomState, PassiveEdgePeekState, PrimaryRecallAction, ReminderPopupActionEvent,
+    ReminderPopupPayload, ReminderPopupState,
 };
 
 pub struct DbState(pub Arc<Mutex<Database>>);
 pub struct PresentationDndState(pub Mutex<bool>);
 pub struct ScreenMonitorStopState(pub Arc<AtomicBool>);
+pub struct HotStateRev {
+    pub rev: std::sync::atomic::AtomicU64,
+    pub last_logical_today: Mutex<String>,
+}
+
+impl HotStateRev {
+    pub fn new(initial: u64) -> Self {
+        Self {
+            rev: std::sync::atomic::AtomicU64::new(initial),
+            last_logical_today: Mutex::new(String::new()),
+        }
+    }
+
+    pub fn bump(&self) {
+        self.rev.fetch_add(1, Ordering::AcqRel);
+    }
+}
+pub struct WebViewLifecycleStateStore(pub Mutex<floatplan_core::capsule::WebViewLifecycleManager>);
+pub struct CapsuleHostState(pub Mutex<Box<dyn capsule_host::CapsuleHost>>);
+pub struct CapsuleEngineStatusState(pub capsule_host::CapsuleEngineStatus);
+
+#[derive(serde::Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum PanelBootstrapPayload {
+    Unchanged {
+        #[serde(rename = "stateRev")]
+        state_rev: u64,
+    },
+    Full {
+        #[serde(rename = "stateRev")]
+        state_rev: u64,
+        snapshot: AppSnapshot,
+    },
+}
 
 pub struct TrayMenuHandles {
     pub primary_item: IconMenuItem<tauri::Wry>,
@@ -67,7 +106,16 @@ pub struct ActiveShortcuts {
 pub struct ShortcutStateStore(pub Mutex<ActiveShortcuts>);
 
 fn emit_tasks_updated(app: &AppHandle) {
+    if let Some(rev) = app.try_state::<HotStateRev>() {
+        rev.bump();
+    }
     let _ = app.emit("tasks-updated", ());
+}
+
+fn bump_hot_state_rev(app: &AppHandle) {
+    if let Some(rev) = app.try_state::<HotStateRev>() {
+        rev.bump();
+    }
 }
 
 #[tauri::command]
@@ -85,6 +133,52 @@ fn hud_set_mode(
 fn get_snapshot(state: State<DbState>, logical_today: String) -> Result<AppSnapshot, String> {
     let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     db.get_snapshot(&logical_today)
+}
+
+#[tauri::command]
+fn get_panel_bootstrap(
+    state: State<DbState>,
+    rev_state: State<HotStateRev>,
+    logical_today: String,
+    since_rev: Option<u64>,
+) -> Result<PanelBootstrapPayload, String> {
+    let current_rev = rev_state.rev.load(Ordering::Acquire);
+    let same_logical_day = rev_state
+        .last_logical_today
+        .lock()
+        .map(|day| *day == logical_today)
+        .unwrap_or(false);
+    if since_rev == Some(current_rev) && same_logical_day {
+        return Ok(PanelBootstrapPayload::Unchanged {
+            state_rev: current_rev,
+        });
+    }
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    let snapshot = db.get_snapshot(&logical_today)?;
+    if let Ok(mut day) = rev_state.last_logical_today.lock() {
+        *day = logical_today;
+    }
+    Ok(PanelBootstrapPayload::Full {
+        state_rev: current_rev,
+        snapshot,
+    })
+}
+
+#[tauri::command]
+fn webview_lifecycle_set_guards(
+    state: State<WebViewLifecycleStateStore>,
+    guards: floatplan_core::capsule::ActiveOperationGuards,
+) -> Result<(), String> {
+    let mut mgr = state.0.lock().map_err(|_| "lifecycle lock poisoned".to_string())?;
+    mgr.set_guards(guards);
+    Ok(())
+}
+
+#[tauri::command]
+fn get_capsule_engine_status(
+    state: State<CapsuleEngineStatusState>,
+) -> capsule_host::CapsuleEngineStatus {
+    state.0.clone()
 }
 
 #[tauri::command]
@@ -190,9 +284,20 @@ async fn jump_to_source_window(
     let (meta, was_attention) = {
         let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
         let task = db.get_task_by_id(&id)?;
+        let external_source_app = task
+            .source_app
+            .filter(|s| !s.trim().eq_ignore_ascii_case("onboarding"));
+        if external_source_app.is_none()
+            && task.source_bundle_id.is_none()
+            && task.source_window_title.is_none()
+            && task.source_pid.is_none()
+            && task.source_cwd.is_none()
+        {
+            return Err("该任务未关联外部来源应用窗口".to_string());
+        }
         (
             source_window::SourceWindowMeta {
-                source_app: task.source_app,
+                source_app: external_source_app,
                 source_bundle_id: task.source_bundle_id,
                 source_window_title: task.source_window_title,
                 source_pid: task.source_pid,
@@ -371,7 +476,12 @@ fn save_settings(
         let _ = autolaunch.disable();
     }
     if let Some(main_win) = app.get_webview_window("main") {
-        apply_macos_fullscreen_overlay_mode(&main_win, saved.capsule_show_over_fullscreen, saved.window_mode == "capsule");
+        if saved.window_mode == "capsule" {
+            let _ = main_win.set_always_on_top(true);
+            apply_macos_fullscreen_overlay_mode(&main_win, saved.capsule_show_over_fullscreen, true);
+        } else {
+            apply_macos_normal_panel_mode(&main_win);
+        }
     }
     reposition_reminder_popup_if_visible(&app, &saved);
     sync_tray_menu_state(
@@ -381,6 +491,7 @@ fn save_settings(
         Some(&saved.shortcut_quick_capture),
         Some(&saved.shortcut_toggle_mode),
     );
+    bump_hot_state_rev(&app);
     let _ = app.emit("settings-updated", &saved);
     Ok(saved)
 }
@@ -462,12 +573,28 @@ async fn read_clipboard_text() -> Result<String, String> {
         #[cfg(target_os = "macos")]
         {
             let output = std::process::Command::new("pbpaste")
+                .args(["-Prefer", "txt"])
+                .env("LANG", "en_US.UTF-8")
+                .env("LC_CTYPE", "UTF-8")
                 .output()
                 .map_err(|e| format!("pbpaste failed: {e}"))?;
             if !output.status.success() {
                 return Ok(String::new());
             }
-            return Ok(String::from_utf8_lossy(&output.stdout).to_string());
+            // Reject non-UTF8 / binary clipboard payloads so Quick Capture never shows mojibake
+            return match String::from_utf8(output.stdout) {
+                Ok(text) => {
+                    let has_ctrl_garbage = text
+                        .chars()
+                        .any(|c| c == '\u{FFFD}' || (c.is_control() && !matches!(c, '\n' | '\r' | '\t')));
+                    if has_ctrl_garbage {
+                        Ok(String::new())
+                    } else {
+                        Ok(text)
+                    }
+                }
+                Err(_) => Ok(String::new()),
+            };
         }
         #[cfg(target_os = "windows")]
         {
@@ -675,6 +802,7 @@ fn update_shortcuts(
         Some(&saved.shortcut_quick_capture),
         Some(&saved.shortcut_toggle_mode),
     );
+    bump_hot_state_rev(&app);
     let _ = app.emit("settings-updated", &saved);
     Ok(saved)
 }
@@ -792,6 +920,71 @@ async fn save_share_image(
     })
     .await
     .map_err(|e| format!("save share image task failed: {e}"))?
+}
+
+/// Route B T2.1: Zero-Base64 Tauri v2 Raw Binary poster save command.
+/// Accepts `ArrayBuffer` / `Uint8Array` directly via `tauri::ipc::Request` with
+/// `x-default-name` header — zero Base64 encoding or UTF-8 bloat on IPC.
+#[tauri::command]
+async fn save_share_image_raw(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<Option<String>, String> {
+    let raw_bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
+        tauri::ipc::InvokeBody::Json(_) => {
+            return Err("expected raw binary PNG payload".to_string());
+        }
+    };
+    let default_name = request
+        .headers()
+        .get("x-default-name")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| {
+            let mut out = Vec::with_capacity(s.len());
+            let bytes = s.as_bytes();
+            let mut i = 0;
+            while i < bytes.len() {
+                if bytes[i] == b'%' && i + 2 < bytes.len() {
+                    if let Ok(hex_str) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                        if let Ok(val) = u8::from_str_radix(hex_str, 16) {
+                            out.push(val);
+                            i += 3;
+                            continue;
+                        }
+                    }
+                }
+                out.push(bytes[i]);
+                i += 1;
+            }
+            String::from_utf8(out).unwrap_or_else(|_| s.to_string())
+        })
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "FloatPlan-share.png".to_string());
+
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dialog = app_clone
+            .dialog()
+            .file()
+            .add_filter("PNG Image", &["png"])
+            .set_file_name(&default_name);
+        if let Some(main_win) = app_clone.get_webview_window("main") {
+            if main_win.is_visible().unwrap_or(false) {
+                dialog = dialog.set_parent(&main_win);
+            }
+        }
+        let Some(path) = dialog.blocking_save_file() else {
+            return Ok(None);
+        };
+        let path_buf = path
+            .into_path()
+            .map_err(|e| format!("invalid image save path: {e}"))?;
+        fs::write(&path_buf, raw_bytes).map_err(|e| format!("write share image: {e}"))?;
+        Ok(Some(path_buf.to_string_lossy().to_string()))
+    })
+    .await
+    .map_err(|e| format!("save raw share image task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -1140,52 +1333,51 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                     .try_state::<PresentationDndState>()
                     .and_then(|s| s.0.lock().ok().map(|v| *v))
                     .unwrap_or(false);
-                let visible = app
-                    .get_webview_window("main")
+                let main_win = app.get_webview_window("main");
+                let visible = main_win
+                    .as_ref()
                     .and_then(|w| w.is_visible().ok())
                     .unwrap_or(false);
+                let frontmost = main_win
+                    .as_ref()
+                    .map(|w| is_main_window_frontmost(w, true))
+                    .unwrap_or(false);
+                let current_mode = app
+                    .try_state::<DbState>()
+                    .and_then(|s| s.0.lock().ok().and_then(|db| db.get_settings().ok()))
+                    .map(|s| s.window_mode)
+                    .unwrap_or_else(|| "panel".to_string());
 
-                if was_dnd || !visible {
-                    if was_dnd {
-                        if let Some(dnd_state) = app.try_state::<PresentationDndState>() {
-                            if let Ok(mut guard) = dnd_state.0.lock() {
-                                *guard = false;
+                match resolve_primary_recall_action(&current_mode, was_dnd, visible, frontmost) {
+                    PrimaryRecallAction::SwitchToPanel => {
+                        if was_dnd {
+                            if let Some(dnd_state) = app.try_state::<PresentationDndState>() {
+                                if let Ok(mut guard) = dnd_state.0.lock() {
+                                    *guard = false;
+                                }
+                            }
+                            let _ = app.emit("presentation-dnd-changed", false);
+                        }
+                        if let Some(db_state) = app.try_state::<DbState>() {
+                            if let Ok(db) = db_state.0.lock() {
+                                let _ = apply_window_mode(app, &db, "panel");
                             }
                         }
-                        let _ = app.emit("presentation-dnd-changed", false);
+                        sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
                     }
-                    if let Some(db_state) = app.try_state::<DbState>() {
-                        if let Ok(db) = db_state.0.lock() {
-                            let _ = apply_window_mode(app, &db, "panel");
+                    PrimaryRecallAction::BringPanelToFront => {
+                        if let Some(win) = main_win {
+                            bring_main_panel_to_front(&win);
                         }
+                        sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
                     }
-                    if let Some(win) = app.get_webview_window("main") {
-                        let _ = win.show();
-                        let _ = win.set_focus();
-                    }
-                    sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
-                } else {
-                    let next_mode = if let Some(db_state) = app.try_state::<DbState>() {
-                        if let Ok(db) = db_state.0.lock() {
-                            if let Ok(settings) = db.get_settings() {
-                                let next = if settings.window_mode == "capsule" {
-                                    "panel"
-                                } else {
-                                    "capsule"
-                                };
-                                let _ = apply_window_mode(app, &db, next);
-                                Some(next)
-                            } else {
-                                None
+                    PrimaryRecallAction::CollapseToCapsule => {
+                        if let Some(db_state) = app.try_state::<DbState>() {
+                            if let Ok(db) = db_state.0.lock() {
+                                let _ = apply_window_mode(app, &db, "capsule");
                             }
-                        } else {
-                            None
                         }
-                    } else {
-                        None
-                    };
-                    if let Some(next) = next_mode {
-                        sync_tray_menu_state(app, Some(next), Some(false), None, None);
+                        sync_tray_menu_state(app, Some("capsule"), Some(false), None, None);
                     }
                 }
             }
@@ -1214,8 +1406,16 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                         let _ = win.hide();
                     }
                 } else if let Some(win) = app.get_webview_window("main") {
-                    let _ = win.show();
-                    let _ = win.set_focus();
+                    let is_capsule = app
+                        .try_state::<DbState>()
+                        .and_then(|s| s.0.lock().ok().and_then(|db| db.get_settings().ok()))
+                        .map(|s| s.window_mode == "capsule")
+                        .unwrap_or(false);
+                    if is_capsule {
+                        let _ = win.show();
+                    } else {
+                        bring_main_panel_to_front(&win);
+                    }
                 }
                 let _ = app.emit("presentation-dnd-changed", next_enabled);
                 sync_tray_menu_state(app, None, Some(next_enabled), None, None);
@@ -1274,8 +1474,7 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                                 }
                             }
                         }
-                        let _ = win.show();
-                        let _ = win.set_focus();
+                        bring_main_panel_to_front(&win);
                         sync_tray_menu_state(app, None, Some(false), None, None);
                     }
                 }
@@ -1393,27 +1592,44 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
                         }
                         let _ = app.emit("presentation-dnd-changed", false);
                     }
-                    let next_mode = if let Some(db_state) = app.try_state::<DbState>() {
-                        if let Ok(db) = db_state.0.lock() {
-                            if let Ok(s) = db.get_settings() {
-                                let next = if was_dnd || s.window_mode == "capsule" {
-                                    "panel"
-                                } else {
-                                    "capsule"
-                                };
-                                let _ = apply_window_mode(app, &db, next);
-                                Some(next)
-                            } else {
-                                None
+                    let main_win = app.get_webview_window("main");
+                    let visible = main_win
+                        .as_ref()
+                        .and_then(|w| w.is_visible().ok())
+                        .unwrap_or(false);
+                    let frontmost = main_win
+                        .as_ref()
+                        .map(|w| is_main_window_frontmost(w, false))
+                        .unwrap_or(false);
+                    let current_mode = app
+                        .try_state::<DbState>()
+                        .and_then(|s| s.0.lock().ok().and_then(|db| db.get_settings().ok()))
+                        .map(|s| s.window_mode)
+                        .unwrap_or_else(|| "panel".to_string());
+
+                    match resolve_primary_recall_action(&current_mode, was_dnd, visible, frontmost) {
+                        PrimaryRecallAction::SwitchToPanel => {
+                            if let Some(db_state) = app.try_state::<DbState>() {
+                                if let Ok(db) = db_state.0.lock() {
+                                    let _ = apply_window_mode(app, &db, "panel");
+                                }
                             }
-                        } else {
-                            None
+                            sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
                         }
-                    } else {
-                        None
-                    };
-                    if let Some(next) = next_mode {
-                        sync_tray_menu_state(app, Some(next), Some(false), None, None);
+                        PrimaryRecallAction::BringPanelToFront => {
+                            if let Some(win) = main_win {
+                                bring_main_panel_to_front(&win);
+                            }
+                            sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
+                        }
+                        PrimaryRecallAction::CollapseToCapsule => {
+                            if let Some(db_state) = app.try_state::<DbState>() {
+                                if let Ok(db) = db_state.0.lock() {
+                                    let _ = apply_window_mode(app, &db, "capsule");
+                                }
+                            }
+                            sync_tray_menu_state(app, Some("capsule"), Some(false), None, None);
+                        }
                     }
                 }
             })
@@ -1437,7 +1653,7 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
 pub fn run() {
     platform::init_platform_env();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
@@ -1457,6 +1673,15 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
+            #[cfg(feature = "verify-harness")]
+            let app_data_dir = match verify_harness::resolve_verify_data_dir() {
+                Some(custom_dir) => custom_dir,
+                None => app
+                    .path()
+                    .app_data_dir()
+                    .map_err(|e| format!("app_data_dir: {e}"))?,
+            };
+            #[cfg(not(feature = "verify-harness"))]
             let app_data_dir = app
                 .path()
                 .app_data_dir()
@@ -1508,6 +1733,15 @@ pub fn run() {
 
             let screen_stop = Arc::new(AtomicBool::new(false));
             app.manage(ScreenMonitorStopState(Arc::clone(&screen_stop)));
+            app.manage(HotStateRev::new(1));
+            app.manage(WebViewLifecycleStateStore(Mutex::new(
+                floatplan_core::capsule::WebViewLifecycleManager::new(
+                    floatplan_core::capsule::WebViewLifecycleManager::DEFAULT_IDLE_TTL_SECS,
+                ),
+            )));
+            let (capsule_host_impl, capsule_engine_status) = capsule_host::create_capsule_host();
+            app.manage(CapsuleHostState(Mutex::new(capsule_host_impl)));
+            app.manage(CapsuleEngineStatusState(capsule_engine_status));
             screen_state::spawn_screen_state_monitor(
                 Arc::clone(&db_arc),
                 app.handle().clone(),
@@ -1570,64 +1804,91 @@ pub fn run() {
             }
 
             Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![
-            get_snapshot,
-            list_recent_tasks,
-            create_task,
-            update_task,
-            toggle_complete,
-            set_task_completed,
-            toggle_focus,
-            stop_focus,
-            set_focus_state,
-            jump_to_source_window,
-            soft_delete_task,
-            restore_task,
-            defer_task,
-            rollover_tasks,
-            reorder_tasks,
-            add_subtask,
-            toggle_subtask,
-            rename_subtask,
-            delete_subtask,
-            reorder_subtasks,
-            get_settings,
-            save_settings,
-            set_window_mode,
-            set_panel_headroom,
-            set_capsule_layout,
-            set_capsule_collapsed,
-            finish_capsule_drag,
-            read_clipboard_text,
-            open_external_url,
-            toggle_quick_capture,
-            hide_quick_capture,
-            set_quick_capture_expanded,
-            set_quick_capture_height,
-            show_reminder_popup,
-            get_reminder_popup,
-            hide_reminder_popup,
-            show_capsule_preview,
-            get_capsule_preview,
-            hide_capsule_preview,
-            save_reminder_popup_position,
-            handle_reminder_popup_action,
-            set_presentation_dnd,
-            is_fullscreen_app_active,
-            quit_app,
-            reset_panel_size,
-            update_shortcuts,
-            export_to_file,
-            save_share_image,
-            import_from_file,
-            get_ai_integration_info,
-            regenerate_ai_api_token,
-            detect_local_ai_tools,
-            configure_local_ai_tool_mcp,
-            commands::window::open_sub_window,
-            hud_set_mode,
-        ])
+        });
+
+    macro_rules! attach_invoke_handler {
+        ($b:expr $(, $extra:path)* $(,)?) => {
+            $b.invoke_handler(tauri::generate_handler![
+                get_snapshot,
+                list_recent_tasks,
+                create_task,
+                update_task,
+                toggle_complete,
+                set_task_completed,
+                toggle_focus,
+                stop_focus,
+                set_focus_state,
+                jump_to_source_window,
+                soft_delete_task,
+                restore_task,
+                defer_task,
+                rollover_tasks,
+                reorder_tasks,
+                add_subtask,
+                toggle_subtask,
+                rename_subtask,
+                delete_subtask,
+                reorder_subtasks,
+                get_settings,
+                save_settings,
+                set_window_mode,
+                set_panel_headroom,
+                set_capsule_layout,
+                set_capsule_collapsed,
+                finish_capsule_drag,
+                read_clipboard_text,
+                open_external_url,
+                toggle_quick_capture,
+                hide_quick_capture,
+                set_quick_capture_expanded,
+                set_quick_capture_height,
+                show_reminder_popup,
+                get_reminder_popup,
+                hide_reminder_popup,
+                show_capsule_preview,
+                get_capsule_preview,
+                hide_capsule_preview,
+                save_reminder_popup_position,
+                handle_reminder_popup_action,
+                set_presentation_dnd,
+                is_fullscreen_app_active,
+                quit_app,
+                reset_panel_size,
+                update_shortcuts,
+                export_to_file,
+                save_share_image,
+                import_from_file,
+                get_ai_integration_info,
+                regenerate_ai_api_token,
+                detect_local_ai_tools,
+                configure_local_ai_tool_mcp,
+                commands::window::open_sub_window,
+                hud_set_mode,
+                get_panel_bootstrap,
+                save_share_image_raw,
+                webview_lifecycle_set_guards,
+                get_capsule_engine_status,
+                $($extra,)*
+            ])
+        };
+    }
+
+    #[cfg(feature = "verify-harness")]
+    let builder = attach_invoke_handler!(
+        builder,
+        verify_harness::verify_get_config,
+        verify_harness::verify_get_db_diagnostics,
+        verify_harness::verify_get_window_geometry,
+        verify_harness::verify_prepare_window,
+        verify_harness::verify_capture_window,
+        verify_harness::verify_write_report,
+        verify_harness::verify_read_report,
+        verify_harness::verify_exit,
+    );
+    #[cfg(not(feature = "verify-harness"))]
+    let builder = attach_invoke_handler!(builder);
+
+    builder
         .build(tauri::generate_context!())
         .expect("error while building FloatPlan")
         .run(|app_handle, event| {

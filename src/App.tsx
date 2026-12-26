@@ -102,6 +102,23 @@ interface ErrorToastState {
 }
 
 export const App: React.FC = () => {
+  // Route B T3.2: Zero-Idle WebView — pause CSS animations when hidden/blurred
+  useEffect(() => {
+    const syncIdle = () => {
+      const idle = document.hidden || !document.hasFocus();
+      document.documentElement.dataset.windowIdle = idle ? 'true' : 'false';
+    };
+    syncIdle();
+    document.addEventListener('visibilitychange', syncIdle);
+    window.addEventListener('blur', syncIdle);
+    window.addEventListener('focus', syncIdle);
+    return () => {
+      document.removeEventListener('visibilitychange', syncIdle);
+      window.removeEventListener('blur', syncIdle);
+      window.removeEventListener('focus', syncIdle);
+    };
+  }, []);
+
   const viewMode = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('view');
