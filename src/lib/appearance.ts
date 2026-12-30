@@ -50,7 +50,7 @@ export const THEME_PRESETS: ThemePresetOption[] = [
     descZh: '宣纸暖白 / 浓缩咖啡暖炭，极致治愈与 ADHD 友好',
     descEn: 'Warm rice paper & espresso charcoal for gentle clarity',
     capsuleStyle: 'mercury',
-    lightSwatch: { bg: '#F9F7F2', card: '#FEFDFA', accent: '#1E5F52' },
+    lightSwatch: { bg: '#F6F4EF', card: '#FCFBF8', accent: '#1E564E' },
     darkSwatch: { bg: '#171410', card: '#201D19', accent: '#7BC3B0' },
   },
   {

@@ -20,13 +20,13 @@
         "textPrimary": "#141E1F",
         "brandPrimary": "#176969",
         "glassBg": "rgba(252, 254, 254, 0.90)",
-        "glassStroke": "rgba(20, 30, 31, 0.08)",
+        "glassStroke": "rgba(23, 105, 105, 0.10)",
         "glassOpacity": 0.90,
         "priority": {
-          "P0": "#AE4D4A",
-          "P1": "#B57B35",
-          "P2": "#267A7A",
-          "P3": "#899999"
+          "P0": "#B04240",
+          "P1": "#995A1B",
+          "P2": "#1C6868",
+          "P3": "#5A6868"
         }
       },
       "dark": {
@@ -41,24 +41,24 @@
           "P0": "#F18B85",
           "P1": "#EBB46C",
           "P2": "#68C5BD",
-          "P3": "#748485"
+          "P3": "#9CA8A9"
         }
       }
     },
     "mist": {
       "light": {
-        "bgCanvas": "#F9F7F2",
-        "bgSurface": "#FEFDFA",
-        "textPrimary": "#1E1A16",
-        "brandPrimary": "#1E5F52",
-        "glassBg": "rgba(254, 253, 250, 0.91)",
-        "glassStroke": "rgba(30, 26, 22, 0.08)",
-        "glassOpacity": 0.91,
+        "bgCanvas": "#F6F4EF",
+        "bgSurface": "#FCFBF8",
+        "textPrimary": "#262A29",
+        "brandPrimary": "#1E564E",
+        "glassBg": "rgba(252, 251, 248, 0.94)",
+        "glassStroke": "rgba(30, 86, 78, 0.10)",
+        "glassOpacity": 0.94,
         "priority": {
-          "P0": "#AE5642",
-          "P1": "#B37F3D",
-          "P2": "#306F62",
-          "P3": "#9A948A"
+          "P0": "#B8423B",
+          "P1": "#9E551E",
+          "P2": "#22645B",
+          "P3": "#5F5E59"
         }
       },
       "dark": {
@@ -73,7 +73,7 @@
           "P0": "#EE9579",
           "P1": "#E9B471",
           "P2": "#7DC3B0",
-          "P3": "#867F77"
+          "P3": "#A8A29A"
         }
       }
     },
@@ -84,13 +84,13 @@
         "textPrimary": "#141920",
         "brandPrimary": "#2457AA",
         "glassBg": "rgba(253, 254, 254, 0.90)",
-        "glassStroke": "rgba(20, 25, 32, 0.08)",
+        "glassStroke": "rgba(36, 87, 170, 0.10)",
         "glassOpacity": 0.90,
         "priority": {
-          "P0": "#B3484D",
-          "P1": "#B67B31",
-          "P2": "#3568B2",
-          "P3": "#8E949E"
+          "P0": "#B23F46",
+          "P1": "#985A17",
+          "P2": "#2556A6",
+          "P3": "#5A626D"
         }
       },
       "dark": {
@@ -105,7 +105,7 @@
           "P0": "#F48684",
           "P1": "#EDB368",
           "P2": "#8CB3F9",
-          "P3": "#797F89"
+          "P3": "#A0A6B0"
         }
       }
     }

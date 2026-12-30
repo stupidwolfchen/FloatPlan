@@ -37,6 +37,7 @@ import { formatShortcutDisplay, isMacPlatform } from '../lib/shortcuts';
 import { formatMinutesCompact } from '../lib/sorting';
 import { buildIsoFromLocalDateTime, TimeRangePicker } from './TimeRangePicker';
 import { SproutBadge } from './VisualFeedback';
+import { PRIORITY_BADGE_CLASSES } from './panel/PriorityBadge';
 
 export interface UnifiedCapturePayload {
   title: string;
@@ -99,12 +100,7 @@ interface PreservedDraftState {
 
 const preservedDraftStore = new Map<string, PreservedDraftState>();
 
-const PRIORITY_BADGE: Record<Priority, string> = {
-  P0: 'bg-[var(--fp-rose-soft)] border-[var(--fp-rose-border)] text-[var(--fp-rose)]',
-  P1: 'bg-[var(--fp-amber-soft)] border-[var(--fp-amber-border)] text-[var(--fp-amber)]',
-  P2: 'bg-[var(--fp-accent-soft)] border-[var(--fp-accent-border)] text-[var(--fp-accent)]',
-  P3: 'bg-[var(--fp-card-subtle)] border-[var(--fp-border-strong)] text-[var(--fp-text-2)]',
-};
+const PRIORITY_BADGE: Record<Priority, string> = PRIORITY_BADGE_CLASSES;
 
 function addDaysYmd(ymd: string, delta: number): string {
   const d = new Date(`${ymd}T00:00:00`);
@@ -680,14 +676,7 @@ ${tagLine}`
   const modKey = isMacPlatform() ? '⌘' : 'Ctrl+';
   const canSubmit = Boolean(parsed.title.trim()) && !submitting;
 
-  const borderColor =
-    effectivePriority === 'P0'
-      ? 'var(--fp-rose-border)'
-      : effectivePriority === 'P1'
-        ? 'var(--fp-amber-border)'
-        : effectivePriority === 'P2'
-          ? 'var(--fp-accent-border)'
-          : 'var(--fp-border-strong)';
+  const borderColor = 'var(--border-hairline)';
 
   const controlsBody = (
     <div className={collapsibleControls ? 'pt-1.5 space-y-1.5' : 'space-y-1.5'}>
@@ -812,9 +801,9 @@ ${tagLine}`
             style={
               is1800Active
                 ? {
-                    backgroundColor: 'var(--fp-accent-soft)',
-                    borderColor: 'var(--fp-accent-border)',
-                    color: 'var(--fp-accent)',
+                    backgroundColor: 'var(--accent-wash)',
+                    borderColor: 'transparent',
+                    color: 'var(--brand-text)',
                     fontWeight: 500,
                   }
                 : {
@@ -831,12 +820,12 @@ ${tagLine}`
           <button
             type="button"
             onClick={handleCycleRecurrence}
-            className="inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+            className="inline-flex items-center gap-1 rounded-[10px] border px-2 py-0.5 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
             style={
               effectiveRecurrence
                 ? {
                     backgroundColor: 'var(--fp-amber-soft)',
-                    borderColor: 'var(--fp-amber-border)',
+                    borderColor: 'transparent',
                     color: 'var(--fp-amber)',
                     fontWeight: 500,
                   }
@@ -865,13 +854,13 @@ ${tagLine}`
           <button
             type="button"
             onClick={() => setRangeOpenSynced(!rangeOpen)}
-            className="inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+            className="inline-flex items-center gap-1 rounded-[10px] border px-2 py-0.5 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
             style={
               rangeOpen || hasManualRange || parsed.timeLabel
                 ? {
-                    backgroundColor: 'var(--fp-accent-soft)',
-                    borderColor: 'var(--fp-accent-border)',
-                    color: 'var(--fp-accent)',
+                    backgroundColor: 'var(--accent-wash)',
+                    borderColor: 'transparent',
+                    color: 'var(--brand-text)',
                     fontWeight: 500,
                   }
                 : {
@@ -903,12 +892,12 @@ ${tagLine}`
                 setFocusImmediately((v) => !v);
                 inputRef.current?.focus();
               }}
-              className="inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[11px] font-medium transition-colors"
+              className="inline-flex items-center gap-0.5 rounded-[10px] border px-1.5 py-0.5 text-[11px] font-medium transition-colors"
               style={
                 focusImmediately
                   ? {
                       backgroundColor: 'var(--fp-emerald-soft)',
-                      borderColor: 'var(--fp-emerald-border)',
+                      borderColor: 'transparent',
                       color: 'var(--fp-emerald)',
                     }
                   : {
@@ -1013,12 +1002,12 @@ ${tagLine}`
                 setFocusImmediately((v) => !v);
                 inputRef.current?.focus();
               }}
-              className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--fp-card-subtle)]"
+              className="inline-flex items-center gap-1 rounded-[10px] border px-2 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--fp-card-subtle)]"
               style={
                 focusImmediately
                   ? {
                       backgroundColor: 'var(--fp-emerald-soft)',
-                      borderColor: 'var(--fp-emerald-border)',
+                      borderColor: 'transparent',
                       color: 'var(--fp-emerald)',
                     }
                   : {
@@ -1216,20 +1205,20 @@ ${tagLine}`
           <button
             type="submit"
             disabled={!parsed.title.trim() || submitting}
-            className={`shrink-0 rounded-xl disabled:opacity-40 transition-[opacity,background-color,transform] active:scale-[0.97] ${
-              submitLabel ? 'px-3.5 py-2 text-[12px] font-semibold' : 'p-2'
-            }`}
+            className={
+              submitLabel
+                ? 'fp-btn-primary shrink-0 px-3.5 py-2 text-[12px] disabled:opacity-[0.72]'
+                : 'shrink-0 rounded-[10px] p-2 disabled:opacity-45 transition-[opacity,background-color,transform] active:scale-[0.97]'
+            }
             style={
               submitLabel
-                ? {
-                    backgroundColor: focusImmediately ? 'var(--fp-emerald)' : 'var(--fp-ink-btn)',
-                    color: focusImmediately ? 'var(--fp-on-emerald)' : 'var(--fp-ink-btn-text)',
-                    border: '1px solid transparent',
-                  }
+                ? focusImmediately
+                  ? { backgroundColor: 'var(--fp-emerald)', color: 'var(--fp-on-emerald)' }
+                  : undefined
                 : {
-                    backgroundColor: focusImmediately ? 'var(--fp-emerald-soft)' : 'var(--fp-accent-soft)',
-                    border: `1px solid ${focusImmediately ? 'var(--fp-emerald-border)' : 'var(--fp-accent-border)'}`,
-                    color: focusImmediately ? 'var(--fp-emerald)' : 'var(--fp-accent)',
+                    backgroundColor: focusImmediately ? 'var(--fp-emerald-soft)' : 'var(--accent-wash)',
+                    border: '1px solid transparent',
+                    color: focusImmediately ? 'var(--fp-emerald)' : 'var(--brand-text)',
                   }
             }
             title={
@@ -1270,12 +1259,12 @@ ${tagLine}`
               tok.kind === 'priority'
                 ? PRIORITY_BADGE[effectivePriority]
                 : tok.kind === 'date'
-                  ? 'border-[var(--fp-emerald-border)] bg-[var(--fp-emerald-soft)] text-[var(--fp-emerald)]'
+                  ? 'border-transparent bg-[var(--fp-emerald-soft)] text-[var(--fp-emerald)]'
                   : tok.kind === 'recurrence'
-                    ? 'border-[var(--fp-amber-border)] bg-[var(--fp-amber-soft)] text-[var(--fp-amber)]'
+                    ? 'border-transparent bg-[var(--fp-amber-soft)] text-[var(--fp-amber)]'
                     : tok.kind === 'tag'
-                      ? 'border-[var(--fp-violet-border)] bg-[var(--fp-violet-soft)] text-[var(--fp-violet)]'
-                      : 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]';
+                      ? 'border-transparent bg-[var(--fp-violet-soft)] text-[var(--fp-violet)]'
+                      : 'border-transparent bg-[var(--accent-wash)] text-[var(--brand-text)]';
             const TokenIcon =
               tok.kind === 'priority'
                 ? Flame
@@ -1291,7 +1280,7 @@ ${tagLine}`
             return (
               <span
                 key={tok.id}
-                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono transition-all fp-surface-enter ${chipTone}`}
+                className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 font-mono transition-[background-color,color,opacity] fp-surface-enter ${chipTone}`}
                 title={isZh ? '点击 × 取消识别，保留原文' : 'Click × to keep raw text'}
               >
                 <TokenIcon className="w-2.5 h-2.5 shrink-0 opacity-85" />

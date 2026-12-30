@@ -69,7 +69,6 @@ import { AmbientSoundPopover } from './AmbientSoundPopover';
 import { isRemindersMuted } from '../lib/reminders';
 import {
   formatDueTime,
-  formatMinutesCompact,
   formatMinutesToHoursInput,
   isTaskOverdue,
   isTaskUrgentSoon,
@@ -107,6 +106,8 @@ import { FocusedStrip } from './panel/FocusedStrip';
 import { RolloverBanner } from './panel/RolloverBanner';
 import { resolveTaskScheduleUpdate } from '../lib/taskSchedule';
 import { PRIORITY_BADGE, TaskCard, type TaskEditDraft } from './panel/TaskCard';
+import { PriorityBadge } from './panel/PriorityBadge';
+import { TaskDurationText } from './panel/TaskMeta';
 const TrajectoryView = React.lazy(() =>
   import('./panel/TrajectoryView').then((m) => ({ default: m.TrajectoryView })),
 );
@@ -1164,10 +1165,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </button>
             ) : (
               <div
-                className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 overflow-visible"
+                className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 overflow-visible"
                 style={{
-                  backgroundColor: 'var(--fp-accent-soft)',
-                  border: '1px solid var(--fp-accent-border)',
+                  backgroundColor: 'var(--accent-wash)',
+                  border: '1px solid transparent',
                 }}
               >
                 <CompanionPetButton
@@ -1577,9 +1578,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
             {activePeriodicReminder && (
               <div
-                className="rounded-2xl px-3 py-2 flex items-center justify-between gap-2 shrink-0 fp-surface-enter"
+                className="rounded-[16px] px-3 py-2 flex items-center justify-between gap-2 shrink-0 fp-surface-enter"
                 style={{
-                  backgroundColor: 'var(--fp-accent-soft)',
+                  backgroundColor: 'var(--fp-card)',
+                  backgroundImage: 'linear-gradient(var(--accent-wash), var(--accent-wash))',
                   border: '1px solid var(--fp-accent-border)',
                 }}
               >
@@ -1677,14 +1679,15 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
             {activeTab === 'tasks' && hasPendingOnboardingTasks(todayTasks) && (
               <div
-                className="rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0"
+                className="rounded-[12px] px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0"
                 style={{
-                  backgroundColor: 'var(--fp-emerald-soft)',
-                  border: '1px solid var(--fp-emerald-border)',
+                  backgroundColor: 'var(--fp-card)',
+                  backgroundImage: 'linear-gradient(var(--accent-wash), var(--accent-wash))',
+                  border: '1px solid var(--border-hairline)',
                 }}
               >
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-emerald)' }} />
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--brand-text)' }} />
                   <span className="text-[11px] truncate font-medium" style={{ color: 'var(--fp-text)' }}>
                     {isZh ? '新手体验 · 勾掉示范任务即可熟悉核心玩法' : 'Starter guide · Check off the sample tasks to explore'}
                   </span>
@@ -1693,8 +1696,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowQuickGuide(true)}
-                    className="rounded-md px-1.5 py-0.5 text-[11px] font-medium"
-                    style={{ backgroundColor: 'var(--fp-card)', color: 'var(--fp-emerald)' }}
+                    className="fp-btn-secondary px-2 py-0.5 text-[11px]"
                   >
                     {isZh ? '速查卡' : 'Guide'}
                   </button>
@@ -1702,8 +1704,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     <button
                       type="button"
                       onClick={onClearOnboardingTasks}
-                      className="rounded-md px-1.5 py-0.5 text-[11px]"
-                      style={{ color: 'var(--fp-text-3)' }}
+                      className="fp-btn-ghost px-1.5 py-0.5 text-[11px]"
                     >
                       {isZh ? '清空示例' : 'Clear'}
                     </button>
@@ -2232,7 +2233,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                         title={isZh ? '标记完成' : 'Complete'}
                                         aria-label={isZh ? `完成任务：${ut.title}` : `Complete task: ${ut.title}`}
                                       >
-                                        <Check className="w-2.5 h-2.5 opacity-0 group-hover/upcoming:opacity-40" />
+                                        <Check className="w-2.5 h-2.5 fp-check-icon opacity-0 group-hover/upcoming:opacity-40" />
                                       </button>
                                       <button
                                         type="button"
@@ -2240,31 +2241,20 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                         className="flex items-center gap-1.5 min-w-0 flex-1 text-left rounded-md py-0.5 hover:text-[var(--fp-accent)] transition-colors"
                                         title={isZh ? `${ut.title}（点击编辑时间与优先级）` : `${ut.title} (click to edit)`}
                                       >
-                                        {(ut.priority === 'P0' || ut.priority === 'P1') && (
-                                          <span
-                                            className={`shrink-0 rounded px-1 py-0.5 text-[10.5px] font-mono font-semibold leading-none ${PRIORITY_BADGE[ut.priority]}`}
-                                          >
-                                            {ut.priority}
-                                          </span>
-                                        )}
                                         <span className="truncate" style={{ color: 'var(--fp-text)' }}>
                                           {ut.title}
                                         </span>
+                                        <PriorityBadge priority={ut.priority} locale={locale} />
                                         {timeLabel && (
                                           <span
-                                            className="shrink-0 text-[11px] font-mono tabular-nums"
+                                            className="shrink-0 text-[10.5px] font-mono tabular-nums"
                                             style={{ color: 'var(--fp-text-3)' }}
                                           >
                                             {timeLabel}
                                           </span>
                                         )}
                                         {ut.estimatedMin && ut.estimatedMin > 0 && (
-                                          <span
-                                            className="shrink-0 rounded px-1 py-0.5 text-[10px] font-mono tabular-nums"
-                                            style={{ backgroundColor: 'var(--fp-card)', color: 'var(--fp-text-3)' }}
-                                          >
-                                            {formatMinutesCompact(ut.estimatedMin)}
-                                          </span>
+                                          <TaskDurationText minutes={ut.estimatedMin} className="shrink-0 text-[10.5px]" />
                                         )}
                                         {ut.recurrence && (
                                           <span
@@ -2628,8 +2618,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 void handleSaveTaskEdit(modalEditingTask);
               }
             }}
-            className="w-full max-w-[380px] max-h-full flex flex-col rounded-2xl glass-surface fp-bezel-surface shadow-2xl overflow-hidden fp-surface-enter focus:outline-none"
-            style={{ borderColor: 'var(--fp-border-strong)' }}
+            className="w-full max-w-[380px] max-h-full flex flex-col rounded-[16px] fp-bezel-surface shadow-2xl overflow-hidden fp-surface-enter focus:outline-none"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}
           >
             <div
               className="flex items-center justify-between px-3.5 py-2.5 shrink-0"
@@ -2641,8 +2631,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setModalEditingTask(null)}
-                className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
-                style={{ color: 'var(--fp-text-3)' }}
+                className="fp-btn-ghost p-1"
                 aria-label={isZh ? '关闭编辑器' : 'Close editor'}
               >
                 <X className="w-3.5 h-3.5" />
@@ -2792,19 +2781,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   savedEditDraftsRef.current.delete(modalEditingTask.id);
                   setModalEditingTask(null);
                 }}
-                className="rounded-lg px-2.5 py-1 text-[11.5px] bg-[var(--fp-card-subtle)]"
-                style={{ color: 'var(--fp-text-2)' }}
+                className="fp-btn-ghost px-2.5 py-1 text-[11.5px]"
               >
                 {t.cancel}
               </button>
               <button
                 type="button"
                 onClick={() => void handleSaveTaskEdit(modalEditingTask)}
-                className="rounded-lg px-3 py-1 text-[11.5px] font-medium"
-                style={{
-                  backgroundColor: 'var(--fp-accent)',
-                  color: 'var(--fp-on-accent)',
-                }}
+                className="fp-btn-primary px-3 py-1 text-[11.5px]"
               >
                 {t.save}
               </button>

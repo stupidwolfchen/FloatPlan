@@ -15,41 +15,42 @@
   --fp-card: var(--bg-surface);
   --fp-card-hover: var(--bg-surface-elevated);
   --fp-card-subtle: var(--bg-surface-sunken);
-  --fp-input-bg: var(--bg-surface-sunken);
+  --fp-input-bg: var(--bg-surface);
   --fp-panel-solid: var(--bg-canvas);
 
   /* Border & Ink mappings */
-  --fp-border: var(--border-subtle);
+  --fp-border: var(--border-hairline);
   --fp-border-strong: var(--border-default);
+  --fp-border-focus: var(--border-focus);
   --fp-text: var(--text-primary);
   --fp-text-2: var(--text-secondary);
   --fp-text-3: var(--text-tertiary);
 
   /* Brand & Accent mappings */
   --fp-accent: var(--brand-primary);
-  --fp-accent-soft: var(--brand-subtle-bg);
-  --fp-accent-border: var(--border-strong);
+  --fp-accent-soft: var(--accent-wash);
+  --fp-accent-border: var(--border-hairline);
   --fp-on-accent: var(--text-on-brand);
   --fp-ink-btn: var(--brand-primary);
   --fp-ink-btn-text: var(--text-on-brand);
 
-  /* Semantic Status mappings */
+  /* Semantic Status mappings (soft translucent borders, never opaque hard lines) */
   --fp-emerald: var(--status-success);
   --fp-emerald-text: var(--status-success);
   --fp-emerald-soft: var(--status-success-bg);
-  --fp-emerald-border: var(--status-success);
+  --fp-emerald-border: color-mix(in srgb, var(--status-success) 20%, transparent);
   --fp-on-emerald: var(--text-on-brand);
   --fp-rose: var(--status-danger);
   --fp-rose-soft: var(--status-danger-bg);
-  --fp-rose-border: var(--status-danger);
+  --fp-rose-border: color-mix(in srgb, var(--status-danger) 22%, transparent);
   --fp-amber: var(--accent-secondary);
   --fp-amber-soft: var(--accent-secondary-bg);
-  --fp-amber-border: var(--accent-secondary);
+  --fp-amber-border: color-mix(in srgb, var(--accent-secondary) 22%, transparent);
   --fp-on-amber: var(--text-on-brand);
   --fp-indigo: var(--status-info);
   --fp-violet: var(--accent-secondary);
   --fp-violet-soft: var(--accent-secondary-bg);
-  --fp-violet-border: var(--accent-secondary);
+  --fp-violet-border: color-mix(in srgb, var(--accent-secondary) 22%, transparent);
 
   --capsule-glass-bg: var(--glass-bg);
   --glass-border: var(--glass-stroke);
@@ -59,6 +60,8 @@
   /* #92 P1: Unified cross-platform design tokens (WKWebView / WebView2 / Chrome parity) */
   --fp-radius-panel: 24px;
   --fp-radius-card: 16px;
+  --fp-radius-control: 10px;
+  --fp-radius-badge: 6px;
   --fp-radius-capsule: 9999px;
   --fp-dur-fast: 140ms;
   --fp-dur-normal: 220ms;
@@ -140,8 +143,8 @@ body,
 :root[data-runtime='tauri'][data-theme-mode='light'] #fp-main-panel-card.glass-surface,
 :root[data-runtime='tauri'][data-theme-mode='light'] .fp-window-shell.glass-surface,
 :root[data-runtime='tauri'][data-theme-mode='light'] .glass-capsule {
-  border-color: rgba(15, 23, 42, 0.14);
-  box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  border-color: var(--glass-stroke);
+  box-shadow: 0 4px 12px -4px rgba(30, 32, 30, 0.12), 0 1px 3px rgba(30, 32, 30, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.88);
 }
 
 /* Light theme surface opacity: respect user opacity slider directly */
@@ -177,26 +180,27 @@ body,
 
 /* #92 P1: Unified deterministic surface rendering across all runtimes */
 
-/* Bento Card Surface */
+/* Bento Card Surface (100% opaque inner Sheet) */
 .fp-bento-card {
   background-color: var(--fp-card);
   border: 1px solid var(--fp-border);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.035);
+  border-radius: var(--fp-radius-card);
+  box-shadow: 0 1px 2px rgba(30, 32, 30, 0.025);
   transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease, box-shadow 220ms ease;
 }
 
 .fp-bento-card:hover {
   background-color: var(--fp-card-hover);
   border-color: var(--fp-border-strong);
-  box-shadow: 0 3px 10px -4px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 3px 10px -4px rgba(30, 32, 30, 0.06);
 }
 
-/* Unified Pure-White Grouped List Surface */
+/* Unified Pure-Opaque Grouped List Surface */
 .fp-list-group {
   background-color: var(--fp-card);
   border: 1px solid var(--fp-border);
-  border-radius: 14px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  border-radius: var(--fp-radius-card);
+  box-shadow: 0 1px 2px rgba(30, 32, 30, 0.025);
 }
 
 /* Light-mode compatibility for legacy Tailwind dark utility classes in secondary panels */
@@ -806,11 +810,15 @@ body,
   animation: fp-ai-card-ripple 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* Fresh, airy line-art weight for all Lucide icons */
+/* Fresh, airy line-art weight for all Lucide icons (tiny checkboxes opt into 2px via .fp-check-icon) */
 svg.lucide {
-  stroke-width: 1.65;
+  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+svg.lucide.fp-check-icon {
+  stroke-width: 2;
 }
 
 @keyframes fpDewRing {
@@ -1315,8 +1323,8 @@ input:focus-visible {
 }
 
 .fp-input-shell:focus-within {
-  box-shadow: 0 0 0 2px var(--fp-accent-soft);
-  border-color: var(--fp-accent-border);
+  box-shadow: 0 0 0 2px var(--accent-wash);
+  border-color: var(--fp-border-focus) !important;
 }
 .fp-input-shell input:focus-visible,
 .fp-input-shell textarea:focus-visible {
@@ -1420,17 +1428,17 @@ input:focus-visible {
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   border: 1px solid transparent;
   background-color: transparent;
   color: var(--fp-text-2);
   flex-shrink: 0;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease, opacity 150ms ease;
+  transition: background-color 150ms var(--ease-ui), border-color 150ms var(--ease-ui), color 150ms var(--ease-ui), transform 120ms var(--ease-ui), opacity 150ms var(--ease-ui);
 }
 
 .fp-btn-icon:hover:not(:disabled) {
   background-color: var(--fp-card-subtle);
-  border-color: var(--fp-border);
+  border-color: transparent;
   color: var(--fp-text);
 }
 
@@ -1450,12 +1458,12 @@ input:focus-visible {
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--fp-border);
   background-color: var(--fp-card-subtle);
   color: var(--fp-text-2);
   flex-shrink: 0;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease, opacity 150ms ease;
+  transition: background-color 150ms var(--ease-ui), border-color 150ms var(--ease-ui), color 150ms var(--ease-ui), transform 120ms var(--ease-ui), opacity 150ms var(--ease-ui);
 }
 
 .fp-btn-icon-soft:hover:not(:disabled) {
@@ -1475,17 +1483,17 @@ input:focus-visible {
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   border: 1px solid transparent;
   background-color: transparent;
   color: var(--fp-text-3);
   flex-shrink: 0;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease, opacity 150ms ease;
+  transition: background-color 150ms var(--ease-ui), border-color 150ms var(--ease-ui), color 150ms var(--ease-ui), transform 120ms var(--ease-ui), opacity 150ms var(--ease-ui);
 }
 
 .fp-btn-icon-ghost:hover:not(:disabled) {
   background-color: var(--fp-card-subtle);
-  border-color: var(--fp-border);
+  border-color: transparent;
   color: var(--fp-text);
 }
 
@@ -1494,44 +1502,44 @@ input:focus-visible {
 }
 
 .fp-btn-icon-accent {
-  background-color: var(--fp-accent-soft);
-  border-color: var(--fp-accent-border);
-  color: var(--fp-accent);
+  background-color: var(--accent-wash);
+  border-color: transparent;
+  color: var(--brand-text);
 }
 
 .fp-btn-icon-accent:hover:not(:disabled) {
-  background-color: var(--fp-accent-soft);
-  border-color: var(--fp-accent);
-  color: var(--fp-accent);
+  background-color: var(--accent-wash-hover);
+  border-color: transparent;
+  color: var(--brand-text);
 }
 
 .fp-btn-icon-emerald {
   background-color: var(--fp-emerald-soft);
-  border-color: var(--fp-emerald-border);
+  border-color: transparent;
   color: var(--fp-emerald);
 }
 
 .fp-btn-icon-emerald:hover:not(:disabled) {
   background-color: var(--fp-emerald-soft);
-  border-color: var(--fp-emerald);
+  border-color: var(--fp-emerald-border);
   color: var(--fp-emerald);
 }
 
 .fp-btn-icon-hover-emerald:hover:not(:disabled) {
   background-color: var(--fp-emerald-soft);
-  border-color: var(--fp-emerald-border);
+  border-color: transparent;
   color: var(--fp-emerald);
 }
 
 .fp-btn-icon-hover-accent:hover:not(:disabled) {
-  background-color: var(--fp-accent-soft);
-  border-color: var(--fp-accent-border);
-  color: var(--fp-accent);
+  background-color: var(--accent-wash);
+  border-color: transparent;
+  color: var(--brand-text);
 }
 
 .fp-btn-icon-hover-danger:hover:not(:disabled) {
   background-color: var(--fp-rose-soft);
-  border-color: var(--fp-rose-border);
+  border-color: transparent;
   color: var(--fp-rose);
 }
 
@@ -1542,7 +1550,7 @@ input:focus-visible {
   gap: 5px;
   height: 28px;
   padding: 0 9px;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   font-size: 11.5px;
   font-weight: 500;
   border: 1px solid var(--fp-border);
@@ -1550,7 +1558,7 @@ input:focus-visible {
   color: var(--fp-text-2);
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease;
+  transition: background-color 150ms var(--ease-ui), border-color 150ms var(--ease-ui), color 150ms var(--ease-ui), transform 120ms var(--ease-ui);
 }
 
 .fp-btn-pill:hover:not(:disabled) {
@@ -1561,6 +1569,91 @@ input:focus-visible {
 
 .fp-btn-pill:active:not(:disabled) {
   transform: scale(0.96);
+}
+
+/* Unified 3-Tier Button Hierarchy (Primary / Secondary / Ghost) */
+.fp-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  background-color: var(--brand-primary);
+  color: var(--text-on-brand);
+  font-weight: 600;
+  transition: background-color 150ms var(--ease-ui), opacity 150ms var(--ease-ui), transform 120ms var(--ease-ui);
+}
+
+.fp-btn-primary:hover:not(:disabled) {
+  background-color: var(--brand-hover);
+}
+
+.fp-btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.fp-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  background-color: var(--accent-wash);
+  color: var(--brand-text);
+  font-weight: 500;
+  transition: background-color 150ms var(--ease-ui), color 150ms var(--ease-ui), opacity 150ms var(--ease-ui), transform 120ms var(--ease-ui);
+}
+
+.fp-btn-secondary:hover:not(:disabled) {
+  background-color: var(--accent-wash-hover);
+}
+
+.fp-btn-secondary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.fp-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+  transition: background-color 150ms var(--ease-ui), color 150ms var(--ease-ui), transform 120ms var(--ease-ui);
+}
+
+.fp-btn-ghost:hover:not(:disabled) {
+  background-color: var(--bg-surface-sunken);
+  color: var(--text-primary);
+}
+
+.fp-btn-ghost:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Unified Borderless Pastel Priority Badge */
+.fp-priority-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-badge);
+  font-family: var(--fp-font-mono);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .fp-priority-badge,
+  .fp-btn-primary,
+  .fp-btn-secondary {
+    border: 1px solid ButtonBorder;
+  }
 }
 
 /* Minimalist Circular Ink Floating Action Button */
@@ -2182,11 +2275,7 @@ input:focus-visible {
 }
 
 .fp-capture-dock {
-  background: linear-gradient(
-    180deg,
-    rgba(var(--fp-surface-rgb), calc(var(--panel-opacity) * 0.72)) 0%,
-    rgba(var(--fp-surface-rgb), min(0.96, calc(var(--panel-opacity) * 0.98))) 100%
-  );
+  background: var(--bg-canvas);
   border-top: 1px solid var(--fp-border);
 }
 
@@ -2222,16 +2311,16 @@ input:focus-visible {
 :root[data-runtime='tauri'] .glass-surface.fp-bezel-surface,
 :root[data-runtime='tauri'] .glass-capsule.fp-bezel-surface,
 :root[data-runtime='tauri'] #fp-main-panel-card.glass-surface.fp-bezel-panel {
-  border: 1px solid rgba(0, 0, 0, 0.48);
+  border: 1px solid rgba(0, 0, 0, 0.42);
   box-shadow:
-    0 14px 36px -14px rgba(0, 0, 0, 0.52),
+    0 14px 36px -14px rgba(0, 0, 0, 0.50),
     0 0 0 0.5px rgba(255, 255, 255, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 :root[data-runtime='tauri'] #fp-main-panel-card.glass-surface.fp-bezel-panel {
   box-shadow:
-    0 6px 14px -4px rgba(0, 0, 0, 0.42),
+    0 6px 14px -4px rgba(0, 0, 0, 0.40),
     0 0 0 0.5px rgba(255, 255, 255, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
@@ -2241,29 +2330,29 @@ input:focus-visible {
 :root[data-runtime='tauri'][data-theme-mode='light'] .glass-surface.fp-bezel-surface,
 :root[data-runtime='tauri'][data-theme-mode='light'] .glass-capsule.fp-bezel-surface,
 :root[data-runtime='tauri'][data-theme-mode='light'] #fp-main-panel-card.glass-surface.fp-bezel-panel {
-  border: 1px solid rgba(15, 23, 42, 0.14);
+  border: 1px solid var(--glass-stroke);
   box-shadow:
-    0 6px 16px -6px rgba(15, 23, 42, 0.16),
-    0 1px 3px rgba(15, 23, 42, 0.06),
+    0 6px 16px -6px rgba(30, 32, 30, 0.12),
+    0 1px 3px rgba(30, 32, 30, 0.05),
     0 0 0 0.5px rgba(255, 255, 255, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
 /* Safe optical bezel highlight without full-card mask-composite overlay (prevents white-sheet GPU compositing bug #115) */
 #fp-main-panel-card.fp-bezel-panel.fp-panel-focus-active {
-  border-color: color-mix(in srgb, var(--fp-accent) 36%, rgba(255, 255, 255, 0.18));
+  border-color: color-mix(in srgb, var(--fp-accent) 32%, rgba(255, 255, 255, 0.14));
   box-shadow:
-    0 14px 36px -14px rgba(0, 0, 0, 0.54),
-    0 0 0 1px color-mix(in srgb, var(--fp-accent) 20%, transparent),
-    inset 0 1px 0 color-mix(in srgb, var(--fp-accent) 32%, rgba(255, 255, 255, 0.24));
+    0 14px 36px -14px rgba(0, 0, 0, 0.52),
+    0 0 0 1px color-mix(in srgb, var(--fp-accent) 18%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--fp-accent) 28%, rgba(255, 255, 255, 0.22));
 }
 
 :root[data-theme-mode='light'] #fp-main-panel-card.fp-bezel-panel.fp-panel-focus-active {
-  border-color: color-mix(in srgb, var(--fp-accent) 30%, rgba(15, 23, 42, 0.14));
+  border-color: color-mix(in srgb, var(--fp-accent) 26%, var(--glass-stroke));
   box-shadow:
-    0 8px 20px -8px rgba(15, 23, 42, 0.18),
-    0 0 0 1px color-mix(in srgb, var(--fp-accent) 16%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    0 8px 20px -8px rgba(30, 32, 30, 0.14),
+    0 0 0 1px color-mix(in srgb, var(--fp-accent) 14%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94);
 }
 
 /* Focus Capsule Theme-Linked Monochrome Harmony & Velvety Glass */
@@ -2737,36 +2826,36 @@ input:focus-visible {
 :root[data-theme-mode='light'] .fp-capsule-fallback {
   background: linear-gradient(
     108deg,
-    rgba(255, 255, 255, 0.34) 0%,
-    color-mix(in srgb, var(--fp-accent) 9%, transparent) 55%,
-    rgba(255, 255, 255, 0.16) 100%
+    rgba(var(--fp-capsule-rgb), 0.62) 0%,
+    color-mix(in srgb, var(--fp-accent) 8%, transparent) 55%,
+    rgba(var(--fp-capsule-rgb), 0.36) 100%
   );
 }
 :root[data-theme-mode='light'][data-capsule-style='mercury'] .fp-capsule-fallback,
 :root[data-theme-mode='light'] .fp-capsule-fallback[data-capsule-style='mercury'] {
   background: linear-gradient(
     112deg,
-    rgba(255, 255, 255, 0.44) 0%,
-    color-mix(in srgb, var(--fp-accent) 6%, rgba(148, 163, 184, 0.14)) 52%,
-    rgba(255, 255, 255, 0.28) 100%
+    rgba(var(--fp-capsule-rgb), 0.72) 0%,
+    color-mix(in srgb, var(--fp-accent) 5%, var(--bg-surface-sunken)) 52%,
+    rgba(var(--fp-capsule-rgb), 0.52) 100%
   );
 }
 :root[data-theme-mode='light'][data-capsule-style='aurora'] .fp-capsule-fallback,
 :root[data-theme-mode='light'] .fp-capsule-fallback[data-capsule-style='aurora'] {
   background: linear-gradient(
     115deg,
-    rgba(255, 255, 255, 0.30) 0%,
-    color-mix(in srgb, var(--fp-accent) 13%, transparent) 50%,
-    rgba(255, 255, 255, 0.22) 100%
+    rgba(var(--fp-capsule-rgb), 0.58) 0%,
+    color-mix(in srgb, var(--fp-accent) 11%, transparent) 50%,
+    rgba(var(--fp-capsule-rgb), 0.44) 100%
   );
 }
 :root[data-theme-mode='light'][data-capsule-style='nebula'] .fp-capsule-fallback,
 :root[data-theme-mode='light'] .fp-capsule-fallback[data-capsule-style='nebula'] {
   background: linear-gradient(
     118deg,
-    rgba(255, 255, 255, 0.26) 0%,
-    color-mix(in srgb, var(--fp-accent) 11%, transparent) 54%,
-    rgba(255, 255, 255, 0.18) 100%
+    rgba(var(--fp-capsule-rgb), 0.54) 0%,
+    color-mix(in srgb, var(--fp-accent) 10%, transparent) 54%,
+    rgba(var(--fp-capsule-rgb), 0.38) 100%
   );
 }
 

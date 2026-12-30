@@ -2693,7 +2693,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
           title={c.completeTitle}
           aria-label={c.completeTitle}
         >
-          <Check className="w-3 h-3" strokeWidth={2.5} />
+          <Check className="w-3 h-3 fp-check-icon" />
         </button>
 
         {toolbarLayout.showSubtasksButton && (
@@ -3726,7 +3726,7 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
                         }}
                       >
                         {sub.completed && (
-                          <Check className="w-2 h-2" style={{ color: 'var(--fp-emerald)' }} />
+                          <Check className="w-2 h-2 fp-check-icon" style={{ color: 'var(--fp-emerald)' }} />
                         )}
                       </span>
                       <span
@@ -3852,7 +3852,7 @@ Click to preview · Use ▶/⏸ to start/pause timer`
                       title={c.complete}
                       aria-label={c.complete}
                     >
-                      <Check className="w-3 h-3" strokeWidth={2.5} />
+                      <Check className="w-3 h-3 fp-check-icon" />
                     </button>
                     <button
                       type="button"
@@ -3950,7 +3950,7 @@ Click to preview · Use ▶/⏸ to start/pause timer`
                     }
                   >
                     {sub.completed && (
-                      <Check className="w-2.5 h-2.5 text-white" strokeWidth={2.6} />
+                      <Check className="w-2.5 h-2.5 fp-check-icon text-white" />
                     )}
                   </button>
                   <span

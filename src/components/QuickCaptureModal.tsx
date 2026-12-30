@@ -111,9 +111,10 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={isZh ? '快速录入任务' : 'Quick capture task'}
-        className={`relative w-full max-h-full rounded-2xl glass-surface fp-bezel-surface fp-liquid-wave-host overflow-hidden shadow-2xl focus:outline-none ${
+        className={`relative w-full max-h-full rounded-[16px] fp-bezel-surface fp-liquid-wave-host overflow-hidden shadow-2xl focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-spring-enter'
         }`}
+        style={{ backgroundColor: 'var(--bg-surface)' }}
       >
         <LiquidWaveCanvas height={36} />
         <div className="relative z-[1] w-full max-h-full overflow-y-auto fp-scroll px-4 py-3.5 pb-5">
@@ -159,8 +160,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
                     onClose();
                     onOpenBatchImport();
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[10.5px] font-medium hover:bg-[var(--fp-card-subtle)] transition-colors"
-                  style={{ color: 'var(--fp-text-3)' }}
+                  className="fp-btn-ghost px-1.5 py-1 text-[10.5px] font-medium"
                   title={isZh ? '从纯文本 / Markdown / CSV 批量粘贴导入' : 'Batch import from text / Markdown / CSV'}
                 >
                   <ListPlus className="w-3 h-3" />
@@ -170,8 +170,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
-                style={{ color: 'var(--fp-text-3)' }}
+                className="fp-btn-ghost p-1"
                 aria-label={isZh ? '关闭快速录入' : 'Close quick capture'}
               >
                 <X className="w-3.5 h-3.5" />

@@ -247,7 +247,8 @@ export const QuickCaptureWindow: React.FC = () => {
         )}
       <div
         ref={cardRef}
-        className="relative w-full max-h-[496px] rounded-[20px] glass-surface fp-window-shell fp-bezel-surface fp-liquid-wave-host overflow-hidden fp-surface-enter"
+        className="relative w-full max-h-[496px] rounded-[20px] fp-window-shell fp-bezel-surface fp-liquid-wave-host overflow-hidden fp-surface-enter"
+        style={{ backgroundColor: 'var(--bg-surface)' }}
       >
         <LiquidWaveCanvas height={36} />
         <div className="relative z-[1] w-full max-h-[496px] overflow-y-auto fp-scroll px-4 py-3 pb-5 flex flex-col gap-1.5">

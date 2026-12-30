@@ -352,7 +352,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            opacity: 0.92,
+            opacity: 0.96,
             daily_capacity_min: 480,
             rollover_hour: 4,
             sort_mode: "smart".to_string(),
@@ -593,6 +593,51 @@ impl Database {
             .map_err(|e| format!("apply route b pragmas: {e}"))?;
         floatplan_core::storage::ensure_route_b_indexes(&self.conn)
             .map_err(|e| format!("ensure route b indexes: {e}"))?;
+
+        self.migrate_panel_opacity_default()?;
+
+        Ok(())
+    }
+
+    fn migrate_panel_opacity_default(&self) -> Result<(), String> {
+        let migrated: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'panel_opacity_default_v2_migrated'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| format!("read opacity migration flag: {e}"))?;
+        if migrated.is_some() {
+            return Ok(());
+        }
+
+        let raw_settings: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'app_settings'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| format!("read settings for opacity migration: {e}"))?;
+
+        if let Some(json) = raw_settings {
+            if let Ok(mut settings) = serde_json::from_str::<Settings>(&json) {
+                if (settings.opacity - 0.92).abs() < 0.001 {
+                    settings.opacity = 0.96;
+                    let _ = self.save_settings(settings)?;
+                }
+            }
+        }
+
+        self.conn
+            .execute(
+                "INSERT INTO settings (key, value) VALUES ('panel_opacity_default_v2_migrated', '1') ON CONFLICT(key) DO UPDATE SET value = '1'",
+                [],
+            )
+            .map_err(|e| format!("write opacity migration flag: {e}"))?;
 
         Ok(())
     }
@@ -3018,5 +3063,46 @@ mod tests {
         let mut db2 = Database::open_in_memory(None).expect("open db2");
         db2.import_json(&exported).expect("import json");
         assert_eq!(db2.get_daily_focused_sec("2026-12-15"), 3600);
+    }
+
+    #[test]
+    fn panel_opacity_migration_upgrades_legacy_092_once_and_preserves_custom() {
+        // 1. Legacy default 0.92 migrates to 0.96 on first run
+        let db = Database::open_in_memory(None).expect("open db");
+        let mut legacy = Settings::default();
+        legacy.opacity = 0.92;
+        db.save_settings(legacy).expect("save legacy 0.92");
+        db.conn
+            .execute(
+                "DELETE FROM settings WHERE key = 'panel_opacity_default_v2_migrated'",
+                [],
+            )
+            .expect("clear migration flag");
+        db.migrate_panel_opacity_default().expect("run migration");
+        assert!((db.get_settings().unwrap().opacity - 0.96).abs() < 0.001);
+
+        // 2. Manual 0.92 saved AFTER migration stays 0.92 on subsequent calls
+        let mut manual = db.get_settings().unwrap();
+        manual.opacity = 0.92;
+        db.save_settings(manual).expect("save manual 0.92");
+        db.migrate_panel_opacity_default().expect("re-run migration");
+        assert!((db.get_settings().unwrap().opacity - 0.92).abs() < 0.001);
+
+        // 3. Custom 0.85 is untouched even on first run
+        let db_custom = Database::open_in_memory(None).expect("open db_custom");
+        let mut custom = Settings::default();
+        custom.opacity = 0.85;
+        db_custom.save_settings(custom).expect("save custom 0.85");
+        db_custom
+            .conn
+            .execute(
+                "DELETE FROM settings WHERE key = 'panel_opacity_default_v2_migrated'",
+                [],
+            )
+            .expect("clear migration flag");
+        db_custom
+            .migrate_panel_opacity_default()
+            .expect("run custom migration");
+        assert!((db_custom.get_settings().unwrap().opacity - 0.85).abs() < 0.001);
     }
 }

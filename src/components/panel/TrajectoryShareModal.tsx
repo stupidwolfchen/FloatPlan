@@ -288,9 +288,9 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
                     onClick={() => setTheme(t.id)}
                     className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-[background-color,border-color,color,opacity]"
                     style={{
-                      backgroundColor: active ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
-                      border: `1px solid ${active ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
-                      color: active ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                      backgroundColor: active ? 'var(--accent-wash)' : 'var(--fp-card-subtle)',
+                      border: `1px solid ${active ? 'transparent' : 'var(--fp-border)'}`,
+                      color: active ? 'var(--brand-text)' : 'var(--fp-text-2)',
                     }}
                   >
                     <span
@@ -321,11 +321,11 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
                   })
                 }
                 aria-pressed={showBrandColophon}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-[background-color,border-color,color,opacity]"
+                className="inline-flex items-center gap-1 rounded-[10px] px-2 py-1 text-[10.5px] font-medium transition-[background-color,color,opacity]"
                 style={{
-                  backgroundColor: showBrandColophon ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
-                  border: `1px solid ${showBrandColophon ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
-                  color: showBrandColophon ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                  backgroundColor: showBrandColophon ? 'var(--accent-wash)' : 'var(--fp-card-subtle)',
+                  border: '1px solid transparent',
+                  color: showBrandColophon ? 'var(--brand-text)' : 'var(--fp-text-3)',
                 }}
                 title={
                   isZh
@@ -341,10 +341,10 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
                 type="button"
                 onClick={() => setHideTaskTitles((v) => !v)}
                 aria-pressed={hideTaskTitles}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-[background-color,border-color,color,opacity]"
+                className="inline-flex items-center gap-1 rounded-[10px] px-2 py-1 text-[10.5px] font-medium transition-[background-color,color,opacity]"
                 style={{
                   backgroundColor: hideTaskTitles ? 'var(--fp-emerald-soft)' : 'var(--fp-card-subtle)',
-                  border: `1px solid ${hideTaskTitles ? 'var(--fp-emerald-border)' : 'var(--fp-border)'}`,
+                  border: '1px solid transparent',
                   color: hideTaskTitles ? 'var(--fp-emerald)' : 'var(--fp-text-3)',
                 }}
                 title={
@@ -390,21 +390,14 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
               type="button"
               onClick={() => void handleSaveImage()}
               disabled={savingImage}
-              className="min-w-0 inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11.5px] leading-none font-semibold whitespace-nowrap overflow-hidden transition-opacity hover:opacity-90 disabled:opacity-60"
-              style={{
-                backgroundColor:
-                  saveFeedback?.kind === 'error'
-                    ? 'var(--fp-rose)'
-                    : saveFeedback?.kind === 'success'
-                      ? 'var(--fp-emerald)'
-                      : 'var(--fp-accent)',
-                color:
-                  saveFeedback?.kind === 'error'
-                    ? '#ffffff'
-                    : saveFeedback?.kind === 'success'
-                      ? 'var(--fp-on-emerald)'
-                      : 'var(--fp-on-accent)',
-              }}
+              className="fp-btn-primary min-w-0 px-2.5 py-2 text-[11.5px] leading-none whitespace-nowrap overflow-hidden disabled:opacity-60"
+              style={
+                saveFeedback?.kind === 'error'
+                  ? { backgroundColor: 'var(--fp-rose)', color: '#ffffff' }
+                  : saveFeedback?.kind === 'success'
+                    ? { backgroundColor: 'var(--fp-emerald)', color: 'var(--fp-on-emerald)' }
+                    : undefined
+              }
             >
               {saveFeedback?.kind === 'error' ? (
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -440,11 +433,11 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
                       key={tab.id}
                       type="button"
                       onClick={() => setCaptionStyle(tab.id)}
-                      className="rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors"
+                      className="rounded-[8px] px-1.5 py-0.5 text-[10px] font-medium transition-colors"
                       style={{
-                        backgroundColor: active ? 'var(--fp-card)' : 'transparent',
-                        color: active ? 'var(--fp-accent)' : 'var(--fp-text-3)',
-                        border: active ? '1px solid var(--fp-accent-border)' : '1px solid transparent',
+                        backgroundColor: active ? 'var(--accent-wash)' : 'transparent',
+                        color: active ? 'var(--brand-text)' : 'var(--fp-text-3)',
+                        border: '1px solid transparent',
                       }}
                     >
                       {isZh ? tab.labelZh : tab.labelEn}

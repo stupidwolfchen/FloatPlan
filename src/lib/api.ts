@@ -19,9 +19,10 @@ import { computeNextOccurrenceDate, normalizeRecurrence, shiftTaskTimestampsToDa
 const STORAGE_KEY_TASKS = 'floatplan_dev_tasks';
 const STORAGE_KEY_SETTINGS = 'floatplan_dev_settings';
 const STORAGE_KEY_DAILY_FOCUS = 'floatplan_daily_focus_v1';
+const STORAGE_KEY_OPACITY_MIGRATED = 'floatplan_panel_opacity_default_v2_migrated';
 
 export const DEFAULT_SETTINGS: Settings = {
-  opacity: 0.92,
+  opacity: 0.96,
   dailyCapacityMin: 480,
   rolloverHour: 4,
   sortMode: 'smart',
@@ -144,7 +145,15 @@ function addDaysYmd(ymd: string, deltaDays: number): string {
 function loadDevSettings(): Settings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_SETTINGS);
-    return raw ? { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<Settings>) } : DEFAULT_SETTINGS;
+    const parsed = raw ? (JSON.parse(raw) as Partial<Settings>) : null;
+    if (localStorage.getItem(STORAGE_KEY_OPACITY_MIGRATED) !== '1') {
+      localStorage.setItem(STORAGE_KEY_OPACITY_MIGRATED, '1');
+      if (parsed && typeof parsed.opacity === 'number' && Math.abs(parsed.opacity - 0.92) < 0.001) {
+        parsed.opacity = 0.96;
+        localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify({ ...DEFAULT_SETTINGS, ...parsed }));
+      }
+    }
+    return parsed ? { ...DEFAULT_SETTINGS, ...parsed } : DEFAULT_SETTINGS;
   } catch {
     return DEFAULT_SETTINGS;
   }

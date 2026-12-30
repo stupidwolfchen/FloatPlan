@@ -13,6 +13,8 @@ export default {
         },
         border: {
           subtle: 'var(--border-subtle)',
+          hairline: 'var(--border-hairline)',
+          focus: 'var(--border-focus)',
           DEFAULT: 'var(--border-default)',
           strong: 'var(--border-strong)',
         },
@@ -26,6 +28,7 @@ export default {
           hover: 'var(--brand-hover)',
           active: 'var(--brand-active)',
           subtle: 'var(--brand-subtle-bg)',
+          wash: 'var(--accent-wash)',
           text: 'var(--brand-text)',
           on: 'var(--text-on-brand)',
         },
@@ -45,9 +48,13 @@ export default {
         },
         prio: {
           p0: 'var(--prio-p0)',
+          'p0-bg': 'var(--prio-p0-bg)',
           p1: 'var(--prio-p1)',
+          'p1-bg': 'var(--prio-p1-bg)',
           p2: 'var(--prio-p2)',
+          'p2-bg': 'var(--prio-p2-bg)',
           p3: 'var(--prio-p3)',
+          'p3-bg': 'var(--prio-p3-bg)',
         },
         slateMist: '#343A46',
         iceBlue: {
