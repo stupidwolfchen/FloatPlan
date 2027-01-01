@@ -49,6 +49,7 @@ export interface UnifiedCapturePayload {
   recurrence: RecurrenceRule | null;
   focusImmediately: boolean;
   note?: string | null;
+  tags?: string[];
   placementSummary?: string;
 }
 
@@ -75,6 +76,7 @@ export interface TaskCaptureBarProps {
   draftKey?: string;
   resetSignal?: number;
   launchNonce?: number;
+  focusRequestNonce?: number;
   prefillRequest?: { text: string; nonce: number } | null;
   onRangeOpenChange?: (open: boolean) => void;
   onEscape?: () => void;
@@ -134,6 +136,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
   draftKey,
   resetSignal = 0,
   launchNonce = 0,
+  focusRequestNonce = 0,
   prefillRequest = null,
   onRangeOpenChange,
   onEscape,
@@ -185,7 +188,8 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
   const [captureError, setCaptureError] = useState<string | null>(null);
   const { imeInputProps, isImeEvent } = useImeGuard();
 
-  const targetDefaultDate = defaultScheduledDate || logicalToday;
+  const isInboxTarget = defaultScheduledDate === '';
+  const targetDefaultDate = isInboxTarget ? logicalToday : (defaultScheduledDate || logicalToday);
 
   const setRangeOpenSynced = (next: boolean) => {
     setRangeOpen(next);
@@ -296,6 +300,16 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
       return () => window.clearTimeout(id);
     }
   }, [autoFocus, inputRef]);
+
+  useEffect(() => {
+    if (focusRequestNonce > 0) {
+      const id = window.setTimeout(() => {
+        setFocused(true);
+        inputRef.current?.focus();
+      }, 20);
+      return () => window.clearTimeout(id);
+    }
+  }, [focusRequestNonce, inputRef]);
 
   const parsed = useMemo(
     () => parseQuickCaptureInput(raw, new Date(), rolloverHour, locale, ignoredTokens),
@@ -511,11 +525,17 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
     setSubmitting(true);
     setCaptureError(null);
     try {
-      let scheduledDate = hasInlineDateToken ? parsed.scheduledDate : targetDefaultDate;
+      const hasExplicitDateOrTime =
+        hasInlineDateToken || hasManualRange || useTomorrowDue || Boolean(selectedAmbiguousDate);
+      let scheduledDate = isInboxTarget && !hasExplicitDateOrTime
+        ? ''
+        : hasInlineDateToken
+          ? parsed.scheduledDate
+          : targetDefaultDate;
       let startAt: string | null = parsed.startAt;
       let dueAt: string | null = parsed.dueAt;
 
-      if (!hasInlineDateToken && targetDefaultDate !== parsed.scheduledDate && (startAt || dueAt)) {
+      if (!hasInlineDateToken && scheduledDate && targetDefaultDate !== parsed.scheduledDate && (startAt || dueAt)) {
         const shifted = shiftTaskTimestampsToDate(
           startAt,
           dueAt,
@@ -527,7 +547,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
       }
 
       if (hasManualRange) {
-        const effectiveStartDate = manualStartDate || scheduledDate;
+        const effectiveStartDate = manualStartDate || scheduledDate || targetDefaultDate;
         const effectiveDueDate = manualDueDate || effectiveStartDate;
         startAt = manualStartTime
           ? buildIsoFromLocalDateTime(effectiveStartDate, manualStartTime)
@@ -535,7 +555,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
         dueAt = manualDueTime
           ? buildIsoFromLocalDateTime(effectiveDueDate, manualDueTime)
           : null;
-        scheduledDate = manualStartDate || manualDueDate || scheduledDate;
+        scheduledDate = manualStartDate || manualDueDate || effectiveStartDate;
       } else if (useTomorrowDue && parsed.suggestedTomorrowDueAt) {
         scheduledDate = parsed.suggestedPostponedDate ?? addDaysYmd(logicalToday, 1);
         startAt = parsed.suggestedTomorrowStartAt ?? null;
@@ -544,7 +564,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
         const shifted = shiftTaskTimestampsToDate(
           startAt,
           dueAt,
-          scheduledDate,
+          scheduledDate || targetDefaultDate,
           selectedAmbiguousDate,
         );
         scheduledDate = selectedAmbiguousDate;
@@ -553,17 +573,19 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
       }
 
       if (!hasManualRange && selectedAmbiguousTime) {
-        startAt = buildIsoFromLocalDateTime(scheduledDate, selectedAmbiguousTime);
+        const baseDate = scheduledDate || targetDefaultDate;
+        scheduledDate = baseDate;
+        startAt = buildIsoFromLocalDateTime(baseDate, selectedAmbiguousTime);
         dueAt = null;
       }
 
-      const tagLine = parsed.tags.length > 0 ? parsed.tags.join(' ') : null;
-      const mergedNote = attachedNote
-        ? tagLine && !attachedNote.includes(tagLine)
-          ? `${attachedNote}
-${tagLine}`
-          : attachedNote
-        : tagLine;
+      const normalizedTags = Array.from(
+        new Set(
+          parsed.tags
+            .map((t) => t.replace(/^#+/, '').trim())
+            .filter(Boolean),
+        ),
+      );
 
       await onCapture(
         {
@@ -575,7 +597,8 @@ ${tagLine}`
           scheduledDate,
           recurrence: effectiveRecurrence,
           focusImmediately: forceFocus || focusImmediately,
-          note: mergedNote,
+          note: attachedNote,
+          tags: normalizedTags,
           placementSummary,
         },
         { keepOpen },
@@ -1284,11 +1307,15 @@ ${tagLine}`
                 title={isZh ? '点击 × 取消识别，保留原文' : 'Click × to keep raw text'}
               >
                 <TokenIcon className="w-2.5 h-2.5 shrink-0 opacity-85" />
-                <span className="opacity-70">{tok.raw}</span>
+                <span className="opacity-70">
+                  {tok.kind === 'tag' ? tok.raw.replace(/^#+/, '') : tok.raw}
+                </span>
                 {tok.raw.toLowerCase() !== tok.label.toLowerCase() && (
                   <>
                     <span className="opacity-50">→</span>
-                    <span className="font-semibold">{tok.label}</span>
+                    <span className="font-semibold">
+                      {tok.kind === 'tag' ? tok.label.replace(/^#+/, '') : tok.label}
+                    </span>
                   </>
                 )}
                 <button

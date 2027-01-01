@@ -174,15 +174,15 @@ describe('NLP recurrence parsing', () => {
 });
 
 describe('playable onboarding seeds', () => {
-  it('provides 4 self-explanatory starter tasks in zh-CN and en with subtasks', () => {
+  it('provides 3 concise v0.3 starter tasks in zh-CN and en referencing Alt+N and #tags', () => {
     const zh = getOnboardingSeeds('zh-CN');
-    expect(zh).toHaveLength(4);
-    expect(zh[1].subtasks.length).toBeGreaterThanOrEqual(2);
-    expect(zh[3].subtasks.length).toBeGreaterThanOrEqual(2);
+    expect(zh).toHaveLength(3);
+    expect(zh.some((s) => /Alt\s*\+\s*N/.test(s.title) || /Alt\s*\+\s*N/.test(s.notes))).toBe(true);
+    expect(zh.some((s) => s.tags.length > 0)).toBe(true);
 
     const en = getOnboardingSeeds('en');
-    expect(en).toHaveLength(4);
-    expect(en[1].subtasks.length).toBeGreaterThanOrEqual(2);
-    expect(en[3].subtasks.length).toBeGreaterThanOrEqual(2);
+    expect(en).toHaveLength(3);
+    expect(en.some((s) => /Alt\s*\+\s*N/.test(s.title) || /Alt\s*\+\s*N/.test(s.notes))).toBe(true);
+    expect(en.some((s) => s.tags.length > 0)).toBe(true);
   });
 });

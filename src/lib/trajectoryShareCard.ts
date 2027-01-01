@@ -96,6 +96,10 @@ export function resolveShowBrandColophon(
   return options?.showBrandColophon !== false;
 }
 
+function plural(count: number, singular: string, pluralWord: string): string {
+  return `${count} ${count === 1 ? singular : pluralWord}`;
+}
+
 export function buildColophonCopy(locale: 'zh-CN' | 'en'): {
   brand: string;
   tagline: string;
@@ -103,7 +107,7 @@ export function buildColophonCopy(locale: 'zh-CN' | 'en'): {
 } {
   const isZh = locale === 'zh-CN';
   return {
-    brand: '微澜待办 · Floating Todo',
+    brand: isZh ? '微澜待办 · Floating Todo' : 'Floating Todo',
     tagline: isZh
       ? '把今日浮在手边，让专注泛起微澜'
       : 'Keep today gently afloat — calm desktop focus companion',
@@ -213,7 +217,7 @@ export function buildEmotionalMoodStamp(data: TrajectoryShareData): ShareMoodSta
       : {
           badge: 'Steady Stream',
           headline: `${data.streakDays} calm days in a row — rhythm held gently`,
-          poeticNote: `${focusLabel} of focused time and ${data.totalCompleted} completed tasks over the last ${data.rangeDays} days. Quiet consistency compounds more than frantic bursts.`,
+          poeticNote: `${focusLabel} of focused time and ${plural(data.totalCompleted, 'completed task', 'completed tasks')} over the last ${plural(data.rangeDays, 'day', 'days')}. Quiet consistency compounds more than frantic bursts.`,
         };
   }
 
@@ -226,8 +230,8 @@ export function buildEmotionalMoodStamp(data: TrajectoryShareData): ShareMoodSta
         }
       : {
           badge: 'Clear Momentum',
-          headline: `${data.highPriorityDone} high-priority milestones carried across the line`,
-          poeticNote: `${focusLabel} invested across ${data.activeDays} active days with ${data.totalCompleted} tasks wrapped up. Moving what truly matters beats staying busy.`,
+          headline: `${data.highPriorityDone} high-priority ${data.highPriorityDone === 1 ? 'milestone' : 'milestones'} carried across the line`,
+          poeticNote: `${focusLabel} invested across ${plural(data.activeDays, 'active day', 'active days')} with ${plural(data.totalCompleted, 'task', 'tasks')} wrapped up. Moving what truly matters beats staying busy.`,
         };
   }
 
@@ -243,7 +247,7 @@ export function buildEmotionalMoodStamp(data: TrajectoryShareData): ShareMoodSta
       : {
           badge: 'Deep Ripple',
           headline: `${focusLabel} of uninterrupted focus carved out for yourself`,
-          poeticNote: `${data.totalCompleted} tasks brought home over the last ${data.rangeDays} days. Every calm stretch of deep work quietly compounds.`,
+          poeticNote: `${plural(data.totalCompleted, 'task', 'tasks')} brought home over the last ${plural(data.rangeDays, 'day', 'days')}. Every calm stretch of deep work quietly compounds.`,
         };
   }
 
@@ -256,7 +260,7 @@ export function buildEmotionalMoodStamp(data: TrajectoryShareData): ShareMoodSta
     : {
         badge: 'Gentle Ripple',
         headline: 'Every small finish sends a calm ripple forward',
-        poeticNote: `${data.totalCompleted} completed tasks across ${Math.max(1, data.activeDays)} active days. Progress does not need to be loud to be real.`,
+        poeticNote: `${plural(data.totalCompleted, 'completed task', 'completed tasks')} across ${plural(Math.max(1, data.activeDays), 'active day', 'active days')}. Progress does not need to be loud to be real.`,
       };
 }
 
@@ -271,14 +275,16 @@ export function buildSocialCaption(
   const topTask = !hideTaskTitles && data.highlights.length > 0 ? data.highlights[0].title : null;
 
   if (!isZh) {
+    const doneLabel = `${plural(data.totalCompleted, 'task', 'tasks')} completed`;
+    const activeLabel = plural(data.activeDays, 'day', 'days');
     if (style === 'minimal') {
-      return `${stamp.headline}.\n${focusLabel} focused · ${data.totalCompleted} tasks completed in the last ${data.rangeDays} days.\n— tracked calmly with Floating Todo (github.com/stupidwolfchen/FloatPlan)`;
+      return `${stamp.headline}.\n${focusLabel} focused · ${doneLabel} in the last ${plural(data.rangeDays, 'day', 'days')}.\n— tracked calmly with Floating Todo (github.com/stupidwolfchen/FloatPlan)`;
     }
     if (style === 'xiaohongshu') {
       const peakLine = data.peakWindowLabel ? `Best flow window: ${data.peakWindowLabel} (${data.peakWindowRange}).\n` : '';
-      return `My calm ${data.rangeDays}-day focus rhythm ✨\n\nFocused: ${focusLabel} | Completed: ${data.totalCompleted} | Active: ${data.activeDays} days\n${peakLine}${topTask ? `Highlight: "${topTask}"\n` : ''}\nNo streak guilt — just floating today's essentials gently on my desktop with Floating Todo (open-source & free).\n#FloatingTodo #FocusRhythm #DeepWork #DesktopSetup`;
+      return `My calm ${data.rangeDays}-day focus rhythm\n\nFocused: ${focusLabel} | Completed: ${data.totalCompleted} | Active: ${activeLabel}\n${peakLine}${topTask ? `Highlight: "${topTask}"\n` : ''}\nNo streak guilt — just floating today's essentials gently on my desktop with Floating Todo (open-source & free).\n#FloatingTodo #FocusRhythm #DeepWork #DesktopSetup`;
     }
-    return `Wrapped up the last ${data.rangeDays} days with ${focusLabel} of calm focus and ${data.totalCompleted} completed tasks.${topTask ? ` Glad I finally finished "${topTask}".` : ''}\n\nReally enjoying this lightweight floating focus companion (Floating Todo) — keeps today's tasks gently in view without nagging.`;
+    return `Wrapped up the last ${plural(data.rangeDays, 'day', 'days')} with ${focusLabel} of calm focus and ${plural(data.totalCompleted, 'completed task', 'completed tasks')}.${topTask ? ` Glad I finally finished "${topTask}".` : ''}\n\nReally enjoying this lightweight floating focus companion (Floating Todo) — keeps today's tasks gently in view without nagging.`;
   }
 
   if (style === 'minimal') {
@@ -358,51 +364,93 @@ function wrapTextLines(
   maxWidth: number,
   maxLines: number,
 ): string[] {
-  const chars = Array.from(text);
+  const isCjkOrBreak = (s: string) => /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af\u3000-\u303f\uff00-\uffef]/.test(s);
   const lines: string[] = [];
-  let current = '';
+  const paragraphs = text.split('\n');
+  let truncated = false;
 
-  for (let i = 0; i < chars.length; i += 1) {
-    const ch = chars[i];
-    if (ch === '\n') {
-      lines.push(current);
-      current = '';
-      if (lines.length >= maxLines) break;
+  for (let p = 0; p < paragraphs.length; p += 1) {
+    if (lines.length >= maxLines) {
+      truncated = true;
+      break;
+    }
+    const para = paragraphs[p];
+    if (!para) {
+      lines.push('');
       continue;
     }
-    const candidate = current + ch;
-    const isCjkClosingPunct = '。，、；：！？）》」】…—,.!?;:'.includes(ch);
-    if (ctx.measureText(candidate).width > maxWidth && current.length > 0) {
-      if (isCjkClosingPunct && current.length > 1) {
-        // Avoid orphan punctuation at start of next line: keep with previous char on next line
-        const prevChars = Array.from(current);
-        const lastChar = prevChars.pop() ?? '';
-        lines.push(prevChars.join(''));
-        current = lastChar + ch;
-      } else {
-        lines.push(current);
-        current = ch;
+
+    const tokens =
+      para.match(
+        /[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af\u3000-\u303f\uff00-\uffef]|[^\s\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af\u3000-\u303f\uff00-\uffef]+|\s+/g,
+      ) ?? [];
+    let current = '';
+
+    for (let i = 0; i < tokens.length; i += 1) {
+      const tok = tokens[i];
+      if (!current && /^\s+$/.test(tok)) continue;
+      const candidate = current + tok;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+        continue;
       }
-      if (lines.length >= maxLines) break;
-    } else {
-      current = candidate;
+
+      if (current) {
+        const trimmed = current.trimEnd();
+        const isClosingPunct = '。，、；：！？）》」】…—,.!?;:'.includes(tok.trim());
+        if (isClosingPunct && isCjkOrBreak(trimmed.slice(-1)) && trimmed.length > 1) {
+          const prevChars = Array.from(trimmed);
+          const lastChar = prevChars.pop() ?? '';
+          lines.push(prevChars.join(''));
+          current = lastChar + tok;
+        } else {
+          lines.push(trimmed);
+          current = /^\s+$/.test(tok) ? '' : tok;
+        }
+        if (lines.length >= maxLines) {
+          truncated = i < tokens.length - 1 || current.length > 0 || p < paragraphs.length - 1;
+          current = '';
+          break;
+        }
+      }
+
+      if (current && ctx.measureText(current).width > maxWidth) {
+        const chars = Array.from(current);
+        let chunk = '';
+        for (let c = 0; c < chars.length; c += 1) {
+          const nextChunk = chunk + chars[c];
+          if (ctx.measureText(nextChunk).width > maxWidth && chunk.length > 0) {
+            lines.push(chunk);
+            chunk = chars[c];
+            if (lines.length >= maxLines) {
+              truncated = true;
+              current = '';
+              break;
+            }
+          } else {
+            chunk = nextChunk;
+          }
+        }
+        current = lines.length < maxLines ? chunk : '';
+      }
+    }
+
+    if (current && lines.length < maxLines) {
+      lines.push(current.trimEnd());
+    } else if (current) {
+      truncated = true;
     }
   }
 
-  if (current && lines.length < maxLines) {
-    lines.push(current);
-  }
-
-  const consumed = lines.join('').length;
-  if (consumed < text.replace(/\n/g, '').length && lines.length > 0) {
-    let last = lines[lines.length - 1];
+  if (truncated && lines.length > 0) {
+    let last = lines[lines.length - 1].trimEnd();
     while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) {
-      last = last.slice(0, -1);
+      last = last.slice(0, -1).trimEnd();
     }
     lines[lines.length - 1] = `${last}…`;
   }
 
-  return lines;
+  return lines.slice(0, maxLines);
 }
 
 function drawAtmosphericBackdrop(
@@ -686,10 +734,10 @@ function buildKpis(data: TrajectoryShareData, theme: ShareThemeSpec) {
         data.highPriorityDone > 0
           ? isZh
             ? `含 ${data.highPriorityDone} 项关键事`
-            : `${data.highPriorityDone} key milestones`
+            : plural(data.highPriorityDone, 'key milestone', 'key milestones')
           : isZh
             ? `含 ${data.totalSubtasksDone} 个子步骤`
-            : `${data.totalSubtasksDone} steps done`,
+            : `${plural(data.totalSubtasksDone, 'step', 'steps')} done`,
       color: theme.emerald,
     },
     {
@@ -735,7 +783,7 @@ function drawTopEditorialHeader(
   ctx.font = `500 19px ${FONT_SANS}`;
   const maxHeaderTitleW = Math.max(120, pillX - (padX + 52) - 18);
   ctx.fillText(
-    isZh ? '微澜回声  ·  RIPPLE ECHO' : 'RIPPLE ECHO  ·  微澜回声',
+    isZh ? '微澜回声  ·  RIPPLE ECHO' : 'RIPPLE ECHO',
     padX + 52,
     y + 19,
     maxHeaderTitleW,
@@ -1049,7 +1097,7 @@ function drawHighlightsSection(
       );
     }
     if (data.totalSubtasksDone > 0) {
-      metaParts.push(isZh ? `推进 ${data.totalSubtasksDone} 个子步骤` : `${data.totalSubtasksDone} subtasks done`);
+      metaParts.push(isZh ? `推进 ${data.totalSubtasksDone} 个子步骤` : `${plural(data.totalSubtasksDone, 'subtask', 'subtasks')} done`);
     }
     if (metaParts.length === 0) {
       metaParts.push(isZh ? '不追赶完美，只记录每一次真实推进' : 'Steady progress over perfection');

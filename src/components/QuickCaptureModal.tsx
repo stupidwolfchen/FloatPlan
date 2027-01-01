@@ -1,13 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { ListPlus, Sparkles, X } from 'lucide-react';
 import type { Priority, RecurrenceRule, Task } from '../types';
 import type { ResolvedLocale } from '../lib/i18n';
 import { useDialogFocusTrap } from '../lib/useDialogFocusTrap';
-import { LiquidWaveCanvas } from './LiquidCanvas';
 import { hudStore } from '../stores/hudStore';
 import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
-import { CapsuleCornerPet } from './CapsuleCornerPet';
-import { loadAppearancePrefs, subscribeAppearance, type PetMood } from '../lib/appearance';
 
 interface QuickCaptureModalProps {
   open: boolean;
@@ -32,6 +29,7 @@ interface QuickCaptureModalProps {
     scheduledDate: string;
     recurrence?: RecurrenceRule | null;
     note?: string | null;
+    tags?: string[];
     focusImmediately: boolean;
     placementSummary?: string;
   }) => Promise<void>;
@@ -55,9 +53,6 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
 }) => {
   const isZh = locale === 'zh-CN';
   const dialogRef = useRef<HTMLDivElement>(null);
-  const [petPrefs, setPetPrefs] = useState(() => loadAppearancePrefs());
-  const [petMood, setPetMood] = useState<PetMood>('idle');
-  useEffect(() => subscribeAppearance(() => setPetPrefs(loadAppearancePrefs())), []);
   useDialogFocusTrap(open && !exiting, dialogRef, onClose);
   if (!open) return null;
 
@@ -74,12 +69,11 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
       scheduledDate: payload.scheduledDate,
       recurrence: payload.recurrence,
       note: payload.note ?? null,
+      tags: payload.tags ?? [],
       focusImmediately: payload.focusImmediately,
       placementSummary: payload.placementSummary,
     });
     hudStore.triggerSurge(0.95, 'create');
-    setPetMood('celebrating');
-    window.setTimeout(() => setPetMood('idle'), 1400);
     if (!options.keepOpen) {
       onClose();
     }
@@ -87,7 +81,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
 
   return (
     <div
-      className={`absolute top-[52px] inset-x-0 bottom-0 z-40 flex items-start justify-center pt-11 px-3 fp-capture-backdrop ${
+      className={`absolute top-[52px] inset-x-0 bottom-0 z-40 flex items-start justify-center pt-6 px-3 fp-capture-backdrop ${
         exiting ? 'fp-backdrop-exit' : 'fp-backdrop-enter'
       }`}
       onClick={(e) => {
@@ -95,29 +89,18 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
       }}
     >
       <div className="relative w-full max-w-[440px] max-h-full">
-        {petPrefs.petMode !== 'off' && (
-          <CapsuleCornerPet
-            variant={petPrefs.petVariant}
-            mood={petMood}
-            locale={locale}
-            size={40}
-            accessory={petPrefs.petAccessory}
-            reduceMotion={petPrefs.reduceMotion}
-          />
-        )}
       <div
         ref={dialogRef}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={isZh ? '快速录入任务' : 'Quick capture task'}
-        className={`relative w-full max-h-full rounded-[16px] fp-bezel-surface fp-liquid-wave-host overflow-hidden shadow-2xl focus:outline-none ${
+        className={`relative w-full max-h-full rounded-[16px] fp-bezel-surface overflow-hidden shadow-2xl focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-spring-enter'
         }`}
         style={{ backgroundColor: 'var(--bg-surface)' }}
       >
-        <LiquidWaveCanvas height={36} />
-        <div className="relative z-[1] w-full max-h-full overflow-y-auto fp-scroll px-4 py-3.5 pb-5">
+        <div className="relative z-[1] w-full max-h-full overflow-y-auto fp-scroll px-4 py-3.5 pb-4">
         {defaultScheduledDate && defaultScheduledDate !== logicalToday && (
           <div
             className="mb-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"

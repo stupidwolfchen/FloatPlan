@@ -491,6 +491,8 @@ struct ApiCreateTaskRequest {
     start_at: Option<String>,
     due_at: Option<String>,
     notes: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
     scheduled_date: Option<String>,
     recurrence: Option<String>,
     source_app: Option<String>,
@@ -518,6 +520,8 @@ struct ApiUpdateTaskBody {
     due_at: Option<Option<String>>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
     notes: Option<Option<String>>,
+    #[serde(default)]
+    tags: Option<Vec<String>>,
     scheduled_date: Option<String>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
     recurrence: Option<Option<String>>,
@@ -694,6 +698,7 @@ fn dispatch_route(
             start_at: req.start_at,
             due_at: req.due_at,
             notes: req.notes,
+            tags: req.tags,
             scheduled_date,
             recurrence: req.recurrence,
             source_app: req.source_app,
@@ -751,6 +756,7 @@ fn dispatch_route(
                 start_at: item.start_at,
                 due_at: item.due_at,
                 notes: item.notes,
+                tags: item.tags,
                 scheduled_date,
                 recurrence: item.recurrence,
                 source_app: item.source_app,
@@ -788,6 +794,7 @@ fn dispatch_route(
                     start_at: patch.start_at,
                     due_at: patch.due_at,
                     notes: patch.notes,
+                    tags: patch.tags,
                     scheduled_date: patch.scheduled_date,
                     recurrence: patch.recurrence,
                 };

@@ -431,7 +431,7 @@ export function getMessages(locale: ResolvedLocale) {
       sqliteTitle: isEn ? 'Backup & Data' : '数据备份与迁移',
       sqliteStatus: (ok: boolean, count: number) =>
         isEn
-          ? `${ok ? 'Healthy' : 'Error'} · ${count} backups`
+          ? `${ok ? 'Healthy' : 'Error'} · ${count} ${count === 1 ? 'backup' : 'backups'}`
           : `${ok ? '正常' : '异常'} · ${count} 份备份`,
       lastBackup: (at: string) =>
         isEn ? `Auto-backup: ${at} (7-day history)` : `最近自动备份：${at}（保留 7 天）`,

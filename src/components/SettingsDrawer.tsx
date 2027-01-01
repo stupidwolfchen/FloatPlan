@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { LiquidCapsuleCanvas, type SoundVisualSignal } from './LiquidCanvas';
-import { CapsuleCornerPet } from './CapsuleCornerPet';
 import { useCapsuleTilt } from '../lib/capsuleTilt';
 import { hudStore } from '../stores/hudStore';
 import {
@@ -25,7 +24,6 @@ import {
   RefreshCw,
   RotateCcw,
   Sliders,
-  Sparkles,
   Terminal,
   Trash2,
   Upload,
@@ -53,12 +51,9 @@ import { CompactTimeSelect } from './TimeRangePicker';
 import {
   THEME_PRESETS,
   type PresetId,
-  getUnlockedPetAccessories,
   loadAppearancePrefs,
   type CapsuleShaderStyle,
   resetAppearancePrefs,
-  resolveActivePetVariant,
-  resolvePetSizePx,
   saveAppearancePrefs,
   subscribeAppearance,
 } from '../lib/appearance';
@@ -87,18 +82,16 @@ interface SettingsDrawerProps {
   initialSectionNonce?: number;
 }
 
-type SettingsPage = 'appearance' | 'pet' | 'capsule' | 'reminders' | 'ai' | 'general';
+type SettingsPage = 'dock' | 'appearance' | 'reminders' | 'general';
 
-const LAST_SETTINGS_PAGE_KEY = 'floatplan_last_settings_page_v1';
+const LAST_SETTINGS_PAGE_KEY = 'floatplan_last_settings_page_v3';
 const VALID_SETTINGS_PAGES: ReadonlySet<SettingsPage> = new Set([
+  'dock',
   'appearance',
-  'pet',
-  'capsule',
   'reminders',
-  'ai',
   'general',
 ]);
-let lastVisitedSettingsPage: SettingsPage = 'appearance';
+let lastVisitedSettingsPage: SettingsPage = 'dock';
 
 function readLastSettingsPage(): SettingsPage {
   try {
@@ -169,11 +162,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       {isZh ? '桌面端效果' : 'Desktop Only'}
     </span>
   ) : null;
+  const [devSectionOpen, setDevSectionOpen] = useState<boolean>(() => initialSection === 'ai');
   const [activePage, setActivePageState] = useState<SettingsPage>(() => {
-    if (initialSection === 'batchImport') return 'general';
-    if (initialSection === 'ai') return 'ai';
-    if (initialSection === 'pet') return 'pet';
-    if (initialSection === 'capsule') return 'capsule';
+    if (initialSection === 'batchImport' || initialSection === 'ai') return 'general';
+    if (initialSection === 'pet') return 'appearance';
+    if (initialSection === 'capsule') return 'dock';
     return readLastSettingsPage();
   });
 
@@ -185,15 +178,16 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   useEffect(() => {
     if (!initialSection) return;
     if (initialSection === 'ai') {
-      setActivePage('ai');
+      setActivePage('general');
+      setDevSectionOpen(true);
     } else if (initialSection === 'batchImport') {
       setActivePage('general');
       setDataBackupOpen(true);
       setBatchImportOpen(true);
     } else if (initialSection === 'pet') {
-      setActivePage('pet');
+      setActivePage('appearance');
     } else if (initialSection === 'capsule') {
-      setActivePage('capsule');
+      setActivePage('dock');
     }
   }, [initialSection, initialSectionNonce]);
 
@@ -246,12 +240,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   );
   const [previewHovered, setPreviewHovered] = useState(false);
   const [previewStageMode, setPreviewStageMode] = useState<'focus' | 'edge_peek' | 'dnd'>('focus');
-  const [previewCarouselIdx, setPreviewCarouselIdx] = useState(0);
   const previewSurfaceRef = useRef<HTMLDivElement>(null);
   const previewContentRef = useRef<HTMLDivElement>(null);
-  const [capsuleAutoCarousel, setCapsuleAutoCarousel] = useState<boolean>(
-    () => loadAppearancePrefs().capsuleAutoCarousel,
-  );
   const [capsuleTimelineEnabled, setCapsuleTimelineEnabled] = useState<boolean>(
     () => loadAppearancePrefs().capsuleTimelineEnabled !== false,
   );
@@ -276,7 +266,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   useEffect(() => {
     return subscribeAppearance((prefs) => {
       setAppearancePrefsSnap(prefs);
-      setCapsuleAutoCarousel(prefs.capsuleAutoCarousel !== false);
       setThemePreset(prefs.preset ?? 'celadon');
       setCapsuleStyle(prefs.capsuleStyle ?? 'jade');
       setCapsuleTiltEnabled(prefs.capsuleTiltEnabled !== false);
@@ -318,29 +307,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   // Live 3D tilt hook synced with capsuleTiltEnabled on the capsule settings page
   useCapsuleTilt(previewSurfaceRef, previewContentRef, {
     enabled:
-      activePage === 'capsule' &&
+      activePage === 'dock' &&
       capsuleTiltEnabled &&
       previewStageMode !== 'dnd' &&
       !appearancePrefsSnap.reduceMotion,
   });
-
-  // Live multi-task carousel demo synced with capsuleAutoCarousel (pauses on hover)
-  useEffect(() => {
-    if (
-      activePage !== 'capsule' ||
-      !capsuleAutoCarousel ||
-      previewHovered ||
-      previewStageMode === 'dnd' ||
-      appearancePrefsSnap.reduceMotion
-    ) {
-      if (!capsuleAutoCarousel) setPreviewCarouselIdx(0);
-      return;
-    }
-    const id = window.setInterval(() => {
-      setPreviewCarouselIdx((idx) => (idx + 1) % 2);
-    }, 3400);
-    return () => window.clearInterval(id);
-  }, [activePage, capsuleAutoCarousel, previewHovered, previewStageMode, appearancePrefsSnap.reduceMotion]);
 
   // Keep previewStageMode valid if user disables edge-peek/auto-hide or DND barrier while viewing them
   useEffect(() => {
@@ -581,7 +552,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   }, []);
 
   useEffect(() => {
-    if (activePage !== 'ai') return;
+    if (activePage !== 'general' || !devSectionOpen) return;
     let cancelled = false;
     api
       .getAiIntegrationInfo()
@@ -601,7 +572,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activePage, settings.aiApiEnabled, settings.aiApiPort, settings.aiApiToken, s.aiLoadError]);
+  }, [activePage, devSectionOpen, settings.aiApiEnabled, settings.aiApiPort, settings.aiApiToken, s.aiLoadError]);
 
   const handleCopyAiSnippet = async (
     key: 'token' | 'mcp' | 'mcp-cli' | 'curl',
@@ -769,40 +740,28 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     title: string;
   }> = [
     {
+      id: 'dock',
+      icon: <Layers className="w-3.5 h-3.5 shrink-0" />,
+      label: isZh ? '停靠与胶囊' : 'Dock & Pill',
+      title: isZh ? '边缘停靠与纯净胶囊' : 'Edge Dock & Pure Capsule',
+    },
+    {
       id: 'appearance',
       icon: <Palette className="w-3.5 h-3.5 shrink-0" />,
-      label: isZh ? '外观' : 'Theme',
-      title: isZh ? '外观与主题' : 'Appearance & Theme',
-    },
-    {
-      id: 'pet',
-      icon: <Sparkles className="w-3.5 h-3.5 shrink-0" />,
-      label: isZh ? '萌宠' : 'Pet',
-      title: isZh ? '桌面萌宠' : 'Companion Pet',
-    },
-    {
-      id: 'capsule',
-      icon: <Layers className="w-3.5 h-3.5 shrink-0" />,
-      label: isZh ? '胶囊' : 'Capsule',
-      title: isZh ? '时间胶囊' : 'Focus Capsule',
+      label: isZh ? '外观与萌宠' : 'Theme & Pet',
+      title: isZh ? '外观主题与静态陪伴' : 'Appearance & Static Pet',
     },
     {
       id: 'reminders',
       icon: <Bell className="w-3.5 h-3.5 shrink-0" />,
-      label: isZh ? '提醒' : 'Alerts',
-      title: isZh ? '提醒与免打扰' : 'Alerts & DND',
-    },
-    {
-      id: 'ai',
-      icon: <Cpu className="w-3.5 h-3.5 shrink-0" />,
-      label: 'MCP',
-      title: isZh ? 'MCP 与本地接口' : 'MCP & Local API',
+      label: isZh ? '提醒与节律' : 'Alerts',
+      title: isZh ? '提醒与专注节律' : 'Alerts & Rhythm',
     },
     {
       id: 'general',
       icon: <Sliders className="w-3.5 h-3.5 shrink-0" />,
-      label: isZh ? '通用' : 'General',
-      title: isZh ? '通用与数据' : 'General & Data',
+      label: isZh ? '通用与数据' : 'General',
+      title: isZh ? '通用、快捷键与数据' : 'General, Shortcuts & Data',
     },
   ];
 
@@ -915,10 +874,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                             调节主面板背景不透明度与默认尺寸（胶囊通透度在{' '}
                             <button
                               type="button"
-                              onClick={() => setActivePage('capsule')}
+                              onClick={() => setActivePage('dock')}
                               className="text-[var(--fp-accent)] hover:underline"
                             >
-                              胶囊页
+                              停靠与胶囊页
                             </button>{' '}
                             调节）
                           </>
@@ -927,7 +886,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                             Adjust main panel opacity &amp; size (capsule opacity is in{' '}
                             <button
                               type="button"
-                              onClick={() => setActivePage('capsule')}
+                              onClick={() => setActivePage('dock')}
                               className="text-[var(--fp-accent)] hover:underline"
                             >
                               Capsule
@@ -990,18 +949,97 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 {notice && (
                   <div className="text-[11.5px] text-[var(--fp-accent)] px-1 break-all">{notice}</div>
                 )}
+                <div data-setting-id="sec-pet" className="pt-1">
+                  <CompanionPetSettingsCard locale={locale} />
+                </div>
               </>
             )}
 
-            {activePage === 'pet' && (
-              <div data-setting-id="sec-pet">
-                <CompanionPetSettingsCard locale={locale} />
-              </div>
-            )}
-
-            {/* 2. 胶囊：顶置 1:1 全联动实时预览 + 核心配置 + 贴边轻探 + 高级交互 */}
-            {activePage === 'capsule' && (
+            {/* 1. 停靠与纯净胶囊 */}
+            {activePage === 'dock' && (
               <>
+                <section
+                  data-setting-id="sec-edge-dock"
+                  className="space-y-2.5 rounded-[16px] border border-[var(--fp-border)] bg-[var(--fp-card)] p-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-medium text-[var(--fp-text)]">
+                        {isZh ? '边缘停靠与抽屉' : 'Edge Dock & Drawer'}
+                      </div>
+                      <div className="text-[11px] text-[var(--fp-text-3)]">
+                        {isZh
+                          ? '平时收起为 28×84 耳签，点击展开贴边抽屉'
+                          : 'Rests as a 28×84 ear tab; click to open drawer'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                    <span className="text-[var(--fp-text-2)]">{isZh ? '停靠屏幕侧' : 'Dock edge'}</span>
+                    <div className="inline-flex rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5">
+                      {(['left', 'right'] as const).map((edge) => {
+                        const active = (settings.drawerDockEdge ?? 'right') === edge;
+                        return (
+                          <button
+                            key={edge}
+                            type="button"
+                            onClick={() => {
+                              void (async () => {
+                                try {
+                                  await api.setDrawerDockEdge(edge);
+                                } catch {
+                                  // ignore outside Tauri
+                                }
+                                await onSaveSettings({ ...settings, drawerDockEdge: edge });
+                              })();
+                            }}
+                            className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                              active
+                                ? 'bg-[var(--fp-card)] text-[var(--fp-text)] shadow-sm'
+                                : 'text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
+                            }`}
+                          >
+                            {edge === 'left' ? (isZh ? '左侧' : 'Left') : isZh ? '右侧' : 'Right'}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <label className="flex items-center justify-between gap-2 text-[11.5px]">
+                    <span className="text-[var(--fp-text-2)]">
+                      {isZh ? '悬停耳签自动展开 (220ms)' : 'Hover ear tab to open (220ms)'}
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.drawerHoverOpen)}
+                      onChange={(e) => {
+                        void onSaveSettings({ ...settings, drawerHoverOpen: e.target.checked });
+                      }}
+                      className="h-3.5 w-3.5 rounded border-[var(--fp-border-strong)] accent-[var(--brand-primary)]"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 text-[11.5px]">
+                    <span className="text-[var(--fp-text-2)]">
+                      {isZh ? '图钉常驻（失焦不自动收起）' : 'Pin drawer (keep open on blur)'}
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.drawerPinned)}
+                      onChange={(e) => {
+                        const pinned = e.target.checked;
+                        void (async () => {
+                          try {
+                            await api.setDrawerPinned(pinned);
+                          } catch {
+                            // ignore outside Tauri
+                          }
+                          await onSaveSettings({ ...settings, drawerPinned: pinned });
+                        })();
+                      }}
+                      className="h-3.5 w-3.5 rounded border-[var(--fp-border-strong)] accent-[var(--brand-primary)]"
+                    />
+                  </label>
+                </section>
                 {/* Top Hero: 1:1 WYSIWYG Live Capsule Preview synced with ALL capsule settings */}
                 {(() => {
                   const previewDims =
@@ -1016,25 +1054,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     : isZh
                       ? '整理今日重点事项'
                       : "Review today's top priorities";
-                  const secondaryTitle = isZh
-                    ? '同步评审下周迭代方案'
-                    : 'Review next sprint milestones';
-                  const showingSecondTask = capsuleAutoCarousel && previewCarouselIdx === 1;
-                  const previewTitle = showingSecondTask ? secondaryTitle : primaryTitle;
-                  const previewPetActive =
-                    (appearancePrefsSnap.petMode === 'capsule' ||
-                      appearancePrefsSnap.petMode === 'both') &&
-                    previewStageMode !== 'dnd';
-                  const previewPetVariant = resolveActivePetVariant(appearancePrefsSnap);
-                  const previewPetSizePx = resolvePetSizePx(appearancePrefsSnap.petSize, 'capsule');
-                  const unlockedAccessories = getUnlockedPetAccessories(
-                    appearancePrefsSnap.petRippleEnergy || 0,
-                  );
-                  const previewPetAccessory = unlockedAccessories.includes(
-                    appearancePrefsSnap.petAccessory,
-                  )
-                    ? appearancePrefsSnap.petAccessory
-                    : 'none';
+                  const previewTitle = primaryTitle;
                   const previewEdgePeekEnabled =
                     settings.capsuleAutoHide !== false && settings.capsuleEdgePeek !== false;
                   const previewPeekInterval = settings.capsuleEdgePeekIntervalMin ?? 15;
@@ -1045,7 +1065,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     ...(capsuleTiltEnabled ? [isZh ? '3D 倾角' : '3D Tilt'] : []),
                     ...(capsuleSoundReactive ? [isZh ? '声效光学' : 'Audio Optics'] : []),
                     ...(capsuleTimelineEnabled ? [isZh ? '时间轴' : 'Timeline'] : []),
-                    ...(capsuleAutoCarousel ? [isZh ? '自动轮播' : 'Carousel'] : []),
                     ...(settings.capsuleAutoHide !== false
                       ? [isZh ? '自动贴边' : 'Auto-Hide']
                       : []),
@@ -1142,9 +1161,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       <div
                         className="relative flex items-center justify-center rounded-xl border border-[var(--fp-border)] px-2 overflow-visible"
                         style={{
-                          paddingTop: previewPetActive
-                            ? `${Math.max(32, Math.round(previewPetSizePx * 0.92))}px`
-                            : '14px',
+                          paddingTop: '14px',
                           paddingBottom: '14px',
                           backgroundImage:
                             'radial-gradient(var(--fp-border-strong) 1px, transparent 1px), radial-gradient(ellipse 75% 85% at 22% 18%, var(--fp-wc-1), transparent 72%), radial-gradient(ellipse 70% 80% at 82% 85%, var(--fp-wc-2), transparent 70%)',
@@ -1193,19 +1210,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                             className="relative shrink-0 overflow-visible transition-[width] duration-200"
                             style={{ width: `min(100%, ${previewDims.w}px)` }}
                           >
-                            {previewPetActive && (
-                              <div className="pointer-events-none absolute inset-0 overflow-visible z-20">
-                                <CapsuleCornerPet
-                                  variant={previewPetVariant}
-                                  mood={previewStageMode === 'edge_peek' ? 'ai_waiting' : 'focusing'}
-                                  locale={locale}
-                                  size={previewPetSizePx}
-                                  accessory={previewPetAccessory}
-                                  dockEdge="top"
-                                  reduceMotion={Boolean(appearancePrefsSnap.reduceMotion)}
-                                />
-                              </div>
-                            )}
+                            {null}
                             <div
                               ref={previewSurfaceRef}
                               onPointerEnter={() => setPreviewHovered(true)}
@@ -1274,12 +1279,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                               />
                               <div
                                 ref={previewContentRef}
-                                key={showingSecondTask ? 'sample-2' : 'sample-1'}
-                                className={`relative z-[2] flex items-center gap-2 min-w-0 flex-1 ${
-                                  capsuleAutoCarousel && !appearancePrefsSnap.reduceMotion
-                                    ? 'fp-carousel-blur-up'
-                                    : ''
-                                }`}
+                                className="relative z-[2] flex items-center gap-2 min-w-0 flex-1" 
                               >
                                 <span
                                   className={`w-[6px] h-[6px] rounded-full shrink-0 ${
@@ -1304,20 +1304,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                                   {previewTitle}
                                 </span>
                               </div>
-                              {(capsuleAutoCarousel || previewStageMode === 'edge_peek') && (
+                              {previewStageMode === 'edge_peek' && (
                                 <div className="relative z-[2] shrink-0 flex items-center gap-1">
-                                  {capsuleAutoCarousel && (
-                                    <span
-                                      className="rounded-full px-1.5 py-0.5 text-[9px] font-mono tabular-nums leading-none"
-                                      style={{
-                                        backgroundColor: 'var(--fp-card-subtle)',
-                                        color: 'var(--fp-text-2)',
-                                        border: '1px solid var(--fp-border)',
-                                      }}
-                                    >
-                                      {showingSecondTask ? '2/2' : '1/2'}
-                                    </span>
-                                  )}
                                   {previewStageMode === 'edge_peek' && (
                                     <span
                                       className="rounded-full px-2 py-[3px] text-[9.5px] font-mono tabular-nums leading-none border"
@@ -1654,33 +1642,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   {capsuleAdvancedOpen && (
                     <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-2.5">
                       <div className={`flex items-center justify-between gap-2 ${reduceMotion ? 'opacity-65' : ''}`}>
-                        <div className="min-w-0">
-                          <div className="text-[var(--fp-text)]">
-                            {isZh ? '多任务自动轮播' : 'Multi-Task Auto-Carousel'}
-                          </div>
-                          <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                            {reduceMotion
-                              ? isZh
-                                ? '已开启「外观 → 减少动效」，自动轮播暂不生效'
-                                : 'Paused while Reduce Motion is enabled in Appearance'
-                              : isZh
-                                ? '多个专注任务每 6 秒柔和轮播，鼠标悬停自动暂停'
-                                : 'Rotate multiple focused tasks every 6s; pauses on hover'}
-                          </div>
-                        </div>
-                        <GlassToggle
-                          checked={capsuleAutoCarousel}
-                          disabled={reduceMotion}
-                          ariaLabel={isZh ? '多任务自动轮播' : 'Multi-Task Auto-Carousel'}
-                          onChange={(v) => {
-                            setCapsuleAutoCarousel(v);
-                            setPreviewStageMode('focus');
-                            saveAppearancePrefs({ capsuleAutoCarousel: v });
-                          }}
-                        />
-                      </div>
-
-                      <div className={`pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2 ${reduceMotion ? 'opacity-65' : ''}`}>
                         <div className="min-w-0">
                           <div className="text-[var(--fp-text)]">
                             {isZh ? '3D 悬停微倾斜' : '3D Hover Micro-Tilt'}
@@ -2141,328 +2102,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
               </>
             )}
 
-            {/* 4. MCP 与本地接口 */}
-            {activePage === 'ai' && (
-              <>
-                <section
-                  data-setting-id="sec-ai-master"
-                  className={`space-y-2.5 rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium min-w-0">
-                      <Cpu className="w-3.5 h-3.5 text-[var(--fp-accent)] shrink-0" />
-                      <span className="truncate">{s.aiTitle}</span>
-                    </div>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10.5px] font-mono shrink-0 ${
-                        aiRunning
-                          ? 'bg-[var(--fp-accent-soft)] border border-[var(--fp-accent-border)] text-[var(--fp-accent)]'
-                          : 'bg-[var(--fp-card-subtle)] border border-[var(--fp-border)] text-[var(--fp-text-3)]'
-                      }`}
-                    >
-                      {aiRunning
-                        ? s.aiStatusRunning(aiHost, aiPort)
-                        : aiEnabled
-                          ? s.aiStatusStopped
-                          : isZh
-                            ? '未监听'
-                            : 'Not listening'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--fp-border)]">
-                    <div className="min-w-0">
-                      <div className="text-[12px] font-medium text-[var(--fp-text)]">
-                        {s.aiEnableLabel}
-                      </div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {s.aiEnableHint}
-                      </div>
-                    </div>
-                    <GlassToggle
-                      checked={settings.aiApiEnabled}
-                      onChange={handleToggleAiMaster}
-                      ariaLabel={s.aiEnableLabel}
-                    />
-                  </div>
-                </section>
-
-                {/* Local MCP Tool Auto-Probe & One-Click Connect */}
-                <section
-                  data-setting-id="sec-ai-mcp-probe"
-                  className="rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5"
-                >
-                  <McpToolsSettingsCard
-                    locale={locale}
-                    apiPort={aiInfo?.port ?? settings.aiApiPort}
-                    apiToken={aiInfo?.token || settings.aiApiToken}
-                    binaryPath={aiInfo?.binaryPath}
-                  />
-                </section>
-
-                {/* Manual IDE MCP Config + HTTP Token + curl */}
-                <section
-                  data-setting-id="sec-ai-advanced"
-                  className={`rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden`}
-                >
-                  <button
-                    type="button"
-                    aria-expanded={aiAdvancedOpen}
-                    onClick={() => setAiAdvancedOpen((o) => !o)}
-                    className="w-full flex items-center justify-between gap-2 p-2.5 text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
-                      {aiAdvancedOpen ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
-                      )}
-                      <Terminal className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
-                      <span>
-                        {isZh
-                          ? '手动配置片段与 HTTP Token'
-                          : 'Manual MCP Snippets & HTTP Token'}
-                      </span>
-                    </span>
-                    <span className="text-[10.5px] text-[var(--fp-text-3)] font-mono shrink-0">
-                      JSON / curl
-                    </span>
-                  </button>
-
-                  {aiAdvancedOpen && (
-                    <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-2.5">
-                      {(() => {
-                        const ideTabs: Array<{ id: McpIdeTarget; label: string; color: string }> = [
-                          { id: 'claude', label: 'Claude Code', color: AI_TOOL_COLORS.claude },
-                          { id: 'cursor', label: 'Cursor', color: AI_TOOL_COLORS.cursor },
-                          { id: 'codex', label: 'Codex', color: AI_TOOL_COLORS.codex },
-                        ];
-                        const activeIdeMcp = buildIdeMcpConfig(selectedMcpIde, {
-                          mcpConfigJson: aiInfo?.mcpConfigJson,
-                          binaryPath: aiInfo?.binaryPath,
-                        });
-                        const isMcpCopied = copiedKey === 'mcp';
-                        const isCliCmdCopied = copiedKey === 'mcp-cli';
-                        return (
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-medium text-[var(--fp-text)] text-[12px]">
-                                {isZh ? 'IDE MCP 配置一键复制' : '1-Click IDE MCP Config'}
-                              </span>
-                              <span className="rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-1.5 py-0.5 text-[9.5px] font-mono uppercase text-[var(--fp-text-3)]">
-                                {activeIdeMcp.format}
-                              </span>
-                            </div>
-
-                            <div
-                              role="tablist"
-                              aria-label={isZh ? '选择编程工具' : 'Select coding tool'}
-                              className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5"
-                            >
-                              {ideTabs.map((tab) => {
-                                const active = selectedMcpIde === tab.id;
-                                return (
-                                  <button
-                                    key={tab.id}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={active}
-                                    onClick={() => setSelectedMcpIde(tab.id)}
-                                    className={`inline-flex items-center justify-center gap-1.5 rounded-md px-1.5 py-1 text-[11px] transition-colors ${
-                                      active
-                                        ? 'bg-[var(--accent-wash)] text-[var(--brand-text)] border border-transparent font-medium'
-                                        : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] border border-transparent'
-                                    }`}
-                                  >
-                                    <span
-                                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                                      style={{ backgroundColor: tab.color }}
-                                    />
-                                    <span className="truncate">{tab.label}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            <div className="flex items-center justify-between gap-2 text-[10.5px] text-[var(--fp-text-3)]">
-                              <span className="shrink-0">
-                                {isZh ? '配置文件路径' : 'Config file'}
-                              </span>
-                              <code className="font-mono text-[10.5px] text-[var(--fp-text-2)] truncate">
-                                {activeIdeMcp.configPathHint}
-                              </code>
-                            </div>
-
-                            <pre className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-2 font-mono text-[10px] leading-[1.45] text-[var(--fp-text)] max-h-[112px] overflow-auto fp-scroll select-all whitespace-pre">
-                              {activeIdeMcp.snippet}
-                            </pre>
-
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void handleCopyAiSnippet(
-                                    'mcp',
-                                    activeIdeMcp.snippet,
-                                    `${activeIdeMcp.label} MCP`,
-                                  )
-                                }
-                                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-transparent bg-[var(--accent-wash)] py-1.5 px-2 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 transition-colors"
-                              >
-                                {isMcpCopied ? (
-                                  <Check className="w-3.5 h-3.5 shrink-0" />
-                                ) : (
-                                  <Copy className="w-3.5 h-3.5 shrink-0" />
-                                )}
-                                <span className="truncate">
-                                  {isMcpCopied
-                                    ? s.aiCopiedLabel
-                                    : isZh
-                                      ? `复制 ${activeIdeMcp.label} MCP 配置`
-                                      : `Copy ${activeIdeMcp.label} MCP Config`}
-                                </span>
-                              </button>
-
-                              {activeIdeMcp.cliCommand && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void handleCopyAiSnippet(
-                                      'mcp-cli',
-                                      activeIdeMcp.cliCommand!,
-                                      `${activeIdeMcp.label} CLI`,
-                                    )
-                                  }
-                                  title={activeIdeMcp.cliCommand}
-                                  className={`shrink-0 inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 px-2.5 text-[11px] transition-colors ${
-                                    isCliCmdCopied
-                                      ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
-                                      : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)] hover:border-[var(--fp-accent-border)]'
-                                  }`}
-                                >
-                                  {isCliCmdCopied ? (
-                                    <Check className="w-3 h-3 shrink-0" />
-                                  ) : (
-                                    <Terminal className="w-3 h-3 shrink-0" />
-                                  )}
-                                  <span>{isCliCmdCopied ? s.aiCopiedLabel : 'CLI'}</span>
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })()}
-
-                      {/* Local HTTP Token + Single curl Copy */}
-                      <div className="space-y-2 pt-2 border-t border-[var(--fp-border)]">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[11.5px] text-[var(--fp-text-2)] shrink-0">Token</span>
-                          <div className="flex-1 min-w-0 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-1 font-mono text-[10.5px] text-[var(--fp-text)] truncate select-all">
-                            {showToken ? effectiveToken : '••••••••••••••••'}
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => setShowToken((v) => !v)}
-                              title={showToken ? s.aiTokenHideTitle : s.aiTokenShowTitle}
-                              aria-label={showToken ? s.aiTokenHideTitle : s.aiTokenShowTitle}
-                              className="p-1.5 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)] transition-colors"
-                            >
-                              {showToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleCopyAiSnippet('token', effectiveToken, s.aiTokenLabel)
-                              }
-                              title={s.aiTokenCopyTitle}
-                              aria-label={s.aiTokenCopyTitle}
-                              className="p-1.5 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] transition-colors"
-                            >
-                              {copiedKey === 'token' ? (
-                                <Check className="w-3 h-3 text-[var(--fp-accent)]" />
-                              ) : (
-                                <Copy className="w-3 h-3" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmRegen((v) => !v)}
-                              title={s.aiTokenRegenerateTitle}
-                              aria-label={s.aiTokenRegenerateTitle}
-                              className={`p-1.5 rounded-md border transition-colors ${
-                                confirmRegen
-                                  ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
-                                  : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
-                              }`}
-                            >
-                              <RefreshCw className={`w-3 h-3 ${regenerating ? 'animate-spin' : ''}`} />
-                            </button>
-                          </div>
-                        </div>
-
-                        {confirmRegen && (
-                          <div className="flex items-center justify-between gap-2 rounded-[10px] border border-transparent bg-[var(--accent-wash)] px-2 py-1.5">
-                            <span className="text-[11px] text-[var(--fp-text)]">
-                              {s.aiTokenRegenConfirmText}
-                            </span>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                disabled={regenerating}
-                                onClick={() => void handleRegenerateToken()}
-                                className="rounded-md border border-transparent bg-[var(--accent-wash)] px-2 py-0.5 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 disabled:opacity-50"
-                              >
-                                {s.aiTokenConfirmBtn}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={regenerating}
-                                onClick={() => setConfirmRegen(false)}
-                                className="rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-0.5 text-[11px] text-[var(--fp-text-2)] disabled:opacity-50"
-                              >
-                                {s.aiTokenCancelBtn}
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        <button
-                          type="button"
-                          disabled={!aiInfo?.curlExample}
-                          onClick={() =>
-                            void handleCopyAiSnippet(
-                              'curl',
-                              aiInfo?.curlExample ?? '',
-                              s.aiCopyCurlBtn,
-                            )
-                          }
-                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] py-1.5 px-2 text-[11px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors disabled:opacity-50"
-                        >
-                          {copiedKey === 'curl' ? (
-                            <Check className="w-3 h-3 text-[var(--fp-accent)] shrink-0" />
-                          ) : (
-                            <Copy className="w-3 h-3 shrink-0" />
-                          )}
-                          <span>{copiedKey === 'curl' ? s.aiCopiedLabel : s.aiCopyCurlBtn}</span>
-                        </button>
-                      </div>
-
-                      {aiFeedback && (
-                        <div
-                          className={`text-[11px] break-all ${
-                            aiFeedback.ok ? 'text-[var(--fp-accent)]' : 'text-[var(--fp-rose)]'
-                          }`}
-                        >
-                          {aiFeedback.msg}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </section>
-              </>
-            )}
-
             {/* 5. 通用与数据：基础偏好、全局快捷键、可见导出与备份、批量导入、全局恢复默认 */}
             {activePage === 'general' && (
               <>
@@ -2854,6 +2493,352 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                           {isZh ? '取消' : 'Cancel'}
                         </button>
                       </div>
+                    </div>
+                  )}
+                </section>
+
+                <section
+                  data-setting-id="sec-developer-extensions"
+                  className="overflow-hidden rounded-[16px] border border-[var(--fp-border)] bg-[var(--fp-card)]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setDevSectionOpen((v) => !v)}
+                    aria-expanded={devSectionOpen}
+                    className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors hover:bg-[var(--fp-card-hover)]"
+                  >
+                    <div className="inline-flex min-w-0 items-center gap-1.5">
+                      <Cpu className="h-3.5 w-3.5 shrink-0 text-[var(--fp-text-3)]" />
+                      <span className="text-[12px] font-medium text-[var(--fp-text)]">
+                        {isZh ? '开发者与扩展' : 'Developer & Extensions'}
+                      </span>
+                    </div>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 shrink-0 text-[var(--fp-text-3)] transition-transform duration-150 ${
+                        devSectionOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                  {devSectionOpen && (
+                    <div className="space-y-2.5 border-t border-[var(--fp-border)] p-2.5">
+
+                <section
+                  data-setting-id="sec-ai-master"
+                  className={`space-y-2.5 rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium min-w-0">
+                      <Cpu className="w-3.5 h-3.5 text-[var(--fp-accent)] shrink-0" />
+                      <span className="truncate">{s.aiTitle}</span>
+                    </div>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10.5px] font-mono shrink-0 ${
+                        aiRunning
+                          ? 'bg-[var(--fp-accent-soft)] border border-[var(--fp-accent-border)] text-[var(--fp-accent)]'
+                          : 'bg-[var(--fp-card-subtle)] border border-[var(--fp-border)] text-[var(--fp-text-3)]'
+                      }`}
+                    >
+                      {aiRunning
+                        ? s.aiStatusRunning(aiHost, aiPort)
+                        : aiEnabled
+                          ? s.aiStatusStopped
+                          : isZh
+                            ? '未监听'
+                            : 'Not listening'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--fp-border)]">
+                    <div className="min-w-0">
+                      <div className="text-[12px] font-medium text-[var(--fp-text)]">
+                        {s.aiEnableLabel}
+                      </div>
+                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                        {s.aiEnableHint}
+                      </div>
+                    </div>
+                    <GlassToggle
+                      checked={settings.aiApiEnabled}
+                      onChange={handleToggleAiMaster}
+                      ariaLabel={s.aiEnableLabel}
+                    />
+                  </div>
+                </section>
+
+                {/* Local MCP Tool Auto-Probe & One-Click Connect */}
+                <section
+                  data-setting-id="sec-ai-mcp-probe"
+                  className="rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5"
+                >
+                  <McpToolsSettingsCard
+                    locale={locale}
+                    apiPort={aiInfo?.port ?? settings.aiApiPort}
+                    apiToken={aiInfo?.token || settings.aiApiToken}
+                    binaryPath={aiInfo?.binaryPath}
+                  />
+                </section>
+
+                {/* Manual IDE MCP Config + HTTP Token + curl */}
+                <section
+                  data-setting-id="sec-ai-advanced"
+                  className={`rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden`}
+                >
+                  <button
+                    type="button"
+                    aria-expanded={aiAdvancedOpen}
+                    onClick={() => setAiAdvancedOpen((o) => !o)}
+                    className="w-full flex items-center justify-between gap-2 p-2.5 text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
+                      {aiAdvancedOpen ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                      )}
+                      <Terminal className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
+                      <span>
+                        {isZh
+                          ? '手动配置片段与 HTTP Token'
+                          : 'Manual MCP Snippets & HTTP Token'}
+                      </span>
+                    </span>
+                    <span className="text-[10.5px] text-[var(--fp-text-3)] font-mono shrink-0">
+                      JSON / curl
+                    </span>
+                  </button>
+
+                  {aiAdvancedOpen && (
+                    <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-2.5">
+                      {(() => {
+                        const ideTabs: Array<{ id: McpIdeTarget; label: string; color: string }> = [
+                          { id: 'claude', label: 'Claude Code', color: AI_TOOL_COLORS.claude },
+                          { id: 'cursor', label: 'Cursor', color: AI_TOOL_COLORS.cursor },
+                          { id: 'codex', label: 'Codex', color: AI_TOOL_COLORS.codex },
+                        ];
+                        const activeIdeMcp = buildIdeMcpConfig(selectedMcpIde, {
+                          mcpConfigJson: aiInfo?.mcpConfigJson,
+                          binaryPath: aiInfo?.binaryPath,
+                        });
+                        const isMcpCopied = copiedKey === 'mcp';
+                        const isCliCmdCopied = copiedKey === 'mcp-cli';
+                        return (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-medium text-[var(--fp-text)] text-[12px]">
+                                {isZh ? 'IDE MCP 配置一键复制' : '1-Click IDE MCP Config'}
+                              </span>
+                              <span className="rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-1.5 py-0.5 text-[9.5px] font-mono uppercase text-[var(--fp-text-3)]">
+                                {activeIdeMcp.format}
+                              </span>
+                            </div>
+
+                            <div
+                              role="tablist"
+                              aria-label={isZh ? '选择编程工具' : 'Select coding tool'}
+                              className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5"
+                            >
+                              {ideTabs.map((tab) => {
+                                const active = selectedMcpIde === tab.id;
+                                return (
+                                  <button
+                                    key={tab.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    onClick={() => setSelectedMcpIde(tab.id)}
+                                    className={`inline-flex items-center justify-center gap-1.5 rounded-md px-1.5 py-1 text-[11px] transition-colors ${
+                                      active
+                                        ? 'bg-[var(--accent-wash)] text-[var(--brand-text)] border border-transparent font-medium'
+                                        : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] border border-transparent'
+                                    }`}
+                                  >
+                                    <span
+                                      className="w-1.5 h-1.5 rounded-full shrink-0"
+                                      style={{ backgroundColor: tab.color }}
+                                    />
+                                    <span className="truncate">{tab.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 text-[10.5px] text-[var(--fp-text-3)]">
+                              <span className="shrink-0">
+                                {isZh ? '配置文件路径' : 'Config file'}
+                              </span>
+                              <code className="font-mono text-[10.5px] text-[var(--fp-text-2)] truncate">
+                                {activeIdeMcp.configPathHint}
+                              </code>
+                            </div>
+
+                            <pre className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-2 font-mono text-[10px] leading-[1.45] text-[var(--fp-text)] max-h-[112px] overflow-auto fp-scroll select-all whitespace-pre">
+                              {activeIdeMcp.snippet}
+                            </pre>
+
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleCopyAiSnippet(
+                                    'mcp',
+                                    activeIdeMcp.snippet,
+                                    `${activeIdeMcp.label} MCP`,
+                                  )
+                                }
+                                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-transparent bg-[var(--accent-wash)] py-1.5 px-2 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 transition-colors"
+                              >
+                                {isMcpCopied ? (
+                                  <Check className="w-3.5 h-3.5 shrink-0" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5 shrink-0" />
+                                )}
+                                <span className="truncate">
+                                  {isMcpCopied
+                                    ? s.aiCopiedLabel
+                                    : isZh
+                                      ? `复制 ${activeIdeMcp.label} MCP 配置`
+                                      : `Copy ${activeIdeMcp.label} MCP Config`}
+                                </span>
+                              </button>
+
+                              {activeIdeMcp.cliCommand && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleCopyAiSnippet(
+                                      'mcp-cli',
+                                      activeIdeMcp.cliCommand!,
+                                      `${activeIdeMcp.label} CLI`,
+                                    )
+                                  }
+                                  title={activeIdeMcp.cliCommand}
+                                  className={`shrink-0 inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 px-2.5 text-[11px] transition-colors ${
+                                    isCliCmdCopied
+                                      ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
+                                      : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)] hover:border-[var(--fp-accent-border)]'
+                                  }`}
+                                >
+                                  {isCliCmdCopied ? (
+                                    <Check className="w-3 h-3 shrink-0" />
+                                  ) : (
+                                    <Terminal className="w-3 h-3 shrink-0" />
+                                  )}
+                                  <span>{isCliCmdCopied ? s.aiCopiedLabel : 'CLI'}</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                      {/* Local HTTP Token + Single curl Copy */}
+                      <div className="space-y-2 pt-2 border-t border-[var(--fp-border)]">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11.5px] text-[var(--fp-text-2)] shrink-0">Token</span>
+                          <div className="flex-1 min-w-0 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-1 font-mono text-[10.5px] text-[var(--fp-text)] truncate select-all">
+                            {showToken ? effectiveToken : '••••••••••••••••'}
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setShowToken((v) => !v)}
+                              title={showToken ? s.aiTokenHideTitle : s.aiTokenShowTitle}
+                              aria-label={showToken ? s.aiTokenHideTitle : s.aiTokenShowTitle}
+                              className="p-1.5 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)] transition-colors"
+                            >
+                              {showToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopyAiSnippet('token', effectiveToken, s.aiTokenLabel)
+                              }
+                              title={s.aiTokenCopyTitle}
+                              aria-label={s.aiTokenCopyTitle}
+                              className="p-1.5 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] transition-colors"
+                            >
+                              {copiedKey === 'token' ? (
+                                <Check className="w-3 h-3 text-[var(--fp-accent)]" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRegen((v) => !v)}
+                              title={s.aiTokenRegenerateTitle}
+                              aria-label={s.aiTokenRegenerateTitle}
+                              className={`p-1.5 rounded-md border transition-colors ${
+                                confirmRegen
+                                  ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
+                                  : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
+                              }`}
+                            >
+                              <RefreshCw className={`w-3 h-3 ${regenerating ? 'animate-spin' : ''}`} />
+                            </button>
+                          </div>
+                        </div>
+
+                        {confirmRegen && (
+                          <div className="flex items-center justify-between gap-2 rounded-[10px] border border-transparent bg-[var(--accent-wash)] px-2 py-1.5">
+                            <span className="text-[11px] text-[var(--fp-text)]">
+                              {s.aiTokenRegenConfirmText}
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={regenerating}
+                                onClick={() => void handleRegenerateToken()}
+                                className="rounded-md border border-transparent bg-[var(--accent-wash)] px-2 py-0.5 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 disabled:opacity-50"
+                              >
+                                {s.aiTokenConfirmBtn}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={regenerating}
+                                onClick={() => setConfirmRegen(false)}
+                                className="rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-0.5 text-[11px] text-[var(--fp-text-2)] disabled:opacity-50"
+                              >
+                                {s.aiTokenCancelBtn}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={!aiInfo?.curlExample}
+                          onClick={() =>
+                            void handleCopyAiSnippet(
+                              'curl',
+                              aiInfo?.curlExample ?? '',
+                              s.aiCopyCurlBtn,
+                            )
+                          }
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] py-1.5 px-2 text-[11px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors disabled:opacity-50"
+                        >
+                          {copiedKey === 'curl' ? (
+                            <Check className="w-3 h-3 text-[var(--fp-accent)] shrink-0" />
+                          ) : (
+                            <Copy className="w-3 h-3 shrink-0" />
+                          )}
+                          <span>{copiedKey === 'curl' ? s.aiCopiedLabel : s.aiCopyCurlBtn}</span>
+                        </button>
+                      </div>
+
+                      {aiFeedback && (
+                        <div
+                          className={`text-[11px] break-all ${
+                            aiFeedback.ok ? 'text-[var(--fp-accent)]' : 'text-[var(--fp-rose)]'
+                          }`}
+                        >
+                          {aiFeedback.msg}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
+
                     </div>
                   )}
                 </section>

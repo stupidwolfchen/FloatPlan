@@ -125,6 +125,36 @@ fn default_focus_state() -> String {
     "focusing".to_string()
 }
 
+pub fn normalize_tags(raw: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut seen = Vec::<String>::new();
+    for item in raw {
+        let stripped = item.trim().trim_start_matches('#').trim();
+        if stripped.is_empty() {
+            continue;
+        }
+        let lower = stripped.to_lowercase();
+        if !seen.contains(&lower) {
+            seen.push(lower);
+            out.push(stripped.to_string());
+        }
+    }
+    out
+}
+
+fn tags_to_json(raw: &[String]) -> String {
+    let normalized = normalize_tags(raw);
+    serde_json::to_string(&normalized).unwrap_or_else(|_| "[]".to_string())
+}
+
+fn tags_from_json(raw: Option<String>) -> Vec<String> {
+    let Some(json) = raw else {
+        return Vec::new();
+    };
+    let parsed: Vec<String> = serde_json::from_str(&json).unwrap_or_default();
+    normalize_tags(&parsed)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Task {
@@ -137,6 +167,8 @@ pub struct Task {
     pub due_at: Option<String>,
     #[serde(default)]
     pub notes: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
     pub scheduled_date: String,
     #[serde(default)]
     pub recurrence: Option<String>,
@@ -166,9 +198,10 @@ pub struct Task {
     pub subtasks: Vec<Subtask>,
 }
 
-const TASK_SELECT_COLS: &str = "id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date, status, is_focused, focus_started_at, COALESCE(focus_state, 'focusing'), attention_message, source_app, source_bundle_id, source_window_title, source_pid, source_cwd, actual_sec, manual_order, created_at, updated_at, completed_at, deleted_at, recurrence";
+const TASK_SELECT_COLS: &str = "id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date, status, is_focused, focus_started_at, COALESCE(focus_state, 'focusing'), attention_message, source_app, source_bundle_id, source_window_title, source_pid, source_cwd, actual_sec, manual_order, created_at, updated_at, completed_at, deleted_at, recurrence, COALESCE(tags, '[]')";
 
 fn task_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Task> {
+    let raw_tags: Option<String> = row.get(25)?;
     Ok(Task {
         id: row.get(0)?,
         title: row.get(1)?,
@@ -177,6 +210,7 @@ fn task_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Task> {
         start_at: row.get(4)?,
         due_at: row.get(5)?,
         notes: row.get(6)?,
+        tags: tags_from_json(raw_tags),
         scheduled_date: row.get(7)?,
         status: row.get(8)?,
         is_focused: row.get::<_, i64>(9)? != 0,
@@ -237,11 +271,19 @@ pub fn default_periodic_reminders() -> Vec<PeriodicReminder> {
 }
 
 fn default_shortcut_quick_capture() -> String {
-    "Alt+Space".to_string()
+    "Alt+N".to_string()
 }
 
 fn default_shortcut_toggle_mode() -> String {
     "Alt+M".to_string()
+}
+
+fn default_drawer_dock_edge() -> String {
+    "right".to_string()
+}
+
+fn default_drawer_y_ratio() -> f64 {
+    0.42
 }
 
 fn default_capsule_size() -> String {
@@ -305,6 +347,14 @@ pub struct Settings {
     pub shortcut_quick_capture: String,
     #[serde(default = "default_shortcut_toggle_mode")]
     pub shortcut_toggle_mode: String,
+    #[serde(default = "default_drawer_dock_edge")]
+    pub drawer_dock_edge: String,
+    #[serde(default = "default_drawer_y_ratio")]
+    pub drawer_y_ratio: f64,
+    #[serde(default)]
+    pub drawer_pinned: bool,
+    #[serde(default)]
+    pub drawer_hover_open: bool,
     #[serde(default)]
     pub reminders_muted: bool,
     #[serde(default)]
@@ -363,6 +413,10 @@ impl Default for Settings {
             periodic_reminders: default_periodic_reminders(),
             shortcut_quick_capture: default_shortcut_quick_capture(),
             shortcut_toggle_mode: default_shortcut_toggle_mode(),
+            drawer_dock_edge: default_drawer_dock_edge(),
+            drawer_y_ratio: default_drawer_y_ratio(),
+            drawer_pinned: false,
+            drawer_hover_open: false,
             reminders_muted: false,
             reminders_muted_until: None,
             panel_x: None,
@@ -404,6 +458,8 @@ pub struct BackupStatus {
 pub struct AppSnapshot {
     pub logical_today: String,
     pub today_tasks: Vec<Task>,
+    #[serde(default)]
+    pub inbox_tasks: Vec<Task>,
     pub rollover_tasks: Vec<Task>,
     pub upcoming_tasks: Vec<Task>,
     pub today_focused_sec: i64,
@@ -433,6 +489,8 @@ pub struct CreateTaskInput {
     pub due_at: Option<String>,
     #[serde(default)]
     pub notes: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
     pub scheduled_date: String,
     #[serde(default)]
     pub recurrence: Option<String>,
@@ -454,6 +512,8 @@ pub struct UpdateTaskInput {
     pub due_at: Option<Option<String>>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub notes: Option<Option<String>>,
+    #[serde(default)]
+    pub tags: Option<Vec<String>>,
     pub scheduled_date: Option<String>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub recurrence: Option<Option<String>>,
@@ -588,6 +648,7 @@ impl Database {
         self.ensure_task_column("source_pid", "INTEGER")?;
         self.ensure_task_column("source_cwd", "TEXT")?;
         self.ensure_task_column("recurrence", "TEXT")?;
+        self.ensure_task_column("tags", "TEXT NOT NULL DEFAULT '[]'")?;
 
         floatplan_core::storage::apply_route_b_pragmas(&self.conn)
             .map_err(|e| format!("apply route b pragmas: {e}"))?;
@@ -595,6 +656,7 @@ impl Database {
             .map_err(|e| format!("ensure route b indexes: {e}"))?;
 
         self.migrate_panel_opacity_default()?;
+        self.migrate_quick_capture_shortcut_v3()?;
 
         Ok(())
     }
@@ -638,6 +700,49 @@ impl Database {
                 [],
             )
             .map_err(|e| format!("write opacity migration flag: {e}"))?;
+
+        Ok(())
+    }
+
+    fn migrate_quick_capture_shortcut_v3(&self) -> Result<(), String> {
+        let migrated: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'shortcut_quick_capture_v3_migrated'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| format!("read shortcut migration flag: {e}"))?;
+        if migrated.is_some() {
+            return Ok(());
+        }
+
+        let raw_settings: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'app_settings'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| format!("read settings for shortcut migration: {e}"))?;
+
+        if let Some(json) = raw_settings {
+            if let Ok(mut settings) = serde_json::from_str::<Settings>(&json) {
+                if settings.shortcut_quick_capture.eq_ignore_ascii_case("Alt+Space") {
+                    settings.shortcut_quick_capture = "Alt+N".to_string();
+                    let _ = self.save_settings(settings)?;
+                }
+            }
+        }
+
+        self.conn
+            .execute(
+                "INSERT INTO settings (key, value) VALUES ('shortcut_quick_capture_v3_migrated', '1') ON CONFLICT(key) DO UPDATE SET value = '1'",
+                [],
+            )
+            .map_err(|e| format!("write shortcut migration flag: {e}"))?;
 
         Ok(())
     }
@@ -775,7 +880,7 @@ impl Database {
                 WHERE deleted_at IS NULL
                   AND (
                     (scheduled_date = ?1 AND status != 'abandoned')
-                    OR (scheduled_date < ?1 AND status = 'pending')
+                    OR (scheduled_date != '' AND scheduled_date < ?1 AND status = 'pending')
                   )
                 ORDER BY manual_order ASC, created_at ASC
             "
@@ -808,6 +913,28 @@ impl Database {
             }
         }
 
+        let inbox_sql = format!(
+            "
+                SELECT {TASK_SELECT_COLS}
+                FROM tasks
+                WHERE deleted_at IS NULL
+                  AND scheduled_date = ''
+                  AND status = 'pending'
+                ORDER BY manual_order ASC, created_at ASC
+            "
+        );
+        let mut inbox_stmt = self
+            .conn
+            .prepare_cached(&inbox_sql)
+            .map_err(|e| format!("prepare inbox: {e}"))?;
+        let inbox_rows = inbox_stmt
+            .query_map([], task_from_row)
+            .map_err(|e| format!("query inbox: {e}"))?;
+        let mut inbox_tasks = Vec::new();
+        for task_res in inbox_rows {
+            inbox_tasks.push(task_res.map_err(|e| format!("read inbox row: {e}"))?);
+        }
+
         let upcoming_end = NaiveDate::parse_from_str(logical_today, "%Y-%m-%d")
             .map(|d| (d + Duration::days(7)).format("%Y-%m-%d").to_string())
             .unwrap_or_else(|_| logical_today.to_string());
@@ -837,6 +964,7 @@ impl Database {
         // Route B T1.1: Targeted subtask loading strictly for returned task IDs (zero full-table scan)
         let task_ids: Vec<&str> = today_tasks
             .iter()
+            .chain(inbox_tasks.iter())
             .chain(rollover_tasks.iter())
             .chain(upcoming_tasks.iter())
             .map(|t| t.id.as_str())
@@ -861,6 +989,7 @@ impl Database {
             }
         };
         attach_subs(&mut today_tasks, &mut targeted_subtasks);
+        attach_subs(&mut inbox_tasks, &mut targeted_subtasks);
         attach_subs(&mut rollover_tasks, &mut targeted_subtasks);
         attach_subs(&mut upcoming_tasks, &mut targeted_subtasks);
 
@@ -871,6 +1000,7 @@ impl Database {
         Ok(AppSnapshot {
             logical_today: logical_today.to_string(),
             today_tasks,
+            inbox_tasks,
             rollover_tasks,
             upcoming_tasks,
             today_focused_sec,
@@ -1049,6 +1179,8 @@ impl Database {
         let now = Utc::now().to_rfc3339();
         let id = Uuid::new_v4().to_string();
         let priority = normalize_priority(input.priority.as_deref().unwrap_or("P2"));
+        let scheduled_date = input.scheduled_date.trim().to_string();
+        let tags_json = tags_to_json(&input.tags);
         let next_order: i64 = self
             .conn
             .query_row(
@@ -1062,10 +1194,10 @@ impl Database {
             .execute(
                 "
                 INSERT INTO tasks (
-                    id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date,
+                    id, title, priority, estimated_min, start_at, due_at, notes, tags, scheduled_date,
                     recurrence, source_app, status, is_focused, focus_started_at, actual_sec, manual_order,
                     created_at, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'pending', 0, NULL, 0, ?11, ?12, ?12)
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'pending', 0, NULL, 0, ?12, ?13, ?13)
                 ",
                 params![
                     id,
@@ -1075,7 +1207,8 @@ impl Database {
                     input.start_at,
                     input.due_at,
                     input.notes,
-                    input.scheduled_date,
+                    tags_json,
+                    scheduled_date,
                     normalize_recurrence(input.recurrence.as_deref()),
                     input.source_app,
                     next_order,
@@ -1105,6 +1238,8 @@ impl Database {
         let now = Utc::now().to_rfc3339();
         let id = Uuid::new_v4().to_string();
         let priority = normalize_priority(input.priority.as_deref().unwrap_or("P2"));
+        let scheduled_date = input.scheduled_date.trim().to_string();
+        let tags_json = tags_to_json(&input.tags);
 
         let tx = self
             .conn
@@ -1122,10 +1257,10 @@ impl Database {
         tx.execute(
             "
             INSERT INTO tasks (
-                id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date,
+                id, title, priority, estimated_min, start_at, due_at, notes, tags, scheduled_date,
                 recurrence, source_app, status, is_focused, focus_started_at, actual_sec, manual_order,
                 created_at, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'pending', 0, NULL, 0, ?11, ?12, ?12)
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'pending', 0, NULL, 0, ?12, ?13, ?13)
             ",
             params![
                 id,
@@ -1135,7 +1270,8 @@ impl Database {
                 input.start_at,
                 input.due_at,
                 input.notes,
-                input.scheduled_date,
+                tags_json,
+                scheduled_date,
                 normalize_recurrence(input.recurrence.as_deref()),
                 input.source_app,
                 next_order,
@@ -1178,8 +1314,13 @@ impl Database {
         let start_at = input.start_at.unwrap_or_else(|| existing.start_at.clone());
         let due_at = input.due_at.unwrap_or_else(|| existing.due_at.clone());
         let notes = input.notes.unwrap_or_else(|| existing.notes.clone());
+        let tags_json = match input.tags {
+            Some(ref next_tags) => tags_to_json(next_tags),
+            None => tags_to_json(&existing.tags),
+        };
         let scheduled_date = input
             .scheduled_date
+            .map(|d| d.trim().to_string())
             .unwrap_or_else(|| existing.scheduled_date.clone());
         let recurrence = match input.recurrence {
             Some(opt) => normalize_recurrence(opt.as_deref()),
@@ -1196,10 +1337,10 @@ impl Database {
                     "
                     UPDATE tasks
                     SET title = ?1, priority = ?2, estimated_min = ?3, start_at = ?4, due_at = ?5,
-                        notes = ?6, scheduled_date = ?7, recurrence = ?8,
+                        notes = ?6, tags = ?7, scheduled_date = ?8, recurrence = ?9,
                         is_focused = 0, focus_started_at = NULL, focus_state = 'focusing',
-                        elapsed_sec = ?9, updated_at = ?10
-                    WHERE id = ?11
+                        actual_sec = ?10, updated_at = ?11
+                    WHERE id = ?12
                     ",
                     params![
                         title,
@@ -1208,6 +1349,7 @@ impl Database {
                         start_at,
                         due_at,
                         notes,
+                        tags_json,
                         scheduled_date,
                         recurrence,
                         total_sec,
@@ -1221,8 +1363,8 @@ impl Database {
                     "
                     UPDATE tasks
                     SET title = ?1, priority = ?2, estimated_min = ?3, start_at = ?4, due_at = ?5,
-                        notes = ?6, scheduled_date = ?7, recurrence = ?8, updated_at = ?9
-                    WHERE id = ?10
+                        notes = ?6, tags = ?7, scheduled_date = ?8, recurrence = ?9, updated_at = ?10
+                    WHERE id = ?11
                     ",
                     params![
                         title,
@@ -1231,6 +1373,7 @@ impl Database {
                         start_at,
                         due_at,
                         notes,
+                        tags_json,
                         scheduled_date,
                         recurrence,
                         now,
@@ -1241,6 +1384,83 @@ impl Database {
             .map_err(|e| format!("update task: {e}"))?;
 
         self.get_task_by_id(&input.id)
+    }
+
+    pub fn search_tasks(
+        &self,
+        query: &str,
+        tag: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Task>, String> {
+        let q = query.trim().to_lowercase();
+        let tag_norm = tag
+            .map(|t| t.trim().trim_start_matches('#').trim().to_lowercase())
+            .filter(|t| !t.is_empty());
+        let cap = limit.clamp(1, 200);
+
+        let sql = format!(
+            "
+                SELECT {TASK_SELECT_COLS}
+                FROM tasks
+                WHERE deleted_at IS NULL
+                  AND status != 'abandoned'
+                ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END ASC, updated_at DESC
+            "
+        );
+        let mut stmt = self
+            .conn
+            .prepare_cached(&sql)
+            .map_err(|e| format!("prepare search_tasks: {e}"))?;
+        let rows = stmt
+            .query_map([], task_from_row)
+            .map_err(|e| format!("query search_tasks: {e}"))?;
+
+        let mut results = Vec::new();
+        for row_res in rows {
+            let task = row_res.map_err(|e| format!("read search row: {e}"))?;
+            if let Some(ref target_tag) = tag_norm {
+                if !task.tags.iter().any(|t| t.to_lowercase() == *target_tag) {
+                    continue;
+                }
+            }
+            if !q.is_empty() {
+                let in_title = task.title.to_lowercase().contains(&q);
+                let in_notes = task
+                    .notes
+                    .as_deref()
+                    .map(|n| n.to_lowercase().contains(&q))
+                    .unwrap_or(false);
+                let in_tags = task.tags.iter().any(|t| t.to_lowercase().contains(&q));
+                if !in_title && !in_notes && !in_tags {
+                    continue;
+                }
+            }
+            results.push(task);
+            if results.len() >= cap {
+                break;
+            }
+        }
+
+        let ids: Vec<&str> = results.iter().map(|t| t.id.as_str()).collect();
+        let mut targeted_subtasks = floatplan_core::storage::load_subtasks_for_task_ids(&self.conn, &ids)
+            .map_err(|e| format!("load search subtasks: {e}"))?;
+        for task in results.iter_mut() {
+            if let Some(subs) = targeted_subtasks.remove(&task.id) {
+                task.subtasks = subs
+                    .into_iter()
+                    .map(|s| Subtask {
+                        id: s.id,
+                        task_id: s.task_id,
+                        title: s.title,
+                        completed: s.completed,
+                        sort_order: s.sort_order,
+                        created_at: s.created_at,
+                    })
+                    .collect();
+            }
+        }
+
+        Ok(results)
     }
 
     fn record_focus_segment(
@@ -1440,6 +1660,40 @@ impl Database {
         self.toggle_complete(id)
     }
 
+    fn settle_and_unfocus_others(&self, except_id: &str, now_dt: DateTime<Utc>, now_iso: &str) -> Result<(), String> {
+        let sql = format!(
+            "SELECT {TASK_SELECT_COLS} FROM tasks WHERE deleted_at IS NULL AND is_focused = 1 AND id != ?1"
+        );
+        let mut stmt = self
+            .conn
+            .prepare(&sql)
+            .map_err(|e| format!("prepare settle_and_unfocus_others: {e}"))?;
+        let rows = stmt
+            .query_map(params![except_id], task_from_row)
+            .map_err(|e| format!("query settle_and_unfocus_others: {e}"))?;
+        let mut others = Vec::new();
+        for r in rows {
+            others.push(r.map_err(|e| format!("read other focused task: {e}"))?);
+        }
+        drop(stmt);
+
+        for other in others {
+            let settled_sec = self.settle_elapsed_and_log(&other, now_dt);
+            self.conn
+                .execute(
+                    "
+                    UPDATE tasks
+                    SET is_focused = 0, focus_started_at = NULL, focus_state = 'focusing',
+                        attention_message = NULL, actual_sec = ?1, updated_at = ?2
+                    WHERE id = ?3
+                    ",
+                    params![settled_sec, now_iso, other.id],
+                )
+                .map_err(|e| format!("unfocus other task: {e}"))?;
+        }
+        Ok(())
+    }
+
     pub fn toggle_focus(&self, id: &str) -> Result<Task, String> {
         let existing = self.get_task_by_id(id)?;
         if existing.status != "pending" {
@@ -1449,18 +1703,8 @@ impl Database {
         let now = now_dt.to_rfc3339();
 
         if !existing.is_focused {
-            let active_count: i64 = self
-                .conn
-                .query_row(
-                    "SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL AND status = 'pending' AND is_focused = 1",
-                    [],
-                    |row| row.get(0),
-                )
-                .unwrap_or(0);
-            if active_count >= 4 {
-                return Err("最多同时专注 4 项任务，请先移出或完成其中一项".to_string());
-            }
-            // Start focus
+            self.settle_and_unfocus_others(id, now_dt, &now)?;
+            // Start single-task focus
             self.conn
                 .execute(
                     "
@@ -1473,7 +1717,7 @@ impl Database {
                 )
                 .map_err(|e| format!("start focus: {e}"))?;
         } else if existing.focus_started_at.is_some() {
-            // Pause focus while keeping task in parallel focus set
+            // Pause focus while keeping task active on capsule for quick resume
             let total_sec = self.settle_elapsed_and_log(&existing, now_dt);
             self.conn
                 .execute(
@@ -1486,6 +1730,7 @@ impl Database {
                 )
                 .map_err(|e| format!("pause focus: {e}"))?;
         } else {
+            self.settle_and_unfocus_others(id, now_dt, &now)?;
             // Resume paused focus
             self.conn
                 .execute(
@@ -1647,22 +1892,11 @@ impl Database {
         if existing.status != "pending" {
             return Err("仅待办任务可更新专注状态".to_string());
         }
-        if !existing.is_focused && auto_focus {
-            let active_count: i64 = self
-                .conn
-                .query_row(
-                    "SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL AND status = 'pending' AND is_focused = 1",
-                    [],
-                    |row| row.get(0),
-                )
-                .unwrap_or(0);
-            if active_count >= 4 {
-                return Err("最多同时专注 4 项任务，请先移出或完成其中一项".to_string());
-            }
-        }
-
         let now_dt = Utc::now();
         let now = now_dt.to_rfc3339();
+        if !existing.is_focused && auto_focus && normalized_state == "focusing" {
+            self.settle_and_unfocus_others(id, now_dt, &now)?;
+        }
 
         let (next_is_focused, next_started_at, next_actual_sec, next_msg) = match normalized_state
         {
@@ -1906,6 +2140,15 @@ impl Database {
                     .map_err(|e| format!("rollover move_all: {e}"))?;
                 }
             }
+            "move_to_inbox" => {
+                for id in ids {
+                    tx.execute(
+                        "UPDATE tasks SET scheduled_date = '', start_at = NULL, due_at = NULL, is_focused = 0, focus_started_at = NULL, updated_at = ?1 WHERE id = ?2 AND status = 'pending'",
+                        params![now, id],
+                    )
+                    .map_err(|e| format!("rollover move_to_inbox: {e}"))?;
+                }
+            }
             "abandon_all" => {
                 for id in ids {
                     tx.execute(
@@ -2089,9 +2332,16 @@ impl Database {
         if settings.sort_mode != "smart" && settings.sort_mode != "manual" {
             settings.sort_mode = "smart".to_string();
         }
-        if settings.window_mode != "panel" && settings.window_mode != "capsule" {
+        if settings.window_mode != "ear"
+            && settings.window_mode != "panel"
+            && settings.window_mode != "capsule"
+        {
             settings.window_mode = "panel".to_string();
         }
+        if settings.drawer_dock_edge != "left" && settings.drawer_dock_edge != "right" {
+            settings.drawer_dock_edge = "right".to_string();
+        }
+        settings.drawer_y_ratio = settings.drawer_y_ratio.clamp(0.12, 0.88);
         for rule in &mut settings.periodic_reminders {
             rule.interval_min = rule.interval_min.clamp(5, 480);
             let trimmed = rule.title.trim().to_string();
@@ -2247,14 +2497,15 @@ impl Database {
             }
             let normalized_status = normalize_status(&task.status);
             let normalized_focus_state = normalize_focus_state(&task.focus_state);
+            let tags_json = tags_to_json(&task.tags);
             tx.execute(
                 "
                 INSERT INTO tasks (
-                    id, title, priority, estimated_min, start_at, due_at, notes, scheduled_date, recurrence, status,
+                    id, title, priority, estimated_min, start_at, due_at, notes, tags, scheduled_date, recurrence, status,
                     is_focused, focus_started_at, focus_state, attention_message,
                     source_app, source_bundle_id, source_window_title, source_pid, source_cwd,
                     actual_sec, manual_order, created_at, updated_at, completed_at, deleted_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, NULL, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 0, NULL, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)
                 ON CONFLICT(id) DO UPDATE SET
                     title = excluded.title,
                     priority = excluded.priority,
@@ -2262,6 +2513,7 @@ impl Database {
                     start_at = excluded.start_at,
                     due_at = excluded.due_at,
                     notes = excluded.notes,
+                    tags = excluded.tags,
                     scheduled_date = excluded.scheduled_date,
                     recurrence = excluded.recurrence,
                     status = excluded.status,
@@ -2286,6 +2538,7 @@ impl Database {
                     task.start_at,
                     task.due_at,
                     task.notes,
+                    tags_json,
                     task.scheduled_date,
                     normalize_recurrence(task.recurrence.as_deref()),
                     normalized_status,
@@ -2446,6 +2699,7 @@ mod tests {
                 start_at: None,
                 due_at: None,
                 notes: None,
+                tags: Vec::new(),
                 scheduled_date: "2026-12-06".to_string(),
             recurrence: None,
             source_app: None,
@@ -2481,6 +2735,7 @@ mod tests {
                 start_at: None,
                 due_at: None,
                 notes: None,
+                tags: Vec::new(),
                 scheduled_date: "2026-12-06".to_string(),
             recurrence: None,
             source_app: None,
@@ -2494,6 +2749,7 @@ mod tests {
                 start_at: None,
                 due_at: None,
                 notes: None,
+                tags: Vec::new(),
                 scheduled_date: "2026-12-06".to_string(),
             recurrence: None,
             source_app: None,
@@ -2501,12 +2757,17 @@ mod tests {
             .unwrap();
 
         let f1 = db.toggle_focus(&t1.id).unwrap();
-        let f2 = db.toggle_focus(&t2.id).unwrap();
         assert!(f1.is_focused && f1.focus_started_at.is_some());
+        let f2 = db.toggle_focus(&t2.id).unwrap();
+        let t1_after = db.get_task_by_id(&t1.id).unwrap();
+        assert!(!t1_after.is_focused && t1_after.focus_started_at.is_none());
         assert!(f2.is_focused && f2.focus_started_at.is_some());
 
-        let paused = db.toggle_focus(&t1.id).unwrap();
+        let paused = db.toggle_focus(&t2.id).unwrap();
         assert!(paused.is_focused && paused.focus_started_at.is_none());
+
+        let resumed = db.toggle_focus(&t2.id).unwrap();
+        assert!(resumed.is_focused && resumed.focus_started_at.is_some());
 
         let completed = db.toggle_complete(&t2.id).unwrap();
         assert_eq!(completed.status, "completed");
@@ -2531,6 +2792,7 @@ mod tests {
                 start_at: None,
                 due_at: None,
                 notes: None,
+                tags: Vec::new(),
                 scheduled_date: "2026-12-05".to_string(),
             recurrence: None,
             source_app: None,
@@ -2616,7 +2878,7 @@ mod tests {
     }
 
     #[test]
-    fn max_four_parallel_focus_enforced() {
+    fn single_task_exclusive_focus_switches_cleanly() {
         let db = Database::open_in_memory(None).expect("open memory db");
         let mut ids = Vec::new();
         for idx in 0..5 {
@@ -2628,6 +2890,7 @@ mod tests {
                     start_at: None,
                     due_at: None,
                     notes: None,
+                    tags: Vec::new(),
                     scheduled_date: "2026-12-07".to_string(),
                     recurrence: None,
                     source_app: None,
@@ -2636,15 +2899,31 @@ mod tests {
             ids.push(task.id);
         }
 
-        for id in &ids[..4] {
+        for id in &ids {
             assert!(db.toggle_focus(id).is_ok());
+            let focused_count: i64 = db
+                .conn
+                .query_row(
+                    "SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL AND is_focused = 1",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(focused_count, 1);
+            let active = db.get_task_by_id(id).unwrap();
+            assert!(active.is_focused && active.focus_started_at.is_some());
         }
 
-        let fifth_err = db.toggle_focus(&ids[4]).unwrap_err();
-        assert!(fifth_err.contains("最多同时专注 4 项"));
-
-        db.stop_focus(&ids[0]).unwrap();
-        assert!(db.toggle_focus(&ids[4]).is_ok());
+        db.stop_focus(&ids[4]).unwrap();
+        let focused_count: i64 = db
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL AND is_focused = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(focused_count, 0);
     }
 
     #[test]
@@ -2658,6 +2937,7 @@ mod tests {
                 start_at: Some("2026-12-07T09:00:00Z".to_string()),
                 due_at: Some("2026-12-07T18:00:00Z".to_string()),
                 notes: None,
+                tags: Vec::new(),
                 scheduled_date: "2026-12-07".to_string(),
             recurrence: None,
             source_app: None,
@@ -2696,6 +2976,7 @@ mod tests {
                 start_at: Some("2026-12-06T09:00:00+08:00".to_string()),
                 due_at: Some("2026-12-09T18:00:00+08:00".to_string()),
                 notes: None,
+                tags: Vec::new(),
                 scheduled_date: "2026-12-06".to_string(),
             recurrence: None,
             source_app: None,
@@ -2732,6 +3013,7 @@ mod tests {
                     start_at: None,
                     due_at: None,
                     notes: None,
+                    tags: Vec::new(),
                     scheduled_date: "2026-12-08".to_string(),
             recurrence: None,
             source_app: None,
@@ -2786,6 +3068,7 @@ mod tests {
                 start_at: None,
                 due_at: None,
                 notes: None,
+                tags: Vec::new(),
                 scheduled_date: "2026-12-09".to_string(),
             recurrence: None,
             source_app: None,
@@ -2907,6 +3190,7 @@ mod tests {
                 start_at: None,
                 due_at: None,
                 notes: None,
+                tags: Vec::new(),
                 scheduled_date: "2026-12-14".to_string(),
                 recurrence: None,
                 source_app: None,
@@ -2945,6 +3229,7 @@ mod tests {
                 start_at: None,
                 due_at: None,
                 notes: None,
+                tags: Vec::new(),
                 scheduled_date: date.to_string(),
                 recurrence: None,
                 source_app: None,
@@ -2974,6 +3259,7 @@ mod tests {
                 start_at: None,
                 due_at: None,
                 notes: None,
+                tags: Vec::new(),
                 scheduled_date: "2026-12-15".to_string(),
                 recurrence: None,
                 source_app: None,
@@ -2985,25 +3271,29 @@ mod tests {
         let paused_task = make("Manually Paused");
         let completed_task = make("Will Complete");
 
-        db.toggle_focus(&running_task.id).unwrap();
         db.toggle_focus(&paused_task.id).unwrap();
         db.toggle_focus(&paused_task.id).unwrap(); // pause manually
-        db.toggle_focus(&completed_task.id).unwrap();
+        db.toggle_focus(&running_task.id).unwrap();
+        // Simulate a paused secondary waiting task persisted in DB (e.g. from AI/legacy)
+        db.conn
+            .execute(
+                "UPDATE tasks SET is_focused = 1, focus_started_at = NULL WHERE id = ?1",
+                params![paused_task.id],
+            )
+            .unwrap();
 
         // Set deterministic focus_started_at = now - 120s
         let started_at = Utc::now() - Duration::seconds(120);
         db.conn
             .execute(
-                "UPDATE tasks SET focus_started_at = ?1 WHERE id IN (?2, ?3)",
-                params![started_at.to_rfc3339(), running_task.id, completed_task.id],
+                "UPDATE tasks SET focus_started_at = ?1 WHERE id = ?2",
+                params![started_at.to_rfc3339(), running_task.id],
             )
             .unwrap();
 
         let lock_at = started_at + Duration::seconds(120);
         let paused_ids = db.pause_running_focus_at(lock_at).unwrap();
-        assert_eq!(paused_ids.len(), 2);
-        assert!(paused_ids.contains(&running_task.id));
-        assert!(paused_ids.contains(&completed_task.id));
+        assert_eq!(paused_ids, vec![running_task.id.clone()]);
         assert!(!paused_ids.contains(&paused_task.id));
 
         let running_after_lock = db.get_task_by_id(&running_task.id).unwrap();
@@ -3011,7 +3301,7 @@ mod tests {
         assert!(running_after_lock.focus_started_at.is_none());
         assert_eq!(running_after_lock.actual_sec, 120);
 
-        // Mark completed_task completed while locked so unlock skips it
+        // Complete an unrelated task while locked
         db.toggle_complete(&completed_task.id).unwrap();
 
         let resumed = db.resume_focus_after_screen_unlock(&paused_ids).unwrap();
@@ -3104,5 +3394,95 @@ mod tests {
             .migrate_panel_opacity_default()
             .expect("run custom migration");
         assert!((db_custom.get_settings().unwrap().opacity - 0.85).abs() < 0.001);
+    }
+
+    #[test]
+    fn inbox_tags_search_and_move_to_inbox() {
+        let mut db = Database::open_in_memory(None).expect("open db");
+        let inbox_item = db
+            .create_task(CreateTaskInput {
+                title: "整理灵感清单".to_string(),
+                priority: Some("P2".to_string()),
+                estimated_min: Some(20),
+                start_at: None,
+                due_at: None,
+                notes: Some("周末复盘用".to_string()),
+                tags: vec!["#工作".to_string(), "工作".to_string(), "#Idea".to_string()],
+                scheduled_date: "".to_string(),
+                recurrence: None,
+                source_app: None,
+            })
+            .unwrap();
+        assert_eq!(inbox_item.tags, vec!["工作", "Idea"]);
+        assert_eq!(inbox_item.scheduled_date, "");
+
+        let old_task = db
+            .create_task(CreateTaskInput {
+                title: "昨日评审".to_string(),
+                priority: Some("P1".to_string()),
+                estimated_min: Some(30),
+                start_at: None,
+                due_at: None,
+                notes: None,
+                tags: vec!["设计".to_string()],
+                scheduled_date: "2026-12-10".to_string(),
+                recurrence: None,
+                source_app: None,
+            })
+            .unwrap();
+
+        let snap = db.get_snapshot("2026-12-15").unwrap();
+        assert_eq!(snap.inbox_tasks.len(), 1);
+        assert_eq!(snap.inbox_tasks[0].id, inbox_item.id);
+        assert_eq!(snap.rollover_tasks.len(), 1);
+        assert_eq!(snap.rollover_tasks[0].id, old_task.id);
+
+        db.rollover_tasks("move_to_inbox", &[old_task.id.clone()], "2026-12-15")
+            .unwrap();
+        let snap2 = db.get_snapshot("2026-12-15").unwrap();
+        assert_eq!(snap2.rollover_tasks.len(), 0);
+        assert_eq!(snap2.inbox_tasks.len(), 2);
+
+        let by_tag = db.search_tasks("", Some("#idea"), 20).unwrap();
+        assert_eq!(by_tag.len(), 1);
+        assert_eq!(by_tag[0].id, inbox_item.id);
+
+        let by_note = db.search_tasks("周末复盘", None, 20).unwrap();
+        assert_eq!(by_note.len(), 1);
+        assert_eq!(by_note[0].id, inbox_item.id);
+    }
+
+    #[test]
+    fn quick_capture_shortcut_migration_upgrades_alt_space_once() {
+        let db = Database::open_in_memory(None).expect("open db");
+        let mut legacy = Settings::default();
+        legacy.shortcut_quick_capture = "Alt+Space".to_string();
+        db.save_settings(legacy).unwrap();
+        db.conn
+            .execute(
+                "DELETE FROM settings WHERE key = 'shortcut_quick_capture_v3_migrated'",
+                [],
+            )
+            .unwrap();
+        db.migrate_quick_capture_shortcut_v3().unwrap();
+        assert_eq!(db.get_settings().unwrap().shortcut_quick_capture, "Alt+N");
+
+        // Manual choice stays untouched on re-run
+        let db_custom = Database::open_in_memory(None).expect("open db_custom");
+        let mut custom = Settings::default();
+        custom.shortcut_quick_capture = "Control+Shift+Space".to_string();
+        db_custom.save_settings(custom).unwrap();
+        db_custom
+            .conn
+            .execute(
+                "DELETE FROM settings WHERE key = 'shortcut_quick_capture_v3_migrated'",
+                [],
+            )
+            .unwrap();
+        db_custom.migrate_quick_capture_shortcut_v3().unwrap();
+        assert_eq!(
+            db_custom.get_settings().unwrap().shortcut_quick_capture,
+            "Control+Shift+Space"
+        );
     }
 }

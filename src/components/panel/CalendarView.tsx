@@ -295,11 +295,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     () =>
       sortTasks(
         tasks.filter(
-          (t) => !t.deletedAt && t.status === 'pending' && !t.startAt && !t.dueAt,
+          (t) =>
+            !t.deletedAt &&
+            t.status === 'pending' &&
+            !t.startAt &&
+            !t.dueAt &&
+            t.scheduledDate !== selectedDate,
         ),
         sortMode,
       ),
-    [tasks, sortMode],
+    [tasks, sortMode, selectedDate],
   );
 
   // Map date -> { start, due, completed, abandoned }

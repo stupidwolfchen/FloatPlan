@@ -39,7 +39,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
 
   if (!open) return null;
 
-  const qcKey = formatShortcutDisplay(shortcutQuickCapture || 'Alt+Space');
+  const qcKey = formatShortcutDisplay(shortcutQuickCapture || 'Alt+N');
   const modeKey = formatShortcutDisplay(shortcutToggleMode || 'Alt+M');
 
   const cards = [

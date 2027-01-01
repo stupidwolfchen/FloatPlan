@@ -86,7 +86,7 @@ describe('trajectoryShareCard', () => {
     expect(zhCopy.searchHint).toContain('微澜待办');
 
     const enCopy = buildColophonCopy('en');
-    expect(enCopy.brand).toBe('微澜待办 · Floating Todo');
+    expect(enCopy.brand).toBe('Floating Todo');
     expect(enCopy.searchHint).toContain('FloatPlan');
   });
 });

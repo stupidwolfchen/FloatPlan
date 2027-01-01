@@ -455,7 +455,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
     if (parts.length === 0) {
       return isZh
         ? `近 ${rangeDays} 天累计专注 ${formatFocusedDuration(totalFocusedSec, locale)}，点亮了 ${totalCompleted} 颗嫩芽。`
-        : `${formatFocusedDuration(totalFocusedSec, locale)} focused and ${totalCompleted} tasks completed over the last ${rangeDays} days.`;
+        : `${formatFocusedDuration(totalFocusedSec, locale)} focused and ${totalCompleted} ${totalCompleted === 1 ? 'task' : 'tasks'} completed over the last ${rangeDays} days.`;
     }
     return isZh ? `${parts.join('；')}。` : `${parts.join('; ')}.`;
   }, [
@@ -634,7 +634,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                       : `${sproutCount} · ${totalSubtasksDone} sub`
                     : isZh
                       ? `${sproutCount} 颗嫩芽`
-                      : `${sproutCount} sprouts`}
+                      : `${sproutCount} ${sproutCount === 1 ? 'sprout' : 'sprouts'}`}
                 </span>
               </div>
             </div>
