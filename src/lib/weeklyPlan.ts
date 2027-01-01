@@ -65,6 +65,7 @@ export function buildWeeklyPlanDays(params: {
   tasks: Task[];
   sortMode: SortMode;
   dailyCapacityMin?: number;
+  respectCnHolidays?: boolean;
   locale: ResolvedLocale;
 }): WeeklyPlanModel {
   const {
@@ -73,6 +74,7 @@ export function buildWeeklyPlanDays(params: {
     tasks,
     sortMode,
     dailyCapacityMin = 480,
+    respectCnHolidays = false,
     locale,
   } = params;
   const isZh = locale === 'zh-CN';
@@ -124,7 +126,7 @@ export function buildWeeklyPlanDays(params: {
         t.status === 'completed' &&
         !(t.sourceApp === 'onboarding' && pendingOnboardingTitles.has(t.title.trim())),
     );
-    const projectedTasks = getProjectedRecurringTasksForDate(tasks, dateStr);
+    const projectedTasks = getProjectedRecurringTasksForDate(tasks, dateStr, { respectCnHolidays });
 
     // Column load reflects scheduled pending work on this day (untimed items live exclusively in flexibleTasks)
     const pendingMin = pendingTasks.reduce(

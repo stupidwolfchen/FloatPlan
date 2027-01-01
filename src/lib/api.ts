@@ -12,6 +12,10 @@ import type {
   WindowMode,
 } from '../types';
 import { getLogicalDateString } from './nlp';
+import {
+  applyImportedAppearancePrefs,
+  type AppearancePrefs,
+} from './appearance';
 import { isDesktopRuntime } from './platform';
 import { buildParityDemoTasks, isParityDemoModeRequested } from './demoSeed';
 import { computeNextOccurrenceDate, normalizeRecurrence, shiftTaskTimestampsToDate } from './recurrence';
@@ -84,6 +88,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reminderX: null,
   reminderY: null,
   language: 'auto',
+  respectCnHolidays: false,
   aiApiEnabled: false,
   aiApiPort: 21740,
   aiApiToken: 'dev-preview-token',
@@ -562,7 +567,9 @@ const rawApi = {
     const rule = normalizeRecurrence(updated.recurrence);
     if (nextStatus === 'completed' && rule) {
       const todayYmd = getLogicalDateString(now, loadDevSettings().rolloverHour);
-      const nextDate = computeNextOccurrenceDate(updated.scheduledDate, rule, todayYmd);
+      const nextDate = computeNextOccurrenceDate(updated.scheduledDate, rule, todayYmd, {
+        respectCnHolidays: Boolean(loadDevSettings().respectCnHolidays),
+      });
       const alreadyExists = tasks.some(
         (item) =>
           !item.deletedAt &&
@@ -1244,16 +1251,24 @@ const rawApi = {
     return saveDevSettings(next);
   },
 
-  async exportToFile(format: 'json' | 'md', logicalToday: string): Promise<string | null> {
+  async exportToFile(
+    format: 'json' | 'md',
+    logicalToday: string,
+    appearancePrefs?: AppearancePrefs,
+  ): Promise<string | null> {
     if (isTauriEnv()) {
-      return invokeTauri<string | null>('export_to_file', { format, logicalToday });
+      return invokeTauri<string | null>('export_to_file', {
+        format,
+        logicalToday,
+        appearancePrefs: appearancePrefs ?? null,
+      });
     }
     const data =
       format === 'md'
         ? `# FloatPlan (${logicalToday})\n`
         : JSON.stringify(
             {
-              version: 1,
+              version: 2,
               exportedAt: new Date().toISOString(),
               settings: loadDevSettings(),
               tasks: loadDevTasks().filter((t) => !t.deletedAt),
@@ -1262,6 +1277,7 @@ const rawApi = {
                 focusedSec,
                 updatedAt: new Date().toISOString(),
               })),
+              ...(appearancePrefs ? { appearancePrefs } : {}),
             },
             null,
             2,
@@ -1309,9 +1325,73 @@ const rawApi = {
 
   async importFromFile(): Promise<number> {
     if (isTauriEnv()) {
-      return invokeTauri<number>('import_from_file');
+      const res = await invokeTauri<number | { tasksImported?: number; appearancePrefs?: unknown }>(
+        'import_from_file',
+      );
+      if (typeof res === 'number') return res;
+      if (res && res.appearancePrefs !== undefined) {
+        applyImportedAppearancePrefs(res.appearancePrefs);
+      }
+      return res?.tasksImported ?? 0;
     }
-    return 0;
+    return new Promise<number>((resolve, reject) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.json,application/json';
+      input.onchange = () => {
+        const file = input.files?.[0];
+        if (!file) {
+          resolve(0);
+          return;
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Failed to read backup file'));
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result ?? '{}')) as {
+              tasks?: Task[];
+              settings?: Settings;
+              dailyFocusLogs?: Array<{ logicalDate: string; focusedSec: number }>;
+              appearancePrefs?: unknown;
+            };
+            const existing = loadDevTasks();
+            const map = new Map(existing.map((t) => [t.id, t]));
+            let count = 0;
+            for (const tk of Array.isArray(parsed.tasks) ? parsed.tasks : []) {
+              if (!tk?.id || !tk?.title) continue;
+              map.set(tk.id, { ...tk, tags: normalizeTagList(tk.tags) });
+              count += 1;
+            }
+            saveDevTasks(Array.from(map.values()));
+            if (parsed.settings && typeof parsed.settings === 'object') {
+              saveDevSettings({ ...DEFAULT_SETTINGS, ...parsed.settings });
+            }
+            if (Array.isArray(parsed.dailyFocusLogs)) {
+              const logs = loadDevDailyFocus();
+              for (const row of parsed.dailyFocusLogs) {
+                if (row?.logicalDate && typeof row.focusedSec === 'number' && row.focusedSec >= 0) {
+                  logs[row.logicalDate] = row.focusedSec;
+                }
+              }
+              try {
+                localStorage.setItem(STORAGE_KEY_DAILY_FOCUS, JSON.stringify(logs));
+              } catch {
+                // ignore quota errors
+              }
+            }
+            if (parsed.appearancePrefs !== undefined) {
+              applyImportedAppearancePrefs(parsed.appearancePrefs);
+            }
+            window.dispatchEvent(new CustomEvent('floatplan-dev-updated'));
+            resolve(count);
+          } catch (err) {
+            reject(err instanceof Error ? err : new Error('Invalid backup JSON'));
+          }
+        };
+        reader.readAsText(file);
+      };
+      input.click();
+    });
   },
 
   async startWindowDrag(): Promise<void> {

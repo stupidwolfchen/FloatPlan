@@ -25,10 +25,12 @@ import {
 import type { Priority, RecurrenceRule, SortMode, Task } from '../../types';
 import { useImeGuard } from '../../lib/ime';
 import {
+  formatCustomIntervalRule,
   formatRecurrenceLabel,
   formatRecurrenceCompact,
   formatRecurrenceWithWeekday,
   getWeekdayIndex,
+  parseCustomIntervalDays,
   RECURRENCE_OPTIONS,
   resolveDateForWeekday,
   WEEKDAY_OPTIONS,
@@ -1119,6 +1121,51 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                     </button>
                   );
                 })}
+                {(() => {
+                  const customDays = parseCustomIntervalDays(editDraft.recurrence);
+                  const isCustomActive =
+                    customDays !== null && !RECURRENCE_OPTIONS.includes(editDraft.recurrence!);
+                  return (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeEditDraft((prev) => {
+                          const hadTime = Boolean(prev.startTime || prev.dueTime);
+                          return {
+                            ...prev,
+                            recurrence: isCustomActive ? null : formatCustomIntervalRule(3),
+                            startDate: prev.startDate || task.scheduledDate || logicalToday,
+                            startTime: prev.startTime || prev.dueTime || '09:30',
+                            autoFilledStartTime: !hadTime,
+                          };
+                        })
+                      }
+                      className="rounded-md px-1.5 py-0.5 text-[11px] border transition-colors"
+                      style={
+                        isCustomActive
+                          ? {
+                              backgroundColor: 'var(--fp-amber-soft)',
+                              borderColor: 'var(--fp-amber-border)',
+                              color: 'var(--fp-amber)',
+                              fontWeight: 500,
+                            }
+                          : {
+                              backgroundColor: 'var(--fp-card-subtle)',
+                              borderColor: 'transparent',
+                              color: 'var(--fp-text-3)',
+                            }
+                      }
+                    >
+                      {isCustomActive && customDays
+                        ? isZh
+                          ? `每${customDays}天`
+                          : `Every ${customDays}d`
+                        : isZh
+                          ? '自定义'
+                          : 'Custom'}
+                    </button>
+                  );
+                })()}
               </div>
             </div>
 
@@ -1130,10 +1177,44 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                   border: '1px solid var(--fp-amber-border)',
                 }}
               >
-                {editDraft.recurrence === 'weekly' && (
+                {(() => {
+                  const customDays = parseCustomIntervalDays(editDraft.recurrence);
+                  if (customDays === null || RECURRENCE_OPTIONS.includes(editDraft.recurrence!)) {
+                    return null;
+                  }
+                  return (
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span style={{ color: 'var(--fp-text-2)' }}>
+                        {isZh ? '自定义间隔天数' : 'Interval days'}
+                      </span>
+                      <div className="inline-flex items-center gap-1">
+                        <span style={{ color: 'var(--fp-text-3)' }}>{isZh ? '每' : 'Every'}</span>
+                        <input
+                          type="number"
+                          min={2}
+                          max={365}
+                          value={customDays}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            if (!Number.isFinite(val)) return;
+                            onChangeEditDraft((prev) => ({
+                              ...prev,
+                              recurrence: formatCustomIntervalRule(Math.max(2, Math.min(365, Math.round(val)))),
+                            }));
+                          }}
+                          className="h-6 w-14 rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card)] px-1.5 text-center font-mono text-[11px] text-[var(--fp-text)] focus:border-[var(--brand-primary)] focus:outline-none"
+                        />
+                        <span style={{ color: 'var(--fp-text-3)' }}>{isZh ? '天' : 'd'}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
+                {(editDraft.recurrence === 'weekly' || editDraft.recurrence === 'biweekly') && (
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="text-[11px] shrink-0" style={{ color: 'var(--fp-text-2)' }}>
-                      {isZh ? '每周提醒日' : 'Weekday'}
+                      {editDraft.recurrence === 'biweekly'
+                        ? isZh ? '双周提醒日' : 'Biweekly day'
+                        : isZh ? '每周提醒日' : 'Weekday'}
                     </span>
                     <div className="inline-flex items-center gap-0.5">
                       {WEEKDAY_OPTIONS.map((wd) => {

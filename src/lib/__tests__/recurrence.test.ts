@@ -186,3 +186,53 @@ describe('playable onboarding seeds', () => {
     expect(en.some((s) => s.tags.length > 0)).toBe(true);
   });
 });
+
+describe('P1 high-frequency recurrence & CN statutory workdays', () => {
+  it('clamps monthly recurrence cleanly on 28/29/30-day months', () => {
+    expect(computeNextOccurrenceDate('2026-01-31', 'monthly', '2026-01-31')).toBe('2026-02-28');
+    expect(computeNextOccurrenceDate('2028-01-31', 'monthly', '2028-01-31')).toBe('2028-02-29');
+    expect(computeNextOccurrenceDate('2026-03-31', 'monthly', '2026-03-31')).toBe('2026-04-30');
+    expect(dateMatchesRecurrence('2026-01-31', 'monthly', '2026-02-28')).toBe(true);
+    expect(dateMatchesRecurrence('2026-01-31', 'monthly', '2026-02-27')).toBe(false);
+    expect(dateMatchesRecurrence('2026-01-31', 'monthly', '2026-04-30')).toBe(true);
+  });
+
+  it('supports biweekly cadence and custom every:Nd intervals', () => {
+    expect(computeNextOccurrenceDate('2026-12-01', 'biweekly', '2026-12-04')).toBe('2026-12-15');
+    expect(computeNextOccurrenceDate('2026-12-01', 'biweekly', '2026-12-16')).toBe('2026-12-29');
+    expect(dateMatchesRecurrence('2026-12-01', 'biweekly', '2026-12-15')).toBe(true);
+    expect(dateMatchesRecurrence('2026-12-01', 'biweekly', '2026-12-08')).toBe(false);
+
+    expect(computeNextOccurrenceDate('2026-12-10', 'every:3d', '2026-12-10')).toBe('2026-12-13');
+    expect(dateMatchesRecurrence('2026-12-10', 'every:3d', '2026-12-13')).toBe(true);
+    expect(dateMatchesRecurrence('2026-12-10', 'every:3d', '2026-12-12')).toBe(false);
+  });
+
+  it('respects China statutory holidays and makeup weekend workdays when opted in', () => {
+    // 2026-01-01..03 holiday; 2026-01-04 Sunday is a makeup workday
+    expect(computeNextOccurrenceDate('2025-12-31', 'weekdays', '2025-12-31', { respectCnHolidays: true })).toBe('2026-01-04');
+    expect(computeNextOccurrenceDate('2025-12-31', 'weekdays', '2025-12-31', { respectCnHolidays: false })).toBe('2026-01-01');
+  });
+
+  it('parses monthly day, biweekly, and custom day intervals in NLP', () => {
+    const fixedNow = new Date(2026, 11, 10, 10, 0, 0);
+    const zhMonthly = parseQuickCaptureInput('每月31日 交房租', fixedNow, 4, 'zh-CN');
+    expect(zhMonthly.recurrence).toBe('monthly');
+    expect(zhMonthly.scheduledDate).toBe('2026-12-31');
+
+    const zhBiweekly = parseQuickCaptureInput('每两周 团队同步', fixedNow, 4, 'zh-CN');
+    expect(zhBiweekly.recurrence).toBe('biweekly');
+
+    const zhCustom = parseQuickCaptureInput('每3天 浇花', fixedNow, 4, 'zh-CN');
+    expect(zhCustom.recurrence).toBe('every:3d');
+
+    const enMonthly = parseQuickCaptureInput('Pay rent monthly', fixedNow, 4, 'en');
+    expect(enMonthly.recurrence).toBe('monthly');
+
+    const enBiweekly = parseQuickCaptureInput('Team sync biweekly', fixedNow, 4, 'en');
+    expect(enBiweekly.recurrence).toBe('biweekly');
+
+    const enCustom = parseQuickCaptureInput('Water plants every 3 days', fixedNow, 4, 'en');
+    expect(enCustom.recurrence).toBe('every:3d');
+  });
+});

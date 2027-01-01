@@ -389,7 +389,12 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
 
   const handleCycleRecurrence = () => {
     const idx = effectiveRecurrence ? RECURRENCE_OPTIONS.indexOf(effectiveRecurrence) : -1;
-    const nextRule = idx === RECURRENCE_OPTIONS.length - 1 ? null : RECURRENCE_OPTIONS[idx + 1];
+    const isCustom = Boolean(effectiveRecurrence) && idx === -1;
+    const nextRule = isCustom
+      ? null
+      : idx === RECURRENCE_OPTIONS.length - 1
+        ? null
+        : RECURRENCE_OPTIONS[idx + 1];
     setOverrideRecurrence(nextRule);
     if (
       nextRule &&

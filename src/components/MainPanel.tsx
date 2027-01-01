@@ -54,9 +54,11 @@ import { useImeGuard } from '../lib/ime';
 import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import {
+  formatCustomIntervalRule,
   formatRecurrenceLabel,
   formatRecurrenceWithWeekday,
   getProjectedRecurringTasksForDate,
+  parseCustomIntervalDays,
   RECURRENCE_OPTIONS,
 } from '../lib/recurrence';
 import { ambientSound, type AmbientSoundState } from '../lib/ambientSound';
@@ -563,7 +565,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   useEffect(() => {
     if (activeTab !== 'trajectory' && activeTab !== 'calendar') return;
     let cancelled = false;
-    void api.getHistoryTasks(30).then((items) => {
+    // Pass 0 to load full non-deleted history for Monthly Archive & search
+    void api.getHistoryTasks(0).then((items) => {
       if (cancelled) return;
       setHistoryTasks(items);
     });
@@ -632,13 +635,15 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         label = isZh ? `${weekdayZh[wd]} ${mmdd}` : `${weekdayEn[wd]} ${mmdd}`;
       }
       const realTasks = sortTasks(byDate.get(dateStr) ?? [], settings.sortMode);
-      const projectedTasks = getProjectedRecurringTasksForDate(allKnown, dateStr);
+      const projectedTasks = getProjectedRecurringTasksForDate(allKnown, dateStr, {
+        respectCnHolidays: Boolean(settings.respectCnHolidays),
+      });
       if (realTasks.length > 0 || projectedTasks.length > 0) {
         groups.push({ dateStr, label, realTasks, projectedTasks });
       }
     }
     return groups;
-  }, [logicalToday, todayTasks, rolloverTasks, upcomingTasks, settings.sortMode, isZh]);
+  }, [logicalToday, todayTasks, rolloverTasks, upcomingTasks, settings.sortMode, settings.respectCnHolidays, isZh]);
 
   const totalUpcomingCount = useMemo(
     () =>
@@ -1820,6 +1825,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     locale={locale}
                     sortMode={settings.sortMode}
                     dailyCapacityMin={settings.dailyCapacityMin}
+                    respectCnHolidays={Boolean(settings.respectCnHolidays)}
                     onSelectedDateChange={setCalendarSelectedDate}
                     onToggleComplete={(tk) => void onToggleCompleteWithUndo(tk)}
                     onRestoreTask={(tk) =>
@@ -3312,7 +3318,80 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       </button>
                     );
                   })}
+                  {(() => {
+                    const customDays = parseCustomIntervalDays(editDraft.recurrence);
+                    const isCustomActive =
+                      customDays !== null && !RECURRENCE_OPTIONS.includes(editDraft.recurrence!);
+                    return (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditDraft((prev) => ({
+                            ...prev,
+                            recurrence: isCustomActive ? null : formatCustomIntervalRule(3),
+                            startDate: prev.startDate || modalEditingTask.scheduledDate || logicalToday,
+                            startTime: prev.startTime || prev.dueTime || '09:30',
+                          }))
+                        }
+                        className="rounded-md px-1.5 py-0.5 text-[11px] border transition-colors"
+                        style={
+                          isCustomActive
+                            ? {
+                                backgroundColor: 'var(--fp-amber-soft)',
+                                borderColor: 'var(--fp-amber-border)',
+                                color: 'var(--fp-amber)',
+                                fontWeight: 500,
+                              }
+                            : {
+                                backgroundColor: 'var(--fp-card-subtle)',
+                                borderColor: 'transparent',
+                                color: 'var(--fp-text-3)',
+                              }
+                        }
+                      >
+                        {isCustomActive && customDays
+                          ? isZh
+                            ? `每${customDays}天`
+                            : `Every ${customDays}d`
+                          : isZh
+                            ? '自定义'
+                            : 'Custom'}
+                      </button>
+                    );
+                  })()}
                 </div>
+                {(() => {
+                  const customDays = parseCustomIntervalDays(editDraft.recurrence);
+                  if (customDays === null || RECURRENCE_OPTIONS.includes(editDraft.recurrence!)) {
+                    return null;
+                  }
+                  return (
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] rounded-xl border border-[var(--fp-amber-border)] bg-[var(--fp-amber-soft)] px-2 py-1.5">
+                      <span style={{ color: 'var(--fp-text-2)' }}>
+                        {isZh ? '自定义间隔天数' : 'Interval days'}
+                      </span>
+                      <div className="inline-flex items-center gap-1">
+                        <span style={{ color: 'var(--fp-text-3)' }}>{isZh ? '每' : 'Every'}</span>
+                        <input
+                          type="number"
+                          min={2}
+                          max={365}
+                          value={customDays}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            if (!Number.isFinite(val)) return;
+                            setEditDraft((prev) => ({
+                              ...prev,
+                              recurrence: formatCustomIntervalRule(Math.max(2, Math.min(365, Math.round(val)))),
+                            }));
+                          }}
+                          className="h-6 w-14 rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card)] px-1.5 text-center font-mono text-[11px] text-[var(--fp-text)] focus:border-[var(--brand-primary)] focus:outline-none"
+                        />
+                        <span style={{ color: 'var(--fp-text-3)' }}>{isZh ? '天' : 'd'}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
             <div

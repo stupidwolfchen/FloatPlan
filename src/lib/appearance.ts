@@ -972,3 +972,58 @@ export function subscribePetEvent(handler: (event: PetReactionEvent) => void): (
   window.addEventListener(PET_EVENT_NAME, listener);
   return () => window.removeEventListener(PET_EVENT_NAME, listener);
 }
+
+/**
+ * Safely validates and applies appearance/theme/typography/pet preferences
+ * restored from a unified v2 JSON backup.
+ */
+export function applyImportedAppearancePrefs(raw: unknown): AppearancePrefs | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const src = raw as Record<string, unknown>;
+  const patch: Partial<AppearancePrefs> = {};
+
+  if (src.mode === 'system' || src.mode === 'light' || src.mode === 'dark') patch.mode = src.mode;
+  if (src.preset === 'celadon' || src.preset === 'mist' || src.preset === 'neon') patch.preset = src.preset;
+  if (typeof src.preferredLight === 'string') patch.preferredLight = src.preferredLight as LightThemeId;
+  if (typeof src.preferredDark === 'string') patch.preferredDark = src.preferredDark as DarkThemeId;
+  if (typeof src.fontPreset === 'string') patch.fontPreset = src.fontPreset as FontPresetId;
+  if (typeof src.customSystemFont === 'string') patch.customSystemFont = src.customSystemFont;
+  if (typeof src.capsuleAutoCarousel === 'boolean') patch.capsuleAutoCarousel = src.capsuleAutoCarousel;
+  if (src.petMode === 'off' || src.petMode === 'panel' || src.petMode === 'capsule' || src.petMode === 'both') {
+    patch.petMode = src.petMode === 'off' || src.petMode === 'capsule' ? 'off' : 'panel';
+  }
+  if (src.petVariant === 'dewdrop' || src.petVariant === 'cat' || src.petVariant === 'otter') {
+    patch.petVariant = src.petVariant;
+  }
+  if (src.petSize === 'sm' || src.petSize === 'md' || src.petSize === 'lg') patch.petSize = src.petSize;
+  if (typeof src.petAutoRotate === 'boolean') patch.petAutoRotate = src.petAutoRotate;
+  if (typeof src.petName === 'string') patch.petName = src.petName;
+  if (src.petNames && typeof src.petNames === 'object' && !Array.isArray(src.petNames)) {
+    const cleanNames: Partial<Record<PetVariantId, string>> = {};
+    for (const k of ['dewdrop', 'cat', 'otter'] as const) {
+      const v = (src.petNames as Record<string, unknown>)[k];
+      if (typeof v === 'string') cleanNames[k] = v;
+    }
+    patch.petNames = cleanNames;
+  }
+  if (typeof src.petAccessory === 'string') patch.petAccessory = src.petAccessory as PetAccessoryId;
+  if (typeof src.petRippleEnergy === 'number' && Number.isFinite(src.petRippleEnergy)) {
+    patch.petRippleEnergy = Math.max(0, Math.floor(src.petRippleEnergy));
+  }
+  if (typeof src.reduceMotion === 'boolean') patch.reduceMotion = src.reduceMotion;
+  if (typeof src.capsuleTimelineEnabled === 'boolean') patch.capsuleTimelineEnabled = src.capsuleTimelineEnabled;
+  if (typeof src.capsuleDndBarrierEnabled === 'boolean') patch.capsuleDndBarrierEnabled = src.capsuleDndBarrierEnabled;
+  if (typeof src.capsuleDndAutoFullscreen === 'boolean') patch.capsuleDndAutoFullscreen = src.capsuleDndAutoFullscreen;
+  if (typeof src.capturePlacementPreview === 'boolean') patch.capturePlacementPreview = src.capturePlacementPreview;
+  if (typeof src.captureDisambiguation === 'boolean') patch.captureDisambiguation = src.captureDisambiguation;
+  if (typeof src.captureConflictLoadSuggest === 'boolean') patch.captureConflictLoadSuggest = src.captureConflictLoadSuggest;
+  if (src.capsuleStyle === 'jade' || src.capsuleStyle === 'mercury' || src.capsuleStyle === 'aurora') {
+    patch.capsuleStyle = src.capsuleStyle;
+  }
+  if (typeof src.capsuleTiltEnabled === 'boolean') patch.capsuleTiltEnabled = src.capsuleTiltEnabled;
+  if (typeof src.capsuleSoundReactive === 'boolean') patch.capsuleSoundReactive = src.capsuleSoundReactive;
+  patch.petActivity = 'quiet';
+
+  if (Object.keys(patch).length === 0) return null;
+  return saveAppearancePrefs(patch);
+}

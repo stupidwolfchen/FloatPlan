@@ -1,5 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Share2, Sparkles, X } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Copy,
+  FileText,
+  Search,
+  Share2,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import type { AiActivityEvent, Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
 import {
@@ -21,6 +33,13 @@ import { TaskMeta } from './TaskMeta';
 import { CompanionPetVisual } from '../CompanionPet';
 import { useAnimatedPresence } from '../../lib/useAnimatedPresence';
 import type { TrajectoryShareData } from '../../lib/trajectoryShareCard';
+import { useImeGuard } from '../../lib/ime';
+import {
+  buildWorkReport,
+  computeEstimateCalibration,
+  type ReportFormat,
+  type ReportScope,
+} from '../../lib/trajectoryReports';
 
 interface TrajectoryViewProps {
   tasks: Task[];
@@ -53,21 +72,43 @@ interface HighlightItem {
 const LAST_TRAJECTORY_RANGE_KEY = 'floatplan_last_trajectory_range_v1';
 const DEFAULT_VISIBLE_HIGHLIGHTS = 10;
 
-function readSavedRangeDays(): 7 | 30 {
+type TrajectoryRangeMode = 7 | 30 | 'month';
+
+function readSavedRangeMode(): TrajectoryRangeMode {
   try {
     const raw = window.localStorage.getItem(LAST_TRAJECTORY_RANGE_KEY);
-    return raw === '30' ? 30 : 7;
+    if (raw === '30') return 30;
+    if (raw === 'month') return 'month';
+    return 7;
   } catch {
     return 7;
   }
 }
 
-function saveRangeDays(days: 7 | 30): void {
+function saveRangeMode(mode: TrajectoryRangeMode): void {
   try {
-    window.localStorage.setItem(LAST_TRAJECTORY_RANGE_KEY, String(days));
+    window.localStorage.setItem(LAST_TRAJECTORY_RANGE_KEY, String(mode));
   } catch {
     // ignore storage quota errors
   }
+}
+
+function shiftMonthYm(ym: string, delta: number): string {
+  const [y, m] = ym.split('-').map(Number);
+  const dt = new Date(y || 2026, (m || 1) - 1 + delta, 1, 12, 0, 0, 0);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function buildMonthDateList(ym: string): string[] {
+  const [y, m] = ym.split('-').map(Number);
+  const year = y || 2026;
+  const month = m || 1;
+  const totalDays = new Date(year, month, 0, 12, 0, 0, 0).getDate();
+  const list: string[] = [];
+  for (let d = 1; d <= totalDays; d += 1) {
+    list.push(`${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+  }
+  return list;
 }
 
 function parseYmd(dateStr: string): Date {
@@ -169,11 +210,20 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
   aiActivities = [],
 }) => {
   const isZh = locale === 'zh-CN';
-  const [rangeDays, setRangeDays] = useState<7 | 30>(() => readSavedRangeDays());
+  const [rangeMode, setRangeMode] = useState<TrajectoryRangeMode>(() => readSavedRangeMode());
+  const currentMonthYm = logicalToday.slice(0, 7);
+  const [selectedMonth, setSelectedMonth] = useState<string>(() => currentMonthYm);
+  const [archiveQuery, setArchiveQuery] = useState('');
+  const { imeInputProps: archiveImeProps, isImeEvent: isArchiveImeEvent } = useImeGuard();
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportScope, setReportScope] = useState<ReportScope>('today');
+  const [reportFormat, setReportFormat] = useState<ReportFormat>('markdown');
+  const [reportCopied, setReportCopied] = useState(false);
   const [filterDate, setFilterDate] = useState<string | null>(null);
   const [showAllHighlights, setShowAllHighlights] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const sharePresence = useAnimatedPresence(shareOpen, 165);
+  const rangeDays: 7 | 30 = rangeMode === 7 ? 7 : 30;
 
   const todayDate = useMemo(() => parseYmd(logicalToday), [logicalToday]);
 
@@ -205,8 +255,12 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
   } = useMemo(() => {
     const now = new Date();
     const dateList: string[] = [];
-    for (let i = rangeDays - 1; i >= 0; i -= 1) {
-      dateList.push(formatYmd(addDays(todayDate, -i)));
+    if (rangeMode === 'month') {
+      dateList.push(...buildMonthDateList(selectedMonth));
+    } else {
+      for (let i = rangeMode - 1; i >= 0; i -= 1) {
+        dateList.push(formatYmd(addDays(todayDate, -i)));
+      }
     }
     const windowDateSet = new Set(dateList);
 
@@ -371,7 +425,32 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
       aiAssistedCount: aiTasks + extraAiEvents,
       allHighlights: completedTimeline,
     };
-  }, [tasks, logicalToday, rolloverHour, todayDate, rangeDays, isZh, aiActivityCount, aiActivities]);
+  }, [tasks, logicalToday, rolloverHour, todayDate, rangeMode, selectedMonth, isZh, aiActivityCount, aiActivities]);
+
+  const calibration = useMemo(
+    () => computeEstimateCalibration(tasks, dateSet, rolloverHour, locale),
+    [tasks, dateSet, rolloverHour, locale],
+  );
+
+  const reportText = useMemo(
+    () =>
+      buildWorkReport({
+        tasks,
+        logicalToday,
+        rolloverHour,
+        locale,
+        scope: reportScope,
+        format: reportFormat,
+      }),
+    [tasks, logicalToday, rolloverHour, locale, reportScope, reportFormat],
+  );
+
+  const handleCopyReport = () => {
+    void navigator.clipboard?.writeText(reportText).then(() => {
+      setReportCopied(true);
+      window.setTimeout(() => setReportCopied(false), 1800);
+    });
+  };
 
   const activeFilterDate = filterDate && dateSet.has(filterDate) ? filterDate : null;
   const activeFilterBucket = activeFilterDate
@@ -379,39 +458,73 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
     : null;
 
   const filteredHighlights = useMemo(() => {
+    const q = archiveQuery.trim().toLowerCase();
+    if (rangeMode === 'month' && q) {
+      const now = new Date();
+      return tasks
+        .filter((t) => !t.deletedAt && t.status === 'completed')
+        .filter((t) => {
+          const hay = [
+            t.title,
+            t.notes ?? '',
+            ...(t.tags ?? []).map((tg) => `#${tg}`),
+          ]
+            .join(' ')
+            .toLowerCase();
+          return hay.includes(q);
+        })
+        .map((t) => {
+          const ds =
+            t.completedAt && !Number.isNaN(Date.parse(t.completedAt))
+              ? getLogicalDateString(new Date(t.completedAt), rolloverHour)
+              : t.scheduledDate;
+          return {
+            task: t,
+            dateStr: ds,
+            elapsedSec: getTaskElapsedSec(t, now),
+            sortTime: t.completedAt ? Date.parse(t.completedAt) : parseYmd(ds).getTime(),
+          };
+        })
+        .sort((a, b) => b.sortTime - a.sortTime);
+    }
     if (!activeFilterDate) return allHighlights;
     return allHighlights.filter((item) => item.dateStr === activeFilterDate);
-  }, [allHighlights, activeFilterDate]);
+  }, [allHighlights, activeFilterDate, archiveQuery, rangeMode, tasks, rolloverHour]);
 
   const visibleHighlights =
     activeFilterDate || showAllHighlights
       ? filteredHighlights
       : filteredHighlights.slice(0, DEFAULT_VISIBLE_HIGHLIGHTS);
 
-  // Leading empty slots for 30-day Monday-first calendar alignment
+  // Leading empty slots for 30-day / monthly Monday-first calendar alignment
   const monthMatrixLeadingBlanks = useMemo(() => {
-    if (rangeDays !== 30 || buckets.length === 0) return 0;
+    if (rangeMode === 7 || buckets.length === 0) return 0;
     const firstDow = parseYmd(buckets[0].dateStr).getDay(); // 0=Sun..6=Sat
     return (firstDow + 6) % 7; // 0=Mon..6=Sun
-  }, [rangeDays, buckets]);
+  }, [rangeMode, buckets]);
 
   const rangeDateSpanLabel = useMemo(() => {
     if (buckets.length === 0) return '';
     return `${buckets[0].shortLabel} – ${buckets[buckets.length - 1].shortLabel}`;
   }, [buckets]);
 
-  const handleRangeChange = (days: 7 | 30) => {
-    if (days === rangeDays) return;
-    setRangeDays(days);
-    saveRangeDays(days);
+  const handleRangeChange = (next: TrajectoryRangeMode) => {
+    if (next === rangeMode) return;
+    setRangeMode(next);
+    saveRangeMode(next);
     setShowAllHighlights(false);
-    if (filterDate) {
-      const targetStart = formatYmd(addDays(todayDate, -(days - 1)));
-      if (filterDate < targetStart || filterDate > logicalToday) {
-        setFilterDate(null);
-      }
+    setFilterDate(null);
+    if (next !== 'month') {
+      setArchiveQuery('');
     }
   };
+
+  const monthTitleLabel = useMemo(() => {
+    const [y, m] = selectedMonth.split('-').map(Number);
+    if (isZh) return `${y}年${m}月`;
+    const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${names[(m || 1) - 1]} ${y}`;
+  }, [selectedMonth, isZh]);
 
   const handleToggleDayFilter = (dateStr: string) => {
     setFilterDate((prev) => (prev === dateStr ? null : dateStr));
@@ -453,9 +566,11 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
       );
     }
     if (parts.length === 0) {
+      const windowLabelZh = rangeMode === 'month' ? monthTitleLabel : `近 ${rangeMode} 天`;
+      const windowLabelEn = rangeMode === 'month' ? monthTitleLabel : `the last ${rangeMode} days`;
       return isZh
-        ? `近 ${rangeDays} 天累计专注 ${formatFocusedDuration(totalFocusedSec, locale)}，点亮了 ${totalCompleted} 颗嫩芽。`
-        : `${formatFocusedDuration(totalFocusedSec, locale)} focused and ${totalCompleted} ${totalCompleted === 1 ? 'task' : 'tasks'} completed over the last ${rangeDays} days.`;
+        ? `${windowLabelZh}累计专注 ${formatFocusedDuration(totalFocusedSec, locale)}，点亮了 ${totalCompleted} 颗嫩芽。`
+        : `${formatFocusedDuration(totalFocusedSec, locale)} focused and ${totalCompleted} ${totalCompleted === 1 ? 'task' : 'tasks'} completed in ${windowLabelEn}.`;
     }
     return isZh ? `${parts.join('；')}。` : `${parts.join('; ')}.`;
   }, [
@@ -536,7 +651,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-2 fp-surface-enter">
       {/* Sticky Top Control Bar */}
-      <div className="shrink-0 flex items-center justify-between gap-2 px-0.5 pt-0.5">
+      <div className="shrink-0 flex items-center justify-between gap-1.5 px-0.5 pt-0.5">
         <div
           className="inline-flex items-center rounded-lg p-0.5"
           style={{
@@ -544,35 +659,124 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
             border: '1px solid var(--fp-border)',
           }}
         >
-          {([7, 30] as const).map((days) => {
-            const active = rangeDays === days;
+          {(
+            [
+              { id: 7 as const, label: isZh ? '近 7 天' : '7d' },
+              { id: 30 as const, label: isZh ? '近 30 天' : '30d' },
+              { id: 'month' as const, label: isZh ? '按月' : 'Month' },
+            ]
+          ).map((opt) => {
+            const active = rangeMode === opt.id;
             return (
               <button
-                key={days}
+                key={String(opt.id)}
                 type="button"
-                onClick={() => handleRangeChange(days)}
-                className="rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-colors"
+                onClick={() => handleRangeChange(opt.id)}
+                className="rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap"
                 style={{
                   backgroundColor: active ? 'var(--fp-card)' : 'transparent',
                   color: active ? 'var(--fp-accent)' : 'var(--fp-text-3)',
                 }}
               >
-                {isZh ? `近 ${days} 天` : `${days}d`}
+                {opt.label}
               </button>
             );
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShareOpen(true)}
-          className="fp-btn-secondary px-2.5 py-1 text-[11px]"
-          title={isZh ? '生成微澜回声水彩复盘卡与分享文案' : 'Generate watercolor recap card & caption'}
-        >
-          <Share2 className="w-3 h-3" />
-          <span>{isZh ? '水彩复盘卡' : 'Recap Card'}</span>
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            data-testid="toggle-work-report-btn"
+            onClick={() => setReportOpen((v) => !v)}
+            className="fp-btn-secondary px-2 py-1 text-[11px] whitespace-nowrap"
+            style={
+              reportOpen
+                ? { borderColor: 'var(--fp-accent-border)', color: 'var(--fp-accent)' }
+                : undefined
+            }
+            title={isZh ? '一键复制今日日报 / 本周周报' : 'Copy daily or weekly work report'}
+          >
+            <FileText className="w-3 h-3" />
+            <span>{isZh ? '日报 / 周报' : 'Report'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            className="fp-btn-secondary px-2 py-1 text-[11px] whitespace-nowrap"
+            title={isZh ? '生成微澜回声水彩复盘卡与分享文案' : 'Generate watercolor recap card & caption'}
+          >
+            <Share2 className="w-3 h-3" />
+            <span>{isZh ? '复盘卡' : 'Card'}</span>
+          </button>
+        </div>
       </div>
+
+      {/* Collapsible One-Click Daily / Weekly Work Report Panel */}
+      {reportOpen && (
+        <section
+          data-testid="work-report-panel"
+          className="shrink-0 rounded-2xl border border-[var(--border-default)] bg-[var(--fp-card)] p-2.5 space-y-2 fp-surface-enter"
+        >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5">
+              <div className="inline-flex rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5 text-[10.5px]">
+                {(['today', 'week'] as const).map((sc) => (
+                  <button
+                    key={sc}
+                    type="button"
+                    onClick={() => setReportScope(sc)}
+                    className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                      reportScope === sc
+                        ? 'bg-[var(--fp-card)] text-[var(--fp-text)] shadow-sm'
+                        : 'text-[var(--fp-text-3)]'
+                    }`}
+                  >
+                    {sc === 'today' ? (isZh ? '今日日报' : 'Daily') : isZh ? '本周周报' : 'Weekly'}
+                  </button>
+                ))}
+              </div>
+              <div className="inline-flex rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5 text-[10.5px]">
+                {(['markdown', 'plain'] as const).map((fmt) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    onClick={() => setReportFormat(fmt)}
+                    className={`rounded-md px-2 py-0.5 font-medium transition-colors ${
+                      reportFormat === fmt
+                        ? 'bg-[var(--fp-card)] text-[var(--fp-text)] shadow-sm'
+                        : 'text-[var(--fp-text-3)]'
+                    }`}
+                  >
+                    {fmt === 'markdown' ? 'Markdown' : isZh ? '纯文本' : 'Plain'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleCopyReport}
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90"
+              >
+                {reportCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                <span>{reportCopied ? (isZh ? '已复制' : 'Copied') : isZh ? '复制' : 'Copy'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setReportOpen(false)}
+                className="rounded-md p-1 text-[var(--fp-text-3)] hover:bg-[var(--fp-card-subtle)]"
+                aria-label={isZh ? '收起报告' : 'Close report'}
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+          <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-2 font-mono text-[10.5px] leading-relaxed text-[var(--fp-text)] select-text">
+            {reportText}
+          </pre>
+        </section>
+      )}
 
       {/* Scrollable Body */}
       <div className="flex-1 min-h-0 overflow-y-auto fp-scroll space-y-2.5 pr-0.5 pb-3">
@@ -611,7 +815,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                 {formatFocusedDuration(totalFocusedSec, locale)}
               </div>
               <div className="mt-0.5 text-[10px] truncate" style={{ color: 'var(--fp-text-3)' }}>
-                {isZh ? `活跃 ${activeDays}/${rangeDays} 天` : `${activeDays}/${rangeDays} active d`}
+                {isZh ? `活跃 ${activeDays}/${buckets.length} 天` : `${activeDays}/${buckets.length} active d`}
               </div>
             </div>
 
@@ -726,11 +930,45 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
           <div className="flex items-center justify-between px-0.5 text-[11px]">
             <div className="flex items-center gap-1.5">
               <span className="font-medium" style={{ color: 'var(--fp-text)' }}>
-                {isZh ? '微澜节律' : 'Focus Ripples'}
+                {rangeMode === 'month' ? (isZh ? '月度档案' : 'Archive') : isZh ? '微澜节律' : 'Focus Ripples'}
               </span>
-              <span className="text-[10.5px] font-mono" style={{ color: 'var(--fp-text-3)' }}>
-                {rangeDateSpanLabel}
-              </span>
+              {rangeMode === 'month' ? (
+                <span className="inline-flex items-center gap-0.5 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-1 py-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedMonth((m) => shiftMonthYm(m, -1));
+                      setFilterDate(null);
+                    }}
+                    className="rounded p-0.5 text-[var(--fp-text-2)] hover:bg-[var(--fp-card)]"
+                    aria-label={isZh ? '上一月' : 'Previous month'}
+                  >
+                    <ChevronLeft className="h-3 w-3" />
+                  </button>
+                  <span className="px-1 font-mono text-[10.5px] tabular-nums text-[var(--fp-text)]">
+                    {monthTitleLabel}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={selectedMonth >= currentMonthYm}
+                    onClick={() => {
+                      setSelectedMonth((m) => {
+                        const next = shiftMonthYm(m, 1);
+                        return next > currentMonthYm ? currentMonthYm : next;
+                      });
+                      setFilterDate(null);
+                    }}
+                    className="rounded p-0.5 text-[var(--fp-text-2)] hover:bg-[var(--fp-card)] disabled:opacity-35"
+                    aria-label={isZh ? '下一月' : 'Next month'}
+                  >
+                    <ChevronRight className="h-3 w-3" />
+                  </button>
+                </span>
+              ) : (
+                <span className="text-[10.5px] font-mono" style={{ color: 'var(--fp-text-3)' }}>
+                  {rangeDateSpanLabel}
+                </span>
+              )}
             </div>
             <span className="text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
               {activeFilterDate
@@ -743,7 +981,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
             </span>
           </div>
 
-          {rangeDays === 7 ? (
+          {rangeMode === 7 ? (
             <div className="grid grid-cols-7 gap-1 pt-0.5">
               {buckets.map((b) => {
                 const isSelected = activeFilterDate === b.dateStr;
@@ -863,8 +1101,91 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
           )}
         </section>
 
-        {/* 3. Unified Completed Records (Linked with Selected Day Filter) */}
+        {/* Gentle Estimate vs Actual Pace Calibration Card */}
+        {calibration.sampleCount > 0 && (
+          <section
+            data-testid="estimate-calibration-card"
+            className="fp-bento-card rounded-2xl p-2.5 space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2 px-0.5 text-[11px]">
+              <span className="font-medium" style={{ color: 'var(--fp-text)' }}>
+                {isZh ? '预估与实际节奏' : 'Estimate vs Actual Pace'}
+              </span>
+              <span className="font-mono text-[10.5px] tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                {isZh
+                  ? `预估 ${calibration.totalEstimatedMin}m · 实际 ${calibration.totalActualMin}m`
+                  : `Est ${calibration.totalEstimatedMin}m · Act ${calibration.totalActualMin}m`}
+              </span>
+            </div>
+            <p className="px-0.5 text-[11px] leading-snug" style={{ color: 'var(--fp-text-2)' }}>
+              {calibration.message}
+            </p>
+            <div className="space-y-1.5">
+              {calibration.entries.map((entry) => {
+                const maxMin = Math.max(entry.estimatedMin, entry.actualMin, 1);
+                const estW = Math.max(8, Math.round((entry.estimatedMin / maxMin) * 100));
+                const actW = Math.max(8, Math.round((entry.actualMin / maxMin) * 100));
+                return (
+                  <div
+                    key={entry.id}
+                    className="rounded-xl bg-[var(--fp-card-subtle)] px-2.5 py-1.5 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="truncate font-medium" style={{ color: 'var(--fp-text)' }}>
+                        {entry.title}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                        {entry.estimatedMin}m → {entry.actualMin}m
+                      </span>
+                    </div>
+                    <div className="space-y-0.5">
+                      <div className="h-1 w-full rounded-full bg-[var(--fp-border)] overflow-hidden">
+                        <div className="h-full rounded-full" style={{ width: `${estW}%`, backgroundColor: 'var(--fp-text-3)', opacity: 0.45 }} />
+                      </div>
+                      <div className="h-1 w-full rounded-full bg-[var(--fp-border)] overflow-hidden">
+                        <div className="h-full rounded-full" style={{ width: `${actW}%`, backgroundColor: 'var(--brand-primary)' }} />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* 3. Unified Completed Records (Linked with Selected Day Filter & Full Archive Search) */}
         <section className="fp-bento-card rounded-2xl p-2.5 space-y-2">
+          {rangeMode === 'month' && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[var(--fp-text-3)]" />
+              <input
+                type="text"
+                value={archiveQuery}
+                onChange={(e) => setArchiveQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (isArchiveImeEvent(e)) return;
+                  if (e.key === 'Escape' && archiveQuery) {
+                    e.stopPropagation();
+                    setArchiveQuery('');
+                  }
+                }}
+                {...archiveImeProps}
+                placeholder={isZh ? '检索全部已完成历史（标题 / 备注 / #标签）…' : 'Search all completed history…'}
+                aria-label={isZh ? '检索历史完成记录' : 'Search completed history'}
+                className="h-7 w-full rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] pl-6 pr-6 text-[11px] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:border-[var(--brand-primary)] focus:bg-[var(--fp-card)] focus:outline-none"
+              />
+              {archiveQuery && (
+                <button
+                  type="button"
+                  onClick={() => setArchiveQuery('')}
+                  aria-label={isZh ? '清除检索' : 'Clear search'}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--fp-text-3)] hover:bg-[var(--fp-card-hover)]"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          )}
           <div className="flex items-center justify-between gap-2 px-0.5 text-[11px]">
             {activeFilterBucket ? (
               <div className="flex items-center gap-1.5 min-w-0">

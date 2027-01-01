@@ -476,7 +476,11 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   };
 
   const handleExport = async (format: 'json' | 'md') => {
-    const path = await api.exportToFile(format, logicalToday);
+    const path = await api.exportToFile(
+      format,
+      logicalToday,
+      format === 'json' ? loadAppearancePrefs() : undefined,
+    );
     if (path) {
       setNotice(s.exportedNotice(path));
     }
@@ -1822,6 +1826,33 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
             {/* 3. 提醒与勿扰 */}
             {activePage === 'reminders' && (
               <>
+                <section
+                  data-setting-id="sec-cn-holidays"
+                  className="rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] px-2.5 py-2.5 flex items-center justify-between gap-2 text-[11.5px]"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[var(--fp-text)] font-medium">
+                      {isZh
+                        ? '工作日跳过中国法定节假日（含调休上班）'
+                        : 'Skip CN statutory holidays on Weekdays'}
+                    </div>
+                    <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                      {isZh
+                        ? '内置 2026–2027 法定节假日与调休工作日表，仅影响「工作日」重复规则'
+                        : 'Offline 2026–2027 holiday & makeup-workday calendar for Weekday recurrence'}
+                    </div>
+                  </div>
+                  <GlassToggle
+                    checked={Boolean(settings.respectCnHolidays)}
+                    ariaLabel={
+                      isZh
+                        ? '工作日跳过中国法定节假日（含调休上班）'
+                        : 'Skip CN statutory holidays on Weekdays'
+                    }
+                    onChange={(v) => updateField('respectCnHolidays', v)}
+                  />
+                </section>
+
                 {/* Live DND / Mute Status Strip (quick controls live in main header Ambient panel) */}
                 <section
                   data-setting-id="sec-dnd-status"
