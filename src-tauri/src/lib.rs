@@ -879,6 +879,7 @@ async fn export_to_file(
     state: State<'_, DbState>,
     format: String,
     logical_today: String,
+    appearance_prefs: Option<serde_json::Value>,
 ) -> Result<Option<String>, String> {
     let (content, default_name, filter_name, ext) = {
         let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
@@ -891,7 +892,7 @@ async fn export_to_file(
             )
         } else {
             (
-                db.export_json()?,
+                db.export_json_with_appearance(appearance_prefs)?,
                 format!("FloatPlan-backup-{logical_today}.json"),
                 "JSON",
                 "json",
@@ -1032,8 +1033,15 @@ async fn save_share_image_raw(
     .map_err(|e| format!("save raw share image task failed: {e}"))?
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportBackupResult {
+    tasks_imported: usize,
+    appearance_prefs: Option<serde_json::Value>,
+}
+
 #[tauri::command]
-async fn import_from_file(app: AppHandle, state: State<'_, DbState>) -> Result<usize, String> {
+async fn import_from_file(app: AppHandle, state: State<'_, DbState>) -> Result<ImportBackupResult, String> {
     let app_clone = app.clone();
     let json_opt = tauri::async_runtime::spawn_blocking(move || -> Result<Option<String>, String> {
         let _dialog_guard = NativeDialogGuard::enter();
@@ -1057,14 +1065,17 @@ async fn import_from_file(app: AppHandle, state: State<'_, DbState>) -> Result<u
     .map_err(|e| format!("import dialog task failed: {e}"))??;
 
     let Some(json_str) = json_opt else {
-        return Ok(0);
+        return Ok(ImportBackupResult {
+            tasks_imported: 0,
+            appearance_prefs: None,
+        });
     };
 
-    let (count, imported_settings) = {
+    let (count, imported_appearance, imported_settings) = {
         let mut db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
-        let count = db.import_json(&json_str)?;
+        let (count, appearance_prefs) = db.import_json_with_result(&json_str)?;
         let settings = db.get_settings().ok();
-        (count, settings)
+        (count, appearance_prefs, settings)
     };
     if let Some(settings) = imported_settings {
         if let Some(api_state) = app.try_state::<ApiServerState>() {
@@ -1080,7 +1091,10 @@ async fn import_from_file(app: AppHandle, state: State<'_, DbState>) -> Result<u
         let _ = app.emit("settings-updated", &settings);
     }
     emit_tasks_updated(&app);
-    Ok(count)
+    Ok(ImportBackupResult {
+        tasks_imported: count,
+        appearance_prefs: imported_appearance,
+    })
 }
 
 #[tauri::command]

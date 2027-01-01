@@ -1,5 +1,11 @@
 import type { Priority, RecurrenceRule } from '../types';
-import { formatRecurrenceLabel, formatRecurrenceWithWeekday, resolveDateForWeekday } from './recurrence';
+import {
+  formatCustomIntervalRule,
+  formatRecurrenceLabel,
+  formatRecurrenceWithWeekday,
+  resolveDateForMonthDay,
+  resolveDateForWeekday,
+} from './recurrence';
 import type { ResolvedLocale } from './i18n';
 
 export type ParsedTokenKind = 'priority' | 'duration' | 'date' | 'timeRange' | 'recurrence' | 'tag';
@@ -216,44 +222,100 @@ function computeNearestWeekdayOffset(logicalTodayYmd: string, targetWeekday: num
 const WEEKLY_WITH_WEEKDAY_PATTERN =
   /(?:^|(?<=\s))((?:每周|每星期)([一二三四五六日天])|every\s+(mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?))(?=\s|$|[\u4e00-\u9fff])/gi;
 
+const MONTHLY_WITH_DAY_PATTERN =
+  /(?:^|(?<=\s))((?:每月|每个月)\s*(\d{1,2})\s*[日号]|monthly\s+on\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?)(?=\s|$|[\u4e00-\u9fff])/gi;
+
+const CUSTOM_EVERY_DAYS_PATTERN =
+  /(?:^|(?<=\s))(每隔?\s*(\d{1,3})\s*天|every\s+(\d{1,3})\s+days?)(?=\s|$|[\u4e00-\u9fff])/gi;
+
 const RECURRENCE_TOKEN_PATTERN =
-  /(?:^|(?<=\s))(每个工作日|工作日|周一到周五|周一至周五|每天|每日|每周|每星期|every\s+weekday|weekdays|every\s+day|everyday|daily|every\s+week|weekly)(?=\s|$|[\u4e00-\u9fff])/gi;
+  /(?:^|(?<=\s))(每个工作日|工作日|周一到周五|周一至周五|每两周|每2周|隔周|双周|每月|每个月|每天|每日|每周|每星期|every\s+weekday|weekdays|every\s+2\s+weeks|every\s+two\s+weeks|biweekly|every\s+month|monthly|every\s+day|everyday|daily|every\s+week|weekly)(?=\s|$|[\u4e00-\u9fff])/gi;
 
 function parseRecurrenceToken(
   raw: string,
   locale: ResolvedLocale,
   logicalToday: string,
   ignoredTokens?: ReadonlySet<string>,
-): { recurrence: RecurrenceRule | null; weeklyWeekday: number | null; cleaned: string; token: ParsedToken | null } {
+): {
+  recurrence: RecurrenceRule | null;
+  weeklyWeekday: number | null;
+  monthlyDay: number | null;
+  cleaned: string;
+  token: ParsedToken | null;
+} {
   let recurrence: RecurrenceRule | null = null;
   let weeklyWeekday: number | null = null;
+  let monthlyDay: number | null = null;
   let matchedToken: ParsedToken | null = null;
 
   let cleaned = raw.replace(
-    WEEKLY_WITH_WEEKDAY_PATTERN,
+    MONTHLY_WITH_DAY_PATTERN,
     (full, kw: string, zhDay: string | undefined, enDay: string | undefined) => {
       const tokenId = `recurrence:${kw}`;
-      if (ignoredTokens?.has(tokenId)) {
-        return full;
-      }
-      const wd = zhDay
-        ? ZH_WEEKDAY_MAP[zhDay]
-        : enDay
-          ? EN_WEEKDAY_MAP[enDay.toLowerCase()]
-          : undefined;
-      if (wd === undefined) return full;
-      recurrence = 'weekly';
-      weeklyWeekday = wd;
-      const targetDate = resolveDateForWeekday(logicalToday, wd);
+      if (ignoredTokens?.has(tokenId)) return full;
+      const dayNum = Number(zhDay ?? enDay);
+      if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > 31) return full;
+      recurrence = 'monthly';
+      monthlyDay = dayNum;
+      const targetDate = resolveDateForMonthDay(logicalToday, dayNum);
       matchedToken = {
         id: tokenId,
         kind: 'recurrence',
         raw: kw,
-        label: formatRecurrenceWithWeekday('weekly', targetDate, locale),
+        label: formatRecurrenceWithWeekday('monthly', targetDate, locale),
       };
       return ' ';
     },
   );
+
+  if (!recurrence) {
+    cleaned = cleaned.replace(
+      CUSTOM_EVERY_DAYS_PATTERN,
+      (full, kw: string, zhN: string | undefined, enN: string | undefined) => {
+        const tokenId = `recurrence:${kw}`;
+        if (ignoredTokens?.has(tokenId)) return full;
+        const n = Number(zhN ?? enN);
+        if (!Number.isInteger(n) || n < 1 || n > 365) return full;
+        const rule = formatCustomIntervalRule(n);
+        recurrence = rule;
+        matchedToken = {
+          id: tokenId,
+          kind: 'recurrence',
+          raw: kw,
+          label: formatRecurrenceLabel(rule, locale),
+        };
+        return ' ';
+      },
+    );
+  }
+
+  if (!recurrence) {
+    cleaned = cleaned.replace(
+      WEEKLY_WITH_WEEKDAY_PATTERN,
+      (full, kw: string, zhDay: string | undefined, enDay: string | undefined) => {
+        const tokenId = `recurrence:${kw}`;
+        if (ignoredTokens?.has(tokenId)) {
+          return full;
+        }
+        const wd = zhDay
+          ? ZH_WEEKDAY_MAP[zhDay]
+          : enDay
+            ? EN_WEEKDAY_MAP[enDay.toLowerCase()]
+            : undefined;
+        if (wd === undefined) return full;
+        recurrence = 'weekly';
+        weeklyWeekday = wd;
+        const targetDate = resolveDateForWeekday(logicalToday, wd);
+        matchedToken = {
+          id: tokenId,
+          kind: 'recurrence',
+          raw: kw,
+          label: formatRecurrenceWithWeekday('weekly', targetDate, locale),
+        };
+        return ' ';
+      },
+    );
+  }
 
   if (!recurrence) {
     cleaned = cleaned.replace(RECURRENCE_TOKEN_PATTERN, (full, kw: string) => {
@@ -272,6 +334,18 @@ function parseRecurrenceToken(
         lower === 'every weekday'
       ) {
         rule = 'weekdays';
+      } else if (
+        lower === '每两周' ||
+        lower === '每2周' ||
+        lower === '隔周' ||
+        lower === '双周' ||
+        lower === 'biweekly' ||
+        lower === 'every 2 weeks' ||
+        lower === 'every two weeks'
+      ) {
+        rule = 'biweekly';
+      } else if (lower === '每月' || lower === '每个月' || lower === 'monthly' || lower === 'every month') {
+        rule = 'monthly';
       } else if (lower === '每周' || lower === '每星期' || lower === 'weekly' || lower === 'every week') {
         rule = 'weekly';
       } else {
@@ -287,7 +361,7 @@ function parseRecurrenceToken(
       return ' ';
     });
   }
-  return { recurrence, weeklyWeekday, cleaned, token: matchedToken };
+  return { recurrence, weeklyWeekday, monthlyDay, cleaned, token: matchedToken };
 }
 
 export function replaceRecurrenceTokenInInput(
@@ -297,10 +371,22 @@ export function replaceRecurrenceTokenInInput(
 ): { text: string; replaced: boolean } {
   let replaced = false;
   const replacement = nextRule ? formatRecurrenceLabel(nextRule, locale) : ' ';
-  let updated = raw.replace(WEEKLY_WITH_WEEKDAY_PATTERN, () => {
+  let updated = raw.replace(MONTHLY_WITH_DAY_PATTERN, () => {
     replaced = true;
     return replacement;
   });
+  if (!replaced) {
+    updated = updated.replace(CUSTOM_EVERY_DAYS_PATTERN, () => {
+      replaced = true;
+      return replacement;
+    });
+  }
+  if (!replaced) {
+    updated = updated.replace(WEEKLY_WITH_WEEKDAY_PATTERN, () => {
+      replaced = true;
+      return replacement;
+    });
+  }
   if (!replaced) {
     updated = updated.replace(RECURRENCE_TOKEN_PATTERN, () => {
       replaced = true;
@@ -629,7 +715,7 @@ export function parseQuickCaptureInput(
   text = afterPriority;
   if (priToken) tokens.push(priToken);
 
-  const { recurrence, weeklyWeekday, cleaned: afterRecurrence, token: recToken } = parseRecurrenceToken(
+  const { recurrence, weeklyWeekday, monthlyDay, cleaned: afterRecurrence, token: recToken } = parseRecurrenceToken(
     text,
     locale,
     logicalToday,
@@ -778,6 +864,13 @@ export function parseQuickCaptureInput(
   }
   if (!dateToken && weeklyWeekday !== null) {
     dayOffset = computeNearestWeekdayOffset(logicalToday, weeklyWeekday);
+  } else if (!dateToken && monthlyDay !== null) {
+    const targetYmd = resolveDateForMonthDay(logicalToday, monthlyDay);
+    const [ty, tm, td] = targetYmd.split('-').map(Number);
+    const [ly, lm, ld] = logicalToday.split('-').map(Number);
+    dayOffset = Math.round(
+      (Date.UTC(ty, (tm || 1) - 1, td || 1) - Date.UTC(ly, (lm || 1) - 1, ld || 1)) / 86_400_000,
+    );
   }
   if (dateToken) tokens.push(dateToken);
 

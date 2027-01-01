@@ -1,7 +1,14 @@
 import type { RecurrenceRule, Task } from '../types';
+import { isWorkday } from './cnWorkdays';
 import type { ResolvedLocale } from './i18n';
 
-export const RECURRENCE_OPTIONS: RecurrenceRule[] = ['daily', 'weekdays', 'weekly'];
+export const RECURRENCE_OPTIONS: RecurrenceRule[] = [
+  'daily',
+  'weekdays',
+  'weekly',
+  'biweekly',
+  'monthly',
+];
 
 export interface WeekdayOption {
   value: number; // 0 = Sun, 1 = Mon, ..., 6 = Sat
@@ -19,16 +26,65 @@ export const WEEKDAY_OPTIONS: WeekdayOption[] = [
   { value: 0, zh: '日', en: 'Sun' },
 ];
 
+export interface RecurrenceOptions {
+  respectCnHolidays?: boolean;
+}
+
+export function parseCustomIntervalDays(rule?: string | null): number | null {
+  if (!rule) return null;
+  const m = rule.trim().toLowerCase().match(/^every:(\d{1,3})d$/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!Number.isInteger(n) || n < 1 || n > 365) return null;
+  return n;
+}
+
+export function formatCustomIntervalRule(days: number): RecurrenceRule {
+  const clamped = Math.max(1, Math.min(365, Math.round(days)));
+  if (clamped === 1) return 'daily';
+  if (clamped === 7) return 'weekly';
+  if (clamped === 14) return 'biweekly';
+  return `every:${clamped}d`;
+}
+
 export function normalizeRecurrence(value?: string | null): RecurrenceRule | null {
   if (!value) return null;
   const v = value.trim().toLowerCase();
-  if (v === 'daily' || v === 'weekdays' || v === 'weekly') return v;
+  if (v === 'daily' || v === 'weekdays' || v === 'weekly' || v === 'biweekly' || v === 'monthly') {
+    return v;
+  }
+  const n = parseCustomIntervalDays(v);
+  if (n !== null) {
+    return formatCustomIntervalRule(n);
+  }
   return null;
 }
 
 function parseYmd(ymd: string): Date {
   const [y, m, d] = ymd.split('-').map(Number);
   return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+}
+
+function parseYmdParts(ymd: string): { year: number; month: number; day: number } {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return {
+    year: y || 1970,
+    month: m || 1,
+    day: d || 1,
+  };
+}
+
+function daysInMonth(year: number, month1Based: number): number {
+  return new Date(year, month1Based, 0, 12, 0, 0, 0).getDate();
+}
+
+function addMonthsClamped(year: number, month1Based: number, anchorDay: number, deltaMonths: number): Date {
+  const zeroIdx = year * 12 + (month1Based - 1) + deltaMonths;
+  const targetYear = Math.floor(zeroIdx / 12);
+  const targetMonth = (zeroIdx % 12) + 1;
+  const maxDay = daysInMonth(targetYear, targetMonth);
+  const clampedDay = Math.min(Math.max(1, anchorDay), maxDay);
+  return new Date(targetYear, targetMonth - 1, clampedDay, 12, 0, 0, 0);
 }
 
 function formatYmd(date: Date): string {
@@ -56,6 +112,20 @@ export function resolveDateForWeekday(anchorDate: string, targetWeekday: number)
   return formatYmd(d);
 }
 
+/**
+ * Resolves the nearest anchor date on `targetDay` of month (clamped to month length).
+ * If that day already passed relative to `anchorDate`, advances to next month.
+ */
+export function resolveDateForMonthDay(anchorDate: string, targetDay: number): string {
+  const { year, month } = parseYmdParts(anchorDate);
+  const clampedTarget = Math.max(1, Math.min(31, Math.round(targetDay)));
+  const thisMonthCandidate = formatYmd(addMonthsClamped(year, month, clampedTarget, 0));
+  if (thisMonthCandidate >= anchorDate) {
+    return thisMonthCandidate;
+  }
+  return formatYmd(addMonthsClamped(year, month, clampedTarget, 1));
+}
+
 function extractTaskLocalDate(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const d = new Date(iso);
@@ -74,6 +144,7 @@ export function computeNextOccurrenceDate(
   scheduledDate: string,
   rule: RecurrenceRule,
   todayDate?: string,
+  opts?: RecurrenceOptions,
 ): string {
   const baseYmd =
     todayDate && todayDate > scheduledDate ? todayDate : scheduledDate;
@@ -85,18 +156,47 @@ export function computeNextOccurrenceDate(
   }
 
   if (rule === 'weekdays') {
-    d.setDate(d.getDate() + 1);
-    while (d.getDay() === 0 || d.getDay() === 6) {
+    const respectCn = Boolean(opts?.respectCnHolidays);
+    do {
       d.setDate(d.getDate() + 1);
-    }
+    } while (!isWorkday(formatYmd(d), respectCn));
     return formatYmd(d);
   }
 
-  // weekly: preserve original scheduled weekday, strictly after baseYmd
-  const scheduledWeekday = parseYmd(scheduledDate).getDay();
-  const rawDelta = (scheduledWeekday - d.getDay() + 7) % 7;
-  const delta = rawDelta === 0 ? 7 : rawDelta;
-  d.setDate(d.getDate() + delta);
+  if (rule === 'weekly') {
+    const scheduledWeekday = parseYmd(scheduledDate).getDay();
+    const rawDelta = (scheduledWeekday - d.getDay() + 7) % 7;
+    const delta = rawDelta === 0 ? 7 : rawDelta;
+    d.setDate(d.getDate() + delta);
+    return formatYmd(d);
+  }
+
+  if (rule === 'biweekly') {
+    const next = parseYmd(scheduledDate);
+    do {
+      next.setDate(next.getDate() + 14);
+    } while (formatYmd(next) <= baseYmd);
+    return formatYmd(next);
+  }
+
+  if (rule === 'monthly') {
+    const { year, month, day: anchorDay } = parseYmdParts(scheduledDate);
+    let offset = 1;
+    let candidate = formatYmd(addMonthsClamped(year, month, anchorDay, offset));
+    while (candidate <= baseYmd && offset < 240) {
+      offset += 1;
+      candidate = formatYmd(addMonthsClamped(year, month, anchorDay, offset));
+    }
+    return candidate;
+  }
+
+  const customDays = parseCustomIntervalDays(rule);
+  if (customDays !== null) {
+    d.setDate(d.getDate() + customDays);
+    return formatYmd(d);
+  }
+
+  d.setDate(d.getDate() + 1);
   return formatYmd(d);
 }
 
@@ -108,20 +208,40 @@ export function dateMatchesRecurrence(
   baseDate: string,
   rule: RecurrenceRule,
   targetDate: string,
+  opts?: RecurrenceOptions,
 ): boolean {
   if (!baseDate || !targetDate || targetDate <= baseDate) return false;
   if (rule === 'daily') return true;
 
-  const target = parseYmd(targetDate);
   if (rule === 'weekdays') {
-    const day = target.getDay();
-    return day !== 0 && day !== 6;
+    return isWorkday(targetDate, Boolean(opts?.respectCnHolidays));
   }
 
-  // weekly: same weekday every 7 days after baseDate
   const base = parseYmd(baseDate);
+  const target = parseYmd(targetDate);
   const diffDays = Math.round((target.getTime() - base.getTime()) / 86_400_000);
-  return diffDays > 0 && diffDays % 7 === 0;
+
+  if (rule === 'weekly') {
+    return diffDays > 0 && diffDays % 7 === 0;
+  }
+
+  if (rule === 'biweekly') {
+    return diffDays > 0 && diffDays % 14 === 0;
+  }
+
+  if (rule === 'monthly') {
+    const baseParts = parseYmdParts(baseDate);
+    const targetParts = parseYmdParts(targetDate);
+    const expectedDay = Math.min(baseParts.day, daysInMonth(targetParts.year, targetParts.month));
+    return targetParts.day === expectedDay;
+  }
+
+  const customDays = parseCustomIntervalDays(rule);
+  if (customDays !== null) {
+    return diffDays > 0 && diffDays % customDays === 0;
+  }
+
+  return false;
 }
 
 /**
@@ -131,6 +251,7 @@ export function dateMatchesRecurrence(
 export function getProjectedRecurringTasksForDate(
   tasks: Task[],
   targetDate: string,
+  opts?: RecurrenceOptions,
 ): Task[] {
   if (!targetDate) return [];
 
@@ -150,7 +271,7 @@ export function getProjectedRecurringTasksForDate(
     if (task.deletedAt || task.status !== 'pending' || !task.recurrence) continue;
     const baseDate = extractTaskLocalDate(task.startAt) ?? task.scheduledDate;
     if (!baseDate) continue;
-    if (!dateMatchesRecurrence(baseDate, task.recurrence, targetDate)) continue;
+    if (!dateMatchesRecurrence(baseDate, task.recurrence, targetDate, opts)) continue;
 
     const normalizedTitle = task.title.trim().toLowerCase();
     if (existingTitlesOnTarget.has(normalizedTitle)) continue;
@@ -231,14 +352,24 @@ export function formatRecurrenceLabel(
   locale: ResolvedLocale = 'zh-CN',
 ): string {
   if (!rule) return '';
+  const customDays = parseCustomIntervalDays(rule);
+  if (customDays !== null) {
+    return locale === 'en' ? `Every ${customDays}d` : `每 ${customDays} 天`;
+  }
   if (locale === 'en') {
     if (rule === 'daily') return 'Daily';
     if (rule === 'weekdays') return 'Weekdays';
-    return 'Weekly';
+    if (rule === 'weekly') return 'Weekly';
+    if (rule === 'biweekly') return 'Biweekly';
+    if (rule === 'monthly') return 'Monthly';
+    return 'Repeat';
   }
   if (rule === 'daily') return '每日';
   if (rule === 'weekdays') return '工作日';
-  return '每周';
+  if (rule === 'weekly') return '每周';
+  if (rule === 'biweekly') return '每两周';
+  if (rule === 'monthly') return '每月';
+  return '重复';
 }
 
 export function formatRecurrenceWithWeekday(
@@ -247,12 +378,19 @@ export function formatRecurrenceWithWeekday(
   locale: ResolvedLocale = 'zh-CN',
 ): string {
   if (!rule) return '';
-  if (rule === 'weekly' && scheduledDate) {
+  if ((rule === 'weekly' || rule === 'biweekly') && scheduledDate) {
     const wd = getWeekdayIndex(scheduledDate);
     const opt = WEEKDAY_OPTIONS.find((o) => o.value === wd);
     if (opt) {
+      if (rule === 'biweekly') {
+        return locale === 'en' ? `Biweekly · ${opt.en}` : `每两周 · 周${opt.zh}`;
+      }
       return locale === 'en' ? `Weekly · ${opt.en}` : `每周${opt.zh}`;
     }
+  }
+  if (rule === 'monthly' && scheduledDate) {
+    const { day } = parseYmdParts(scheduledDate);
+    return locale === 'en' ? `Monthly · Day ${day}` : `每月 ${day} 日`;
   }
   return formatRecurrenceLabel(rule, locale);
 }
@@ -276,19 +414,28 @@ export function formatNextDateFriendly(
   return `${nextDate.slice(5)} ${weekdays[d.getDay()]}`;
 }
 
-
 export function formatRecurrenceCompact(
   rule: RecurrenceRule | null | undefined,
   scheduledDate?: string | null,
   locale: ResolvedLocale = 'zh-CN',
 ): string {
   if (!rule) return '';
+  const customDays = parseCustomIntervalDays(rule);
+  if (customDays !== null) {
+    return locale === 'en' ? `${customDays}d` : `每${customDays}天`;
+  }
   if (rule === 'weekly' && scheduledDate) {
     const wd = getWeekdayIndex(scheduledDate);
     const opt = WEEKDAY_OPTIONS.find((o) => o.value === wd);
     if (opt) {
       return locale === 'en' ? opt.en : `周${opt.zh}`;
     }
+  }
+  if (rule === 'biweekly') {
+    return locale === 'en' ? '2wk' : '双周';
+  }
+  if (rule === 'monthly') {
+    return locale === 'en' ? 'Mo' : '每月';
   }
   if (locale === 'en') {
     if (rule === 'daily') return 'Daily';

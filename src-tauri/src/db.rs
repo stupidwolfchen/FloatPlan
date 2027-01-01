@@ -19,35 +19,130 @@ pub struct Subtask {
 }
 
 
-fn normalize_recurrence(raw: Option<&str>) -> Option<String> {
-    match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
-        Some("daily") => Some("daily".to_string()),
-        Some("weekdays") => Some("weekdays".to_string()),
-        Some("weekly") => Some("weekly".to_string()),
-        _ => None,
+const CN_HOLIDAYS_2026_2027: &[&str] = &[
+    "2026-01-01", "2026-01-02", "2026-01-03",
+    "2026-02-15", "2026-02-16", "2026-02-17", "2026-02-18", "2026-02-19",
+    "2026-02-20", "2026-02-21", "2026-02-22", "2026-02-23",
+    "2026-04-04", "2026-04-05", "2026-04-06",
+    "2026-05-01", "2026-05-02", "2026-05-03", "2026-05-04", "2026-05-05",
+    "2026-06-19", "2026-06-20", "2026-06-21",
+    "2026-09-25", "2026-09-26", "2026-09-27",
+    "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05", "2026-10-06", "2026-10-07",
+    "2027-01-01", "2027-01-02", "2027-01-03",
+    "2027-02-05", "2027-02-06", "2027-02-07", "2027-02-08", "2027-02-09", "2027-02-10", "2027-02-11",
+    "2027-04-03", "2027-04-04", "2027-04-05",
+    "2027-05-01", "2027-05-02", "2027-05-03", "2027-05-04", "2027-05-05",
+    "2027-06-09", "2027-06-10", "2027-06-11",
+    "2027-09-15",
+    "2027-10-01", "2027-10-02", "2027-10-03", "2027-10-04", "2027-10-05", "2027-10-06", "2027-10-07",
+];
+
+const CN_MAKEUP_WORKDAYS_2026_2027: &[&str] = &[
+    "2026-01-04", "2026-02-14", "2026-02-28", "2026-05-09", "2026-09-20", "2026-10-10",
+    "2027-01-31", "2027-02-14", "2027-04-24", "2027-05-08", "2027-09-26", "2027-10-09",
+];
+
+fn is_cn_holiday(date: NaiveDate) -> bool {
+    let key = date.format("%Y-%m-%d").to_string();
+    CN_HOLIDAYS_2026_2027.contains(&key.as_str())
+}
+
+fn is_cn_makeup_workday(date: NaiveDate) -> bool {
+    let key = date.format("%Y-%m-%d").to_string();
+    CN_MAKEUP_WORKDAYS_2026_2027.contains(&key.as_str())
+}
+
+fn is_workday(date: NaiveDate, respect_cn_holidays: bool) -> bool {
+    if respect_cn_holidays {
+        if is_cn_makeup_workday(date) {
+            return true;
+        }
+        if is_cn_holiday(date) {
+            return false;
+        }
+    }
+    !matches!(date.weekday(), Weekday::Sat | Weekday::Sun)
+}
+
+fn is_leap_year(year: i32) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+}
+
+fn days_in_month(year: i32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => if is_leap_year(year) { 29 } else { 28 },
+        _ => 30,
     }
 }
 
-fn next_recurrence_date(scheduled_date: &str, rule: &str, today_date: &str) -> Option<String> {
+fn add_months_clamped(year: i32, month: u32, anchor_day: u32, delta_months: i32) -> Option<NaiveDate> {
+    let zero_idx = year * 12 + (month as i32 - 1) + delta_months;
+    let target_year = zero_idx.div_euclid(12);
+    let target_month = (zero_idx.rem_euclid(12) + 1) as u32;
+    let max_day = days_in_month(target_year, target_month);
+    let clamped_day = anchor_day.clamp(1, max_day);
+    NaiveDate::from_ymd_opt(target_year, target_month, clamped_day)
+}
+
+fn parse_custom_interval_days(rule: &str) -> Option<u32> {
+    let rest = rule.strip_prefix("every:")?.strip_suffix('d')?;
+    let n = rest.parse::<u32>().ok()?;
+    if (1..=365).contains(&n) {
+        Some(n)
+    } else {
+        None
+    }
+}
+
+fn normalize_recurrence(raw: Option<&str>) -> Option<String> {
+    let normalized = raw?.trim().to_ascii_lowercase();
+    match normalized.as_str() {
+        "daily" => Some("daily".to_string()),
+        "weekdays" => Some("weekdays".to_string()),
+        "weekly" => Some("weekly".to_string()),
+        "biweekly" => Some("biweekly".to_string()),
+        "monthly" => Some("monthly".to_string()),
+        other => {
+            let n = parse_custom_interval_days(other)?;
+            match n {
+                1 => Some("daily".to_string()),
+                7 => Some("weekly".to_string()),
+                14 => Some("biweekly".to_string()),
+                v => Some(format!("every:{v}d")),
+            }
+        }
+    }
+}
+
+fn next_recurrence_date(
+    scheduled_date: &str,
+    rule: &str,
+    today_date: &str,
+    respect_cn_holidays: bool,
+) -> Option<String> {
     let base_str = if today_date > scheduled_date {
         today_date
     } else {
         scheduled_date
     };
-    let mut date = NaiveDate::parse_from_str(base_str, "%Y-%m-%d").ok()?;
+    let base = NaiveDate::parse_from_str(base_str, "%Y-%m-%d").ok()?;
+    let scheduled = NaiveDate::parse_from_str(scheduled_date, "%Y-%m-%d").ok();
+    let mut date = base;
     match rule {
         "daily" => {
             date += Duration::days(1);
         }
         "weekdays" => {
             date += Duration::days(1);
-            while matches!(date.weekday(), Weekday::Sat | Weekday::Sun) {
+            while !is_workday(date, respect_cn_holidays) {
                 date += Duration::days(1);
             }
         }
         "weekly" => {
-            if let Ok(scheduled) = NaiveDate::parse_from_str(scheduled_date, "%Y-%m-%d") {
-                let target_wd = scheduled.weekday().num_days_from_monday() as i64;
+            if let Some(sched) = scheduled {
+                let target_wd = sched.weekday().num_days_from_monday() as i64;
                 let base_wd = date.weekday().num_days_from_monday() as i64;
                 let raw_delta = (target_wd - base_wd + 7) % 7;
                 let delta = if raw_delta == 0 { 7 } else { raw_delta };
@@ -56,7 +151,31 @@ fn next_recurrence_date(scheduled_date: &str, rule: &str, today_date: &str) -> O
                 date += Duration::days(7);
             }
         }
-        _ => return None,
+        "biweekly" => {
+            if let Some(mut next) = scheduled {
+                next += Duration::days(14);
+                while next <= base {
+                    next += Duration::days(14);
+                }
+                date = next;
+            } else {
+                date += Duration::days(14);
+            }
+        }
+        "monthly" => {
+            let anchor = scheduled.unwrap_or(base);
+            let mut offset = 1i32;
+            let mut candidate = add_months_clamped(anchor.year(), anchor.month(), anchor.day(), offset)?;
+            while candidate <= base && offset < 240 {
+                offset += 1;
+                candidate = add_months_clamped(anchor.year(), anchor.month(), anchor.day(), offset)?;
+            }
+            date = candidate;
+        }
+        other => {
+            let n = parse_custom_interval_days(other)?;
+            date += Duration::days(n as i64);
+        }
     }
     Some(date.format("%Y-%m-%d").to_string())
 }
@@ -389,6 +508,8 @@ pub struct Settings {
     pub reminder_y: Option<i32>,
     #[serde(default = "default_language")]
     pub language: String,
+    #[serde(default)]
+    pub respect_cn_holidays: bool,
     #[serde(default = "default_true")]
     pub ai_api_enabled: bool,
     #[serde(default = "default_ai_api_port")]
@@ -436,6 +557,7 @@ impl Default for Settings {
             reminder_x: None,
             reminder_y: None,
             language: default_language(),
+            respect_cn_holidays: false,
             ai_api_enabled: true,
             ai_api_port: default_ai_api_port(),
             ai_api_token: String::new(),
@@ -536,6 +658,8 @@ pub struct ExportPayload {
     pub tasks: Vec<Task>,
     #[serde(default)]
     pub daily_focus_logs: Vec<DailyFocusLog>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance_prefs: Option<serde_json::Value>,
 }
 
 pub struct Database {
@@ -1571,12 +1695,17 @@ impl Database {
                 .map_err(|e| format!("complete task: {e}"))?;
 
             if let Some(rule) = normalize_recurrence(existing.recurrence.as_deref()) {
-                let rollover_hour = self
-                    .get_settings()
+                let settings = self.get_settings().ok();
+                let rollover_hour = settings
+                    .as_ref()
                     .map(|s| s.rollover_hour.clamp(0, 6) as u32)
                     .unwrap_or(4);
+                let respect_cn_holidays = settings
+                    .as_ref()
+                    .map(|s| s.respect_cn_holidays)
+                    .unwrap_or(false);
                 let today_str = logical_today_for_rollover(rollover_hour);
-                if let Some(next_date) = next_recurrence_date(&existing.scheduled_date, &rule, &today_str) {
+                if let Some(next_date) = next_recurrence_date(&existing.scheduled_date, &rule, &today_str, respect_cn_holidays) {
                     let exists_count: i64 = self
                         .conn
                         .query_row(
@@ -2378,6 +2507,13 @@ impl Database {
     }
 
     pub fn export_json(&self) -> Result<String, String> {
+        self.export_json_with_appearance(None)
+    }
+
+    pub fn export_json_with_appearance(
+        &self,
+        appearance_prefs: Option<serde_json::Value>,
+    ) -> Result<String, String> {
         let subtasks_map = self.load_subtasks_map()?;
         let sql = format!(
             "SELECT {TASK_SELECT_COLS} FROM tasks WHERE deleted_at IS NULL ORDER BY scheduled_date DESC, manual_order ASC"
@@ -2419,11 +2555,12 @@ impl Database {
         }
 
         let payload = ExportPayload {
-            version: 1,
+            version: 2,
             exported_at: Utc::now().to_rfc3339(),
             settings: self.get_settings()?,
             tasks,
             daily_focus_logs,
+            appearance_prefs,
         };
         serde_json::to_string_pretty(&payload).map_err(|e| format!("serialize export: {e}"))
     }
@@ -2482,6 +2619,14 @@ impl Database {
     }
 
     pub fn import_json(&mut self, json_str: &str) -> Result<usize, String> {
+        let (count, _) = self.import_json_with_result(json_str)?;
+        Ok(count)
+    }
+
+    pub fn import_json_with_result(
+        &mut self,
+        json_str: &str,
+    ) -> Result<(usize, Option<serde_json::Value>), String> {
         let payload: ExportPayload =
             serde_json::from_str(json_str).map_err(|e| format!("无效的备份 JSON: {e}"))?;
 
@@ -2613,7 +2758,7 @@ impl Database {
 
         tx.commit().map_err(|e| format!("commit import: {e}"))?;
         self.save_settings(payload.settings)?;
-        Ok(imported)
+        Ok((imported, payload.appearance_prefs))
     }
 }
 
@@ -3329,14 +3474,83 @@ mod tests {
     fn overdue_weekly_recurrence_preserves_original_weekday() {
         // 2026-12-14 is Monday; completed on Wednesday 2026-12-16 -> next Monday 2026-12-21
         assert_eq!(
-            next_recurrence_date("2026-12-14", "weekly", "2026-12-16").as_deref(),
+            next_recurrence_date("2026-12-14", "weekly", "2026-12-16", false).as_deref(),
             Some("2026-12-21")
         );
         // Completed exactly 7 days late on Monday 2026-12-21 -> next Monday 2026-12-28
         assert_eq!(
-            next_recurrence_date("2026-12-14", "weekly", "2026-12-21").as_deref(),
+            next_recurrence_date("2026-12-14", "weekly", "2026-12-21", false).as_deref(),
             Some("2026-12-28")
         );
+    }
+
+    #[test]
+    fn p1_monthly_biweekly_custom_and_cn_workdays() {
+        assert_eq!(normalize_recurrence(Some("monthly")).as_deref(), Some("monthly"));
+        assert_eq!(normalize_recurrence(Some("biweekly")).as_deref(), Some("biweekly"));
+        assert_eq!(normalize_recurrence(Some("every:3d")).as_deref(), Some("every:3d"));
+        assert_eq!(normalize_recurrence(Some("every:1d")).as_deref(), Some("daily"));
+        assert_eq!(normalize_recurrence(Some("every:7d")).as_deref(), Some("weekly"));
+        assert_eq!(normalize_recurrence(Some("every:14d")).as_deref(), Some("biweekly"));
+        assert_eq!(normalize_recurrence(Some("every:0d")), None);
+
+        // Monthly end-of-month clamping (regular Feb, leap Feb, 30-day April)
+        assert_eq!(
+            next_recurrence_date("2026-01-31", "monthly", "2026-01-31", false).as_deref(),
+            Some("2026-02-28")
+        );
+        assert_eq!(
+            next_recurrence_date("2028-01-31", "monthly", "2028-01-31", false).as_deref(),
+            Some("2028-02-29")
+        );
+        assert_eq!(
+            next_recurrence_date("2026-03-31", "monthly", "2026-03-31", false).as_deref(),
+            Some("2026-04-30")
+        );
+        // Biweekly preserves 14-day cadence when overdue
+        assert_eq!(
+            next_recurrence_date("2026-12-01", "biweekly", "2026-12-04", false).as_deref(),
+            Some("2026-12-15")
+        );
+        assert_eq!(
+            next_recurrence_date("2026-12-01", "biweekly", "2026-12-16", false).as_deref(),
+            Some("2026-12-29")
+        );
+        // Custom interval
+        assert_eq!(
+            next_recurrence_date("2026-12-10", "every:3d", "2026-12-10", false).as_deref(),
+            Some("2026-12-13")
+        );
+        // CN statutory holiday skip & makeup workday (2026-01-01..03 holiday, 2026-01-04 Sun makeup workday)
+        assert_eq!(
+            next_recurrence_date("2025-12-31", "weekdays", "2025-12-31", true).as_deref(),
+            Some("2026-01-04")
+        );
+        // Without CN holidays flag, 2026-01-01 Thu is treated as normal weekday
+        assert_eq!(
+            next_recurrence_date("2025-12-31", "weekdays", "2025-12-31", false).as_deref(),
+            Some("2026-01-01")
+        );
+    }
+
+    #[test]
+    fn unified_backup_round_trips_appearance_prefs_and_supports_v1() {
+        let mut db = Database::open_in_memory(None).expect("open db");
+        let prefs = serde_json::json!({ "preset": "mist", "petMode": "panel" });
+        let exported = db.export_json_with_appearance(Some(prefs.clone())).expect("export v2");
+        assert!(exported.contains(r#""version": 2"#));
+        assert!(exported.contains(r#""appearancePrefs""#));
+
+        let (_count, imported_prefs) = db.import_json_with_result(&exported).expect("import v2");
+        assert_eq!(imported_prefs, Some(prefs));
+
+        // v1 backup without appearancePrefs still imports cleanly
+        let mut parsed: serde_json::Value = serde_json::from_str(&exported).expect("parse json");
+        parsed["version"] = serde_json::json!(1);
+        parsed.as_object_mut().unwrap().remove("appearancePrefs");
+        let v1_str = serde_json::to_string(&parsed).expect("serialize v1");
+        let (_c2, prefs_v1) = db.import_json_with_result(&v1_str).expect("import v1");
+        assert!(prefs_v1.is_none());
     }
 
     #[test]

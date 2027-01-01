@@ -1,6 +1,12 @@
 export type Priority = 'P0' | 'P1' | 'P2' | 'P3';
 
-export type RecurrenceRule = 'daily' | 'weekdays' | 'weekly';
+export type RecurrenceRule =
+  | 'daily'
+  | 'weekdays'
+  | 'weekly'
+  | 'biweekly'
+  | 'monthly'
+  | `every:${number}d`;
 
 export type TaskStatus = 'pending' | 'completed' | 'abandoned';
 
@@ -116,6 +122,7 @@ export interface Settings {
   reminderX: number | null;
   reminderY: number | null;
   language: AppLanguage;
+  respectCnHolidays?: boolean;
   aiApiEnabled: boolean;
   aiApiPort: number;
   aiApiToken: string;

@@ -434,12 +434,15 @@ export function getMessages(locale: ResolvedLocale) {
           ? `${ok ? 'Healthy' : 'Error'} · ${count} ${count === 1 ? 'backup' : 'backups'}`
           : `${ok ? '正常' : '异常'} · ${count} 份备份`,
       lastBackup: (at: string) =>
-        isEn ? `Auto-backup: ${at} (7-day history)` : `最近自动备份：${at}（保留 7 天）`,
+        isEn
+          ? `Auto-backup: ${at} (7d · JSON includes themes, dock & pet prefs)`
+          : `最近自动备份：${at}（保留 7 天 · JSON 含主题/停靠/萌宠偏好）`,
       exportMdBtn: isEn ? 'Export Markdown' : '导出 Markdown',
       exportJsonBtn: isEn ? 'Export JSON' : '导出 JSON',
       importJsonBtn: isEn ? 'Import JSON' : '导入 JSON',
       exportedNotice: (p: string) => (isEn ? `Exported to ${p}` : `已导出到 ${p}`),
-      importedNotice: (c: number) => (isEn ? `Imported ${c} tasks` : `已导入 ${c} 条任务`),
+      importedNotice: (c: number) =>
+        isEn ? `Imported ${c} tasks & preferences` : `已导入 ${c} 条任务及外观偏好`,
       aiTitle: isEn ? 'MCP & Local API' : 'MCP 与本地接口',
       aiSubtitle: isEn ? 'Local HTTP API · MCP · CLI' : '本地 HTTP API + MCP + CLI',
       aiStatusRunning: (host: string, port: number) =>

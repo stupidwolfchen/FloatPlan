@@ -35,6 +35,7 @@ interface CalendarViewProps {
   locale: ResolvedLocale;
   sortMode?: Settings['sortMode'];
   dailyCapacityMin?: number;
+  respectCnHolidays?: boolean;
   onSelectedDateChange?: (date: string) => void;
   onToggleComplete: (task: Task) => void;
   onRestoreTask?: (task: Task) => void;
@@ -131,6 +132,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   locale,
   sortMode = 'smart',
   dailyCapacityMin = 480,
+  respectCnHolidays = false,
   onSelectedDateChange,
   onToggleComplete,
   onRestoreTask,
@@ -372,13 +374,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     const map = new Map<string, Task[]>();
     for (const cell of calendarCells) {
       if (!cell.dateStr) continue;
-      const projected = getProjectedRecurringTasksForDate(tasks, cell.dateStr);
+      const projected = getProjectedRecurringTasksForDate(tasks, cell.dateStr, { respectCnHolidays });
       if (projected.length > 0) {
         map.set(cell.dateStr, projected);
       }
     }
     return map;
-  }, [calendarCells, tasks]);
+  }, [calendarCells, tasks, respectCnHolidays]);
 
   const selectedBucket = dateIndex.get(selectedDate) ?? {
     start: [],
@@ -425,8 +427,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const selectedProjectedRecurring = useMemo(
     () =>
       projectedByDate.get(selectedDate) ??
-      getProjectedRecurringTasksForDate(tasks, selectedDate),
-    [projectedByDate, selectedDate, tasks],
+      getProjectedRecurringTasksForDate(tasks, selectedDate, { respectCnHolidays }),
+    [projectedByDate, selectedDate, tasks, respectCnHolidays],
   );
 
   const nextMondayDateStr = useMemo(() => getMondayOfWeek(logicalToday, 1), [logicalToday]);
