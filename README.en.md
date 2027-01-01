@@ -19,16 +19,16 @@
 
   <br />
   <img src="docs/assets/pet-storyboard.webp" alt="Floating Todo desktop companion and emotion state storyboard" width="720" />
-  <p><sub>Edge-docked focus capsule, effortless capture, and optional watercolor companion pets (off by default for a clean, distraction-free workspace — enable anytime in Settings)</sub></p>
+  <p><sub>Edge ear tab, slide-out drawer, pure single-task focus capsule, and optional static theme-matched pets (off by default for a distraction-free workspace — enable anytime in Settings)</sub></p>
 </div>
 
 ## Why Floating Todo?
 
-Desktop to-do apps usually get in the way: **keep them open and they block your work; minimize them and you forget they exist**. Floating Todo folds into a slim, translucent Focus Capsule at the edge of your screen — built for everyday office work, studying, and creative flow:
+Desktop to-do apps usually get in the way: **keep them open and they block your work; minimize them and you forget they exist**. Floating Todo separates daily planning from single-task focus — built for everyday office work, studying, and creative flow:
 
-- **Always in Sight, Calm & Uncluttered**: Collapse your list into a slim, edge-docked Focus Capsule free of distracting timers or badges—showing only your active task and a calm bottom progress rail above fullscreen documents, lectures, or calls, with auto-dismissing hover controls and a 1:1 live optics preview in Settings.
-- **One-Line Capture & Effortless Weekly Planning**: Press `Alt + Space` and type naturally (e.g., `"Tomorrow 3pm Design review 45m"`) to parse time and priority automatically. Drag tasks across days in the Weekly Planner, or park flexible items in the Anytime tray.
-- **Gentle Daily Recaps & Three Eye-Friendly Themes**: Automatically tracks real screen-on focus time and exports watermark-free warm-paper recap cards. Includes **Celadon, Mist, and Neon** Light/Dark themes, offline ambient soundscapes, lunch-break quiet hours, and optional watercolor companion pets.
+- **Edge Ear Tab + Slide-Out Drawer + Pure Capsule**: Rests as a slim `28×84px` edge ear tab (click to open, optional `220ms` hover, draggable vertically), unfolds into a `420px` edge drawer with optional Pin lock, and shrinks to a single-task Pure Focus Capsule with just the active task and a calm `2px` progress rail — no carousels, queues, or red badges.
+- **One-Line Capture, Inbox & Structured `#Tags`**: Press `Alt + N` to slide out the drawer and focus the capture input (e.g., `"Tomorrow 3pm Design review 45m #work"`), parsing time, priority, and clickable `#tags` automatically. Park undated ideas in Inbox (never marked overdue), search instantly with IME safety, triage yesterday's leftovers item-by-item, and drag tasks across days in the Weekly Planner.
+- **Gentle Daily Recaps, 3 Eye-Friendly Themes & 4-Tab Settings**: Automatically tracks real screen-on focus time and exports watermark-free warm-paper recap cards. Includes **Celadon, Mist, and Neon** Light/Dark themes, offline ambient soundscapes, lunch-break quiet hours, and optional zero-motion flat SVG companion pets (off by default).
 - **100% Local, Offline & Open Source**: Every task stays on your device in local SQLite with 7-day automatic backups — no account, no ads, no subscription.
 
 ## Download & Install
@@ -78,15 +78,15 @@ Grab the latest installer from **[GitHub Releases](https://github.com/stupidwolf
   <tr>
     <td align="center" width="33%">
       <img src="docs/assets/en/screenshot-settings.png" alt="Floating Todo v0.2.0 Settings Hub" width="240" /><br />
-      <sub><strong>6-Tab Settings Hub</strong><br />Theme / Pet / 1:1 Capsule Preview / Alerts / MCP / General</sub>
+      <sub><strong>4-Tab Settings Hub</strong><br />Dock &amp; Pill / Theme &amp; Pet / Alerts / General</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/assets/en/demo_01_capsule_switch.gif" alt="Switch between Main Panel and Focus Capsule" width="240" /><br />
       <sub><strong>Panel ↔ Focus Capsule</strong><br />Dock to the screen edge without breaking focus</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/assets/en/demo_02_quick_capture_nlp.gif" alt="Alt+Space plain-language Quick Capture" width="240" /><br />
-      <sub><strong>Alt + Space Quick Capture</strong><br />Parses time, duration &amp; priority as you type</sub>
+      <img src="docs/assets/en/demo_02_quick_capture_nlp.gif" alt="Alt+N plain-language Quick Capture" width="240" /><br />
+      <sub><strong>Alt + N Quick Capture</strong><br />Parses time, duration, priority &amp; #tags as you type</sub>
     </td>
   </tr>
   <tr>
@@ -109,8 +109,8 @@ Grab the latest installer from **[GitHub Releases](https://github.com/stupidwolf
 
 | Shortcut | Action |
 | --- | --- |
-| `Alt + Space` | Open / hide Quick Capture |
-| `Alt + M` | Toggle Main Panel / Focus Capsule |
+| `Alt + N` | Open edge drawer & focus Quick Capture input (custom shortcuts preserved) |
+| `Alt + M` | Toggle Edge Drawer / Ear Tab |
 | `Alt + L` | Toggle click-through lock |
 
 </details>
@@ -122,7 +122,7 @@ Grab the latest installer from **[GitHub Releases](https://github.com/stupidwolf
 
 <br />
 
-Using Claude Code, Cursor IDE, Codex CLI, Antigravity, WorkBuddy, QCode, Trae, Windsurf, OpenCode, Claude Desktop, or Gemini CLI (11 tools auto-detected)? Enable **Settings → MCP & Local API** to write MCP configs in one click, or read/write tasks via the loopback REST API and CLI:
+Using Claude Code, Cursor IDE, Codex CLI, Antigravity, WorkBuddy, QCode, Trae, Windsurf, OpenCode, Claude Desktop, or Gemini CLI (11 tools auto-detected)? Expand **Settings → General → Developer & Extensions** (collapsed by default) to enable the loopback API and write MCP configs in one click:
 
 - **Built-in MCP Server (`floatplan mcp`, 13 tools)**: Read/write tasks and subtasks, post task updates (`notify_task`), and pull daily summaries (`get_daily_summary`). Local tool auto-detection, one-click connect, and absolute-path JSON/TOML copy are built into Settings:
 
@@ -149,15 +149,15 @@ Using Claude Code, Cursor IDE, Codex CLI, Antigravity, WorkBuddy, QCode, Trae, W
 </details>
 
 <details>
-<summary><strong>Release History (v0.2.0 &amp; Earlier)</strong></summary>
+<summary><strong>Release History (v0.3.0 Preview &amp; Earlier)</strong></summary>
 
 <br />
 
-> See [CHANGELOG.md](CHANGELOG.md) for full release notes.
+> See [CHANGELOG.md](CHANGELOG.md) for full release notes and [`docs/v0.3-product-optimization-prd.md`](docs/v0.3-product-optimization-prd.md) for the three-phase roadmap.
 
 | Version | Date | Highlights |
 | --- | --- | --- |
-| **main (latest)** | 2026-12-24 | Simplified Focus Capsule (removed capsule timer/duration displays, fixed hover toolbar auto-dismiss after pointer click, and unified Settings live preview optics with the real capsule); removed AI Squad supervisor and refactored into **Settings → MCP & Local API** with 11-tool auto-detection and one-click MCP setup. |
+| **main (v0.3.0 preview)** | 2026-12-31 | Upgraded to **Edge Ear Tab ↔ Slide-Out Drawer ↔ Pure Single-Task Focus Capsule**; reshaped pets into zero-motion theme-bound static SVGs and removed bottom cyan wave overlay; added Inbox, IME-safe search, structured clickable `#tags`, and collapsible Morning Triage; moved default shortcut to `Alt + N`; slimmed Settings to 4 top-level tabs with MCP tucked under **Developer & Extensions**. |
 | **v0.2.0** | 2026-12-23 | Unified **Celadon / Mist / Neon** Light & Dark themes with low-power capsule optics; removed bottom gliding aurora trail for a calm static progress rail; optional watercolor companion pets (off by default); gallery-paper locked (`#F9F7F2`) Echo recap posters. |
 | **v0.1.8** | 2026-12-20 | Redesigned Focus Capsule with timed + anytime mini-schedule, upgraded Weekly Planner with daily load bars and cross-day drag, and hardened Quick Capture time conflict detection. |
 | **v0.1.7** | 2026-12-15 | Rebranded to **Floating Todo · 微澜待办**; added screen-on real focus tracking, lunch-break quiet hours (`12:00–13:30`), optional desktop pets, and AI Squad supervisor. |
