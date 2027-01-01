@@ -39,7 +39,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
 
   if (!open) return null;
 
-  const qcKey = formatShortcutDisplay(shortcutQuickCapture || 'Alt+Space');
+  const qcKey = formatShortcutDisplay(shortcutQuickCapture || 'Alt+N');
   const modeKey = formatShortcutDisplay(shortcutToggleMode || 'Alt+M');
 
   const cards = [
@@ -118,7 +118,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
           exiting ? 'fp-modal-exit' : 'fp-surface-enter'
         }`}
         style={{
-          backgroundColor: 'rgba(var(--fp-surface-rgb), 0.99)',
+          backgroundColor: 'var(--bg-surface)',
           color: 'var(--fp-text)',
         }}
         role="dialog"
@@ -135,8 +135,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors hover:bg-[var(--fp-card-subtle)]"
-            style={{ color: 'var(--fp-text-3)' }}
+            className="fp-btn-ghost w-7 h-7"
             title={isEn ? 'Close' : '关闭'}
             aria-label={isEn ? 'Close quick guide' : '关闭速查卡'}
           >
@@ -178,7 +177,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
           className="flex items-center justify-between gap-2 px-4 py-2.5 shrink-0"
           style={{
             borderTop: '1px solid var(--fp-border)',
-            backgroundColor: 'rgba(var(--fp-card-rgb), 0.92)',
+            backgroundColor: 'var(--bg-surface-sunken)',
           }}
         >
           {onReplayOnboarding ? (
@@ -188,8 +187,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
                 onReplayOnboarding();
                 onClose();
               }}
-              className="inline-flex items-center gap-1.5 text-[11.5px] transition-colors px-2 py-1 rounded-lg hover:bg-[var(--fp-card-subtle)]"
-              style={{ color: 'var(--fp-text-2)' }}
+              className="fp-btn-ghost text-[11.5px] px-2 py-1"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{isEn ? 'Load Starter Tasks' : '重新加载示范任务'}</span>
@@ -200,8 +198,7 @@ export const QuickGuideModal: React.FC<QuickGuideModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-xl text-[12px] font-medium hover:opacity-90 transition-opacity"
-            style={{ backgroundColor: 'var(--fp-accent)', color: 'var(--fp-on-accent)' }}
+            className="fp-btn-primary px-4 py-1.5 text-[12px]"
           >
             {isEn ? 'Got it' : '开始专注'}
           </button>

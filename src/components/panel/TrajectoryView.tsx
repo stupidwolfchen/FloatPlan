@@ -3,7 +3,6 @@ import { ChevronDown, ChevronUp, Share2, Sparkles, X } from 'lucide-react';
 import type { AiActivityEvent, Task } from '../../types';
 import type { ResolvedLocale } from '../../lib/i18n';
 import {
-  formatPriorityBadge,
   getUnlockedPetAccessories,
   loadAppearancePrefs,
   resolveActivePetVariant,
@@ -17,6 +16,8 @@ import {
   SproutBadge,
 } from '../VisualFeedback';
 import { TrajectoryShareModal } from './TrajectoryShareModal';
+import { PriorityBadge } from './PriorityBadge';
+import { TaskMeta } from './TaskMeta';
 import { CompanionPetVisual } from '../CompanionPet';
 import { useAnimatedPresence } from '../../lib/useAnimatedPresence';
 import type { TrajectoryShareData } from '../../lib/trajectoryShareCard';
@@ -454,7 +455,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
     if (parts.length === 0) {
       return isZh
         ? `近 ${rangeDays} 天累计专注 ${formatFocusedDuration(totalFocusedSec, locale)}，点亮了 ${totalCompleted} 颗嫩芽。`
-        : `${formatFocusedDuration(totalFocusedSec, locale)} focused and ${totalCompleted} tasks completed over the last ${rangeDays} days.`;
+        : `${formatFocusedDuration(totalFocusedSec, locale)} focused and ${totalCompleted} ${totalCompleted === 1 ? 'task' : 'tasks'} completed over the last ${rangeDays} days.`;
     }
     return isZh ? `${parts.join('；')}。` : `${parts.join('; ')}.`;
   }, [
@@ -565,16 +566,10 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
         <button
           type="button"
           onClick={() => setShareOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-[transform,opacity] hover:opacity-92 active:scale-[0.98]"
-          style={{
-            backgroundImage:
-              'linear-gradient(125deg, var(--fp-accent-soft) 0%, var(--fp-emerald-soft) 65%, var(--fp-wc-3) 100%)',
-            border: '1px solid var(--fp-accent-border)',
-            color: 'var(--fp-text)',
-          }}
+          className="fp-btn-secondary px-2.5 py-1 text-[11px]"
           title={isZh ? '生成微澜回声水彩复盘卡与分享文案' : 'Generate watercolor recap card & caption'}
         >
-          <Share2 className="w-3 h-3" style={{ color: 'var(--fp-accent)' }} />
+          <Share2 className="w-3 h-3" />
           <span>{isZh ? '水彩复盘卡' : 'Recap Card'}</span>
         </button>
       </div>
@@ -639,7 +634,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                       : `${sproutCount} · ${totalSubtasksDone} sub`
                     : isZh
                       ? `${sproutCount} 颗嫩芽`
-                      : `${sproutCount} sprouts`}
+                      : `${sproutCount} ${sproutCount === 1 ? 'sprout' : 'sprouts'}`}
                 </span>
               </div>
             </div>
@@ -961,40 +956,41 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                         >
                           {task.title}
                         </span>
-                        {(() => {
-                          const badge = formatPriorityBadge(task.priority, 'code', locale);
-                          if (!badge || task.priority === 'P3') return null;
-                          return (
-                            <span
-                              className="shrink-0 rounded px-1 py-[1px] text-[10.5px] font-mono font-medium"
-                              style={{
-                                backgroundColor:
-                                  task.priority === 'P0'
-                                    ? 'var(--fp-rose-soft)'
-                                    : 'var(--fp-accent-soft)',
-                                color:
-                                  task.priority === 'P0' ? 'var(--fp-rose)' : 'var(--fp-accent)',
-                              }}
-                            >
-                              {badge}
-                            </span>
-                          );
-                        })()}
+                        <PriorityBadge priority={task.priority} locale={locale} />
                       </div>
-                      <div
-                        className="mt-0.5 flex items-center gap-2 text-[10.5px] font-mono"
-                        style={{ color: 'var(--fp-text-3)' }}
-                      >
-                        <span>{formatHighlightDate(dateStr, task.completedAt)}</span>
-                        {elapsedSec >= 60 && (
-                          <span style={{ color: 'var(--fp-accent)' }}>
-                            {formatFocusedDuration(elapsedSec, locale)}
-                          </span>
-                        )}
-                        {subsDone > 0 && (
-                          <span>{isZh ? `${subsDone} 步完成` : `${subsDone} steps`}</span>
-                        )}
-                      </div>
+                      <TaskMeta
+                        className="mt-0.5"
+                        items={[
+                          {
+                            key: 'date',
+                            node: <span>{formatHighlightDate(dateStr, task.completedAt)}</span>,
+                          },
+                          ...(elapsedSec >= 60
+                            ? [
+                                {
+                                  key: 'focus',
+                                  node: (
+                                    <span style={{ color: 'var(--fp-accent)' }}>
+                                      {formatFocusedDuration(elapsedSec, locale)}
+                                    </span>
+                                  ),
+                                },
+                              ]
+                            : []),
+                          ...(subsDone > 0
+                            ? [
+                                {
+                                  key: 'subs',
+                                  node: (
+                                    <span>
+                                      {isZh ? `${subsDone} 步完成` : `${subsDone} steps`}
+                                    </span>
+                                  ),
+                                },
+                              ]
+                            : []),
+                        ]}
+                      />
                     </div>
                   </div>
                 );

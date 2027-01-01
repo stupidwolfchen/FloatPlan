@@ -50,7 +50,7 @@ export const THEME_PRESETS: ThemePresetOption[] = [
     descZh: '宣纸暖白 / 浓缩咖啡暖炭，极致治愈与 ADHD 友好',
     descEn: 'Warm rice paper & espresso charcoal for gentle clarity',
     capsuleStyle: 'mercury',
-    lightSwatch: { bg: '#F9F7F2', card: '#FEFDFA', accent: '#1E5F52' },
+    lightSwatch: { bg: '#F6F4EF', card: '#FCFBF8', accent: '#1E564E' },
     darkSwatch: { bg: '#171410', card: '#201D19', accent: '#7BC3B0' },
   },
   {
@@ -453,10 +453,10 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   fontPreset: 'apple',
   customSystemFont: '',
   capsuleAutoCarousel: true,
-  petMode: 'both',
+  petMode: 'off',
   petVariant: 'dewdrop',
   petSize: 'md',
-  petActivity: 'lively',
+  petActivity: 'quiet',
   petBubbleFrequency: 'low',
   petFollowDnd: true,
   petAutoRotate: false,
@@ -481,7 +481,7 @@ export function getSystemPrefersDark(): boolean {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-const PET_ACTIVITY_MIGRATED_KEY = 'floatplan_pet_activity_migrated_v1';
+const PET_STATIC_MIGRATED_KEY = 'floatplan_pet_static_v3_migrated';
 
 export function loadAppearancePrefs(): AppearancePrefs {
   try {
@@ -500,14 +500,22 @@ export function loadAppearancePrefs(): AppearancePrefs {
       };
     }
     const parsed = JSON.parse(raw) as Partial<AppearancePrefs>;
-    let petActivity = parsed.petActivity ?? DEFAULT_APPEARANCE_PREFS.petActivity;
-    if (localStorage.getItem(PET_ACTIVITY_MIGRATED_KEY) !== '1') {
-      localStorage.setItem(PET_ACTIVITY_MIGRATED_KEY, '1');
-      if (petActivity === 'quiet') {
-        petActivity = 'lively';
+    const rawPetMode = parsed.petMode ?? DEFAULT_APPEARANCE_PREFS.petMode;
+    // v0.3.0: pets are strictly static inside Drawer & editorial spots (never on Pure Capsule)
+    const normalizedPetMode: PetDisplayMode =
+      rawPetMode === 'off' || rawPetMode === 'capsule' ? 'off' : 'panel';
+    const petActivity: PetActivityLevel = 'quiet';
+    if (localStorage.getItem(PET_STATIC_MIGRATED_KEY) !== '1') {
+      localStorage.setItem(PET_STATIC_MIGRATED_KEY, '1');
+      if (parsed.petMode === 'both' || parsed.petActivity !== 'quiet') {
         localStorage.setItem(
           STORAGE_KEY,
-          JSON.stringify({ ...DEFAULT_APPEARANCE_PREFS, ...parsed, petActivity }),
+          JSON.stringify({
+            ...DEFAULT_APPEARANCE_PREFS,
+            ...parsed,
+            petMode: normalizedPetMode,
+            petActivity,
+          }),
         );
       }
     }
@@ -525,6 +533,7 @@ export function loadAppearancePrefs(): AppearancePrefs {
       preset,
       mode,
       capsuleStyle: presetToCapsuleStyle(preset),
+      petMode: normalizedPetMode,
       petActivity,
     };
   } catch {

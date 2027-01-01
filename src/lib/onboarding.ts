@@ -3,12 +3,16 @@ import type { ResolvedLocale } from './i18n';
 
 export const ONBOARDING_SOURCE_APP = 'onboarding';
 export const ONBOARDING_SEEDED_KEY = 'floatplan_onboarding_seeded_v1';
+export const FIRST_STYLE_CHOICE_KEY = 'floatplan_v3_style_choice_done';
+export const AUTOSTART_NUDGE_KEY = 'floatplan_v3_autostart_nudge_done';
+export const V3_UPGRADE_NOTICE_KEY = 'floatplan_v3_upgrade_notice_done';
 
 export interface OnboardingTaskSeed {
   title: string;
   priority: Priority;
   estimatedMin: number;
   recurrence: RecurrenceRule | null;
+  tags: string[];
   notes: string;
   subtasks: string[];
 }
@@ -29,6 +33,54 @@ export function markOnboardingSeeded(): void {
   }
 }
 
+export function isFirstStyleChoiceDismissed(): boolean {
+  try {
+    return localStorage.getItem(FIRST_STYLE_CHOICE_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function markFirstStyleChoiceDismissed(): void {
+  try {
+    localStorage.setItem(FIRST_STYLE_CHOICE_KEY, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isAutostartNudgeDismissed(): boolean {
+  try {
+    return localStorage.getItem(AUTOSTART_NUDGE_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function markAutostartNudgeDismissed(): void {
+  try {
+    localStorage.setItem(AUTOSTART_NUDGE_KEY, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isV3UpgradeNoticeDismissed(): boolean {
+  try {
+    return localStorage.getItem(V3_UPGRADE_NOTICE_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function markV3UpgradeNoticeDismissed(): void {
+  try {
+    localStorage.setItem(V3_UPGRADE_NOTICE_KEY, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function hasPendingOnboardingTasks(tasks: Task[]): boolean {
   return tasks.some((t) => !t.deletedAt && t.sourceApp === ONBOARDING_SOURCE_APP && t.status === 'pending');
 }
@@ -37,41 +89,33 @@ export function getOnboardingSeeds(locale: ResolvedLocale): OnboardingTaskSeed[]
   if (locale === 'en') {
     return [
       {
-        title: 'Click the circle on the left to check me off and feel the calm ripple feedback',
+        title: 'Check the circle on the left to feel the calm completion ripple',
         priority: 'P3',
         estimatedMin: 5,
         recurrence: null,
-        notes: 'Completed tasks settle gently into the Done section — no harsh red badges or streak guilt.',
+        tags: ['start'],
+        notes: 'Completed items settle quietly into Done — no streak guilt or red badges.',
         subtasks: [],
       },
       {
-        title: 'Click this title to expand, then drag its 2 subtasks to reorder',
-        priority: 'P1',
-        estimatedMin: 15,
-        recurrence: null,
-        notes: 'Check off every subtask and the parent task completes automatically.',
-        subtasks: [
-          'Hover the left handle or drag directly to swap the order of these two steps',
-          'Check both steps off to trigger auto-complete on the parent task',
-        ],
-      },
-      {
-        title: 'Press Alt+Space or click "+" below to try "Grab coffee 15:00 15m"',
+        title: 'Press Alt+N and try "Grab coffee 15:00 15m #life" below',
         priority: 'P2',
         estimatedMin: 15,
         recurrence: null,
-        notes: 'Quick Capture recognizes priority, time, duration, and recurrence (daily / weekdays / weekly) automatically.',
+        tags: ['work'],
+        notes: 'Structured #tags are clickable filters. Switch to Inbox anytime for undated ideas.',
         subtasks: [],
       },
       {
-        title: 'Click the top-right dock button to fold me into the screen-edge capsule',
-        priority: 'P0',
+        title: 'Click Play on the right to enter the Pure Focus Capsule',
+        priority: 'P1',
         estimatedMin: 20,
         recurrence: null,
-        notes: 'Double-click the Time Capsule anytime to expand back, or drag it to a screen edge to auto-dock.',
+        tags: ['start'],
+        notes: 'One task at a time: the Drawer folds to the screen-edge Ear Tab while you focus.',
         subtasks: [
-          'Double-click the capsule to switch between Panel & Capsule',
-          'Drag the capsule to the left, right, or top screen edge to auto-dock',
+          'Click the top-right collapse button to dock into the Ear Tab',
+          'Use the Pin button if you prefer keeping the Drawer open',
         ],
       },
     ];
@@ -79,41 +123,33 @@ export function getOnboardingSeeds(locale: ResolvedLocale): OnboardingTaskSeed[]
 
   return [
     {
-      title: '点左侧圆圈划掉我，感受「露珠微光」完成反馈',
+      title: '点左侧圆圈划掉我，感受安静的完成微澜',
       priority: 'P3',
       estimatedMin: 5,
       recurrence: null,
-      notes: '勾选后会伴随轻柔微澜动画落入已完成区，不制造红点压迫与断签焦虑。',
+      tags: ['入门'],
+      notes: '完成后会轻柔落入已完成区，没有红点压迫与断签焦虑。',
       subtasks: [],
     },
     {
-      title: '点标题展开这条任务，试着拖拽调整 2 个子步骤顺序',
-      priority: 'P1',
-      estimatedMin: 15,
-      recurrence: null,
-      notes: '子步骤全部勾选后会自动完成主任务，随时可在「设置 → 通用」开关双向联动。',
-      subtasks: [
-        '悬停左侧手柄或直接拖拽，调换我们两个的顺序',
-        '把两个子步骤都勾掉，看看主任务自动完成',
-      ],
-    },
-    {
-      title: '按 Alt + Space 或在底部输入框输入「买咖啡 15:00 15m」试一试',
+      title: '按 Alt + N 在底部输入「买咖啡 15:00 15m #生活」试一试',
       priority: 'P2',
       estimatedMin: 15,
       recurrence: null,
-      notes: '极速录入支持自动识别优先级、时间、预估时长与「每日 / 工作日 / 每周」重复周期。',
+      tags: ['工作'],
+      notes: '#标签会自动识别为可点击筛选芯片；暂时不定日期的事可放进「收集箱」。',
       subtasks: [],
     },
     {
-      title: '点右上角贴边按钮，把我收进屏幕边缘时间胶囊',
-      priority: 'P0',
+      title: '点击右侧开始按钮，体验单任务纯净专注胶囊',
+      priority: 'P1',
       estimatedMin: 20,
       recurrence: null,
-      notes: '双击时间胶囊可随时展开主面板，拖到屏幕左 / 右 / 顶边缘会自动贴边收起，全屏不挡视线。',
+      tags: ['入门'],
+      notes: '专注时抽屉自动收起为屏幕边缘耳签，胶囊只呈现当前这一件事。',
       subtasks: [
-        '双击时间胶囊，快速在主面板与悬浮胶囊间切换',
-        '把胶囊拖到屏幕左 / 右 / 顶边缘，试试柔和贴边吸附',
+        '点右上角收起按钮，将抽屉收进边缘耳签',
+        '若习惯常驻面板，可随时点击顶栏「图钉」锁定',
       ],
     },
   ];

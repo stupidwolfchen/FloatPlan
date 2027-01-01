@@ -12,12 +12,18 @@ import {
   ListTodo,
   Minimize2,
   Headphones,
+  Inbox,
   Moon,
+  PanelLeftClose,
+  PanelRightClose,
   Pencil,
+  Pin,
+  PinOff,
   Repeat,
   Play,
   Power,
   RotateCcw,
+  Search,
   Settings as SettingsIcon,
   Sparkles,
   Sun,
@@ -36,19 +42,15 @@ import {
   resolveActivePetVariant,
   resolvePetCustomName,
   resolveActiveTheme,
-  resolvePetSizePx,
   saveAppearancePrefs,
   subscribeAppearance,
   type AppearanceMode,
   type PetAccessoryId,
-  type PetActivityLevel,
   type PetDisplayMode,
-  type PetSize,
   type PetVariantId,
 } from '../lib/appearance';
-import { CompanionPetButton, resolveAutoPetMood } from './CompanionPet';
-import { EdgePatrolPet } from './EdgePatrolPet';
-import { LiquidWaveCanvas } from './LiquidCanvas';
+import { CompanionPetButton, CompanionPetVisual, resolveAutoPetMood } from './CompanionPet';
+import { useImeGuard } from '../lib/ime';
 import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import {
@@ -61,6 +63,12 @@ import { ambientSound, type AmbientSoundState } from '../lib/ambientSound';
 import {
   getOnboardingSeeds,
   hasPendingOnboardingTasks,
+  isAutostartNudgeDismissed,
+  isFirstStyleChoiceDismissed,
+  isV3UpgradeNoticeDismissed,
+  markAutostartNudgeDismissed,
+  markFirstStyleChoiceDismissed,
+  markV3UpgradeNoticeDismissed,
   ONBOARDING_SOURCE_APP,
 } from '../lib/onboarding';
 import { useDialogFocusTrap } from '../lib/useDialogFocusTrap';
@@ -69,7 +77,6 @@ import { AmbientSoundPopover } from './AmbientSoundPopover';
 import { isRemindersMuted } from '../lib/reminders';
 import {
   formatDueTime,
-  formatMinutesCompact,
   formatMinutesToHoursInput,
   isTaskOverdue,
   isTaskUrgentSoon,
@@ -107,6 +114,8 @@ import { FocusedStrip } from './panel/FocusedStrip';
 import { RolloverBanner } from './panel/RolloverBanner';
 import { resolveTaskScheduleUpdate } from '../lib/taskSchedule';
 import { PRIORITY_BADGE, TaskCard, type TaskEditDraft } from './panel/TaskCard';
+import { PriorityBadge } from './panel/PriorityBadge';
+import { TaskDurationText } from './panel/TaskMeta';
 const TrajectoryView = React.lazy(() =>
   import('./panel/TrajectoryView').then((m) => ({ default: m.TrajectoryView })),
 );
@@ -133,7 +142,14 @@ interface MainPanelProps {
   onSnoozePeriodic: () => void;
   onRefresh: () => Promise<void>;
   onSaveSettings: (next: Settings) => Promise<void>;
+  focusRequestNonce?: number;
   onCollapseCapsule: () => void;
+  onCollapseToEar?: () => void;
+  onTogglePin?: () => void;
+  onToggleDockEdge?: (edge: 'left' | 'right') => void;
+  onMoveTaskToToday?: (taskId: string) => Promise<void>;
+  onMoveTaskToInbox?: (taskId: string) => Promise<void>;
+  onRescheduleTask?: (taskId: string, date: string) => Promise<void>;
   onToggleCompleteWithUndo: (task: Task) => Promise<void>;
   recentDeletedTasks: Array<{ id: string; title: string; deletedAt: number }>;
   onRestoreDeletedTask: (taskId: string) => Promise<void>;
@@ -197,7 +213,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   onSnoozePeriodic,
   onRefresh,
   onSaveSettings,
+  focusRequestNonce = 0,
   onCollapseCapsule,
+  onCollapseToEar,
+  onTogglePin,
+  onToggleDockEdge,
+  onMoveTaskToToday,
+  onMoveTaskToInbox,
+  onRescheduleTask,
   onToggleCompleteWithUndo,
   recentDeletedTasks,
   onRestoreDeletedTask,
@@ -252,19 +275,19 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [petVariant, setPetVariant] = useState<PetVariantId>(
     () => resolveActivePetVariant(loadAppearancePrefs()),
   );
-  const [petSize, setPetSize] = useState<PetSize>(
-    () => loadAppearancePrefs().petSize ?? 'md',
-  );
-  const [petActivity, setPetActivity] = useState<PetActivityLevel>(
-    () => loadAppearancePrefs().petActivity ?? 'lively',
-  );
+  const [taskSubView, setTaskSubView] = useState<'today' | 'inbox'>('today');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<Task[] | null>(null);
+  const [activeTagFilter, setActiveTagFilter] = useState<string | null>(null);
+  const [styleChoiceDismissed, setStyleChoiceDismissed] = useState<boolean>(() => isFirstStyleChoiceDismissed());
+  const [upgradeNoticeDismissed, setUpgradeNoticeDismissed] = useState<boolean>(() => isV3UpgradeNoticeDismissed());
+  const [autostartNudgeDismissed, setAutostartNudgeDismissed] = useState<boolean>(() => isAutostartNudgeDismissed());
+  const [firstActionDone, setFirstActionDone] = useState(false);
+  const { imeInputProps: searchImeProps, isImeEvent: isSearchImeEvent } = useImeGuard();
   const [petName, setPetName] = useState<string>(() => {
     const p0 = loadAppearancePrefs();
     return resolvePetCustomName(p0, resolveActivePetVariant(p0));
   });
-  const [reduceMotion, setReduceMotion] = useState<boolean>(
-    () => Boolean(loadAppearancePrefs().reduceMotion),
-  );
   const [petAccessory, setPetAccessory] = useState<PetAccessoryId>(() => {
     const p0 = loadAppearancePrefs();
     const unlocked = getUnlockedPetAccessories(p0.petRippleEnergy || 0);
@@ -329,7 +352,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [inlinePrefill, setInlinePrefill] = useState<{ text: string; nonce: number } | null>(null);
   const muteMenuRef = useRef<HTMLDivElement>(null);
 
-  const { settings, todayTasks, rolloverTasks, upcomingTasks = [], logicalToday, backupStatus } = snapshot;
+  const { settings, todayTasks, rolloverTasks, inboxTasks = [], upcomingTasks = [], logicalToday, backupStatus } = snapshot;
 
   useEffect(() => {
     return subscribeAppearance((prefs, resolved) => {
@@ -337,10 +360,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setIsDarkTheme(resolved.isDark);
       setPetMode(prefs.petMode);
       setPetVariant(resolveActivePetVariant(prefs));
-      setPetSize(prefs.petSize ?? 'md');
-      setPetActivity(prefs.petActivity ?? 'lively');
+      // Static companion mode stays quiet in v0.3
       setPetName(resolvePetCustomName(prefs, resolveActivePetVariant(prefs)));
-      setReduceMotion(Boolean(prefs.reduceMotion));
       const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
       setPetAccessory(unlocked.includes(prefs.petAccessory) ? prefs.petAccessory : 'none');
     });
@@ -349,6 +370,66 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const handleQuickToggleTheme = () => {
     saveAppearancePrefs({ mode: isDarkTheme ? 'light' : 'dark' });
   };
+
+  // Existing-user 15s upgrade notice auto-dismiss
+  const hasExistingUserTasks = useMemo(
+    () => todayTasks.some((tk) => !tk.deletedAt && tk.sourceApp !== ONBOARDING_SOURCE_APP),
+    [todayTasks],
+  );
+  const showUpgradeNotice = hasExistingUserTasks && !upgradeNoticeDismissed;
+  useEffect(() => {
+    if (!showUpgradeNotice) return;
+    const tid = window.setTimeout(() => {
+      markV3UpgradeNoticeDismissed();
+      setUpgradeNoticeDismissed(true);
+    }, 15_000);
+    return () => window.clearTimeout(tid);
+  }, [showUpgradeNotice]);
+
+  // Debounced IME-safe task search across Today / Inbox / Completed
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setSearchResults(null);
+      return;
+    }
+    let cancelled = false;
+    const tid = window.setTimeout(() => {
+      void api
+        .searchTasks(trimmed, activeTagFilter)
+        .then((items) => {
+          if (!cancelled) setSearchResults(items);
+        })
+        .catch(() => {
+          if (!cancelled) setSearchResults([]);
+        });
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(tid);
+    };
+  }, [searchQuery, activeTagFilter, dataVersion]);
+
+  const availableTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const tk of [...todayTasks, ...inboxTasks]) {
+      if (tk.deletedAt || tk.status !== 'pending') continue;
+      for (const rawTag of tk.tags ?? []) {
+        const clean = rawTag.replace(/^#+/, '').trim();
+        if (clean) set.add(clean);
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [todayTasks, inboxTasks]);
+
+  const filteredInboxTasks = useMemo(() => {
+    const pending = inboxTasks.filter((tk) => !tk.deletedAt && tk.status === 'pending');
+    if (!activeTagFilter) return pending;
+    const target = activeTagFilter.toLowerCase();
+    return pending.filter((tk) =>
+      (tk.tags ?? []).some((t) => t.replace(/^#+/, '').trim().toLowerCase() === target),
+    );
+  }, [inboxTasks, activeTagFilter]);
 
   const handleUnifiedCapture = async (
     payload: Omit<UnifiedCapturePayload, 'recurrence'> & {
@@ -364,21 +445,24 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       scheduledDate: payload.scheduledDate,
       recurrence: payload.recurrence ?? null,
       notes: payload.note ?? null,
+      tags: payload.tags,
     });
     const showPlacementToast = loadAppearancePrefs().capturePlacementPreview !== false;
-    if (created.scheduledDate > logicalToday) {
+    if (created.scheduledDate && created.scheduledDate > logicalToday) {
       setUpcomingListOpen(true);
     }
-    if (showPlacementToast || created.scheduledDate > logicalToday) {
+    if (showPlacementToast || created.scheduledDate === '' || created.scheduledDate > logicalToday) {
       const timePart = formatDueTime(created.startAt ?? created.dueAt);
-      const datePart = created.scheduledDate.slice(5);
-      const fallbackSummary = isZh
-        ? `已安排 ${datePart}${timePart ? ` ${timePart}` : ''}「${created.title}」`
-        : `Scheduled ${datePart}${timePart ? ` ${timePart}` : ''}: ${created.title}`;
+      const datePart = created.scheduledDate ? created.scheduledDate.slice(5) : '';
+      const fallbackSummary = created.scheduledDate === ''
+        ? (isZh ? `已收入收集箱「${created.title}」` : `Added to Inbox: ${created.title}`)
+        : isZh
+          ? `已安排 ${datePart}${timePart ? ` ${timePart}` : ''}「${created.title}」`
+          : `Scheduled ${datePart}${timePart ? ` ${timePart}` : ''}: ${created.title}`;
       onPushUndo?.(
         'action',
         created.title,
-        payload.placementSummary
+        created.scheduledDate !== '' && payload.placementSummary
           ? (isZh
               ? payload.placementSummary.replace(/^将记到/, '已记到').replace(/^将创建：?/, '已创建：')
               : payload.placementSummary.replace(/^Will add/, 'Added'))
@@ -466,8 +550,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   }, [isAnyFocusRunning, focusedTasks.length]);
 
   const queuedTasks = useMemo(
-    () => pendingTasks.filter((tk) => !tk.isFocused && tk.scheduledDate <= logicalToday),
-    [pendingTasks, logicalToday],
+    () =>
+      pendingTasks.filter((tk) => {
+        if (tk.isFocused || tk.scheduledDate > logicalToday) return false;
+        if (!activeTagFilter) return true;
+        const target = activeTagFilter.toLowerCase();
+        return (tk.tags ?? []).some((tag) => tag.replace(/^#+/, '').trim().toLowerCase() === target);
+      }),
+    [pendingTasks, logicalToday, activeTagFilter],
   );
 
   useEffect(() => {
@@ -857,6 +947,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       flashMovedTask(task.id);
     }
     await onToggleCompleteWithUndo(task);
+    if (task.status === 'pending') {
+      setFirstActionDone(true);
+    }
     stabilizeTaskListScroll();
     if (nextCandidate) {
       setRelayPaused(false);
@@ -1070,67 +1163,17 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   }, [hasAiWaitingTask, hasFocusingTask, hasPausedTask, activeFocusedMin, focusedTasks]);
 
 
-  const showPetInPanel = petMode === 'panel' || petMode === 'both';
-  const panelPetSizePx = resolvePetSizePx(petSize, 'panel');
-  const panelEdgePatrolActive =
-    showPetInPanel &&
-    !presentationDnd &&
-    !reduceMotion &&
-    (petActivity === 'lively' || petActivity === 'roam');
-  // Reserve full headroom for pet body + ears/sprouts + hop motion so the pet never clips at y=0,
-  // even when monitor work-area height clamps OS window expansion below requested headroom.
-  const requiredPanelHeadroomPx = panelEdgePatrolActive ? panelPetSizePx + 14 : 0;
-  const [panelHeadroomPx, setPanelHeadroomPx] = useState<number>(0);
-
-  // Expand transparent Tauri window top headroom upward so the pet roams outside
-  // the panel top border with 0px height lost inside the main panel card whenever space allows.
-  useEffect(() => {
-    if (!isTauriEnv()) {
-      setPanelHeadroomPx(0);
-      return;
-    }
-    let cancelled = false;
-    void api.setPanelHeadroom(requiredPanelHeadroomPx).then((applied) => {
-      if (!cancelled) {
-        setPanelHeadroomPx(applied);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [requiredPanelHeadroomPx]);
-
-  const effectivePanelPaddingTop = panelEdgePatrolActive
-    ? Math.max(panelHeadroomPx, requiredPanelHeadroomPx)
-    : panelHeadroomPx > 0
-      ? panelHeadroomPx
-      : undefined;
+  const showPetInPanel = petMode !== 'off';
+  const dockEdge = settings.drawerDockEdge ?? 'right';
+  const isPinned = Boolean(settings.drawerPinned);
 
   return (
     <div
-      className={`relative h-full w-full min-w-[392px] min-h-[520px] bg-transparent flex flex-col ${
+      className={`relative h-full w-full min-w-[360px] min-h-[500px] bg-transparent flex flex-col ${
         isTauriEnv() ? 'px-2 pb-2 pt-1' : 'p-1'
       }`}
-      style={{
-        paddingTop: effectivePanelPaddingTop ? `${effectivePanelPaddingTop}px` : undefined,
-      }}
     >
       <div className="relative flex-1 min-h-0 w-full overflow-visible">
-        {panelEdgePatrolActive && (
-          <EdgePatrolPet
-            variant={petVariant}
-            mood={panelPetMood}
-            locale={locale}
-            size={panelPetSizePx}
-            accessory={petAccessory}
-            petName={petName}
-            focusedSec={todayFocusedSec}
-            activity={petActivity}
-            surface="panel"
-            quiet={false}
-            onOpenSettings={() => openSettingsSection('pet')}
-          />
-        )}
         <div
           id="fp-main-panel-card"
           className={`relative z-10 h-full w-full rounded-[24px] glass-surface fp-panel-watercolor fp-bezel-panel fp-liquid-panel-card ${
@@ -1148,7 +1191,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           title={t.headerTitleTooltip}
         >
           <div className="flex items-center gap-2 min-w-0">
-            {!showPetInPanel || panelEdgePatrolActive ? (
+            {!showPetInPanel ? (
               <button
                 type="button"
                 onClick={() => openSettingsSection('pet')}
@@ -1164,10 +1207,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </button>
             ) : (
               <div
-                className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 overflow-visible"
+                className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 overflow-visible"
                 style={{
-                  backgroundColor: 'var(--fp-accent-soft)',
-                  border: '1px solid var(--fp-accent-border)',
+                  backgroundColor: 'var(--accent-wash)',
+                  border: '1px solid transparent',
                 }}
               >
                 <CompanionPetButton
@@ -1180,7 +1223,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   focusedSec={todayFocusedSec}
                   showBubble={false}
                   bubbleAlign="left"
-                  quiet={presentationDnd || reduceMotion}
+                  quiet
                   onOpenSettings={() => openSettingsSection('pet')}
                 />
               </div>
@@ -1306,15 +1349,49 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             >
               {isDarkTheme ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
+            {onTogglePin && (
+              <button
+                type="button"
+                data-testid="drawer-pin-toggle"
+                onClick={onTogglePin}
+                className="relative fp-btn-icon"
+                style={{
+                  backgroundColor: isPinned ? 'var(--accent-wash)' : 'transparent',
+                  color: isPinned ? 'var(--brand-primary)' : 'var(--fp-text-2)',
+                }}
+                title={
+                  isPinned
+                    ? (isZh ? '取消图钉（失焦自动收起为耳签）' : 'Unpin drawer (auto-collapse on blur)')
+                    : (isZh ? '图钉常驻（失焦不收起）' : 'Pin drawer (keep open on blur)')
+                }
+                aria-label={isPinned ? (isZh ? '取消图钉' : 'Unpin drawer') : (isZh ? '图钉常驻' : 'Pin drawer')}
+                aria-pressed={isPinned}
+              >
+                {isPinned ? <Pin className="w-3.5 h-3.5" /> : <PinOff className="w-3.5 h-3.5" />}
+              </button>
+            )}
             <button
               type="button"
-              onClick={onCollapseCapsule}
-              className="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[11.5px] font-medium transition-colors hover:bg-[var(--fp-card-subtle)] shrink-0"
+              data-testid="collapse-to-ear-btn"
+              onClick={() => {
+                setFirstActionDone(true);
+                if (onCollapseToEar) onCollapseToEar();
+                else onCollapseCapsule();
+              }}
+              className="relative fp-btn-icon"
               style={{ color: 'var(--fp-text-2)' }}
-              title={t.collapseCapsuleTitle}
+              title={onCollapseToEar ? (isZh ? '收起为边缘耳签' : 'Collapse to ear tab') : t.collapseCapsuleTitle}
+              aria-label={onCollapseToEar ? (isZh ? '收起为边缘耳签' : 'Collapse to ear tab') : t.collapseCapsule}
             >
-              <Minimize2 className="w-3 h-3" />
-              <span>{t.collapseCapsule}</span>
+              {onCollapseToEar ? (
+                dockEdge === 'left' ? (
+                  <PanelLeftClose className="w-3.5 h-3.5" />
+                ) : (
+                  <PanelRightClose className="w-3.5 h-3.5" />
+                )
+              ) : (
+                <Minimize2 className="w-3.5 h-3.5" />
+              )}
             </button>
             <span
               aria-hidden="true"
@@ -1371,7 +1448,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         >
           {(
             [
-              { id: 'tasks', label: isZh ? '任务' : 'Tasks', icon: ListTodo },
+              { id: 'tasks', label: isZh ? '待办' : 'Todo', icon: ListTodo },
               { id: 'calendar', label: isZh ? '日历' : 'Calendar', icon: Calendar },
               { id: 'trajectory', label: isZh ? '轨迹' : 'Journey', icon: Compass },
               { id: 'settings', label: isZh ? '设置' : 'Settings', icon: SettingsIcon },
@@ -1577,9 +1654,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
             {activePeriodicReminder && (
               <div
-                className="rounded-2xl px-3 py-2 flex items-center justify-between gap-2 shrink-0 fp-surface-enter"
+                className="rounded-[16px] px-3 py-2 flex items-center justify-between gap-2 shrink-0 fp-surface-enter"
                 style={{
-                  backgroundColor: 'var(--fp-accent-soft)',
+                  backgroundColor: 'var(--fp-card)',
+                  backgroundImage: 'linear-gradient(var(--accent-wash), var(--accent-wash))',
                   border: '1px solid var(--fp-accent-border)',
                 }}
               >
@@ -1677,14 +1755,15 @@ export const MainPanel: React.FC<MainPanelProps> = ({
 
             {activeTab === 'tasks' && hasPendingOnboardingTasks(todayTasks) && (
               <div
-                className="rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0"
+                className="rounded-[12px] px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0"
                 style={{
-                  backgroundColor: 'var(--fp-emerald-soft)',
-                  border: '1px solid var(--fp-emerald-border)',
+                  backgroundColor: 'var(--fp-card)',
+                  backgroundImage: 'linear-gradient(var(--accent-wash), var(--accent-wash))',
+                  border: '1px solid var(--border-hairline)',
                 }}
               >
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-emerald)' }} />
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--brand-text)' }} />
                   <span className="text-[11px] truncate font-medium" style={{ color: 'var(--fp-text)' }}>
                     {isZh ? '新手体验 · 勾掉示范任务即可熟悉核心玩法' : 'Starter guide · Check off the sample tasks to explore'}
                   </span>
@@ -1693,8 +1772,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowQuickGuide(true)}
-                    className="rounded-md px-1.5 py-0.5 text-[11px] font-medium"
-                    style={{ backgroundColor: 'var(--fp-card)', color: 'var(--fp-emerald)' }}
+                    className="fp-btn-secondary px-2 py-0.5 text-[11px]"
                   >
                     {isZh ? '速查卡' : 'Guide'}
                   </button>
@@ -1702,8 +1780,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     <button
                       type="button"
                       onClick={onClearOnboardingTasks}
-                      className="rounded-md px-1.5 py-0.5 text-[11px]"
-                      style={{ color: 'var(--fp-text-3)' }}
+                      className="fp-btn-ghost px-1.5 py-0.5 text-[11px]"
                     >
                       {isZh ? '清空示例' : 'Clear'}
                     </button>
@@ -1772,6 +1849,378 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </div>
             ) : (
               <div key="view-today" className="flex-1 min-h-0 flex flex-col gap-2 fp-view-switch">
+                {/* Existing-user 15s upgrade notice */}
+                {showUpgradeNotice && (
+                  <div
+                    data-testid="v3-upgrade-notice"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[var(--fp-accent-border)] bg-[var(--fp-card)] px-2.5 py-1.5 text-[11px] shrink-0"
+                  >
+                    <span className="min-w-0 truncate text-[var(--fp-text-2)]">
+                      {isZh
+                        ? '新版已切换为贴边耳签与抽屉，失焦自动收起'
+                        : 'New: edge ear tab & auto-collapsing drawer'}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {onTogglePin && !isPinned && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onTogglePin();
+                            markV3UpgradeNoticeDismissed();
+                            setUpgradeNoticeDismissed(true);
+                          }}
+                          className="rounded-md border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-0.5 font-medium text-[var(--fp-accent)] hover:opacity-90"
+                        >
+                          {isZh ? '图钉锁定' : 'Pin'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          markV3UpgradeNoticeDismissed();
+                          setUpgradeNoticeDismissed(true);
+                        }}
+                        className="rounded-md p-0.5 text-[var(--fp-text-3)] hover:bg-[var(--fp-card-subtle)]"
+                        aria-label={isZh ? '关闭提示' : 'Dismiss'}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* First-launch Minimal vs Static Companion choice */}
+                {!styleChoiceDismissed && (
+                  <div
+                    data-testid="first-style-choice"
+                    className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card)] p-2.5 space-y-2 shrink-0"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11.5px] font-medium text-[var(--fp-text)]">
+                        {isZh ? '选择你的陪伴风格（随时可在设置更改）' : 'Pick your companion style (changeable anytime)'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          markFirstStyleChoiceDismissed();
+                          setStyleChoiceDismissed(true);
+                        }}
+                        className="p-0.5 rounded-md text-[var(--fp-text-3)] hover:bg-[var(--fp-card-subtle)]"
+                        aria-label={isZh ? '跳过' : 'Skip'}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          saveAppearancePrefs({ petMode: 'off', petActivity: 'quiet' });
+                          markFirstStyleChoiceDismissed();
+                          setStyleChoiceDismissed(true);
+                        }}
+                        className="flex items-center gap-2 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-2 text-left transition-colors hover:border-[var(--fp-accent-border)] hover:bg-[var(--fp-card-hover)]"
+                      >
+                        <FloatPlanLogo size={20} />
+                        <div className="min-w-0">
+                          <div className="text-[11.5px] font-medium text-[var(--fp-text)]">
+                            {isZh ? '极简纯粹' : 'Minimal'}
+                          </div>
+                          <div className="text-[10px] text-[var(--fp-text-3)] truncate">
+                            {isZh ? '专注零装饰' : 'Zero distraction'}
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          saveAppearancePrefs({ petMode: 'panel', petActivity: 'quiet' });
+                          markFirstStyleChoiceDismissed();
+                          setStyleChoiceDismissed(true);
+                        }}
+                        className="flex items-center gap-2 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-2 text-left transition-colors hover:border-[var(--fp-accent-border)] hover:bg-[var(--fp-card-hover)]"
+                      >
+                        <CompanionPetVisual variant="dewdrop" mood="idle" size={28} quiet />
+                        <div className="min-w-0">
+                          <div className="text-[11.5px] font-medium text-[var(--fp-text)]">
+                            {isZh ? '静态陪伴' : 'Static Pet'}
+                          </div>
+                          <div className="text-[10px] text-[var(--fp-text-3)] truncate">
+                            {isZh ? '低打扰静图' : 'Calm illustration'}
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Today / Inbox Sub-Switch + Inline Search */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div
+                    className="inline-flex shrink-0 rounded-lg p-0.5 border border-[var(--fp-border)] bg-[var(--fp-card-subtle)]"
+                    role="tablist"
+                    aria-label={isZh ? '清单切换' : 'List switcher'}
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={taskSubView === 'today'}
+                      onClick={() => setTaskSubView('today')}
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                        taskSubView === 'today'
+                          ? 'bg-[var(--fp-card)] text-[var(--fp-text)] shadow-sm'
+                          : 'text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
+                      }`}
+                    >
+                      <span>{isZh ? '今日' : 'Today'}</span>
+                      <span className="font-mono text-[10px] tabular-nums opacity-75">
+                        {pendingTasks.length}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={taskSubView === 'inbox'}
+                      onClick={() => setTaskSubView('inbox')}
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                        taskSubView === 'inbox'
+                          ? 'bg-[var(--fp-card)] text-[var(--fp-text)] shadow-sm'
+                          : 'text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
+                      }`}
+                    >
+                      <Inbox className="h-3 w-3" aria-hidden="true" />
+                      <span>{isZh ? '收集箱' : 'Inbox'}</span>
+                      <span className="font-mono text-[10px] tabular-nums opacity-75">
+                        {inboxTasks.filter((tk) => !tk.deletedAt && tk.status === 'pending').length}
+                      </span>
+                    </button>
+                  </div>
+                  <div className="relative flex-1 min-w-0">
+                    <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[var(--fp-text-3)]" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (isSearchImeEvent(e)) return;
+                        if (e.key === 'Escape' && searchQuery) {
+                          e.stopPropagation();
+                          setSearchQuery('');
+                        }
+                      }}
+                      {...searchImeProps}
+                      placeholder={isZh ? '搜索待办…' : 'Search…'}
+                      aria-label={isZh ? '搜索待办' : 'Search tasks'}
+                      className="h-[28px] w-full rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] pl-6 pr-6 text-[11px] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:border-[var(--brand-primary)] focus:bg-[var(--fp-card)] focus:outline-none"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label={isZh ? '清除搜索' : 'Clear search'}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--fp-text-3)] hover:bg-[var(--fp-card-hover)]"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Clickable #tag Filter Strip */}
+                {(availableTags.length > 0 || activeTagFilter) && (
+                  <div className="flex items-center gap-1 overflow-x-auto pb-0.5 shrink-0">
+                    {availableTags.map((tag) => {
+                      const active = activeTagFilter === tag;
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => setActiveTagFilter((cur) => (cur === tag ? null : tag))}
+                          className={`shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] transition-colors ${
+                            active
+                              ? 'border-[var(--brand-primary)] bg-[var(--accent-wash)] text-[var(--brand-text)]'
+                              : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
+                          }`}
+                        >
+                          #{tag}
+                        </button>
+                      );
+                    })}
+                    {activeTagFilter && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTagFilter(null)}
+                        className="shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] text-[var(--fp-text-3)] hover:text-[var(--fp-text)]"
+                      >
+                        {isZh ? '清除筛选' : 'Clear'}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Inline Search Results View */}
+                {searchQuery.trim() && (
+                  <div
+                    data-testid="search-results-panel"
+                    className="flex-1 min-h-0 overflow-y-auto rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card)] p-2 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between text-[10.5px] text-[var(--fp-text-3)] px-1">
+                      <span>
+                        {searchResults === null
+                          ? (isZh ? '搜索中…' : 'Searching…')
+                          : isZh
+                            ? `找到 ${searchResults.length} 项匹配`
+                            : `${searchResults.length} matched`}
+                      </span>
+                    </div>
+                    {searchResults && searchResults.length === 0 ? (
+                      <div className="py-6 text-center text-[11px] text-[var(--fp-text-3)]">
+                        {isZh ? '没有找到匹配的任务' : 'No matching tasks'}
+                      </div>
+                    ) : (
+                      (searchResults ?? []).map((item) => {
+                        const isInbox = item.scheduledDate === '';
+                        const isDone = item.status === 'completed';
+                        return (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-1.5"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className={`truncate text-[12px] font-medium ${isDone ? 'line-through text-[var(--fp-text-3)]' : 'text-[var(--fp-text)]'}`}>
+                                {item.title}
+                              </div>
+                              <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[var(--fp-text-3)]">
+                                <span>
+                                  {isDone
+                                    ? (isZh ? '已完成' : 'Done')
+                                    : isInbox
+                                      ? (isZh ? '收集箱' : 'Inbox')
+                                      : item.scheduledDate}
+                                </span>
+                                {(item.tags ?? []).map((tg) => (
+                                  <span key={tg} className="text-[var(--fp-violet)]">#{tg}</span>
+                                ))}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {!isDone && isInbox && onMoveTaskToToday && (
+                                <button
+                                  type="button"
+                                  onClick={() => void onMoveTaskToToday(item.id)}
+                                  className="rounded-md border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--fp-accent)]"
+                                >
+                                  {isZh ? '移入今日' : 'Today'}
+                                </button>
+                              )}
+                              {!isDone && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleToggleFocusLinked(item.id)}
+                                  className="rounded-md p-1 text-[var(--fp-text-2)] hover:bg-[var(--fp-card)]"
+                                  title={isZh ? '开始专注' : 'Focus'}
+                                >
+                                  <Play className="h-3 w-3" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => void handleCompleteLinked(item)}
+                                className="rounded-md p-1 text-[var(--fp-emerald)] hover:bg-[var(--fp-card)]"
+                                title={isDone ? (isZh ? '恢复' : 'Reopen') : (isZh ? '完成' : 'Complete')}
+                              >
+                                <Check className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+
+                {!searchQuery.trim() && taskSubView === 'inbox' && (
+                  <div
+                    data-testid="inbox-list-panel"
+                    className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-0.5"
+                  >
+                    {filteredInboxTasks.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-8 gap-2 text-center">
+                        {showPetInPanel ? (
+                          <CompanionPetVisual variant={petVariant} mood="idle" size={44} quiet />
+                        ) : (
+                          <Inbox className="h-6 w-6 text-[var(--fp-text-3)] opacity-60" />
+                        )}
+                        <div className="text-[12px] font-medium text-[var(--fp-text-2)]">
+                          {activeTagFilter
+                            ? (isZh ? `收集箱中没有 #${activeTagFilter} 的事项` : `No inbox items with #${activeTagFilter}`)
+                            : (isZh ? '收集箱是空的' : 'Inbox is empty')}
+                        </div>
+                        <div className="text-[11px] text-[var(--fp-text-3)]">
+                          {isZh ? '在底部直接记下灵光一闪，不会被计入过期' : 'Jot quick ideas below — never marked overdue'}
+                        </div>
+                      </div>
+                    ) : (
+                      filteredInboxTasks.map((task) => (
+                        <TaskCard
+                          key={task.id}
+                          task={task}
+                          locale={locale}
+                          logicalToday={logicalToday}
+                          sortMode={settings.sortMode}
+                          isEditing={editingTaskId === task.id}
+                          editDraft={editDraft}
+                          isSubtasksExpanded={expandedSubtaskIds.has(task.id)}
+                          subtaskDraft={subtaskDrafts[task.id] ?? ''}
+                          copied={copiedTaskId === task.id}
+                          aiHighlighted={aiHighlightedTaskIds.has(task.id)}
+                          landingHighlighted={recentlyMovedIds.has(task.id)}
+                          onDragStart={() => {}}
+                          onDrop={() => {}}
+                          onToggleComplete={(tk) => void handleCompleteLinked(tk)}
+                          onToggleFocus={(id) => void handleToggleFocusLinked(id)}
+                          onDefer1h={() => void handleDeferTaskWithUndo(task, '+1h')}
+                          onMoveTomorrow={() => void handleDeferTaskWithUndo(task, 'tomorrow')}
+                          onCopyTask={(tk) => void handleCopyTask(tk)}
+                          onOpenEditor={openTaskEditor}
+                          onChangeEditDraft={setEditDraft}
+                          onCancelEdit={() => {
+                            savedEditDraftsRef.current.delete(task.id);
+                            setEditingTaskId(null);
+                          }}
+                          onSaveEdit={(tk) => void handleSaveTaskEdit(tk)}
+                          onToggleSubtaskDrawer={toggleSubtaskDrawer}
+                          onToggleSubtask={(subId) => void onToggleSubtask(subId)}
+                          onRenameSubtask={async (subId, nextTitle) => {
+                            try {
+                              await api.renameSubtask(subId, nextTitle);
+                              await onRefresh();
+                            } catch (err) {
+                              onReportError?.(err);
+                            }
+                          }}
+                          onReorderSubtasks={(taskId, orderedIds) => void onReorderSubtasks(taskId, orderedIds)}
+                          onDeleteSubtask={(subId) => void handleDeleteSubtaskWithUndo(task, subId)}
+                          onChangeSubtaskDraft={(id, val) =>
+                            setSubtaskDrafts((prev) => ({ ...prev, [id]: val }))
+                          }
+                          onAddSubtask={(id) => void handleAddSubtask(id)}
+                          onSoftDelete={(tk) => {
+                            void onSoftDeleteWithUndo(tk).then(stabilizeTaskListScroll);
+                          }}
+                          onRenameTitle={handleRenameTaskTitle}
+                          onWheelEstimate={onUpdateEstimate}
+                          onClickTag={(tg) => setActiveTagFilter((cur) => (cur === tg ? null : tg))}
+                          onMoveToToday={
+                            onMoveTaskToToday
+                              ? (id) => void onMoveTaskToToday(id)
+                              : undefined
+                          }
+                        />
+                      ))
+                    )}
+                  </div>
+                )}
                 {urgentAlertTask && !activeTaskAlert && (
                   <div
                     className="rounded-2xl px-3 py-2 flex items-center justify-between gap-2 shrink-0"
@@ -1836,13 +2285,26 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   </div>
                 )}
 
+                {!searchQuery.trim() && taskSubView === 'today' && (
+                <>
                 <RolloverBanner
                   rolloverTasks={rolloverTasks}
+                  logicalToday={logicalToday}
                   locale={locale}
                   onMoveAll={() =>
                     void api
                       .rolloverTasks(
                         'move_all',
+                        rolloverTasks.map((rt) => rt.id),
+                        logicalToday,
+                      )
+                      .then(onRefresh)
+                      .catch((err) => onReportError?.(err))
+                  }
+                  onMoveAllToInbox={() =>
+                    void api
+                      .rolloverTasks(
+                        'move_to_inbox',
                         rolloverTasks.map((rt) => rt.id),
                         logicalToday,
                       )
@@ -1856,6 +2318,30 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         rolloverTasks.map((rt) => rt.id),
                         logicalToday,
                       )
+                      .then(onRefresh)
+                      .catch((err) => onReportError?.(err))
+                  }
+                  onMoveOneToToday={(id) =>
+                    void api
+                      .rolloverTasks('move_all', [id], logicalToday)
+                      .then(onRefresh)
+                      .catch((err) => onReportError?.(err))
+                  }
+                  onMoveOneToInbox={(id) =>
+                    void (onMoveTaskToInbox
+                      ? onMoveTaskToInbox(id)
+                      : api.rolloverTasks('move_to_inbox', [id], logicalToday).then(onRefresh))
+                      .catch((err) => onReportError?.(err))
+                  }
+                  onRescheduleOne={(id, date) =>
+                    void (onRescheduleTask
+                      ? onRescheduleTask(id, date)
+                      : api.updateTask({ id, scheduledDate: date }).then(onRefresh))
+                      .catch((err) => onReportError?.(err))
+                  }
+                  onAbandonOne={(id) =>
+                    void api
+                      .rolloverTasks('abandon_all', [id], logicalToday)
                       .then(onRefresh)
                       .catch((err) => onReportError?.(err))
                   }
@@ -2022,7 +2508,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       ) : (
                         <div className="flex flex-col items-center justify-center py-5 px-3 gap-3 fp-surface-enter">
                           <div className="scale-90 -my-2">
-                            <SunriseEmptyIllustration />
+                            {showPetInPanel ? (
+                              <CompanionPetVisual variant={petVariant} mood="idle" size={52} quiet />
+                            ) : (
+                              <SunriseEmptyIllustration />
+                            )}
                           </div>
                           <div className="text-center space-y-0.5">
                             <div className="text-[12.5px] font-semibold" style={{ color: 'var(--fp-text)' }}>
@@ -2166,6 +2656,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         }}
                         onRenameTitle={handleRenameTaskTitle}
                         onWheelEstimate={onUpdateEstimate}
+                        onClickTag={(tg) => setActiveTagFilter((cur) => (cur === tg ? null : tg))}
                       />
                     ))
                   )}
@@ -2232,7 +2723,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                         title={isZh ? '标记完成' : 'Complete'}
                                         aria-label={isZh ? `完成任务：${ut.title}` : `Complete task: ${ut.title}`}
                                       >
-                                        <Check className="w-2.5 h-2.5 opacity-0 group-hover/upcoming:opacity-40" />
+                                        <Check className="w-2.5 h-2.5 fp-check-icon opacity-0 group-hover/upcoming:opacity-40" />
                                       </button>
                                       <button
                                         type="button"
@@ -2240,31 +2731,20 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                                         className="flex items-center gap-1.5 min-w-0 flex-1 text-left rounded-md py-0.5 hover:text-[var(--fp-accent)] transition-colors"
                                         title={isZh ? `${ut.title}（点击编辑时间与优先级）` : `${ut.title} (click to edit)`}
                                       >
-                                        {(ut.priority === 'P0' || ut.priority === 'P1') && (
-                                          <span
-                                            className={`shrink-0 rounded px-1 py-0.5 text-[10.5px] font-mono font-semibold leading-none ${PRIORITY_BADGE[ut.priority]}`}
-                                          >
-                                            {ut.priority}
-                                          </span>
-                                        )}
                                         <span className="truncate" style={{ color: 'var(--fp-text)' }}>
                                           {ut.title}
                                         </span>
+                                        <PriorityBadge priority={ut.priority} locale={locale} />
                                         {timeLabel && (
                                           <span
-                                            className="shrink-0 text-[11px] font-mono tabular-nums"
+                                            className="shrink-0 text-[10.5px] font-mono tabular-nums"
                                             style={{ color: 'var(--fp-text-3)' }}
                                           >
                                             {timeLabel}
                                           </span>
                                         )}
                                         {ut.estimatedMin && ut.estimatedMin > 0 && (
-                                          <span
-                                            className="shrink-0 rounded px-1 py-0.5 text-[10px] font-mono tabular-nums"
-                                            style={{ backgroundColor: 'var(--fp-card)', color: 'var(--fp-text-3)' }}
-                                          >
-                                            {formatMinutesCompact(ut.estimatedMin)}
-                                          </span>
+                                          <TaskDurationText minutes={ut.estimatedMin} className="shrink-0 text-[10.5px]" />
                                         )}
                                         {ut.recurrence && (
                                           <span
@@ -2498,13 +2978,56 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 </div>
 
 
+                </>
+                )}
               </div>
             )}
 
-        {/* Persistent Docked Quick-Capture Bar (replaces floating '+' FAB, zero card overlap) (#101) */}
-        {/* v0.2 Low-power fluid caustics water wave footer inside panel card */}
-        <LiquidWaveCanvas height={54} className="z-[1] rounded-b-[24px]" />
+        {/* Post-first-action gentle Autostart nudge */}
+        {activeTab !== 'settings' && firstActionDone && !settings.autostartEnabled && !autostartNudgeDismissed && (
+          <div
+            data-testid="autostart-nudge"
+            className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-1.5 text-[11px] shrink-0"
+          >
+            <span className="text-[var(--fp-text-2)]">
+              {isZh ? '开机自启后常驻屏幕边缘，随时随地记一笔' : 'Launch at login to keep your edge tab handy'}
+            </span>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  void onSaveSettings({ ...settings, autostartEnabled: true });
+                  markAutostartNudgeDismissed();
+                  setAutostartNudgeDismissed(true);
+                }}
+                className="rounded-md border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-0.5 font-medium text-[var(--fp-accent)] hover:opacity-90"
+              >
+                {isZh ? '开启开机自启' : 'Enable'}
+              </button>
+              {onToggleDockEdge && (
+                <button
+                  type="button"
+                  onClick={() => onToggleDockEdge(dockEdge === 'left' ? 'right' : 'left')}
+                  className="rounded-md border border-[var(--fp-border)] bg-[var(--fp-card)] px-2 py-0.5 text-[var(--fp-text-2)] hover:bg-[var(--fp-card-hover)]"
+                >
+                  {dockEdge === 'left' ? (isZh ? '停靠右侧' : 'Dock right') : (isZh ? '停靠左侧' : 'Dock left')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  markAutostartNudgeDismissed();
+                  setAutostartNudgeDismissed(true);
+                }}
+                className="px-1.5 py-0.5 text-[var(--fp-text-3)] hover:text-[var(--fp-text)]"
+              >
+                {isZh ? '暂不需要' : 'Later'}
+              </button>
+            </div>
+          </div>
+        )}
 
+        {/* Persistent Docked Quick-Capture Bar */}
         {activeTab !== 'settings' && (
           <div className="fp-capture-dock relative z-[3] shrink-0 -mx-3.5 -mb-3.5 mt-0.5 px-3.5 pt-2 pb-3">
             <TaskCaptureBar
@@ -2512,17 +3035,28 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               expandDirection="up"
               collapsibleControls
               inputRef={captureInputRef}
+              focusRequestNonce={focusRequestNonce}
               locale={locale}
               rolloverHour={settings.rolloverHour}
               logicalToday={logicalToday}
-              defaultScheduledDate={activeTab === 'calendar' ? calendarSelectedDate : undefined}
+              defaultScheduledDate={
+                activeTab === 'tasks' && taskSubView === 'inbox'
+                  ? ''
+                  : activeTab === 'calendar'
+                    ? calendarSelectedDate
+                    : undefined
+              }
               existingTasks={[...todayTasks, ...upcomingTasks]}
               dailyCapacityMin={settings.dailyCapacityMin}
               submitLabel={isZh ? '记下' : 'Save'}
               placeholder={
-                isZh
-                  ? '记下一件事…（P0 / 18:00 / 30m）'
-                  : 'Jot a task… (P0 / 18:00 / 30m)'
+                activeTab === 'tasks' && taskSubView === 'inbox'
+                  ? isZh
+                    ? '收入收集箱…（不计过期，可用 #标签）'
+                    : 'Capture to Inbox… (use #tag)'
+                  : isZh
+                    ? '记下一件事…（P0 / 18:00 / #标签）'
+                    : 'Jot a task… (P0 / 18:00 / #tag)'
               }
               draftKey="main-panel-dock"
               prefillRequest={inlinePrefill}
@@ -2628,8 +3162,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 void handleSaveTaskEdit(modalEditingTask);
               }
             }}
-            className="w-full max-w-[380px] max-h-full flex flex-col rounded-2xl glass-surface fp-bezel-surface shadow-2xl overflow-hidden fp-surface-enter focus:outline-none"
-            style={{ borderColor: 'var(--fp-border-strong)' }}
+            className="w-full max-w-[380px] max-h-full flex flex-col rounded-[16px] fp-bezel-surface shadow-2xl overflow-hidden fp-surface-enter focus:outline-none"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}
           >
             <div
               className="flex items-center justify-between px-3.5 py-2.5 shrink-0"
@@ -2641,8 +3175,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setModalEditingTask(null)}
-                className="p-1 rounded-lg hover:bg-[var(--fp-card-subtle)] transition-colors"
-                style={{ color: 'var(--fp-text-3)' }}
+                className="fp-btn-ghost p-1"
                 aria-label={isZh ? '关闭编辑器' : 'Close editor'}
               >
                 <X className="w-3.5 h-3.5" />
@@ -2792,19 +3325,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   savedEditDraftsRef.current.delete(modalEditingTask.id);
                   setModalEditingTask(null);
                 }}
-                className="rounded-lg px-2.5 py-1 text-[11.5px] bg-[var(--fp-card-subtle)]"
-                style={{ color: 'var(--fp-text-2)' }}
+                className="fp-btn-ghost px-2.5 py-1 text-[11.5px]"
               >
                 {t.cancel}
               </button>
               <button
                 type="button"
                 onClick={() => void handleSaveTaskEdit(modalEditingTask)}
-                className="rounded-lg px-3 py-1 text-[11.5px] font-medium"
-                style={{
-                  backgroundColor: 'var(--fp-accent)',
-                  color: 'var(--fp-on-accent)',
-                }}
+                className="fp-btn-primary px-3 py-1 text-[11.5px]"
               >
                 {t.save}
               </button>

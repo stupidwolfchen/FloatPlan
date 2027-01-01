@@ -288,9 +288,9 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
                     onClick={() => setTheme(t.id)}
                     className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-[background-color,border-color,color,opacity]"
                     style={{
-                      backgroundColor: active ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
-                      border: `1px solid ${active ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
-                      color: active ? 'var(--fp-accent)' : 'var(--fp-text-2)',
+                      backgroundColor: active ? 'var(--accent-wash)' : 'var(--fp-card-subtle)',
+                      border: `1px solid ${active ? 'transparent' : 'var(--fp-border)'}`,
+                      color: active ? 'var(--brand-text)' : 'var(--fp-text-2)',
                     }}
                   >
                     <span
@@ -321,11 +321,11 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
                   })
                 }
                 aria-pressed={showBrandColophon}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-[background-color,border-color,color,opacity]"
+                className="inline-flex items-center gap-1 rounded-[10px] px-2 py-1 text-[10.5px] font-medium transition-[background-color,color,opacity]"
                 style={{
-                  backgroundColor: showBrandColophon ? 'var(--fp-accent-soft)' : 'var(--fp-card-subtle)',
-                  border: `1px solid ${showBrandColophon ? 'var(--fp-accent-border)' : 'var(--fp-border)'}`,
-                  color: showBrandColophon ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                  backgroundColor: showBrandColophon ? 'var(--accent-wash)' : 'var(--fp-card-subtle)',
+                  border: '1px solid transparent',
+                  color: showBrandColophon ? 'var(--brand-text)' : 'var(--fp-text-3)',
                 }}
                 title={
                   isZh
@@ -341,10 +341,10 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
                 type="button"
                 onClick={() => setHideTaskTitles((v) => !v)}
                 aria-pressed={hideTaskTitles}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-medium transition-[background-color,border-color,color,opacity]"
+                className="inline-flex items-center gap-1 rounded-[10px] px-2 py-1 text-[10.5px] font-medium transition-[background-color,color,opacity]"
                 style={{
                   backgroundColor: hideTaskTitles ? 'var(--fp-emerald-soft)' : 'var(--fp-card-subtle)',
-                  border: `1px solid ${hideTaskTitles ? 'var(--fp-emerald-border)' : 'var(--fp-border)'}`,
+                  border: '1px solid transparent',
                   color: hideTaskTitles ? 'var(--fp-emerald)' : 'var(--fp-text-3)',
                 }}
                 title={
@@ -371,12 +371,12 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
               <img
                 src={previewUrl}
                 alt={isZh ? '微澜回声分享卡片预览' : 'Ripple Echo share card preview'}
-                className={`w-full ${layout === 'desktop' ? 'max-w-full' : 'max-w-[272px]'} rounded-xl shadow-md block select-none`}
+                className={`max-h-[290px] ${layout === 'desktop' ? 'w-full object-contain' : 'w-auto max-w-[230px] object-contain'} rounded-xl shadow-md block select-none`}
                 style={{ aspectRatio: activeLayoutSpec.aspectRatio }}
               />
             ) : (
               <div
-                className={`w-full ${layout === 'desktop' ? 'max-w-full' : 'max-w-[272px]'} rounded-xl flex items-center justify-center text-[11px]`}
+                className={`max-h-[290px] ${layout === 'desktop' ? 'w-full' : 'w-[220px]'} rounded-xl flex items-center justify-center text-[11px]`}
                 style={{ aspectRatio: activeLayoutSpec.aspectRatio, color: 'var(--fp-text-3)' }}
               >
                 {isZh ? '正在生成分享图…' : 'Rendering card…'}
@@ -384,27 +384,20 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
             )}
           </div>
 
-          {/* Image Action Row */}
-          <div className="grid grid-cols-1">
+          {/* Primary Actions Row (visible without scrolling at 560x820) */}
+          <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={() => void handleSaveImage()}
               disabled={savingImage}
-              className="min-w-0 inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11.5px] leading-none font-semibold whitespace-nowrap overflow-hidden transition-opacity hover:opacity-90 disabled:opacity-60"
-              style={{
-                backgroundColor:
-                  saveFeedback?.kind === 'error'
-                    ? 'var(--fp-rose)'
-                    : saveFeedback?.kind === 'success'
-                      ? 'var(--fp-emerald)'
-                      : 'var(--fp-accent)',
-                color:
-                  saveFeedback?.kind === 'error'
-                    ? '#ffffff'
-                    : saveFeedback?.kind === 'success'
-                      ? 'var(--fp-on-emerald)'
-                      : 'var(--fp-on-accent)',
-              }}
+              className="fp-btn-primary min-w-0 px-2.5 py-2 text-[11.5px] leading-none whitespace-nowrap overflow-hidden disabled:opacity-60"
+              style={
+                saveFeedback?.kind === 'error'
+                  ? { backgroundColor: 'var(--fp-rose)', color: '#ffffff' }
+                  : saveFeedback?.kind === 'success'
+                    ? { backgroundColor: 'var(--fp-emerald)', color: 'var(--fp-on-emerald)' }
+                    : undefined
+              }
             >
               {saveFeedback?.kind === 'error' ? (
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -415,6 +408,31 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
               )}
               <span className="truncate">
                 {saveFeedback?.text ?? (isZh ? '保存分享图' : 'Save PNG')}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopyCaption()}
+              className="fp-btn-secondary min-w-0 px-2.5 py-2 text-[11.5px] leading-none whitespace-nowrap overflow-hidden"
+              style={
+                copiedCaption
+                  ? {
+                      backgroundColor: 'var(--fp-emerald-soft)',
+                      borderColor: 'var(--fp-emerald-border)',
+                      color: 'var(--fp-emerald)',
+                    }
+                  : undefined
+              }
+            >
+              {copiedCaption ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
+              <span className="truncate">
+                {copiedCaption
+                  ? isZh
+                    ? '已复制配文'
+                    : 'Copied'
+                  : isZh
+                    ? '复制配文'
+                    : 'Copy Caption'}
               </span>
             </button>
           </div>
@@ -440,11 +458,11 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
                       key={tab.id}
                       type="button"
                       onClick={() => setCaptionStyle(tab.id)}
-                      className="rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors"
+                      className="rounded-[8px] px-1.5 py-0.5 text-[10px] font-medium transition-colors"
                       style={{
-                        backgroundColor: active ? 'var(--fp-card)' : 'transparent',
-                        color: active ? 'var(--fp-accent)' : 'var(--fp-text-3)',
-                        border: active ? '1px solid var(--fp-accent-border)' : '1px solid transparent',
+                        backgroundColor: active ? 'var(--accent-wash)' : 'transparent',
+                        color: active ? 'var(--brand-text)' : 'var(--fp-text-3)',
+                        border: '1px solid transparent',
                       }}
                     >
                       {isZh ? tab.labelZh : tab.labelEn}
@@ -455,7 +473,7 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
             </div>
 
             <div
-              className="rounded-lg p-2 text-[10.5px] leading-relaxed whitespace-pre-wrap select-text max-h-[116px] overflow-y-auto fp-scroll"
+              className="rounded-lg p-2 text-[10.5px] leading-relaxed whitespace-pre-wrap select-text max-h-[104px] overflow-y-auto fp-scroll"
               style={{
                 backgroundColor: 'var(--fp-card)',
                 border: '1px solid var(--fp-border)',
@@ -464,28 +482,6 @@ export const TrajectoryShareModal: React.FC<TrajectoryShareModalProps> = ({ data
             >
               {captionText}
             </div>
-
-            <button
-              type="button"
-              onClick={() => void handleCopyCaption()}
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: copiedCaption ? 'var(--fp-emerald-soft)' : 'var(--fp-accent-soft)',
-                border: `1px solid ${copiedCaption ? 'var(--fp-emerald-border)' : 'var(--fp-accent-border)'}`,
-                color: copiedCaption ? 'var(--fp-emerald)' : 'var(--fp-accent)',
-              }}
-            >
-              {copiedCaption ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-              <span>
-                {copiedCaption
-                  ? isZh
-                    ? '已复制配文，去发一条吧'
-                    : 'Caption Copied'
-                  : isZh
-                    ? '一键复制配文'
-                    : 'Copy Caption'}
-              </span>
-            </button>
           </div>
         </div>
       </div>

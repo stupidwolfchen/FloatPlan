@@ -510,7 +510,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
                           }
                         >
                           {sub.completed && (
-                            <Check className="w-2.5 h-2.5 text-white" strokeWidth={2.6} />
+                            <Check className="w-2.5 h-2.5 fp-check-icon text-white" />
                           )}
                         </span>
                         <span

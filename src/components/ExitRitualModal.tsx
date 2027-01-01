@@ -177,7 +177,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
           exiting ? 'fp-modal-exit' : 'fp-surface-enter'
         }`}
         style={{
-          backgroundColor: 'rgba(var(--fp-surface-rgb), 0.98)',
+          backgroundColor: 'var(--bg-surface)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -186,27 +186,21 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <span
-              className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
+              className="w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0"
               style={{
                 backgroundColor:
                   copy.icon === 'night'
                     ? 'var(--fp-violet-soft)'
                     : copy.icon === 'evening'
                       ? 'var(--fp-amber-soft)'
-                      : 'var(--fp-accent-soft)',
-                border: `1px solid ${
-                  copy.icon === 'night'
-                    ? 'var(--fp-violet-border)'
-                    : copy.icon === 'evening'
-                      ? 'var(--fp-amber-border)'
-                      : 'var(--fp-accent-border)'
-                }`,
+                      : 'var(--accent-wash)',
+                border: '1px solid transparent',
                 color:
                   copy.icon === 'night'
                     ? 'var(--fp-violet)'
                     : copy.icon === 'evening'
                       ? 'var(--fp-amber)'
-                      : 'var(--fp-accent)',
+                      : 'var(--brand-text)',
               }}
             >
               <HeaderIcon className="w-4 h-4" />
@@ -223,8 +217,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
           <button
             type="button"
             onClick={onStay}
-            className="p-1 rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)] shrink-0"
-            style={{ color: 'var(--fp-text-3)' }}
+            className="fp-btn-ghost p-1 shrink-0"
             aria-label={isZh ? '关闭' : 'Close'}
           >
             <X className="w-3.5 h-3.5" />
@@ -354,11 +347,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
             type="button"
             disabled={quitting}
             onClick={() => void handleQuit()}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
-            style={{
-              backgroundColor: 'var(--fp-accent)',
-              color: 'var(--fp-on-accent)',
-            }}
+            className="fp-btn-primary w-full px-3 py-2 text-xs disabled:opacity-60"
           >
             <Power className="w-3.5 h-3.5" />
             <span>{quitting ? (isZh ? '正在妥善保存...' : 'Saving...') : copy.quitLabel}</span>
@@ -368,12 +357,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
             <button
               type="button"
               onClick={onSwitchToCapsule}
-              className="inline-flex items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition-colors hover:bg-[var(--fp-card-hover)]"
-              style={{
-                backgroundColor: 'var(--fp-card-subtle)',
-                border: '1px solid var(--fp-border)',
-                color: 'var(--fp-text-2)',
-              }}
+              className="fp-btn-secondary px-2.5 py-1.5 text-[11px]"
             >
               <Minimize2 className="w-3 h-3" />
               <span>{isZh ? '先收成胶囊' : 'Keep Capsule'}</span>
@@ -381,12 +365,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
             <button
               type="button"
               onClick={onStay}
-              className="inline-flex items-center justify-center rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition-colors hover:bg-[var(--fp-card-hover)]"
-              style={{
-                backgroundColor: 'var(--fp-card-subtle)',
-                border: '1px solid var(--fp-border)',
-                color: 'var(--fp-text-2)',
-              }}
+              className="fp-btn-ghost px-2.5 py-1.5 text-[11px] font-medium"
             >
               {isZh ? '再陪我一会儿' : 'Stay a While'}
             </button>

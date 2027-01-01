@@ -203,7 +203,7 @@ export const ReminderPopupWindow: React.FC = () => {
           isTask
             ? {
                 borderColor: 'var(--fp-rose-border)',
-                boxShadow: '0 0 16px rgba(244, 63, 94, 0.24), var(--glass-shadow)',
+                boxShadow: '0 4px 16px -4px rgba(184, 66, 59, 0.16), var(--glass-shadow)',
               }
             : undefined
         }

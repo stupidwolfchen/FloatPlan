@@ -7,9 +7,11 @@ import type {
   FocusState,
   InlineTaskAlert,
   PeriodicReminder,
+  DrawerDockEdge,
   ReminderPopupActionEvent,
   Settings,
   Task,
+  WindowMode,
 } from './types';
 import { api, isTauriEnv, subscribeTasksMutated } from './lib/api';
 import { prefersReducedMotion } from './lib/useAnimatedPresence';
@@ -38,6 +40,7 @@ import {
   markOnboardingSeeded,
   ONBOARDING_SOURCE_APP,
 } from './lib/onboarding';
+import { EarTab } from './components/EarTab';
 import { FocusCapsule } from './components/FocusCapsule';
 import { hudStore } from './stores/hudStore';
 import { MainPanel } from './components/MainPanel';
@@ -182,8 +185,9 @@ const MainAppView: React.FC = () => {
     taskReminders: 0,
   });
   const [dndExitSummary, setDndExitSummary] = useState<string | null>(null);
-  const [modeTransition, setModeTransition] = useState<'to-capsule' | 'to-panel' | null>(null);
-  const [modeEnterAnim, setModeEnterAnim] = useState<'capsule' | 'panel' | null>(null);
+  const [focusRequestNonce, setFocusRequestNonce] = useState(0);
+  const [modeTransition, setModeTransition] = useState<'to-capsule' | 'to-panel' | 'to-ear' | null>(null);
+  const [modeEnterAnim, setModeEnterAnim] = useState<'capsule' | 'panel' | 'ear' | null>(null);
   const onboardingCheckedRef = useRef(false);
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null);
   const undoStackRef = useRef<UndoToast[]>([]);
@@ -415,7 +419,7 @@ const MainAppView: React.FC = () => {
 
   const windowModeSwitchInFlightRef = useRef<Promise<void> | null>(null);
   const handleSwitchWindowMode = useCallback(
-    (targetMode: 'panel' | 'capsule') => {
+    (targetMode: WindowMode) => {
       if (windowModeSwitchInFlightRef.current) return;
       const task = (async () => {
         try {
@@ -423,10 +427,10 @@ const MainAppView: React.FC = () => {
           if (targetMode === 'panel') {
             hudStore.triggerSurge(0.75);
           }
-          if (!reduced) {
+          if (!reduced && targetMode !== 'ear') {
             setModeTransition(targetMode === 'capsule' ? 'to-capsule' : 'to-panel');
             await new Promise<void>((resolve) =>
-              window.setTimeout(resolve, targetMode === 'capsule' ? 165 : 95),
+              window.setTimeout(resolve, targetMode === 'capsule' ? 140 : 90),
             );
           }
           await api.setWindowMode(targetMode);
@@ -445,10 +449,12 @@ const MainAppView: React.FC = () => {
           setModeTransition(null);
           if (!reduced) {
             setModeEnterAnim(targetMode);
-            hudStore.triggerSurge(targetMode === 'capsule' ? 0.48 : 0.72);
+            if (targetMode !== 'ear') {
+              hudStore.triggerSurge(targetMode === 'capsule' ? 0.48 : 0.72);
+            }
             window.setTimeout(() => {
               setModeEnterAnim((cur) => (cur === targetMode ? null : cur));
-            }, 470);
+            }, 320);
           }
           try {
             window.dispatchEvent(
@@ -483,13 +489,13 @@ const MainAppView: React.FC = () => {
 
   useEffect(() => {
     const onDemoSwitch = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ mode?: 'panel' | 'capsule' }>).detail;
-      const target =
-        detail?.mode === 'capsule' || detail?.mode === 'panel'
+      const detail = (ev as CustomEvent<{ mode?: WindowMode }>).detail;
+      const target: WindowMode =
+        detail?.mode === 'capsule' || detail?.mode === 'panel' || detail?.mode === 'ear'
           ? detail.mode
-          : snapshot?.settings.windowMode === 'capsule'
-            ? 'panel'
-            : 'capsule';
+          : snapshot?.settings.windowMode === 'panel'
+            ? 'ear'
+            : 'panel';
       handleSwitchWindowMode(target);
     };
     window.addEventListener('floatplan-demo-switch-mode', onDemoSwitch as EventListener);
@@ -515,6 +521,30 @@ const MainAppView: React.FC = () => {
       }
     };
   }, [refresh]);
+
+  // Web Demo keyboard parity: Alt+N opens drawer & focuses capture; Esc collapses unpinned drawer to ear tab
+  useEffect(() => {
+    if (isTauriEnv()) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.key === 'Process' || e.keyCode === 229) return;
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        handleSwitchWindowMode('panel');
+        setFocusRequestNonce((n) => n + 1);
+        return;
+      }
+      if (e.key === 'Escape' && snapshot?.settings.windowMode === 'panel' && !snapshot.settings.drawerPinned) {
+        const target = e.target as HTMLElement | null;
+        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+          return;
+        }
+        if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+        handleSwitchWindowMode('ear');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleSwitchWindowMode, snapshot?.settings.windowMode, snapshot?.settings.drawerPinned]);
 
   // Cross-window sync (Tauri events + browser dev fallback)
   useEffect(() => {
@@ -545,6 +575,10 @@ const MainAppView: React.FC = () => {
         }).then((u) => unlisteners.push(u));
         listen('settings-updated', () => void refresh()).then((u) => unlisteners.push(u));
         listen('window-mode-changed', () => void refresh()).then((u) => unlisteners.push(u));
+        listen('focus-capture-input', () => {
+          handleSwitchWindowMode('panel');
+          setFocusRequestNonce((n) => n + 1);
+        }).then((u) => unlisteners.push(u));
         listen('focus-attention-pulse', () => {
           void refresh();
           const curSettings = latestSettingsRef.current;
@@ -766,119 +800,73 @@ const MainAppView: React.FC = () => {
     if (prevSnapshot) {
       for (const t of prevSnapshot.rolloverTasks) knownTasksMap.set(t.id, t);
       for (const t of prevSnapshot.todayTasks) knownTasksMap.set(t.id, t);
+      for (const t of prevSnapshot.inboxTasks ?? []) knownTasksMap.set(t.id, t);
     }
-    const knownTasks = Array.from(knownTasksMap.values());
     const target = knownTasksMap.get(taskId);
     const willBecomeRunning = target
       ? !target.isFocused || target.focusStartedAt === null
       : true;
-    const existingFocused = knownTasks.filter(
-      (t) => t.status === 'pending' && t.isFocused,
-    );
-    const evictTarget =
-      (!target || !target.isFocused) && existingFocused.length >= 4
-        ? ([...existingFocused]
-            .sort((a, b) => {
-              const aRun = a.focusStartedAt ? 1 : 0;
-              const bRun = b.focusStartedAt ? 1 : 0;
-              if (aRun !== bRun) return aRun - bRun;
-              return Date.parse(a.updatedAt) - Date.parse(b.updatedAt);
-            })[0] ?? null)
-        : null;
-
-    const runningOthers =
-      willBecomeRunning && prevSnapshot
-        ? knownTasks.filter(
-            (t) =>
-              t.id !== taskId &&
-              t.id !== evictTarget?.id &&
-              t.status === 'pending' &&
-              t.isFocused &&
-              t.focusStartedAt !== null,
-          )
-        : [];
 
     if (target && prevSnapshot) {
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
-
-      setSnapshot((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          todayTasks: prev.todayTasks.map((t) => {
-            if (evictTarget && t.id === evictTarget.id) {
-              const extraSec = t.focusStartedAt
-                ? Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000))
-                : 0;
-              return {
-                ...t,
-                isFocused: false,
-                focusStartedAt: null,
-                actualSec: t.actualSec + extraSec,
-                updatedAt: nowIso,
-              };
-            }
-            if (willBecomeRunning && t.id !== taskId && t.isFocused && t.focusStartedAt) {
-              const extraSec = Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000));
-              return {
-                ...t,
-                focusStartedAt: null,
-                actualSec: t.actualSec + extraSec,
-                updatedAt: nowIso,
-              };
-            }
-            if (t.id !== taskId) return t;
-            if (!t.isFocused) {
-              return {
-                ...t,
-                isFocused: true,
-                focusState: 'focusing',
-                focusStartedAt: nowIso,
-                updatedAt: nowIso,
-              };
-            }
-            if (t.focusStartedAt) {
-              const extraSec = Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000));
-              return {
-                ...t,
-                focusStartedAt: null,
-                actualSec: t.actualSec + extraSec,
-                updatedAt: nowIso,
-              };
-            }
+      const applyExclusive = (list: Task[]) =>
+        list.map((t) => {
+          if (t.id !== taskId) {
+            if (!willBecomeRunning || !t.isFocused) return t;
+            const extraSec = t.focusStartedAt
+              ? Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000))
+              : 0;
             return {
               ...t,
-              focusState: 'focusing',
+              isFocused: false,
+              focusStartedAt: null,
+              actualSec: t.actualSec + extraSec,
+              updatedAt: nowIso,
+            };
+          }
+          if (!t.isFocused) {
+            return {
+              ...t,
+              isFocused: true,
+              focusState: 'focusing' as FocusState,
               focusStartedAt: nowIso,
               updatedAt: nowIso,
             };
-          }),
-        };
-      });
+          }
+          if (t.focusStartedAt) {
+            const extraSec = Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000));
+            return {
+              ...t,
+              focusStartedAt: null,
+              actualSec: t.actualSec + extraSec,
+              updatedAt: nowIso,
+            };
+          }
+          return {
+            ...t,
+            focusState: 'focusing' as FocusState,
+            focusStartedAt: nowIso,
+            updatedAt: nowIso,
+          };
+        });
+
+      setSnapshot((prev) =>
+        prev
+          ? {
+              ...prev,
+              todayTasks: applyExclusive(prev.todayTasks),
+              inboxTasks: applyExclusive(prev.inboxTasks ?? []),
+            }
+          : prev,
+      );
     }
 
     try {
-      if (evictTarget) {
-        await api.stopFocus(evictTarget.id);
-      }
-      for (const other of runningOthers) {
-        await api.toggleFocus(other.id);
-      }
       await api.toggleFocus(taskId);
       await refresh();
-      if (evictTarget) {
-        const evicted = evictTarget;
-        const label =
-          locale === 'en'
-            ? `Focus queue full (4/4) · Moved "${evicted.title}" back to queue`
-            : `专注槽位已满 (4/4) · 已将「${evicted.title}」移回待办`;
-        showUndo('action', evicted.title, label, async () => {
-          await api.stopFocus(taskId);
-          await api.toggleFocus(evicted.id);
-          await api.toggleFocus(evicted.id);
-          await refresh();
-        });
+      if (willBecomeRunning && prevSnapshot?.settings.windowMode !== 'capsule') {
+        handleSwitchWindowMode('capsule');
       }
     } catch (err) {
       if (prevSnapshot) setSnapshot(prevSnapshot);
@@ -887,6 +875,76 @@ const MainAppView: React.FC = () => {
       showError(errMsg);
     }
   };
+
+  const handleTogglePin = useCallback(async () => {
+    const cur = latestSettingsRef.current;
+    if (!cur) return;
+    const nextPinned = !cur.drawerPinned;
+    try {
+      await api.setDrawerPinned(nextPinned);
+    } catch {
+      // ignore outside Tauri
+    }
+    const saved = await api.saveSettings({ ...cur, drawerPinned: nextPinned });
+    setSnapshot((prev) => (prev ? { ...prev, settings: saved } : prev));
+    latestSettingsRef.current = saved;
+    await refresh();
+  }, [refresh]);
+
+  const handleToggleDockEdge = useCallback(
+    async (edge: DrawerDockEdge) => {
+      const cur = latestSettingsRef.current;
+      if (!cur) return;
+      try {
+        await api.setDrawerDockEdge(edge);
+      } catch {
+        // ignore outside Tauri
+      }
+      const saved = await api.saveSettings({ ...cur, drawerDockEdge: edge });
+      setSnapshot((prev) => (prev ? { ...prev, settings: saved } : prev));
+      latestSettingsRef.current = saved;
+      await refresh();
+    },
+    [refresh],
+  );
+
+  const handleEarYRatioChange = useCallback(
+    (ratio: number) => {
+      const clamped = Math.max(0.12, Math.min(0.88, ratio));
+      setSnapshot((prev) =>
+        prev
+          ? { ...prev, settings: { ...prev.settings, drawerYRatio: clamped } }
+          : prev,
+      );
+      void api.setEarYRatio(clamped).catch(() => {});
+    },
+    [],
+  );
+
+  const handleMoveTaskToToday = useCallback(
+    async (taskId: string) => {
+      if (!snapshot) return;
+      await api.updateTask({ id: taskId, scheduledDate: snapshot.logicalToday });
+      await refresh();
+    },
+    [refresh, snapshot],
+  );
+
+  const handleMoveTaskToInbox = useCallback(
+    async (taskId: string) => {
+      await api.updateTask({ id: taskId, scheduledDate: '' });
+      await refresh();
+    },
+    [refresh],
+  );
+
+  const handleRescheduleTask = useCallback(
+    async (taskId: string, date: string) => {
+      await api.updateTask({ id: taskId, scheduledDate: date });
+      await refresh();
+    },
+    [refresh],
+  );
 
   // Add a queued task into Focus zone in standby/paused state WITHOUT interrupting current running timer
   const handleAddToFocusQueue = async (taskId: string) => {
@@ -1701,8 +1759,23 @@ const MainAppView: React.FC = () => {
   return (
     <div className="relative h-full w-full bg-transparent">
       <div className={modeTransitionClass}>
-      {snapshot.settings.windowMode === 'capsule' ? (
-        <FocusCapsule
+      {snapshot.settings.windowMode === 'ear' ? (
+        <EarTab
+          dockEdge={snapshot.settings.drawerDockEdge ?? 'right'}
+          yRatio={snapshot.settings.drawerYRatio ?? 0.5}
+          todayRemainingCount={
+            snapshot.todayTasks.filter((t) => !t.deletedAt && t.status === 'pending').length
+          }
+          hoverOpen={Boolean(snapshot.settings.drawerHoverOpen)}
+          locale={locale}
+          embedded={!isTauriEnv()}
+          onOpenDrawer={() => handleSwitchWindowMode('panel')}
+          onChangeYRatio={handleEarYRatioChange}
+          onToggleDockEdge={(edge) => void handleToggleDockEdge(edge)}
+        />
+      ) : snapshot.settings.windowMode === 'capsule' ? (
+        <div className={isTauriEnv() ? 'h-full w-full' : 'flex h-full w-full items-center justify-center'}>
+          <FocusCapsule
           presentationDnd={presentationDnd}
           dndExitSummary={dndExitSummary}
           onDismissDndSummary={() => setDndExitSummary(null)}
@@ -1746,7 +1819,27 @@ const MainAppView: React.FC = () => {
           rolloverHour={rolloverHour}
           logicalToday={snapshot.logicalToday}
           onQuickCreateAndFocus={handleQuickCreateAndFocus}
+          onTaskCompletedInCapsule={() =>
+            handleSwitchWindowMode(snapshot.settings.drawerPinned ? 'panel' : 'ear')
+          }
+          embedded={!isTauriEnv()}
         />
+          {!isTauriEnv() && (
+            <EarTab
+              dockEdge={snapshot.settings.drawerDockEdge ?? 'right'}
+              yRatio={snapshot.settings.drawerYRatio ?? 0.5}
+              todayRemainingCount={
+                snapshot.todayTasks.filter((t) => !t.deletedAt && t.status === 'pending').length
+              }
+              hoverOpen={Boolean(snapshot.settings.drawerHoverOpen)}
+              locale={locale}
+              embedded
+              onOpenDrawer={() => handleSwitchWindowMode('panel')}
+              onChangeYRatio={handleEarYRatioChange}
+              onToggleDockEdge={(edge) => void handleToggleDockEdge(edge)}
+            />
+          )}
+        </div>
       ) : (
         <MainPanel
           snapshot={snapshot}
@@ -1770,7 +1863,14 @@ const MainAppView: React.FC = () => {
           onSnoozePeriodic={handleSnoozePeriodic}
           onRefresh={refresh}
           onSaveSettings={handleSaveSettings}
+          focusRequestNonce={focusRequestNonce}
           onCollapseCapsule={() => handleSwitchWindowMode('capsule')}
+          onCollapseToEar={() => handleSwitchWindowMode('ear')}
+          onTogglePin={() => void handleTogglePin()}
+          onToggleDockEdge={(edge) => void handleToggleDockEdge(edge)}
+          onMoveTaskToToday={handleMoveTaskToToday}
+          onMoveTaskToInbox={handleMoveTaskToInbox}
+          onRescheduleTask={handleRescheduleTask}
           onToggleCompleteWithUndo={handleToggleCompleteWithUndo}
           presentationDnd={presentationDnd}
           onTogglePresentationDnd={() => void handleTogglePresentationDnd()}
@@ -1804,7 +1904,7 @@ const MainAppView: React.FC = () => {
           onMouseLeave={() => setErrorPaused(false)}
           onFocus={() => setErrorPaused(true)}
           onBlur={() => setErrorPaused(false)}
-          className="absolute bottom-[76px] left-3 right-3 z-40 rounded-2xl glass-surface px-3 py-2 flex items-start justify-between gap-2 text-xs shadow-xl fp-spring-enter"
+          className="absolute top-[54px] left-3 right-3 z-40 rounded-2xl glass-surface px-3 py-2 flex items-start justify-between gap-2 text-xs shadow-xl fp-spring-enter"
           style={{
             borderColor: 'var(--fp-rose-border)',
             color: 'var(--fp-rose)',
@@ -1872,7 +1972,7 @@ const MainAppView: React.FC = () => {
           onMouseLeave={() => setUndoPaused(false)}
           onFocus={() => setUndoPaused(true)}
           onBlur={() => setUndoPaused(false)}
-          className="absolute bottom-[76px] left-3 right-3 z-40 overflow-hidden rounded-2xl glass-surface px-3 py-2 flex items-center justify-between gap-2 text-xs shadow-xl fp-celebrate-pill"
+          className="absolute top-[54px] left-3 right-3 z-40 overflow-hidden rounded-2xl glass-surface px-3 py-2 flex items-center justify-between gap-2 text-xs shadow-xl fp-celebrate-pill"
           style={{
             borderColor:
               undoToast.kind === 'complete' ? 'var(--fp-emerald-border)' : 'var(--fp-border-strong)',

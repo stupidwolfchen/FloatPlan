@@ -1,15 +1,22 @@
 use crate::db::{Database, Settings};
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
-pub const PANEL_WIDTH: f64 = 520.0;
-pub const PANEL_HEIGHT: f64 = 760.0;
-pub const MIN_PANEL_WIDTH: f64 = 440.0;
-pub const MIN_PANEL_HEIGHT: f64 = 540.0;
-pub const MAX_PANEL_WIDTH: f64 = 720.0;
+pub const EAR_WIDTH: f64 = 28.0;
+pub const EAR_HEIGHT: f64 = 84.0;
+pub const PANEL_WIDTH: f64 = 420.0;
+pub const PANEL_HEIGHT: f64 = 720.0;
+pub const MIN_PANEL_WIDTH: f64 = 380.0;
+pub const MIN_PANEL_HEIGHT: f64 = 500.0;
+pub const MAX_PANEL_WIDTH: f64 = 640.0;
 pub const MAX_PANEL_HEIGHT: f64 = 1080.0;
+pub const DRAWER_HEIGHT_RATIO: f64 = 0.82;
+pub const DRAWER_MAX_HEIGHT: f64 = 780.0;
+pub const DRAWER_EDGE_MARGIN_X: f64 = 6.0;
+pub const DRAWER_EDGE_MARGIN_Y: f64 = 12.0;
+pub const DRAWER_OPEN_BLUR_GRACE_MS: u64 = 350;
 pub const CAPSULE_WIDTH: f64 = 332.0;
 pub const CAPSULE_HEIGHT: f64 = 40.0;
 pub const MIN_CAPSULE_WIDTH: f64 = 210.0;
@@ -57,7 +64,95 @@ static MAIN_WINDOW_FRAME_EPOCH: AtomicU64 = AtomicU64::new(0);
 static PROGRAMMATIC_MOVE_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
 static LAST_USER_MOVE_MS: AtomicU64 = AtomicU64::new(0);
 static MOVE_DEBOUNCE_EPOCH: AtomicU64 = AtomicU64::new(0);
+static LAST_DRAWER_OPEN_MS: AtomicU64 = AtomicU64::new(0);
+static NATIVE_DIALOG_OPEN_COUNT: AtomicUsize = AtomicUsize::new(0);
 static CAPSULE_DRAWER_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+pub fn set_native_dialog_open(open: bool) {
+    if open {
+        NATIVE_DIALOG_OPEN_COUNT.fetch_add(1, Ordering::SeqCst);
+    } else {
+        let mut cur = NATIVE_DIALOG_OPEN_COUNT.load(Ordering::SeqCst);
+        while cur > 0 {
+            match NATIVE_DIALOG_OPEN_COUNT.compare_exchange_weak(
+                cur,
+                cur - 1,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => break,
+                Err(actual) => cur = actual,
+            }
+        }
+    }
+}
+
+pub struct NativeDialogGuard;
+
+impl NativeDialogGuard {
+    pub fn enter() -> Self {
+        set_native_dialog_open(true);
+        Self
+    }
+}
+
+impl Drop for NativeDialogGuard {
+    fn drop(&mut self) {
+        set_native_dialog_open(false);
+    }
+}
+
+pub fn mark_drawer_opened() {
+    LAST_DRAWER_OPEN_MS.store(now_epoch_ms(), Ordering::SeqCst);
+}
+
+pub fn should_ignore_drawer_blur() -> bool {
+    if NATIVE_DIALOG_OPEN_COUNT.load(Ordering::SeqCst) > 0 {
+        return true;
+    }
+    let opened_at = LAST_DRAWER_OPEN_MS.load(Ordering::Relaxed);
+    opened_at > 0 && now_epoch_ms().saturating_sub(opened_at) < DRAWER_OPEN_BLUR_GRACE_MS
+}
+
+pub fn compute_drawer_rect(
+    bounds: (f64, f64, f64, f64),
+    dock_edge: &str,
+    y_ratio: f64,
+    mode: &str,
+    custom_width: Option<u32>,
+) -> (f64, f64, f64, f64) {
+    let (bx, by, bw, bh) = bounds;
+    let clamped_ratio = y_ratio.clamp(0.12, 0.88);
+    let safe_w = bw.max(MIN_PANEL_WIDTH);
+    let safe_h = bh.max(EAR_HEIGHT);
+    let is_left = dock_edge == "left";
+
+    if mode == "ear" {
+        let x = if is_left { bx } else { bx + safe_w - EAR_WIDTH };
+        let center_y = by + safe_h * clamped_ratio;
+        let max_y = (by + safe_h - EAR_HEIGHT).max(by);
+        let y = (center_y - EAR_HEIGHT * 0.5).clamp(by, max_y);
+        return (x, y, EAR_WIDTH, EAR_HEIGHT);
+    }
+
+    let w = (custom_width.unwrap_or(PANEL_WIDTH as u32) as f64)
+        .clamp(MIN_PANEL_WIDTH, MAX_PANEL_WIDTH)
+        .min(safe_w);
+    let max_allowed_h = (safe_h - DRAWER_EDGE_MARGIN_Y * 2.0).max(EAR_HEIGHT);
+    let h = (safe_h * DRAWER_HEIGHT_RATIO)
+        .clamp(MIN_PANEL_HEIGHT, DRAWER_MAX_HEIGHT)
+        .min(max_allowed_h);
+    let x = if is_left {
+        bx + DRAWER_EDGE_MARGIN_X
+    } else {
+        (bx + safe_w - w - DRAWER_EDGE_MARGIN_X).max(bx)
+    };
+    let center_y = by + safe_h * clamped_ratio;
+    let min_y = by + DRAWER_EDGE_MARGIN_Y.min((safe_h - h).max(0.0) * 0.5);
+    let max_y = (by + safe_h - h - DRAWER_EDGE_MARGIN_Y).max(min_y);
+    let y = (center_y - h * 0.5).clamp(min_y, max_y);
+    (x, y, w, h)
+}
 
 fn next_main_window_frame_epoch() -> u64 {
     MAIN_WINDOW_FRAME_EPOCH.fetch_add(1, Ordering::SeqCst) + 1
@@ -276,25 +371,25 @@ pub fn resolve_reminder_preview_position(
 pub enum PrimaryRecallAction {
     SwitchToPanel,
     BringPanelToFront,
-    CollapseToCapsule,
+    CollapseToEar,
 }
 
 /// Decide what the tray primary action or `Alt+M` shortcut should do:
-/// - If DND was active, the window is hidden, or we are in capsule mode -> open Panel.
-/// - If Panel is already open but buried behind other windows -> bring Panel to front.
-/// - If Panel is open and already frontmost -> collapse into floating Capsule.
+/// - If DND was active, the window is hidden, or we are in ear/capsule mode -> open Drawer Panel.
+/// - If Drawer Panel is already open but buried behind other windows -> bring Panel to front.
+/// - If Drawer Panel is open and already frontmost -> collapse into Edge Ear Tab.
 pub fn resolve_primary_recall_action(
     window_mode: &str,
     was_dnd: bool,
     is_visible: bool,
     is_frontmost: bool,
 ) -> PrimaryRecallAction {
-    if was_dnd || !is_visible || window_mode == "capsule" {
+    if was_dnd || !is_visible || window_mode == "capsule" || window_mode == "ear" {
         PrimaryRecallAction::SwitchToPanel
     } else if !is_frontmost {
         PrimaryRecallAction::BringPanelToFront
     } else {
-        PrimaryRecallAction::CollapseToCapsule
+        PrimaryRecallAction::CollapseToEar
     }
 }
 
@@ -804,7 +899,36 @@ pub fn save_current_window_geometry(
     });
 
     if let Ok(mut settings) = db.get_settings() {
-        if mode == "capsule" {
+        if mode == "ear" {
+            if let Some((lx, ly)) = pos_opt {
+                let (bx, by, bw, bh) = primary_logical_bounds(win);
+                let center_x = lx as f64 + EAR_WIDTH * 0.5;
+                let center_y = ly as f64 + EAR_HEIGHT * 0.5;
+                let next_edge = if center_x < bx + bw * 0.5 {
+                    "left"
+                } else {
+                    "right"
+                };
+                let next_ratio = if bh > 1.0 {
+                    ((center_y - by) / bh).clamp(0.12, 0.88)
+                } else {
+                    settings.drawer_y_ratio
+                };
+                settings.drawer_dock_edge = next_edge.to_string();
+                settings.drawer_y_ratio = next_ratio;
+                let (sx, sy, _, _) = compute_drawer_rect(
+                    (bx, by, bw, bh),
+                    &settings.drawer_dock_edge,
+                    settings.drawer_y_ratio,
+                    "ear",
+                    settings.panel_width,
+                );
+                if (sx - lx as f64).abs() > 1.0 || (sy - ly as f64).abs() > 1.0 {
+                    mark_programmatic_move(240);
+                    let _ = win.set_position(LogicalPosition::new(sx, sy));
+                }
+            }
+        } else if mode == "capsule" {
             if let Some((lx, ly)) = pos_opt {
                 let (base_w, base_h) = capsule_dimensions(&settings.capsule_size);
                 let bounds = primary_logical_bounds(win);
@@ -834,7 +958,7 @@ pub fn save_current_window_geometry(
             }
         }
         if let Ok(saved) = db.save_settings(settings) {
-            if mode == "capsule" {
+            if mode == "capsule" || mode == "ear" {
                 let _ = app.emit("settings-updated", &saved);
             }
         }
@@ -883,94 +1007,173 @@ pub fn apply_window_mode(
     }
     apply_passive_peek_window_mode(app, &win, false);
 
-    let target_mode = if mode == "capsule" {
-        "capsule".to_string()
-    } else {
-        "panel".to_string()
+    let target_mode = match mode {
+        "capsule" => "capsule".to_string(),
+        "ear" => "ear".to_string(),
+        _ => "panel".to_string(),
     };
     settings.window_mode = target_mode.clone();
     let settings = db.save_settings(settings)?;
 
-    let (w, h) = if target_mode == "capsule" {
-        let _ = win.set_resizable(false);
-        let _ = win.set_min_size(None::<LogicalSize<f64>>);
-        let _ = win.set_max_size(None::<LogicalSize<f64>>);
-        capsule_dimensions(&settings.capsule_size)
-    } else {
-        let _ = win.set_resizable(true);
-        let _ = win.set_min_size(Some(LogicalSize::new(MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT)));
-        let _ = win.set_max_size(Some(LogicalSize::new(MAX_PANEL_WIDTH, MAX_PANEL_HEIGHT)));
-        let pw = (settings.panel_width.unwrap_or(PANEL_WIDTH as u32) as f64)
-            .clamp(MIN_PANEL_WIDTH, MAX_PANEL_WIDTH);
-        let ph = (settings.panel_height.unwrap_or(PANEL_HEIGHT as u32) as f64)
-            .clamp(MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT);
-        (pw, ph)
+    let bounds = primary_logical_bounds(&win);
+    let (bx, by, bw, bh) = bounds;
+
+    let (w, h, cx, cy) = match target_mode.as_str() {
+        "ear" => {
+            let _ = win.set_resizable(false);
+            let _ = win.set_min_size(None::<LogicalSize<f64>>);
+            let _ = win.set_max_size(None::<LogicalSize<f64>>);
+            let (rx, ry, rw, rh) = compute_drawer_rect(
+                bounds,
+                &settings.drawer_dock_edge,
+                settings.drawer_y_ratio,
+                "ear",
+                settings.panel_width,
+            );
+            (rw, rh, rx, ry)
+        }
+        "capsule" => {
+            let _ = win.set_resizable(false);
+            let _ = win.set_min_size(None::<LogicalSize<f64>>);
+            let _ = win.set_max_size(None::<LogicalSize<f64>>);
+            let (cw, ch) = capsule_dimensions(&settings.capsule_size);
+            let default_x = bx + 48.0;
+            let default_y = by + bh - ch - 36.0;
+            let (raw_x, raw_y) = match (settings.capsule_x, settings.capsule_y) {
+                (Some(x), Some(y)) => (x as f64, y as f64),
+                _ => (default_x, default_y),
+            };
+            let (cx, cy) = match settings.capsule_dock_edge.as_str() {
+                "left" => (
+                    bx + 2.0,
+                    raw_y.clamp(by + 28.0, (by + bh - ch - 8.0).max(by + 28.0)),
+                ),
+                "right" => (
+                    (bx + bw - cw - 2.0).max(bx + 2.0),
+                    raw_y.clamp(by + 28.0, (by + bh - ch - 8.0).max(by + 28.0)),
+                ),
+                "top" => (
+                    raw_x.clamp(bx + 4.0, (bx + bw - cw - 4.0).max(bx + 4.0)),
+                    by + 28.0,
+                ),
+                _ => clamp_to_bounds(raw_x, raw_y, cw, ch, bounds),
+            };
+            (cw, ch, cx, cy)
+        }
+        _ => {
+            mark_drawer_opened();
+            let _ = win.set_resizable(true);
+            let _ = win.set_min_size(Some(LogicalSize::new(MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT)));
+            let _ = win.set_max_size(Some(LogicalSize::new(MAX_PANEL_WIDTH, MAX_PANEL_HEIGHT)));
+            let (rx, ry, rw, rh) = compute_drawer_rect(
+                bounds,
+                &settings.drawer_dock_edge,
+                settings.drawer_y_ratio,
+                "panel",
+                settings.panel_width,
+            );
+            (rw, rh, rx, ry)
+        }
     };
 
     let frame_epoch = next_main_window_frame_epoch();
     win.set_size(LogicalSize::new(w, h))
         .map_err(|e| format!("set_size: {e}"))?;
 
-    let bounds = primary_logical_bounds(&win);
-    let (bx, by, bw, bh) = bounds;
-    let (default_x, default_y) = if target_mode == "capsule" {
-        // Keep initial default safely outside EDGE_DOCK_THRESHOLD (24px) so it never auto-traps on left edge
-        (bx + 48.0, by + bh - h - 36.0)
-    } else {
-        (bx + bw - w - 24.0, by + 52.0)
-    };
-
-    let (raw_x, raw_y) = if target_mode == "capsule" {
-        match (settings.capsule_x, settings.capsule_y) {
-            (Some(x), Some(y)) => (x as f64, y as f64),
-            _ => (default_x, default_y),
-        }
-    } else {
-        match (settings.panel_x, settings.panel_y) {
-            (Some(x), Some(y)) => (x as f64, y as f64),
-            _ => (default_x, default_y),
-        }
-    };
-
-    let (cx, cy) = if target_mode == "capsule" {
-        match settings.capsule_dock_edge.as_str() {
-            "left" => (
-                bx + 2.0,
-                raw_y.clamp(by + 28.0, (by + bh - h - 8.0).max(by + 28.0)),
-            ),
-            "right" => (
-                (bx + bw - w - 2.0).max(bx + 2.0),
-                raw_y.clamp(by + 28.0, (by + bh - h - 8.0).max(by + 28.0)),
-            ),
-            "top" => (
-                raw_x.clamp(bx + 4.0, (bx + bw - w - 4.0).max(bx + 4.0)),
-                by + 28.0,
-            ),
-            _ => clamp_to_bounds(raw_x, raw_y, w, h, bounds),
-        }
-    } else {
-        clamp_to_bounds(raw_x, raw_y, w, h, bounds)
-    };
     mark_programmatic_move(260);
     let _ = win.set_position(LogicalPosition::new(cx, cy));
     CAPSULE_DRAWER_ACTIVE.store(false, Ordering::SeqCst);
-    if target_mode == "capsule" {
-        let _ = win.set_always_on_top(true);
-        apply_macos_fullscreen_overlay_mode(&win, settings.capsule_show_over_fullscreen, true);
-        apply_windows_nonactivating_style(&win, true);
-        let _ = win.show();
-        refresh_macos_window_frame(&win, w, h, cx, cy, Some(frame_epoch), true);
-    } else {
-        let _ = win.set_always_on_top(false);
-        apply_macos_normal_panel_mode(&win);
-        apply_windows_nonactivating_style(&win, false);
-        let _ = win.show();
-        refresh_macos_window_frame(&win, w, h, cx, cy, Some(frame_epoch), false);
-        bring_main_panel_to_front(&win);
+    match target_mode.as_str() {
+        "ear" => {
+            let _ = win.set_always_on_top(true);
+            let _ = win.set_skip_taskbar(true);
+            apply_macos_fullscreen_overlay_mode(&win, true, true);
+            apply_windows_nonactivating_style(&win, true);
+            let _ = win.show();
+            refresh_macos_window_frame(&win, w, h, cx, cy, Some(frame_epoch), true);
+        }
+        "capsule" => {
+            let _ = win.set_always_on_top(true);
+            let _ = win.set_skip_taskbar(true);
+            apply_macos_fullscreen_overlay_mode(&win, settings.capsule_show_over_fullscreen, true);
+            apply_windows_nonactivating_style(&win, true);
+            let _ = win.show();
+            refresh_macos_window_frame(&win, w, h, cx, cy, Some(frame_epoch), true);
+        }
+        _ => {
+            let _ = win.set_always_on_top(true);
+            let _ = win.set_skip_taskbar(false);
+            // enabled=true, non_activating=false -> CanJoinAllSpaces + FullScreenAuxiliary + NSFloatingWindowLevel (< IME 101)
+            // without NonactivatingPanel so macOS CJK IME candidate popups float cleanly above the drawer.
+            apply_macos_fullscreen_overlay_mode(&win, true, false);
+            apply_windows_nonactivating_style(&win, false);
+            let _ = win.show();
+            refresh_macos_window_frame(&win, w, h, cx, cy, Some(frame_epoch), false);
+            bring_main_panel_to_front(&win);
+        }
     }
     let _ = app.emit("window-mode-changed", &target_mode);
 
     Ok(target_mode)
+}
+
+pub fn set_drawer_pinned_window(
+    app: &AppHandle,
+    db: &Database,
+    pinned: bool,
+) -> Result<Settings, String> {
+    let mut settings = db.get_settings()?;
+    settings.drawer_pinned = pinned;
+    let saved = db.save_settings(settings)?;
+    let _ = app.emit("settings-updated", &saved);
+    Ok(saved)
+}
+
+pub fn set_drawer_dock_edge_window(
+    app: &AppHandle,
+    db: &Database,
+    edge: &str,
+) -> Result<Settings, String> {
+    let mut settings = db.get_settings()?;
+    settings.drawer_dock_edge = if edge == "left" {
+        "left".to_string()
+    } else {
+        "right".to_string()
+    };
+    let saved = db.save_settings(settings)?;
+    if saved.window_mode == "ear" || saved.window_mode == "panel" {
+        let _ = apply_window_mode(app, db, &saved.window_mode);
+    }
+    let _ = app.emit("settings-updated", &saved);
+    Ok(saved)
+}
+
+pub fn set_ear_y_ratio_window(
+    app: &AppHandle,
+    db: &Database,
+    y_ratio: f64,
+) -> Result<Settings, String> {
+    let mut settings = db.get_settings()?;
+    settings.drawer_y_ratio = y_ratio.clamp(0.12, 0.88);
+    let saved = db.save_settings(settings)?;
+    if saved.window_mode == "ear" {
+        if let Some(win) = app.get_webview_window("main") {
+            let bounds = primary_logical_bounds(&win);
+            let (rx, ry, rw, rh) = compute_drawer_rect(
+                bounds,
+                &saved.drawer_dock_edge,
+                saved.drawer_y_ratio,
+                "ear",
+                saved.panel_width,
+            );
+            let epoch = next_main_window_frame_epoch();
+            mark_programmatic_move(160);
+            let _ = win.set_position(LogicalPosition::new(rx, ry));
+            refresh_macos_window_frame(&win, rw, rh, rx, ry, Some(epoch), true);
+        }
+    }
+    let _ = app.emit("settings-updated", &saved);
+    Ok(saved)
 }
 
 pub fn reset_panel_size_window(app: &AppHandle, db: &Database) -> Result<crate::db::Settings, String> {
@@ -1933,7 +2136,11 @@ mod tests {
         );
         assert_eq!(
             resolve_primary_recall_action("panel", false, true, true),
-            PrimaryRecallAction::CollapseToCapsule
+            PrimaryRecallAction::CollapseToEar
+        );
+        assert_eq!(
+            resolve_primary_recall_action("ear", false, true, true),
+            PrimaryRecallAction::SwitchToPanel
         );
         assert_eq!(
             resolve_primary_recall_action("capsule", false, true, true),
@@ -1951,6 +2158,27 @@ mod tests {
             resolve_primary_recall_action("panel", false, false, false),
             PrimaryRecallAction::SwitchToPanel
         );
+    }
+
+    #[test]
+    fn compute_drawer_rect_clamps_left_right_ear_and_drawer() {
+        let bounds = (0.0, 25.0, 1440.0, 875.0);
+        let (ex, ey, ew, eh) = super::compute_drawer_rect(bounds, "right", 0.5, "ear", None);
+        assert_eq!(ew, super::EAR_WIDTH);
+        assert_eq!(eh, super::EAR_HEIGHT);
+        assert_eq!(ex, 1440.0 - super::EAR_WIDTH);
+        assert!(ey >= 25.0 && ey + eh <= 900.0);
+
+        let (lx, _, lw, lh) = super::compute_drawer_rect(bounds, "left", 0.0, "panel", Some(420));
+        assert_eq!(lx, super::DRAWER_EDGE_MARGIN_X);
+        assert_eq!(lw, 420.0);
+        assert!((lh - 875.0 * 0.82).abs() < 0.01);
+
+        let (rx, ry, rw, rh) = super::compute_drawer_rect(bounds, "right", 1.5, "panel", Some(999));
+        assert_eq!(rw, super::MAX_PANEL_WIDTH);
+        assert_eq!(rx, 1440.0 - super::MAX_PANEL_WIDTH - super::DRAWER_EDGE_MARGIN_X);
+        assert!(ry >= 25.0 + super::DRAWER_EDGE_MARGIN_Y);
+        assert!(ry + rh <= 900.0 - super::DRAWER_EDGE_MARGIN_Y + 0.01);
     }
 
     #[test]

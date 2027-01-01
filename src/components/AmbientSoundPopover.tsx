@@ -101,9 +101,9 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
       data-no-drag="true"
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
-      className="fp-popover-transition absolute right-3 top-12 z-50 w-[256px] rounded-2xl fp-bezel-surface p-3 shadow-2xl select-none"
+      className="fp-popover-transition absolute right-3 top-12 z-50 w-[256px] rounded-[16px] fp-bezel-surface p-3 shadow-2xl select-none"
       style={{
-        backgroundColor: 'rgba(var(--fp-surface-rgb), 0.98)',
+        backgroundColor: 'var(--bg-surface)',
         color: 'var(--fp-text)',
       }}
     >
@@ -134,17 +134,17 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
               type="button"
               tabIndex={open ? 0 : -1}
               onClick={() => onSelectKind(opt.kind)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11.5px] font-medium border transition-colors"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] text-[11.5px] font-medium border transition-colors"
               style={
                 active
                   ? {
-                      borderColor: 'var(--fp-accent-border)',
-                      backgroundColor: 'var(--fp-accent-soft)',
-                      color: 'var(--fp-accent)',
+                      borderColor: 'transparent',
+                      backgroundColor: 'var(--accent-wash)',
+                      color: 'var(--brand-text)',
                     }
                   : {
                       borderColor: 'var(--fp-border)',
-                      backgroundColor: 'rgba(var(--fp-card-rgb), 0.96)',
+                      backgroundColor: 'var(--bg-surface-sunken)',
                       color: 'var(--fp-text-2)',
                     }
               }
@@ -157,7 +157,7 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
       </div>
 
       <div
-        className="flex items-center gap-2 px-1 py-1 rounded-xl mb-2.5"
+        className="flex items-center gap-2 px-1 py-1 rounded-[10px] mb-2.5"
         style={{ backgroundColor: 'var(--fp-card-subtle)' }}
         data-no-drag="true"
         onPointerDown={(e) => e.stopPropagation()}
@@ -193,11 +193,7 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
                 type="button"
                 tabIndex={open ? 0 : -1}
                 onClick={() => onApplyQuickMute('off')}
-                className="rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors"
-                style={{
-                  backgroundColor: 'var(--fp-accent-soft)',
-                  color: 'var(--fp-accent)',
-                }}
+                className="fp-btn-secondary px-1.5 py-0.5 text-[10px]"
               >
                 {isEn ? 'Resume' : '恢复提醒'}
               </button>
@@ -219,10 +215,10 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
                 type="button"
                 tabIndex={open ? 0 : -1}
                 onClick={() => onApplyQuickMute(item.preset)}
-                className="rounded-lg py-1 text-[10.5px] font-medium border transition-colors hover:bg-[var(--fp-card-subtle)]"
+                className="rounded-[10px] py-1 text-[10.5px] font-medium border transition-colors hover:bg-[var(--fp-card-subtle)]"
                 style={{
                   borderColor: 'var(--fp-border)',
-                  backgroundColor: 'rgba(var(--fp-card-rgb), 0.96)',
+                  backgroundColor: 'var(--bg-surface)',
                   color: 'var(--fp-text-2)',
                 }}
               >
@@ -242,17 +238,17 @@ export const AmbientSoundPopover: React.FC<AmbientSoundPopoverProps> = ({
               onTogglePresentationDnd();
               onClose();
             }}
-            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-medium border transition-colors"
+            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[10px] text-[11.5px] font-medium border transition-colors"
             style={
               presentationDnd
                 ? {
-                    borderColor: 'var(--fp-amber-border)',
+                    borderColor: 'transparent',
                     backgroundColor: 'var(--fp-amber-soft)',
                     color: 'var(--fp-amber)',
                   }
                 : {
                     borderColor: 'var(--fp-border)',
-                    backgroundColor: 'rgba(var(--fp-card-rgb), 0.96)',
+                    backgroundColor: 'var(--bg-surface)',
                     color: 'var(--fp-text)',
                   }
             }

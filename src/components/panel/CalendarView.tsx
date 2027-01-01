@@ -26,7 +26,8 @@ import {
 import { formatDueTime, formatMinutesCompact, sortTasks } from '../../lib/sorting';
 import { formatHoursCompact, getMondayOfWeek } from '../../lib/weeklyPlan';
 import { FocusStatusGlyph, formatFocusedDuration } from '../VisualFeedback';
-import { PRIORITY_BADGE } from './TaskCard';
+import { PriorityBadge } from './PriorityBadge';
+import { TaskDurationText } from './TaskMeta';
 
 interface CalendarViewProps {
   tasks: Task[];
@@ -294,11 +295,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     () =>
       sortTasks(
         tasks.filter(
-          (t) => !t.deletedAt && t.status === 'pending' && !t.startAt && !t.dueAt,
+          (t) =>
+            !t.deletedAt &&
+            t.status === 'pending' &&
+            !t.startAt &&
+            !t.dueAt &&
+            t.scheduledDate !== selectedDate,
         ),
         sortMode,
       ),
-    [tasks, sortMode],
+    [tasks, sortMode, selectedDate],
   );
 
   // Map date -> { start, due, completed, abandoned }
@@ -646,7 +652,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               }
             : undefined
         }
-        className={`group relative fp-bento-card rounded-xl px-2.5 py-2 text-xs transition-all ${
+        className={`group relative fp-bento-card rounded-[16px] px-2.5 py-2 text-xs transition-[background-color,border-color,opacity,transform] ${
           isInteractive
             ? 'cursor-grab active:cursor-grabbing'
             : isCompleted
@@ -676,7 +682,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               title={isZh ? '已完成（仅查看）' : 'Completed (read-only)'}
               aria-hidden="true"
             >
-              <Check className="w-2.5 h-2.5" style={{ color: 'var(--fp-emerald)' }} />
+              <Check className="w-2.5 h-2.5 fp-check-icon" style={{ color: 'var(--fp-emerald)' }} />
             </span>
           ) : (
             <button
@@ -697,11 +703,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
           <div className={`min-w-0 flex-1 space-y-1 ${isInteractive && colDateStr < logicalToday && !isPopoverOpen ? 'pr-12' : task.isFocused && isInteractive ? 'pr-7' : ''}`}>
             <div className="flex items-start gap-1.5 min-w-0">
-              <span
-                className={`shrink-0 mt-[1px] rounded border px-1 py-0.5 text-[9.5px] font-mono font-semibold leading-none ${PRIORITY_BADGE[task.priority]}`}
-              >
-                {task.priority}
-              </span>
               {onEditTask && isInteractive ? (
                 <span
                   role="button"
@@ -729,10 +730,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   {task.title}
                 </span>
               )}
+              <PriorityBadge priority={task.priority} locale={locale} className="mt-[2px]" />
             </div>
 
             <div
-              className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono"
+              className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono tabular-nums"
               style={{ color: 'var(--fp-text-3)' }}
             >
               {isInteractive && (
@@ -749,16 +751,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   {timeLabel}
                 </span>
               )}
-              {estText && isInteractive && (
-                <span
-                  className="rounded px-1 py-[1px] tabular-nums"
-                  style={{
-                    backgroundColor: 'var(--fp-card-subtle)',
-                    color: 'var(--fp-text-2)',
-                  }}
-                >
-                  {estText}
-                </span>
+              {estText && isInteractive && task.estimatedMin && (
+                <TaskDurationText
+                  minutes={task.estimatedMin}
+                  title={isZh ? `预估时长 ${estText}` : `Estimated ${estText}`}
+                />
               )}
               {durationText && (
                 <span
@@ -868,7 +865,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         backgroundColor: st.completed ? 'var(--fp-emerald-soft)' : 'transparent',
                       }}
                     >
-                      {st.completed && <Check className="w-2 h-2" style={{ color: 'var(--fp-emerald)' }} />}
+                      {st.completed && <Check className="w-2 h-2 fp-check-icon" style={{ color: 'var(--fp-emerald)' }} />}
                     </span>
                     <span
                       className={`break-words ${st.completed ? 'line-through opacity-65' : ''}`}
@@ -1404,8 +1401,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       )}
 
-      {/* Independently Scrollable Task List Area */}
-      <div className="flex-1 min-h-0 overflow-y-auto fp-scroll pr-0.5 space-y-2.5 pb-1">
+      {/* Independently Scrollable Task List Area with soft bottom paper fade */}
+      <div className="relative flex-1 min-h-0 flex flex-col">
+      <div className="flex-1 min-h-0 overflow-y-auto fp-scroll pr-0.5 space-y-2.5 pb-6">
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2 px-0.5 text-[11px]">
             <div className="flex items-center gap-1.5 min-w-0">
@@ -1593,6 +1591,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           )}
         </div>
       </div>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-6"
+        style={{
+          background:
+            'linear-gradient(to bottom, rgba(var(--fp-surface-rgb), 0), rgba(var(--fp-surface-rgb), 0.96))',
+        }}
+      />
+      </div>
 
       {/* Compact Collapsible Anytime · Flexible Tray (hidden when empty & idle; always drop-ready while dragging) */}
       {showFlexibleTray && (
@@ -1612,12 +1619,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             e.preventDefault();
             void handleDropToFlexibleTray(e);
           }}
-          className={`rounded-xl transition-all shrink-0 overflow-hidden ${
+          className={`rounded-[16px] mb-1.5 transition-[background-color,border-color] shrink-0 overflow-hidden ${
             dropToFlex ? 'border-2 border-dashed' : 'border'
           }`}
           style={{
-            backgroundColor: dropToFlex ? 'var(--fp-accent-soft)' : 'var(--fp-card)',
-            borderColor: dropToFlex ? 'var(--fp-accent)' : 'var(--fp-border)',
+            backgroundColor: 'var(--fp-card)',
+            backgroundImage: dropToFlex
+              ? 'linear-gradient(var(--accent-wash), var(--accent-wash))'
+              : undefined,
+            borderColor: dropToFlex ? 'var(--fp-border-focus)' : 'var(--fp-border)',
           }}
         >
           <button
@@ -1681,7 +1691,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       setDropToFlex(false);
                       clearDragNavTimer();
                     }}
-                    className={`flex items-center justify-between gap-2 rounded-lg border px-2 py-1 text-[11px] cursor-grab active:cursor-grabbing hover:border-[var(--fp-accent-border)] transition-all ${
+                    className={`flex items-center justify-between gap-2 rounded-[10px] border px-2 py-1 text-[11px] cursor-grab active:cursor-grabbing hover:border-[var(--fp-border-strong)] transition-[opacity,border-color,background-color] ${
                       dragTaskId === task.id ? 'opacity-45 ring-2 ring-[var(--fp-accent)]' : ''
                     }`}
                     style={{
@@ -1691,11 +1701,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     }}
                   >
                     <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                      <span
-                        className={`rounded px-1 py-[0.5px] text-[9.5px] font-mono font-semibold border shrink-0 ${PRIORITY_BADGE[task.priority]}`}
-                      >
-                        {task.priority}
-                      </span>
                       {onEditTask ? (
                         <span
                           role="button"
@@ -1717,6 +1722,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           {task.title}
                         </span>
                       )}
+                      <PriorityBadge priority={task.priority} locale={locale} />
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <span

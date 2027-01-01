@@ -37,12 +37,12 @@ import {
 } from '../petMotion';
 
 describe('CompanionPet appearance & mood logic', () => {
-  it('exposes three distinct character variants and defaults to both surfaces', () => {
+  it('exposes three distinct character variants and defaults to minimal static mode', () => {
     expect(PET_VARIANTS.map((v) => v.id)).toEqual(['dewdrop', 'cat', 'otter']);
-    expect(DEFAULT_APPEARANCE_PREFS.petMode).toBe('both');
+    expect(DEFAULT_APPEARANCE_PREFS.petMode).toBe('off');
     expect(DEFAULT_APPEARANCE_PREFS.petVariant).toBe('dewdrop');
     expect(DEFAULT_APPEARANCE_PREFS.petSize).toBe('md');
-    expect(DEFAULT_APPEARANCE_PREFS.petActivity).toBe('lively');
+    expect(DEFAULT_APPEARANCE_PREFS.petActivity).toBe('quiet');
     expect(DEFAULT_APPEARANCE_PREFS.petAutoRotate).toBe(false);
     expect(DEFAULT_APPEARANCE_PREFS.petRippleEnergy).toBe(0);
   });

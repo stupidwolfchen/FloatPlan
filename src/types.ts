@@ -6,7 +6,9 @@ export type TaskStatus = 'pending' | 'completed' | 'abandoned';
 
 export type SortMode = 'smart' | 'manual';
 
-export type WindowMode = 'panel' | 'capsule';
+export type WindowMode = 'ear' | 'panel' | 'capsule';
+
+export type DrawerDockEdge = 'left' | 'right';
 
 export type AppLanguage = 'auto' | 'zh-CN' | 'en';
 
@@ -41,6 +43,7 @@ export interface Task {
   startAt: string | null;
   dueAt: string | null;
   notes?: string | null;
+  tags?: string[];
   scheduledDate: string;
   recurrence?: RecurrenceRule | null;
   status: TaskStatus;
@@ -90,6 +93,10 @@ export interface Settings {
   periodicReminders: PeriodicReminder[];
   shortcutQuickCapture: string;
   shortcutToggleMode: string;
+  drawerDockEdge?: DrawerDockEdge;
+  drawerYRatio?: number;
+  drawerPinned?: boolean;
+  drawerHoverOpen?: boolean;
   remindersMuted: boolean;
   remindersMutedUntil: string | null;
   panelX: number | null;
@@ -138,6 +145,7 @@ export interface BackupStatus {
 export interface AppSnapshot {
   logicalToday: string;
   todayTasks: Task[];
+  inboxTasks?: Task[];
   rolloverTasks: Task[];
   upcomingTasks: Task[];
   todayFocusedSec: number;
@@ -152,6 +160,7 @@ export interface CreateTaskInput {
   startAt?: string | null;
   dueAt?: string | null;
   notes?: string | null;
+  tags?: string[];
   scheduledDate: string;
   recurrence?: RecurrenceRule | null;
   sourceApp?: string | null;
@@ -165,6 +174,7 @@ export interface UpdateTaskInput {
   startAt?: string | null;
   dueAt?: string | null;
   notes?: string | null;
+  tags?: string[];
   scheduledDate?: string;
   recurrence?: RecurrenceRule | null;
 }

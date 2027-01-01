@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CAPSULE_FRAG,
-  WAVE_FRAG,
   computeCanvasPixelSize,
   computeFlowTier,
   createShaderSurface,
@@ -284,112 +283,5 @@ export const LiquidCapsuleCanvas: React.FC<LiquidCapsuleCanvasProps> = ({
         style={{ opacity: webglReady ? Math.max(0.2, Math.min(1, surfaceOpacity)) : 0 }}
       />
     </>
-  );
-};
-
-interface LiquidWaveCanvasProps {
-  height?: number;
-  speed?: number;
-  reduceMotion?: boolean;
-  className?: string;
-}
-
-/**
- * Volumetric fluid caustics double water wave mounted along the bottom edge of
- * Quick Capture, Today Journal, and Weekly Workbench cards.
- * Renders at 0.75x backing scale and pauses automatically when hidden.
- */
-export const LiquidWaveCanvas: React.FC<LiquidWaveCanvasProps> = ({
-  height = 44,
-  speed = 1.0,
-  reduceMotion = false,
-  className = '',
-}) => {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const hud = useHudState();
-  const effectiveReduceMotion = reduceMotion || hud.reducedMotion;
-  const [webglReady, setWebglReady] = useState(false);
-
-  const speedRef = useRef(speed);
-  speedRef.current = speed;
-
-  useEffect(() => {
-    if (effectiveReduceMotion) {
-      setWebglReady(false);
-      return;
-    }
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const surface = createShaderSurface(canvas, WAVE_FRAG, [
-      'uTime',
-      'uRes',
-      'uSurge',
-      'uSpeed',
-    ]);
-    if (!surface) {
-      setWebglReady(false);
-      return;
-    }
-    setWebglReady(true);
-
-    const { gl, uniforms } = surface;
-    const unregister = shaderScheduler.register((elapsedSec, surge) => {
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const [w, h] = computeCanvasPixelSize(
-        rect.width,
-        rect.height,
-        window.devicePixelRatio || 1,
-        0.75,
-        1.25,
-      );
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-      }
-      gl.viewport(0, 0, w, h);
-      gl.useProgram(surface.program);
-      if (uniforms.uTime) gl.uniform1f(uniforms.uTime, elapsedSec);
-      if (uniforms.uRes) gl.uniform2f(uniforms.uRes, w, h);
-      if (uniforms.uSurge) gl.uniform1f(uniforms.uSurge, surge);
-      if (uniforms.uSpeed) gl.uniform1f(uniforms.uSpeed, speedRef.current);
-
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-    });
-
-    return () => {
-      unregister();
-      surface.dispose();
-    };
-  }, [effectiveReduceMotion]);
-
-  if (effectiveReduceMotion) {
-    return (
-      <div
-        aria-hidden="true"
-        data-testid="liquid-wave-fallback"
-        className={`pointer-events-none absolute inset-x-0 bottom-0 ${className}`}
-        style={{
-          height: `${height}px`,
-          background:
-            'linear-gradient(180deg, rgba(20, 184, 166, 0) 0%, rgba(20, 184, 166, 0.10) 60%, rgba(16, 185, 129, 0.22) 100%)',
-        }}
-      />
-    );
-  }
-
-  return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      data-testid="liquid-wave-canvas"
-      data-webgl-ready={webglReady ? 'true' : 'false'}
-      className={`pointer-events-none absolute inset-x-0 bottom-0 w-full ${className}`}
-      style={{
-        height: `${height}px`,
-        opacity: webglReady ? 0.78 : 0,
-      }}
-    />
   );
 };

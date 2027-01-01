@@ -42,12 +42,13 @@ use window::{
     hide_quick_capture_window, hide_reminder_popup_window, is_main_window_frontmost,
     reposition_reminder_popup_if_visible, reset_panel_size_window, resolve_primary_recall_action,
     save_current_window_geometry, save_reminder_popup_position_window,
-    set_capsule_collapsed_window, set_capsule_layout_window, set_panel_headroom_window,
-    set_quick_capture_expanded_window, set_quick_capture_height_window,
+    set_capsule_collapsed_window, set_capsule_layout_window, set_drawer_dock_edge_window,
+    set_drawer_pinned_window, set_ear_y_ratio_window, set_panel_headroom_window,
+    set_quick_capture_expanded_window, set_quick_capture_height_window, should_ignore_drawer_blur,
     show_capsule_preview_window, show_reminder_popup_window, toggle_quick_capture_window,
     CapsuleCollapsedState, CapsuleLayoutState, CapsulePreviewPayload, CapsulePreviewState,
-    PanelHeadroomState, PassiveEdgePeekState, PrimaryRecallAction, ReminderPopupActionEvent,
-    ReminderPopupPayload, ReminderPopupState,
+    NativeDialogGuard, PanelHeadroomState, PassiveEdgePeekState, PrimaryRecallAction,
+    ReminderPopupActionEvent, ReminderPopupPayload, ReminderPopupState,
 };
 
 pub struct DbState(pub Arc<Mutex<Database>>);
@@ -133,6 +134,17 @@ fn hud_set_mode(
 fn get_snapshot(state: State<DbState>, logical_today: String) -> Result<AppSnapshot, String> {
     let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     db.get_snapshot(&logical_today)
+}
+
+#[tauri::command]
+fn search_tasks(
+    state: State<DbState>,
+    query: String,
+    tag: Option<String>,
+    limit: Option<usize>,
+) -> Result<Vec<Task>, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    db.search_tasks(&query, tag.as_deref(), limit.unwrap_or(50))
 }
 
 #[tauri::command]
@@ -514,6 +526,36 @@ fn set_window_mode(
 }
 
 #[tauri::command]
+fn set_drawer_pinned(
+    app: AppHandle,
+    state: State<DbState>,
+    pinned: bool,
+) -> Result<Settings, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    set_drawer_pinned_window(&app, &db, pinned)
+}
+
+#[tauri::command]
+fn set_drawer_dock_edge(
+    app: AppHandle,
+    state: State<DbState>,
+    edge: String,
+) -> Result<Settings, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    set_drawer_dock_edge_window(&app, &db, &edge)
+}
+
+#[tauri::command]
+fn set_ear_y_ratio(
+    app: AppHandle,
+    state: State<DbState>,
+    y_ratio: f64,
+) -> Result<Settings, String> {
+    let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+    set_ear_y_ratio_window(&app, &db, y_ratio)
+}
+
+#[tauri::command]
 fn set_panel_headroom(
     app: AppHandle,
     state: State<DbState>,
@@ -859,6 +901,7 @@ async fn export_to_file(
 
     let app_clone = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let _dialog_guard = NativeDialogGuard::enter();
         let mut dialog = app_clone
             .dialog()
             .file()
@@ -891,6 +934,7 @@ async fn save_share_image(
 ) -> Result<Option<String>, String> {
     let app_clone = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let _dialog_guard = NativeDialogGuard::enter();
         let raw_bytes = if let Some(b64) = bytes_base64 {
             decode_base64_bytes(&b64)?
         } else if let Some(raw) = bytes {
@@ -964,6 +1008,7 @@ async fn save_share_image_raw(
 
     let app_clone = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let _dialog_guard = NativeDialogGuard::enter();
         let mut dialog = app_clone
             .dialog()
             .file()
@@ -991,6 +1036,7 @@ async fn save_share_image_raw(
 async fn import_from_file(app: AppHandle, state: State<'_, DbState>) -> Result<usize, String> {
     let app_clone = app.clone();
     let json_opt = tauri::async_runtime::spawn_blocking(move || -> Result<Option<String>, String> {
+        let _dialog_guard = NativeDialogGuard::enter();
         let mut dialog = app_clone.dialog().file().add_filter("JSON", &["json"]);
         if let Some(main_win) = app_clone.get_webview_window("main") {
             if main_win.is_visible().unwrap_or(false) {
@@ -1116,7 +1162,7 @@ fn tray_primary_icon(
 ) -> tauri::image::Image<'static> {
     if dnd_enabled || !visible {
         tauri::include_image!("./icons/tray-window.png")
-    } else if window_mode == "capsule" {
+    } else if window_mode == "capsule" || window_mode == "ear" {
         tauri::include_image!("./icons/tray-expand.png")
     } else {
         tauri::include_image!("./icons/tray-collapse.png")
@@ -1172,20 +1218,20 @@ fn resolve_tray_primary_label_localized(
 ) -> &'static str {
     if dnd_enabled || !visible {
         if is_en {
-            "Show Panel"
+            "Open Drawer"
         } else {
-            "显示主面板"
+            "展开抽屉"
         }
-    } else if window_mode == "capsule" {
+    } else if window_mode == "capsule" || window_mode == "ear" {
         if is_en {
-            "Expand Panel"
+            "Open Drawer"
         } else {
-            "展开主面板"
+            "展开抽屉"
         }
     } else if is_en {
-        "Collapse to Capsule"
+        "Collapse to Ear Tab"
     } else {
-        "收起为胶囊"
+        "收起为耳签"
     }
 }
 
@@ -1371,20 +1417,20 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                         }
                         sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
                     }
-                    PrimaryRecallAction::CollapseToCapsule => {
+                    PrimaryRecallAction::CollapseToEar => {
                         if let Some(db_state) = app.try_state::<DbState>() {
                             if let Ok(db) = db_state.0.lock() {
-                                let _ = apply_window_mode(app, &db, "capsule");
+                                let _ = apply_window_mode(app, &db, "ear");
                             }
                         }
-                        sync_tray_menu_state(app, Some("capsule"), Some(false), None, None);
+                        sync_tray_menu_state(app, Some("ear"), Some(false), None, None);
                     }
                 }
             }
             "quick_capture" => {
                 let app_handle = app.clone();
                 std::thread::spawn(move || {
-                    let _ = toggle_quick_capture_window(&app_handle);
+                    open_drawer_and_focus_capture(&app_handle);
                 });
             }
             "presentation_dnd" => {
@@ -1562,6 +1608,31 @@ fn apply_shortcuts_internal(
     Ok(())
 }
 
+fn open_drawer_and_focus_capture(app: &AppHandle) {
+    let was_dnd = app
+        .try_state::<PresentationDndState>()
+        .and_then(|s| s.0.lock().ok().map(|v| *v))
+        .unwrap_or(false);
+    if was_dnd {
+        if let Some(dnd_state) = app.try_state::<PresentationDndState>() {
+            if let Ok(mut guard) = dnd_state.0.lock() {
+                *guard = false;
+            }
+        }
+        let _ = app.emit("presentation-dnd-changed", false);
+    }
+    if let Some(db_state) = app.try_state::<DbState>() {
+        if let Ok(db) = db_state.0.lock() {
+            let _ = apply_window_mode(app, &db, "panel");
+        }
+    }
+    if let Some(win) = app.get_webview_window("main") {
+        bring_main_panel_to_front(&win);
+    }
+    sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
+    let _ = app.emit("focus-capture-input", ());
+}
+
 fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
     if let Err(e) = app.plugin(
         tauri_plugin_global_shortcut::Builder::new()
@@ -1577,7 +1648,7 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
                 if active.quick_capture.as_ref() == Some(shortcut) {
                     let app_handle = app.clone();
                     std::thread::spawn(move || {
-                        let _ = toggle_quick_capture_window(&app_handle);
+                        open_drawer_and_focus_capture(&app_handle);
                     });
                 } else if active.toggle_mode.as_ref() == Some(shortcut) {
                     let was_dnd = app
@@ -1622,13 +1693,13 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
                             }
                             sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
                         }
-                        PrimaryRecallAction::CollapseToCapsule => {
+                        PrimaryRecallAction::CollapseToEar => {
                             if let Some(db_state) = app.try_state::<DbState>() {
                                 if let Ok(db) = db_state.0.lock() {
-                                    let _ = apply_window_mode(app, &db, "capsule");
+                                    let _ = apply_window_mode(app, &db, "ear");
                                 }
                             }
-                            sync_tray_menu_state(app, Some("capsule"), Some(false), None, None);
+                            sync_tray_menu_state(app, Some("ear"), Some(false), None, None);
                         }
                     }
                 }
@@ -1781,7 +1852,7 @@ pub fn run() {
                                 }
                             });
                         }
-                        WindowEvent::CloseRequested { .. } | WindowEvent::Focused(false) => {
+                        WindowEvent::CloseRequested { .. } => {
                             if let (Some(win), Some(db_state)) = (
                                 app_handle.get_webview_window("main"),
                                 app_handle.try_state::<DbState>(),
@@ -1798,6 +1869,34 @@ pub fn run() {
                                 }
                             }
                         }
+                        WindowEvent::Focused(false) => {
+                            let mut collapsed_to_ear = false;
+                            if let (Some(win), Some(db_state)) = (
+                                app_handle.get_webview_window("main"),
+                                app_handle.try_state::<DbState>(),
+                            ) {
+                                if let Ok(db) = db_state.0.lock() {
+                                    if let Ok(settings) = db.get_settings() {
+                                        save_current_window_geometry(
+                                            &app_handle,
+                                            &win,
+                                            &db,
+                                            &settings.window_mode,
+                                        );
+                                        if settings.window_mode == "panel"
+                                            && !settings.drawer_pinned
+                                            && !should_ignore_drawer_blur()
+                                        {
+                                            let _ = apply_window_mode(&app_handle, &db, "ear");
+                                            collapsed_to_ear = true;
+                                        }
+                                    }
+                                }
+                            }
+                            if collapsed_to_ear {
+                                sync_tray_menu_state(&app_handle, Some("ear"), None, None, None);
+                            }
+                        }
                         _ => {}
                     }
                 });
@@ -1810,6 +1909,7 @@ pub fn run() {
         ($b:expr $(, $extra:path)* $(,)?) => {
             $b.invoke_handler(tauri::generate_handler![
                 get_snapshot,
+                search_tasks,
                 list_recent_tasks,
                 create_task,
                 update_task,
@@ -1832,6 +1932,9 @@ pub fn run() {
                 get_settings,
                 save_settings,
                 set_window_mode,
+                set_drawer_pinned,
+                set_drawer_dock_edge,
+                set_ear_y_ratio,
                 set_panel_headroom,
                 set_capsule_layout,
                 set_capsule_collapsed,
@@ -1917,8 +2020,8 @@ mod tests {
 
     #[test]
     fn serializes_reminder_popup_payload_and_panel_width() {
-        assert_eq!(PANEL_WIDTH, 520.0);
-        assert_eq!(crate::window::PANEL_HEIGHT, 760.0);
+        assert_eq!(PANEL_WIDTH, 420.0);
+        assert_eq!(crate::window::PANEL_HEIGHT, 720.0);
         let payload = ReminderPopupPayload {
             kind: "task".to_string(),
             id: "r1".to_string(),
@@ -2034,22 +2137,27 @@ mod tests {
 
     #[test]
     fn resolves_dynamic_tray_primary_labels() {
-        assert_eq!(resolve_tray_primary_label("panel", false, true), "收起为胶囊");
-        assert_eq!(resolve_tray_primary_label("capsule", false, true), "展开主面板");
-        assert_eq!(resolve_tray_primary_label("panel", true, false), "显示主面板");
-        assert_eq!(resolve_tray_primary_label("capsule", false, false), "显示主面板");
+        assert_eq!(resolve_tray_primary_label("panel", false, true), "收起为耳签");
+        assert_eq!(resolve_tray_primary_label("ear", false, true), "展开抽屉");
+        assert_eq!(resolve_tray_primary_label("capsule", false, true), "展开抽屉");
+        assert_eq!(resolve_tray_primary_label("panel", true, false), "展开抽屉");
+        assert_eq!(resolve_tray_primary_label("capsule", false, false), "展开抽屉");
 
         assert_eq!(
             resolve_tray_primary_label_localized("panel", false, true, true),
-            "Collapse to Capsule"
+            "Collapse to Ear Tab"
+        );
+        assert_eq!(
+            resolve_tray_primary_label_localized("ear", false, true, true),
+            "Open Drawer"
         );
         assert_eq!(
             resolve_tray_primary_label_localized("capsule", false, true, true),
-            "Expand Panel"
+            "Open Drawer"
         );
         assert_eq!(
             resolve_tray_primary_label_localized("panel", true, false, true),
-            "Show Panel"
+            "Open Drawer"
         );
     }
 
@@ -2057,6 +2165,7 @@ mod tests {
     fn normalizes_tray_accelerators_stripping_key_and_digit_prefixes() {
         assert_eq!(normalize_tray_accelerator("Alt+KeyK").as_deref(), Some("Alt+K"));
         assert_eq!(normalize_tray_accelerator("Shift+Digit1").as_deref(), Some("Shift+1"));
+        assert_eq!(normalize_tray_accelerator("Alt+N").as_deref(), Some("Alt+N"));
         assert_eq!(normalize_tray_accelerator("Alt+Space").as_deref(), Some("Alt+Space"));
         assert_eq!(normalize_tray_accelerator("  "), None);
     }

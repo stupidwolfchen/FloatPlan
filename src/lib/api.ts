@@ -19,9 +19,27 @@ import { computeNextOccurrenceDate, normalizeRecurrence, shiftTaskTimestampsToDa
 const STORAGE_KEY_TASKS = 'floatplan_dev_tasks';
 const STORAGE_KEY_SETTINGS = 'floatplan_dev_settings';
 const STORAGE_KEY_DAILY_FOCUS = 'floatplan_daily_focus_v1';
+const STORAGE_KEY_OPACITY_MIGRATED = 'floatplan_panel_opacity_default_v2_migrated';
+const STORAGE_KEY_SHORTCUT_V3_MIGRATED = 'floatplan_shortcut_quick_capture_v3_migrated';
+
+function normalizeTagList(raw?: string[]): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const cleaned = String(item ?? '').trim().replace(/^#+/, '').trim();
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(cleaned);
+    }
+  }
+  return out;
+}
 
 export const DEFAULT_SETTINGS: Settings = {
-  opacity: 0.92,
+  opacity: 0.96,
   dailyCapacityMin: 480,
   rolloverHour: 4,
   sortMode: 'smart',
@@ -41,8 +59,12 @@ export const DEFAULT_SETTINGS: Settings = {
       quietRanges: [{ startTime: '12:00', endTime: '13:30' }],
     },
   ],
-  shortcutQuickCapture: 'Alt+Space',
+  shortcutQuickCapture: 'Alt+N',
   shortcutToggleMode: 'Alt+M',
+  drawerDockEdge: 'right',
+  drawerYRatio: 0.42,
+  drawerPinned: false,
+  drawerHoverOpen: false,
   remindersMuted: false,
   remindersMutedUntil: null,
   panelX: null,
@@ -80,7 +102,10 @@ async function invokeTauri<T>(cmd: string, args?: Record<string, unknown>): Prom
 function loadDevTasks(): Task[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_TASKS);
-    return raw ? (JSON.parse(raw) as Task[]) : [];
+    const parsed = raw ? (JSON.parse(raw) as Task[]) : [];
+    return Array.isArray(parsed)
+      ? parsed.map((t) => ({ ...t, tags: normalizeTagList(t.tags) }))
+      : [];
   } catch {
     return [];
   }
@@ -144,7 +169,26 @@ function addDaysYmd(ymd: string, deltaDays: number): string {
 function loadDevSettings(): Settings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_SETTINGS);
-    return raw ? { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<Settings>) } : DEFAULT_SETTINGS;
+    const parsed = raw ? (JSON.parse(raw) as Partial<Settings>) : null;
+    let mutated = false;
+    if (localStorage.getItem(STORAGE_KEY_OPACITY_MIGRATED) !== '1') {
+      localStorage.setItem(STORAGE_KEY_OPACITY_MIGRATED, '1');
+      if (parsed && typeof parsed.opacity === 'number' && Math.abs(parsed.opacity - 0.92) < 0.001) {
+        parsed.opacity = 0.96;
+        mutated = true;
+      }
+    }
+    if (localStorage.getItem(STORAGE_KEY_SHORTCUT_V3_MIGRATED) !== '1') {
+      localStorage.setItem(STORAGE_KEY_SHORTCUT_V3_MIGRATED, '1');
+      if (parsed && typeof parsed.shortcutQuickCapture === 'string' && parsed.shortcutQuickCapture.toLowerCase() === 'alt+space') {
+        parsed.shortcutQuickCapture = 'Alt+N';
+        mutated = true;
+      }
+    }
+    if (mutated && parsed) {
+      localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify({ ...DEFAULT_SETTINGS, ...parsed }));
+    }
+    return parsed ? { ...DEFAULT_SETTINGS, ...parsed } : DEFAULT_SETTINGS;
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -281,6 +325,7 @@ const rawApi = {
       return {
         logicalToday,
         todayTasks: demoTasks,
+        inboxTasks: [],
         rolloverTasks: [],
         upcomingTasks: [],
         todayFocusedSec: 33 * 60,
@@ -320,7 +365,7 @@ const rawApi = {
       logicalToday,
       todayTasks: all.filter((t) => {
         if (t.scheduledDate === logicalToday && t.status !== 'abandoned') return true;
-        if (t.scheduledDate < logicalToday && t.status === 'pending' && t.dueAt) {
+        if (t.scheduledDate !== '' && t.scheduledDate < logicalToday && t.status === 'pending' && t.dueAt) {
           const d = new Date(t.dueAt);
           if (!Number.isNaN(d.getTime())) {
             const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -329,8 +374,11 @@ const rawApi = {
         }
         return false;
       }),
+      inboxTasks: all
+        .filter((t) => t.scheduledDate === '' && t.status === 'pending')
+        .sort((a, b) => a.manualOrder - b.manualOrder),
       rolloverTasks: all.filter((t) => {
-        if (t.scheduledDate >= logicalToday || t.status !== 'pending') return false;
+        if (t.scheduledDate === '' || t.scheduledDate >= logicalToday || t.status !== 'pending') return false;
         if (t.dueAt) {
           const d = new Date(t.dueAt);
           if (!Number.isNaN(d.getTime())) {
@@ -359,6 +407,39 @@ const rawApi = {
     };
   },
 
+  async searchTasks(query: string, tag?: string | null, limit = 50): Promise<Task[]> {
+    if (isTauriEnv()) {
+      return invokeTauri<Task[]>('search_tasks', {
+        query,
+        tag: tag ?? null,
+        limit,
+      });
+    }
+    const q = query.trim().toLowerCase();
+    const tagNorm = (tag ?? '').trim().replace(/^#+/, '').trim().toLowerCase();
+    return loadDevTasks()
+      .filter((t) => !t.deletedAt && t.status !== 'abandoned')
+      .filter((t) => {
+        if (tagNorm && !(t.tags ?? []).some((x) => x.toLowerCase() === tagNorm)) {
+          return false;
+        }
+        if (q) {
+          const inTitle = t.title.toLowerCase().includes(q);
+          const inNotes = (t.notes ?? '').toLowerCase().includes(q);
+          const inTags = (t.tags ?? []).some((x) => x.toLowerCase().includes(q));
+          return inTitle || inNotes || inTags;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const pa = a.status === 'pending' ? 0 : 1;
+        const pb = b.status === 'pending' ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+      })
+      .slice(0, Math.max(1, Math.min(200, limit)));
+  },
+
   async getHistoryTasks(days = 30): Promise<Task[]> {
     if (isTauriEnv()) {
       try {
@@ -373,7 +454,9 @@ const rawApi = {
 
   async createTask(input: CreateTaskInput): Promise<Task> {
     if (isTauriEnv()) {
-      return invokeTauri<Task>('create_task', { input });
+      return invokeTauri<Task>('create_task', {
+        input: { ...input, tags: normalizeTagList(input.tags) },
+      });
     }
     const now = new Date().toISOString();
     const tasks = loadDevTasks();
@@ -386,7 +469,8 @@ const rawApi = {
       startAt: input.startAt ?? null,
       dueAt: input.dueAt ?? null,
       notes: input.notes ?? null,
-      scheduledDate: input.scheduledDate,
+      tags: normalizeTagList(input.tags),
+      scheduledDate: input.scheduledDate.trim(),
       recurrence: normalizeRecurrence(input.recurrence),
       status: 'pending',
       isFocused: false,
@@ -413,11 +497,18 @@ const rawApi = {
 
   async updateTask(input: UpdateTaskInput): Promise<Task> {
     if (isTauriEnv()) {
-      return invokeTauri<Task>('update_task', { input });
+      return invokeTauri<Task>('update_task', {
+        input:
+          input.tags !== undefined
+            ? { ...input, tags: normalizeTagList(input.tags) }
+            : input,
+      });
     }
     const tasks = loadDevTasks();
     const idx = tasks.findIndex((t) => t.id === input.id);
     if (idx === -1) throw new Error('Task not found');
+    const nextScheduledDate =
+      input.scheduledDate !== undefined ? input.scheduledDate.trim() : tasks[idx].scheduledDate;
     const updated: Task = {
       ...tasks[idx],
       title: input.title ?? tasks[idx].title,
@@ -426,14 +517,15 @@ const rawApi = {
       startAt: input.startAt !== undefined ? input.startAt : tasks[idx].startAt,
       dueAt: input.dueAt !== undefined ? input.dueAt : tasks[idx].dueAt,
       notes: input.notes !== undefined ? input.notes : tasks[idx].notes,
-      scheduledDate: input.scheduledDate ?? tasks[idx].scheduledDate,
+      tags: input.tags !== undefined ? normalizeTagList(input.tags) : normalizeTagList(tasks[idx].tags),
+      scheduledDate: nextScheduledDate,
       recurrence: input.recurrence !== undefined ? normalizeRecurrence(input.recurrence) : tasks[idx].recurrence ?? null,
       isFocused:
-        input.scheduledDate && input.scheduledDate !== tasks[idx].scheduledDate
+        input.scheduledDate !== undefined && nextScheduledDate !== tasks[idx].scheduledDate
           ? false
           : tasks[idx].isFocused,
       focusStartedAt:
-        input.scheduledDate && input.scheduledDate !== tasks[idx].scheduledDate
+        input.scheduledDate !== undefined && nextScheduledDate !== tasks[idx].scheduledDate
           ? null
           : tasks[idx].focusStartedAt,
       updatedAt: new Date().toISOString(),
@@ -573,13 +665,31 @@ const rawApi = {
     const now = new Date();
     let updated: Task;
     if (!t.isFocused) {
-      const focusedCount = tasks.filter(
-        (item) => !item.deletedAt && item.status === 'pending' && item.isFocused,
-      ).length;
-      if (focusedCount >= 4) {
-        throw new Error('最多同时专注 4 项任务，请先移出或完成其中一项');
+      for (let i = 0; i < tasks.length; i += 1) {
+        if (i !== idx && tasks[i].isFocused) {
+          const other = tasks[i];
+          const otherExtra = other.focusStartedAt
+            ? recordDevFocusSegment(other.focusStartedAt, now, loadDevSettings().rolloverHour)
+            : 0;
+          tasks[i] = {
+            ...other,
+            isFocused: false,
+            focusStartedAt: null,
+            focusState: 'focusing',
+            attentionMessage: null,
+            actualSec: other.actualSec + otherExtra,
+            updatedAt: now.toISOString(),
+          };
+        }
       }
-      updated = { ...t, isFocused: true, focusStartedAt: now.toISOString(), updatedAt: now.toISOString() };
+      updated = {
+        ...t,
+        isFocused: true,
+        focusStartedAt: now.toISOString(),
+        focusState: 'focusing',
+        attentionMessage: null,
+        updatedAt: now.toISOString(),
+      };
     } else if (t.focusStartedAt) {
       const extraSec = recordDevFocusSegment(t.focusStartedAt, now, loadDevSettings().rolloverHour);
       updated = {
@@ -589,7 +699,30 @@ const rawApi = {
         updatedAt: now.toISOString(),
       };
     } else {
-      updated = { ...t, focusStartedAt: now.toISOString(), updatedAt: now.toISOString() };
+      for (let i = 0; i < tasks.length; i += 1) {
+        if (i !== idx && tasks[i].isFocused) {
+          const other = tasks[i];
+          const otherExtra = other.focusStartedAt
+            ? recordDevFocusSegment(other.focusStartedAt, now, loadDevSettings().rolloverHour)
+            : 0;
+          tasks[i] = {
+            ...other,
+            isFocused: false,
+            focusStartedAt: null,
+            focusState: 'focusing',
+            attentionMessage: null,
+            actualSec: other.actualSec + otherExtra,
+            updatedAt: now.toISOString(),
+          };
+        }
+      }
+      updated = {
+        ...t,
+        focusStartedAt: now.toISOString(),
+        focusState: 'focusing',
+        attentionMessage: null,
+        updatedAt: now.toISOString(),
+      };
     }
     tasks[idx] = updated;
     saveDevTasks(tasks);
@@ -749,15 +882,32 @@ const rawApi = {
     return updated;
   },
 
-  async rolloverTasks(action: 'move_all' | 'abandon_all', ids: string[], logicalToday: string): Promise<void> {
+  async rolloverTasks(
+    action: 'move_all' | 'move_to_inbox' | 'abandon_all',
+    ids: string[],
+    logicalToday: string,
+  ): Promise<void> {
     if (isTauriEnv()) {
       return invokeTauri<void>('rollover_tasks', { action, ids, logicalToday });
     }
+    const nowIso = new Date().toISOString();
     const tasks = loadDevTasks().map((t) => {
       if (!ids.includes(t.id) || t.status !== 'pending') return t;
-      return action === 'move_all'
-        ? { ...t, scheduledDate: logicalToday, updatedAt: new Date().toISOString() }
-        : { ...t, status: 'abandoned' as const, isFocused: false, focusStartedAt: null };
+      if (action === 'move_all') {
+        return { ...t, scheduledDate: logicalToday, updatedAt: nowIso };
+      }
+      if (action === 'move_to_inbox') {
+        return {
+          ...t,
+          scheduledDate: '',
+          startAt: null,
+          dueAt: null,
+          isFocused: false,
+          focusStartedAt: null,
+          updatedAt: nowIso,
+        };
+      }
+      return { ...t, status: 'abandoned' as const, isFocused: false, focusStartedAt: null, updatedAt: nowIso };
     });
     saveDevTasks(tasks);
   },
@@ -899,6 +1049,28 @@ const rawApi = {
     const s = loadDevSettings();
     saveDevSettings({ ...s, windowMode: mode });
     return mode;
+  },
+
+  async setDrawerPinned(pinned: boolean): Promise<Settings> {
+    if (isTauriEnv()) {
+      return invokeTauri<Settings>('set_drawer_pinned', { pinned });
+    }
+    return saveDevSettings({ ...loadDevSettings(), drawerPinned: pinned });
+  },
+
+  async setDrawerDockEdge(edge: 'left' | 'right'): Promise<Settings> {
+    if (isTauriEnv()) {
+      return invokeTauri<Settings>('set_drawer_dock_edge', { edge });
+    }
+    return saveDevSettings({ ...loadDevSettings(), drawerDockEdge: edge });
+  },
+
+  async setEarYRatio(yRatio: number): Promise<Settings> {
+    const clamped = Math.max(0.12, Math.min(0.88, yRatio));
+    if (isTauriEnv()) {
+      return invokeTauri<Settings>('set_ear_y_ratio', { yRatio: clamped });
+    }
+    return saveDevSettings({ ...loadDevSettings(), drawerYRatio: clamped });
   },
 
   async setPanelHeadroom(topExtra: number): Promise<number> {

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { formatPriorityBadge, getPriorityOptions, isPrioritySelected } from '../../lib/appearance';
+import { getPriorityOptions, isPrioritySelected } from '../../lib/appearance';
 import {
   ArrowDown,
   ArrowUp,
@@ -44,20 +44,9 @@ import {
 } from '../../lib/sorting';
 import { TimeRangePicker } from '../TimeRangePicker';
 import { CompletionSparks, FocusStatusGlyph, SproutBadge } from '../VisualFeedback';
+import { PRIORITY_BADGE_CLASSES, PriorityBadge } from './PriorityBadge';
 
-export const PRIORITY_BADGE: Record<Priority, string> = {
-  P0: 'bg-[var(--fp-rose-soft)] border-[var(--fp-rose-border)] text-[var(--fp-rose)]',
-  P1: 'bg-[var(--fp-amber-soft)] border-[var(--fp-amber-border)] text-[var(--fp-amber)]',
-  P2: 'bg-[var(--fp-accent-soft)] border-[var(--fp-accent-border)] text-[var(--fp-accent)]',
-  P3: 'bg-[var(--fp-card-subtle)] border-[var(--fp-border-strong)] text-[var(--fp-text-2)]',
-};
-
-const PRIORITY_BAR_COLOR: Record<Priority, string> = {
-  P0: 'var(--fp-rose)',
-  P1: 'var(--fp-amber)',
-  P2: 'var(--fp-accent)',
-  P3: 'var(--fp-border-strong)',
-};
+export const PRIORITY_BADGE: Record<Priority, string> = PRIORITY_BADGE_CLASSES;
 
 
 export interface TaskEditDraft {
@@ -94,7 +83,7 @@ interface TaskCardProps {
   onDrop: () => void;
   onToggleComplete: (task: Task) => void;
   onToggleFocus: (taskId: string) => void;
-  onAddToFocusQueue: (taskId: string) => void;
+  onAddToFocusQueue?: (taskId: string) => void;
   onDefer1h: (taskId: string) => void;
   onMoveTomorrow: (taskId: string) => void;
   onCopyTask: (task: Task) => void;
@@ -112,6 +101,8 @@ interface TaskCardProps {
   onSoftDelete: (task: Task) => void;
   onRenameTitle: (taskId: string, nextTitle: string) => Promise<void>;
   onWheelEstimate?: (taskId: string, nextMin: number) => void;
+  onClickTag?: (tag: string) => void;
+  onMoveToToday?: (taskId: string) => void;
 }
 
 export const TaskCard: React.FC<TaskCardProps> = ({
@@ -134,7 +125,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onDrop,
   onToggleComplete,
   onToggleFocus,
-  onAddToFocusQueue,
+  onAddToFocusQueue: _onAddToFocusQueue,
   onDefer1h,
   onMoveTomorrow,
   onCopyTask,
@@ -151,6 +142,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onAddSubtask,
   onSoftDelete,
   onRenameTitle,
+  onClickTag,
+  onMoveToToday,
 }) => {
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
@@ -225,7 +218,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     task.estimatedMin && task.estimatedMin > 0
       ? formatMinutesCompact(task.estimatedMin)
       : null;
-  const hasMetaRow = Boolean(startLabel || dueLabel || estLabel || task.recurrence || totalSubs > 0);
+  const hasTags = Boolean(task.tags && task.tags.length > 0);
+  const hasMetaRow = Boolean(startLabel || dueLabel || estLabel || task.recurrence || totalSubs > 0 || hasTags);
   const isCompactSingleRow =
     !hasMetaRow &&
     !task.notes &&
@@ -396,19 +390,14 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         backgroundColor: overdue
           ? 'var(--fp-rose-soft)'
           : task.isFocused
-            ? 'var(--fp-accent-soft)'
+            ? 'var(--fp-card)'
+            : undefined,
+        backgroundImage:
+          !overdue && task.isFocused
+            ? 'linear-gradient(var(--accent-wash), var(--accent-wash))'
             : undefined,
       }}
     >
-      {/* Left 2.5px Semantic Priority Bar (shown only for urgent P0/P1 so normal tasks stay clean) */}
-      {(task.priority === 'P0' || task.priority === 'P1') && (
-        <span
-          className="absolute left-0 top-2.5 bottom-2.5 w-[2.5px] rounded-r-full opacity-85 group-hover:opacity-100 transition-opacity"
-          style={{ backgroundColor: PRIORITY_BAR_COLOR[task.priority] }}
-          title={formatPriorityBadge(task.priority, 'code', locale)}
-        />
-      )}
-
       {/* Soft Background Progress Wash (collapses to crisp 2px top bar when subtasks expanded) */}
       {totalSubs > 0 && subRatio > 0 && (
         <span
@@ -450,9 +439,8 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           aria-label={isZh ? `完成任务：${task.title}` : `Complete task: ${task.title}`}
         >
           <Check
-            className="w-2.5 h-2.5 opacity-0 group-hover/chk:opacity-90 group-focus-visible/chk:opacity-90 transition-opacity"
+            className="w-2.5 h-2.5 fp-check-icon opacity-0 group-hover/chk:opacity-90 group-focus-visible/chk:opacity-90 transition-opacity"
             style={{ color: 'var(--fp-emerald)' }}
-            strokeWidth={2.6}
           />
         </button>
 
@@ -521,22 +509,7 @@ Click to expand details · Double-click to edit · Right-click for more`
                 >
                   {task.title}
                 </button>
-                {task.priority === 'P0' && (
-                  <span
-                    className={`mt-[2px] shrink-0 rounded-md border px-1.5 py-[1px] text-[9.5px] font-mono font-semibold leading-tight ${PRIORITY_BADGE.P0}`}
-                    title={formatPriorityBadge('P0', 'code', locale)}
-                  >
-                    P0
-                  </span>
-                )}
-                {task.priority === 'P1' && (
-                  <span
-                    className={`mt-[2px] shrink-0 rounded-md border px-1.5 py-[1px] text-[9.5px] font-mono font-medium leading-tight opacity-80 ${PRIORITY_BADGE.P1}`}
-                    title={formatPriorityBadge('P1', 'code', locale)}
-                  >
-                    P1
-                  </span>
-                )}
+                <PriorityBadge priority={task.priority} locale={locale} className="mt-[2px]" />
               </div>
             )}
 
@@ -623,7 +596,7 @@ Click to expand details · Double-click to edit · Right-click for more`
                   style={{ color: 'var(--fp-text-3)' }}
                   title={isZh ? `预估时长 ${estLabel}` : `Estimated ${estLabel}`}
                 >
-                  · {estLabel}
+                  {startLabel || dueLabel ? `· ${estLabel}` : estLabel}
                 </span>
               )}
               {task.recurrence && (
@@ -688,6 +661,25 @@ Click to expand details · Double-click to edit · Right-click for more`
                   </span>
                 </button>
               )}
+              {hasTags &&
+                task.tags!.map((rawTag) => {
+                  const cleanTag = rawTag.replace(/^#+/, '').trim();
+                  if (!cleanTag) return null;
+                  return (
+                    <button
+                      key={cleanTag}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onClickTag?.(cleanTag);
+                      }}
+                      className="inline-flex items-center rounded-md border border-transparent bg-[var(--fp-violet-soft)] px-1.5 py-0.5 font-mono text-[10.5px] leading-none text-[var(--fp-violet)] transition-opacity hover:opacity-85"
+                      title={isZh ? `按 #${cleanTag} 筛选` : `Filter by #${cleanTag}`}
+                    >
+                      #{cleanTag}
+                    </button>
+                  );
+                })}
             </div>
           )}
 
@@ -720,17 +712,30 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
           )}
         </div>
 
-        {/* Hover-Revealed Action Tray (#101): zero title squeeze, zero height jump */}
+        {/* Hover-Revealed Flex Action Tray: zero title overlap, zero height jump */}
         {!isRenamingTitle && (
           <div
-            className={`fp-task-hover-tray absolute right-0 ${
-              isCompactSingleRow ? 'top-1/2 -translate-y-1/2' : '-top-1'
-            } z-20 flex items-center gap-0.5 rounded-xl pl-4 pr-0.5 py-0.5 transition-opacity duration-150 ${
+            className={`shrink-0 items-center gap-0.5 rounded-xl py-0.5 pl-1 ${
               contextMenuOpen || isEditing
-                ? 'opacity-100 pointer-events-auto'
-                : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto'
+                ? 'flex'
+                : 'hidden group-hover:flex group-focus-within:flex'
             }`}
           >
+            {task.scheduledDate === '' && onMoveToToday && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onMoveToToday(task.id);
+                }}
+                className="fp-hit-target inline-flex h-6 items-center gap-1 rounded-md border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-1.5 text-[10.5px] font-medium text-[var(--fp-accent)] transition-opacity hover:opacity-90"
+                title={isZh ? '移入今日' : 'Move to Today'}
+                aria-label={isZh ? `移入今日：${task.title}` : `Move to Today: ${task.title}`}
+              >
+                <ArrowUpToLine className="w-3 h-3" />
+                <span>{isZh ? '今日' : 'Today'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={(e) => {
@@ -743,21 +748,6 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
             >
               <ListPlus className="w-3.5 h-3.5" />
             </button>
-            {!task.isFocused && (
-              <button
-                type="button"
-                onClick={() => onAddToFocusQueue(task.id)}
-                className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm fp-btn-icon-hover-accent"
-                title={
-                  isZh
-                    ? '加入上方专注列表（待命，不打断当前计时）'
-                    : 'Add to Focus list (standby, keeps current timer)'
-                }
-                aria-label={isZh ? `加入专注待命：${task.title}` : `Queue for focus: ${task.title}`}
-              >
-                <ArrowUpToLine className="w-3.5 h-3.5" />
-              </button>
-            )}
             <button
               type="button"
               onClick={() => onToggleFocus(task.id)}
@@ -957,7 +947,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
           className="relative mt-2 rounded-xl p-2 space-y-2 text-[11px] fp-surface-enter"
           style={{
             backgroundColor: 'var(--fp-input-bg)',
-            border: '1px solid var(--fp-border-strong)',
+            border: '1px solid var(--fp-border)',
           }}
         >
           {/* Title & Notes Inputs (#23) */}
@@ -1233,7 +1223,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                       className="rounded-md px-1.5 py-0.5 font-mono text-[11px] focus:outline-none"
                       style={{
                         backgroundColor: 'var(--fp-card)',
-                        border: '1px solid var(--fp-border-strong)',
+                        border: '1px solid var(--fp-border)',
                         color: 'var(--fp-text)',
                       }}
                     />
@@ -1512,12 +1502,11 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                       }
                     >
                       {sub.completed ? (
-                        <Check className="w-2.5 h-2.5 text-white" strokeWidth={2.6} />
+                        <Check className="w-2.5 h-2.5 fp-check-icon text-white" />
                       ) : (
                         <Check
-                          className="w-2.5 h-2.5 opacity-0 group-hover/subchk:opacity-65 transition-opacity"
+                          className="w-2.5 h-2.5 fp-check-icon opacity-0 group-hover/subchk:opacity-65 transition-opacity"
                           style={{ color: 'var(--fp-emerald)' }}
-                          strokeWidth={2.4}
                         />
                       )}
                       {isJustDone && (

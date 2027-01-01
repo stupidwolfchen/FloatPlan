@@ -47,9 +47,9 @@ export const CAPSULE_UNIFORMS: Record<
     glowMix: 0.35,
   },
   mist: {
-    tintLight: [0.976, 0.969, 0.949],
+    tintLight: [0.965, 0.957, 0.937],
     tintDark: [0.125, 0.114, 0.098],
-    rim: [0.996, 0.992, 0.980],
+    rim: [0.988, 0.984, 0.973],
     glowMix: 0.12,
   },
   neon: {
@@ -78,10 +78,10 @@ const PRESET_THEME_PALETTES: Record<`${PresetId}:${ResolvedThemeMode}`, CapsuleT
     isLight: false,
   },
   'mist:light': {
-    baseDark: [0.976, 0.969, 0.949], // #F9F7F2
-    baseMid: [0.941, 0.929, 0.898],  // #F0EDE5
-    rimTint: [0.118, 0.373, 0.322],  // #1E5F52
-    railTint: [0.118, 0.373, 0.322],
+    baseDark: [0.965, 0.957, 0.937], // #F6F4EF
+    baseMid: [0.949, 0.937, 0.914],  // #F2EFE9
+    rimTint: [0.118, 0.337, 0.306],  // #1E564E
+    railTint: [0.118, 0.337, 0.306],
     glowMix: CAPSULE_UNIFORMS.mist.glowMix,
     isLight: true,
   },
@@ -289,7 +289,7 @@ export const CAPSULE_FRAG = `
       float sheenWave = sin((uvRefract.x * 4.5 + uvRefract.y * 1.6) - t * 0.85) * 0.5 + 0.5;
       float metallic = pow(sheenWave, 3.0) * 0.55 + (brush1 * 0.65 + brush2 * 0.35) * 0.45;
       vec3 chromeBase = mix(uBaseDark, uBaseMid, smoothstep(0.1, 0.9, brush1));
-      vec3 metalTint = uIsLight > 0.5 ? mix(vec3(0.98, 0.99, 1.0), uRimTint, 0.14) : mix(vec3(0.68, 0.76, 0.86), uRimTint, 0.28);
+      vec3 metalTint = uIsLight > 0.5 ? mix(mix(uBaseDark, vec3(1.0), 0.35), uRimTint, 0.14) : mix(vec3(0.68, 0.76, 0.86), uRimTint, 0.28);
       if (uIsLight > 0.5) {
         col = mix(chromeBase, metalTint, metallic * 0.42 * (0.6 + 0.4 * edgeMask));
       } else {
@@ -298,7 +298,7 @@ export const CAPSULE_FRAG = `
       // Dual-peak sharp metallic bevel ridge
       float metalRidge = pow(bevel, 1.8) * (0.65 + 0.35 * sin(uv.x * 12.0 - t * 1.4));
       col = uIsLight > 0.5
-        ? mix(col, vec3(1.0), metalRidge * 0.38)
+        ? mix(col, mix(uBaseDark, vec3(1.0), 0.52), metalRidge * 0.30)
         : col + mix(vec3(0.85, 0.92, 1.0), uRimTint, 0.32) * metalRidge * 0.34;
     } else if (uStyle < 2.5) {
       // Style 2: Aurora Silk (3 soft low-frequency drifting silk bands)
@@ -357,8 +357,9 @@ export const CAPSULE_FRAG = `
     // 4. Interactive cursor specular sheen & cursor-tracked SDF Fresnel bevel highlight
     float hoverBoost = 0.86 + 0.16 * uHover;
     float dMouse = length((uv - uMouse) * vec2(2.7, 1.0));
+    vec3 warmWhite = mix(uBaseDark, vec3(1.0), 0.65);
     if (uIsLight > 0.5) {
-      col = mix(col, mix(vec3(1.0), uRimTint, 0.20), exp(-dMouse * 4.0) * 0.24 * hoverBoost);
+      col = mix(col, mix(warmWhite, uRimTint, 0.20), exp(-dMouse * 4.0) * 0.22 * hoverBoost);
     } else {
       col += mix(uRimTint, mix(vec3(0.85, 0.98, 1.0), uAccent, 0.35), 0.32) * exp(-dMouse * 4.1) * 0.20 * hoverBoost;
     }
@@ -372,7 +373,7 @@ export const CAPSULE_FRAG = `
       0.86 + 0.14 * sin(uv.x * 7.5 + t * 1.05 + 4.0)
     );
     if (uIsLight > 0.5) {
-      col = mix(col, mix(vec3(1.0), prism * uRimTint + 0.35, 0.42), bevelRim * 0.28);
+      col = mix(col, mix(warmWhite, prism * uRimTint + 0.35, 0.36), bevelRim * 0.24);
     } else {
       col += mix(uRimTint, prism, 0.40) * bevelRim * 0.30;
     }
