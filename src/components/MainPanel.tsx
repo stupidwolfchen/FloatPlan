@@ -134,6 +134,7 @@ import {
 } from '../lib/eisenhower';
 import { resolveActiveFocusedTask } from '../lib/focusSelector';
 import { parseQuickCaptureInput } from '../lib/nlp';
+import { matchesShortcutEvent } from '../lib/shortcuts';
 import { resolveTaskScheduleUpdate } from '../lib/taskSchedule';
 import { PRIORITY_BADGE, TaskCard, type TaskEditDraft } from './panel/TaskCard';
 import { PriorityBadge } from './panel/PriorityBadge';
@@ -165,6 +166,7 @@ interface MainPanelProps {
   onRefresh: () => Promise<void>;
   onSaveSettings: (next: Settings) => Promise<void>;
   focusRequestNonce?: number;
+  quickCaptureRequestNonce?: number;
   onCollapseCapsule: () => void;
   onCollapseToEar?: () => void;
   onTogglePin?: () => void;
@@ -236,6 +238,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   onRefresh,
   onSaveSettings,
   focusRequestNonce = 0,
+  quickCaptureRequestNonce = 0,
   onCollapseCapsule,
   onCollapseToEar,
   onTogglePin,
@@ -594,7 +597,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   // Cmd+K / Ctrl+K opens unified Spotlight Quick Capture
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if (e.defaultPrevented) return;
+      if (matchesShortcutEvent(e, 'Mod+KeyK')) {
         e.preventDefault();
         if (isTauriEnv()) {
           void api.openQuickCapture({
@@ -602,12 +606,27 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           });
         } else {
           setQuickCaptureOpen((open) => !open);
+          try {
+            window.dispatchEvent(
+              new CustomEvent('floatplan-shortcut-triggered', {
+                detail: { action: 'quickCapture', shortcut: 'Mod+KeyK', source: 'keyboard' },
+              }),
+            );
+          } catch {
+            // Ignore
+          }
         }
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [activeTab, calendarSelectedDate]);
+
+  useEffect(() => {
+    if (quickCaptureRequestNonce > 0) {
+      setQuickCaptureOpen((open) => !open);
+    }
+  }, [quickCaptureRequestNonce]);
 
   // Close top-bar popovers (AI activity log & mute menu) on outside click or Escape
   useEffect(() => {
