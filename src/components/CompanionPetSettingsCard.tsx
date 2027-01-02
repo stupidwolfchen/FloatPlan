@@ -1,41 +1,74 @@
 import React, { useEffect, useState } from 'react';
-import { GlassToggle } from './settings/SettingsControls';
 import {
   loadAppearancePrefs,
-  PET_VARIANTS,
-  resolveActivePetVariant,
+  PET_DAILY_GOAL_OPTIONS,
   resolvePetCustomName,
   saveAppearancePrefs,
-  savePetCustomName,
   subscribeAppearance,
   type AppearancePrefs,
-  type PetVariantId,
+  type PetDailyGoalMin,
 } from '../lib/appearance';
 import type { ResolvedLocale } from '../lib/i18n';
 import { useImeGuard } from '../lib/ime';
+import {
+  getPetGrowthMeta,
+  getPetSceneMeta,
+  resolvePetScenePhase,
+  type PetGrowthStage,
+  type PetScenePhase,
+} from '../lib/petState';
 import { CompanionPetVisual } from './CompanionPet';
 
 interface CompanionPetSettingsCardProps {
   locale: ResolvedLocale;
 }
 
+const PREVIEW_PHASES: ReadonlyArray<{ id: PetScenePhase; labelZh: string; labelEn: string }> = [
+  { id: 'morning', labelZh: '晨', labelEn: 'AM' },
+  { id: 'day', labelZh: '昼', labelEn: 'Day' },
+  { id: 'afternoon', labelZh: '午', labelEn: 'Tea' },
+  { id: 'evening', labelZh: '暮', labelEn: 'Dusk' },
+  { id: 'night', labelZh: '夜', labelEn: 'Night' },
+];
+
+const PREVIEW_STAGES: ReadonlyArray<{ id: PetGrowthStage; label: string }> = [
+  { id: 'seed', label: '0m' },
+  { id: 'sprout', label: '25m' },
+  { id: 'bloom', label: '60m' },
+  { id: 'starlight', label: '120m' },
+];
+
 export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> = ({ locale }) => {
   const isZh = locale === 'zh-CN';
   const { imeInputProps, isImeEvent } = useImeGuard();
   const [prefs, setPrefs] = useState<AppearancePrefs>(() => loadAppearancePrefs());
   const [nameDraft, setNameDraft] = useState('');
+  const [previewPhase, setPreviewPhase] = useState<PetScenePhase>(() => resolvePetScenePhase());
+  const [previewStage, setPreviewStage] = useState<PetGrowthStage>('sprout');
 
   useEffect(() => {
     return subscribeAppearance((next) => setPrefs(next));
   }, []);
 
   const enabled = prefs.petMode !== 'off';
-  const activeVariant: PetVariantId = resolveActivePetVariant(prefs);
-  const customName = resolvePetCustomName(prefs, activeVariant);
+  const dailyGoalMin: PetDailyGoalMin = prefs.petDailyGoalMin ?? 120;
+  const customName = resolvePetCustomName(prefs);
 
   useEffect(() => {
     setNameDraft(customName);
-  }, [activeVariant, customName]);
+  }, [customName]);
+
+  const previewMood =
+    previewPhase === 'night'
+      ? 'sleepy'
+      : previewStage === 'starlight'
+        ? 'celebrating'
+        : previewStage === 'seed'
+          ? 'idle'
+          : 'focusing';
+
+  const previewSceneMeta = getPetSceneMeta(previewPhase, locale);
+  const previewGrowthMeta = getPetGrowthMeta(previewStage, locale);
 
   const handleToggleEnabled = (nextEnabled: boolean) => {
     setPrefs(
@@ -46,37 +79,146 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
     );
   };
 
-  const handleSelectVariant = (petVariant: PetVariantId) => {
-    setPrefs(saveAppearancePrefs({ petVariant, petAutoRotate: false, petActivity: 'quiet' }));
-  };
-
-  const handleAutoRotate = (next: boolean) => {
-    setPrefs(saveAppearancePrefs({ petAutoRotate: next, petActivity: 'quiet' }));
+  const handleSelectDailyGoal = (goal: PetDailyGoalMin) => {
+    setPrefs(
+      saveAppearancePrefs({
+        petDailyGoalMin: goal,
+      }),
+    );
   };
 
   const commitName = (raw: string) => {
-    setPrefs(savePetCustomName(activeVariant, raw.trim()));
+    const trimmed = raw.trim();
+    setPrefs(
+      saveAppearancePrefs({
+        petVariant: 'dewdrop',
+        petAutoRotate: false,
+        petName: trimmed,
+        petNames: {
+          ...(prefs.petNames ?? {}),
+          dewdrop: trimmed,
+        },
+      }),
+    );
   };
 
   return (
     <section className="fp-bento-card rounded-2xl p-2.5 space-y-2.5">
       <div className="px-0.5">
         <div className="text-[12.5px] font-medium" style={{ color: 'var(--fp-text)' }}>
-          {isZh ? '静态陪伴伙伴' : 'Static Companion'}
+          {isZh ? '绘本陪伴 · 青团' : 'Storybook Companion · Pip'}
         </div>
         <div className="text-[11px] mt-0.5 leading-snug" style={{ color: 'var(--fp-text-3)' }}>
           {isZh
-            ? '零动效扁平静图，随主题自动融色；仅出现在抽屉顶栏与留白位，耳签与纯净胶囊保持无干扰'
-            : 'Zero-motion flat artwork matched to your theme; shown only inside the Drawer header and quiet empty states'}
+            ? '水彩小肥啾随晨昏与今日专注静静变化；仅出现在抽屉顶栏与留白位，纯净胶囊保持无干扰'
+            : 'Watercolor long-tailed tit shifting gently with day phase and focus; shown only in the Drawer header and quiet empty states'}
         </div>
       </div>
 
-      {/* 2-option Calm Switch */}
+      {/* Interactive Storybook Preview Stage (local preview state only) */}
+      <div
+        className="rounded-xl p-2 space-y-1.5"
+        style={{ backgroundColor: 'var(--fp-card-subtle)' }}
+      >
+        <div
+          className="relative h-[84px] w-full rounded-lg flex items-center justify-center overflow-hidden"
+          style={{
+            backgroundColor: 'var(--accent-wash)',
+            boxShadow: 'inset 0 0 0 1px var(--border-hairline)',
+          }}
+        >
+          <span
+            className="absolute top-1.5 left-2 text-[10px] font-medium pointer-events-none"
+            style={{ color: 'var(--fp-text-2)' }}
+          >
+            {`${previewSceneMeta.label} · ${previewGrowthMeta.label}`}
+          </span>
+          <CompanionPetVisual
+            variant="dewdrop"
+            mood={previewMood}
+            scenePhase={previewPhase}
+            growthStage={previewStage}
+            detailMode="full"
+            size={72}
+            quiet
+          />
+        </div>
+
+        {/* 5 Time-of-day preview pills */}
+        <div
+          className="grid grid-cols-5 gap-1"
+          role="group"
+          aria-label={isZh ? '预览晨昏光影' : 'Preview time phase'}
+        >
+          {PREVIEW_PHASES.map((phase) => {
+            const active = previewPhase === phase.id;
+            return (
+              <button
+                key={phase.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setPreviewPhase(phase.id)}
+                className="rounded-md py-1 text-[10.5px] font-medium transition-colors cursor-pointer"
+                style={
+                  active
+                    ? {
+                        backgroundColor: 'var(--fp-card)',
+                        color: 'var(--fp-accent)',
+                        boxShadow: 'inset 0 0 0 1px var(--border-focus)',
+                      }
+                    : {
+                        backgroundColor: 'transparent',
+                        color: 'var(--fp-text-2)',
+                      }
+                }
+              >
+                {isZh ? phase.labelZh : phase.labelEn}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 4 Growth-stage preview pills */}
+        <div
+          className="grid grid-cols-4 gap-1"
+          role="group"
+          aria-label={isZh ? '预览成长阶段' : 'Preview growth stage'}
+        >
+          {PREVIEW_STAGES.map((stage) => {
+            const active = previewStage === stage.id;
+            return (
+              <button
+                key={stage.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setPreviewStage(stage.id)}
+                className="rounded-md py-1 text-[10.5px] font-mono tabular-nums font-medium transition-colors cursor-pointer"
+                style={
+                  active
+                    ? {
+                        backgroundColor: 'var(--fp-card)',
+                        color: 'var(--fp-accent)',
+                        boxShadow: 'inset 0 0 0 1px var(--border-focus)',
+                      }
+                    : {
+                        backgroundColor: 'transparent',
+                        color: 'var(--fp-text-2)',
+                      }
+                }
+              >
+                {stage.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Setting 1: Minimal vs Storybook Pet */}
       <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5">
         <button
           type="button"
           onClick={() => handleToggleEnabled(false)}
-          className={`rounded-lg px-2.5 py-1.5 text-[11.5px] transition-colors ${
+          className={`rounded-lg px-2.5 py-1.5 text-[11.5px] transition-colors cursor-pointer ${
             !enabled ? 'font-semibold shadow-sm' : 'font-medium hover:text-[var(--fp-text)]'
           }`}
           style={
@@ -96,7 +238,7 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
         <button
           type="button"
           onClick={() => handleToggleEnabled(true)}
-          className={`rounded-lg px-2.5 py-1.5 text-[11.5px] transition-colors ${
+          className={`rounded-lg px-2.5 py-1.5 text-[11.5px] transition-colors cursor-pointer ${
             enabled ? 'font-semibold shadow-sm' : 'font-medium hover:text-[var(--fp-text)]'
           }`}
           style={
@@ -111,63 +253,55 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
                 }
           }
         >
-          {isZh ? '静态陪伴' : 'Static Companion'}
+          {isZh ? '绘本陪伴' : 'Storybook Pet'}
         </button>
       </div>
 
       {enabled && (
         <div className="space-y-2 pt-0.5">
-          {/* 3 Static Partner Cards */}
-          <div className="grid grid-cols-3 gap-1.5">
-            {PET_VARIANTS.map((v) => {
-              const active = !prefs.petAutoRotate && activeVariant === v.id;
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => handleSelectVariant(v.id)}
-                  className="flex flex-col items-center gap-1 rounded-xl p-2 transition-colors"
-                  style={
-                    active
-                      ? {
-                          backgroundColor: 'var(--fp-accent-soft)',
-                          boxShadow: 'inset 0 0 0 1px var(--border-focus)',
-                          color: 'var(--brand-text)',
-                        }
-                      : {
-                          backgroundColor: 'var(--fp-card-subtle)',
-                          color: 'var(--fp-text-2)',
-                        }
-                  }
-                >
-                  <CompanionPetVisual variant={v.id} mood="idle" size={48} quiet />
-                  <span className="text-[11px] font-medium">{isZh ? v.nameZh : v.nameEn}</span>
-                </button>
-              );
-            })}
-          </div>
-
+          {/* Setting 2: Daily micro-ring reference duration */}
           <div
             className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2"
-            style={{
-              backgroundColor: 'var(--fp-card-subtle)',
-            }}
+            style={{ backgroundColor: 'var(--fp-card-subtle)' }}
           >
-            <div className="min-w-0">
-              <div className="text-[11.5px] font-medium" style={{ color: 'var(--fp-text)' }}>
-                {isZh ? '按时段自动轮换' : 'Time-based Auto-Shift'}
-              </div>
-              <div className="text-[10.5px]" style={{ color: 'var(--fp-text-3)' }}>
-                {isZh ? '晨间澜仔 · 午后团子 · 夜间阿獭' : 'Morning Dew · Afternoon Mochi · Night Pip'}
-              </div>
+            <span className="text-[11.5px] font-medium shrink-0" style={{ color: 'var(--fp-text-2)' }}>
+              {isZh ? '每日微环参考时长' : 'Daily Ring Target'}
+            </span>
+            <div
+              className="grid grid-cols-3 gap-0.5 rounded-lg border border-[var(--fp-border)] p-0.5"
+              style={{ backgroundColor: 'var(--fp-card)' }}
+              role="group"
+              aria-label={isZh ? '每日微环参考时长' : 'Daily ring target'}
+            >
+              {PET_DAILY_GOAL_OPTIONS.map((goal) => {
+                const active = dailyGoalMin === goal;
+                return (
+                  <button
+                    key={goal}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleSelectDailyGoal(goal)}
+                    className="rounded-md px-2 py-0.5 text-[11px] font-mono tabular-nums font-medium transition-colors cursor-pointer"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--fp-accent-soft)',
+                            color: 'var(--brand-text)',
+                          }
+                        : {
+                            backgroundColor: 'transparent',
+                            color: 'var(--fp-text-2)',
+                          }
+                    }
+                  >
+                    {`${goal}m`}
+                  </button>
+                );
+              })}
             </div>
-            <GlassToggle
-              checked={Boolean(prefs.petAutoRotate)}
-              onChange={handleAutoRotate}
-              ariaLabel={isZh ? '按时段自动轮换' : 'Time-based auto-shift'}
-            />
           </div>
 
+          {/* Setting 3: Companion Nickname */}
           <label
             className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[11.5px]"
             style={{ backgroundColor: 'var(--fp-card-subtle)' }}
@@ -179,7 +313,7 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
               type="text"
               value={nameDraft}
               maxLength={12}
-              placeholder={isZh ? '留空使用默认名' : 'Default name'}
+              placeholder={isZh ? '青团' : 'Pip'}
               {...imeInputProps}
               onChange={(e) => setNameDraft(e.target.value)}
               onBlur={() => commitName(nameDraft)}

@@ -100,6 +100,8 @@ export function migrateLegacyPreset(
 export type FontPresetId = 'apple' | 'modern' | 'humanist' | 'serif' | 'mono' | 'custom';
 export type PetDisplayMode = 'off' | 'capsule' | 'panel' | 'both';
 export type PetVariantId = 'dewdrop' | 'cat' | 'otter';
+export type PetDailyGoalMin = 60 | 120 | 180;
+export const PET_DAILY_GOAL_OPTIONS: readonly PetDailyGoalMin[] = [60, 120, 180];
 export type PetSize = 'sm' | 'md' | 'lg';
 export type PetActivityLevel = 'quiet' | 'lively' | 'roam';
 export type PetBubbleFrequency = 'off' | 'low' | 'normal';
@@ -171,10 +173,10 @@ export interface PetVariantOption {
 export const PET_VARIANTS: PetVariantOption[] = [
   {
     id: 'dewdrop',
-    nameZh: '澜仔',
-    nameEn: 'Dew',
-    styleZh: '极简水滴',
-    styleEn: 'Minimal Vector',
+    nameZh: '青团',
+    nameEn: 'Pip',
+    styleZh: '青瓷小肥啾',
+    styleEn: 'Celadon Tit',
   },
   {
     id: 'cat',
@@ -253,6 +255,7 @@ export interface AppearancePrefs {
   petNames?: Partial<Record<PetVariantId, string>>;
   petAccessory: PetAccessoryId;
   petRippleEnergy: number;
+  petDailyGoalMin?: PetDailyGoalMin;
   reduceMotion: boolean;
   capsuleTimelineEnabled: boolean;
   capsuleDndBarrierEnabled: boolean;
@@ -464,6 +467,7 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   petNames: {},
   petAccessory: 'none',
   petRippleEnergy: 0,
+  petDailyGoalMin: 120,
   reduceMotion: false,
   capsuleTimelineEnabled: true,
   capsuleDndBarrierEnabled: true,
@@ -475,6 +479,10 @@ export const DEFAULT_APPEARANCE_PREFS: AppearancePrefs = {
   capsuleTiltEnabled: true,
   capsuleSoundReactive: true,
 };
+
+export function normalizePetDailyGoalMin(value: unknown): PetDailyGoalMin {
+  return value === 60 || value === 120 || value === 180 ? value : 120;
+}
 
 export function getSystemPrefersDark(): boolean {
   if (typeof window === 'undefined' || !window.matchMedia) return true;
@@ -505,6 +513,7 @@ export function loadAppearancePrefs(): AppearancePrefs {
     const normalizedPetMode: PetDisplayMode =
       rawPetMode === 'off' || rawPetMode === 'capsule' ? 'off' : 'panel';
     const petActivity: PetActivityLevel = 'quiet';
+    const petDailyGoalMin = normalizePetDailyGoalMin(parsed.petDailyGoalMin);
     if (localStorage.getItem(PET_STATIC_MIGRATED_KEY) !== '1') {
       localStorage.setItem(PET_STATIC_MIGRATED_KEY, '1');
       if (parsed.petMode === 'both' || parsed.petActivity !== 'quiet') {
@@ -515,6 +524,7 @@ export function loadAppearancePrefs(): AppearancePrefs {
             ...parsed,
             petMode: normalizedPetMode,
             petActivity,
+            petDailyGoalMin,
           }),
         );
       }
@@ -535,6 +545,7 @@ export function loadAppearancePrefs(): AppearancePrefs {
       capsuleStyle: presetToCapsuleStyle(preset),
       petMode: normalizedPetMode,
       petActivity,
+      petDailyGoalMin,
     };
   } catch {
     return { ...DEFAULT_APPEARANCE_PREFS };
@@ -576,6 +587,10 @@ export function saveAppearancePrefs(patch: Partial<AppearancePrefs>): Appearance
       ? migrateLegacyPreset(undefined, undefined, undefined, patch.capsuleStyle)
       : migrateLegacyPreset(current.preset, current.preferredLight, current.preferredDark, current.capsuleStyle);
 
+  const nextDailyGoalMin = normalizePetDailyGoalMin(
+    patch.petDailyGoalMin !== undefined ? patch.petDailyGoalMin : current.petDailyGoalMin,
+  );
+
   const next: AppearancePrefs = {
     ...current,
     ...patch,
@@ -583,6 +598,7 @@ export function saveAppearancePrefs(patch: Partial<AppearancePrefs>): Appearance
     capsuleStyle: presetToCapsuleStyle(nextPreset),
     petNames: mergedNames,
     petName: resolvedActiveName,
+    petDailyGoalMin: nextDailyGoalMin,
   };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -878,19 +894,32 @@ export interface PetReactionEvent {
 }
 
 /**
- * Resolve custom nickname strictly for a specific pet variant so switching pets
- * never leaks another pet's custom nickname (#86).
+ * Resolve custom nickname for a specific pet variant (isolated when `variant`
+ * is specified, #86) or across legacy `petName`/`petNames` fields when omitted
+ * so users migrating to the single flagship companion keep their nickname.
  */
 export function resolvePetCustomName(
   prefs: Pick<AppearancePrefs, 'petName' | 'petNames' | 'petVariant'>,
-  variant: PetVariantId,
+  variant?: PetVariantId,
 ): string {
+  const target = variant ?? prefs.petVariant;
   const map = prefs.petNames;
-  if (map && Object.prototype.hasOwnProperty.call(map, variant)) {
-    return map[variant] ?? '';
+  if (map && Object.prototype.hasOwnProperty.call(map, target)) {
+    return map[target] ?? '';
   }
-  if ((!map || Object.keys(map).length === 0) && variant === prefs.petVariant) {
+  if ((!map || Object.keys(map).length === 0) && target === prefs.petVariant) {
     return prefs.petName ?? '';
+  }
+  if (variant === undefined) {
+    if (prefs.petName) return prefs.petName;
+    if (map) {
+      for (const key of ['dewdrop', 'cat', 'otter'] as const) {
+        const legacy = map[key];
+        if (typeof legacy === 'string' && legacy) {
+          return legacy;
+        }
+      }
+    }
   }
   return '';
 }
@@ -1009,6 +1038,9 @@ export function applyImportedAppearancePrefs(raw: unknown): AppearancePrefs | nu
   if (typeof src.petAccessory === 'string') patch.petAccessory = src.petAccessory as PetAccessoryId;
   if (typeof src.petRippleEnergy === 'number' && Number.isFinite(src.petRippleEnergy)) {
     patch.petRippleEnergy = Math.max(0, Math.floor(src.petRippleEnergy));
+  }
+  if (src.petDailyGoalMin === 60 || src.petDailyGoalMin === 120 || src.petDailyGoalMin === 180) {
+    patch.petDailyGoalMin = src.petDailyGoalMin;
   }
   if (typeof src.reduceMotion === 'boolean') patch.reduceMotion = src.reduceMotion;
   if (typeof src.capsuleTimelineEnabled === 'boolean') patch.capsuleTimelineEnabled = src.capsuleTimelineEnabled;

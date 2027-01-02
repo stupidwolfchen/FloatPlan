@@ -1147,105 +1147,147 @@ function drawPetPosterEmblem(
   cx: number,
   cy: number,
   r: number,
-  variant: PetVariantId,
+  theme: ShareThemeSpec,
 ) {
   ctx.save();
-  // Soft watercolor halo
+
+  // Soft watercolor halo behind emblem
+  const halo = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 1.28);
+  halo.addColorStop(0, theme.accent);
+  halo.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = 0.16;
+  ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
-  ctx.fillStyle =
-    variant === 'cat'
-      ? 'rgba(251, 191, 36, 0.22)'
-      : variant === 'otter'
-        ? 'rgba(180, 83, 9, 0.18)'
-        : 'rgba(45, 212, 191, 0.22)';
+  ctx.arc(cx, cy, r * 1.28, 0, Math.PI * 2);
   ctx.fill();
 
-  if (variant === 'cat') {
-    // Ears
-    ctx.fillStyle = '#FBBF24';
-    ctx.beginPath();
-    ctx.moveTo(cx - r * 0.72, cy - r * 0.25);
-    ctx.lineTo(cx - r * 0.85, cy - r * 0.95);
-    ctx.lineTo(cx - r * 0.22, cy - r * 0.62);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(cx + r * 0.72, cy - r * 0.25);
-    ctx.lineTo(cx + r * 0.85, cy - r * 0.95);
-    ctx.lineTo(cx + r * 0.22, cy - r * 0.62);
-    ctx.closePath();
-    ctx.fill();
-    // Face
-    ctx.fillStyle = '#FEF3C7';
-    ctx.strokeStyle = '#B45309';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(cx, cy + r * 0.08, r * 0.86, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // Happy eyes
-    ctx.strokeStyle = '#78350F';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(cx - r * 0.3, cy + r * 0.04, r * 0.14, Math.PI * 1.1, Math.PI * 1.9);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx + r * 0.3, cy + r * 0.04, r * 0.14, Math.PI * 1.1, Math.PI * 1.9);
-    ctx.stroke();
-  } else if (variant === 'otter') {
-    // Otter ears
-    ctx.fillStyle = '#92400E';
-    ctx.beginPath();
-    ctx.arc(cx - r * 0.68, cy - r * 0.56, r * 0.28, 0, Math.PI * 2);
-    ctx.arc(cx + r * 0.68, cy - r * 0.56, r * 0.28, 0, Math.PI * 2);
-    ctx.fill();
-    // Face
-    ctx.fillStyle = '#B45309';
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.86, 0, Math.PI * 2);
-    ctx.fill();
-    // Cream snout
-    ctx.fillStyle = '#FEF3C7';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + r * 0.14, r * 0.56, r * 0.42, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Eyes & nose
-    ctx.fillStyle = '#1C1917';
-    ctx.beginPath();
-    ctx.arc(cx - r * 0.28, cy - r * 0.06, r * 0.1, 0, Math.PI * 2);
-    ctx.arc(cx + r * 0.28, cy - r * 0.06, r * 0.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#451A03';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + r * 0.12, r * 0.16, r * 0.1, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    // Dewdrop spirit
-    ctx.fillStyle = '#2DD4BF';
-    ctx.strokeStyle = '#0F766E';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - r * 0.92);
-    ctx.bezierCurveTo(cx + r * 0.95, cy - r * 0.05, cx + r * 0.85, cy + r * 0.92, cx, cy + r * 0.92);
-    ctx.bezierCurveTo(cx - r * 0.85, cy + r * 0.92, cx - r * 0.95, cy - r * 0.05, cx, cy - r * 0.92);
-    ctx.fill();
-    ctx.stroke();
-    // Sprout
-    ctx.fillStyle = '#34D399';
-    ctx.beginPath();
-    ctx.ellipse(cx + r * 0.22, cy - r * 0.95, r * 0.24, r * 0.12, -0.4, 0, Math.PI * 2);
-    ctx.fill();
-    // Happy eyes
-    ctx.strokeStyle = '#083344';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(cx - r * 0.28, cy + r * 0.14, r * 0.14, Math.PI * 1.1, Math.PI * 1.9);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx + r * 0.28, cy + r * 0.14, r * 0.14, Math.PI * 1.1, Math.PI * 1.9);
-    ctx.stroke();
-  }
+  // Small upturned feathered tail (left rear)
+  ctx.globalAlpha = 0.5;
+  ctx.fillStyle = theme.emerald;
+  ctx.beginPath();
+  ctx.moveTo(cx - r * 0.45, cy + r * 0.3);
+  ctx.quadraticCurveTo(cx - r * 0.88, cy + r * 0.08, cx - r * 0.96, cy - r * 0.16);
+  ctx.quadraticCurveTo(cx - r * 0.72, cy - r * 0.02, cx - r * 0.38, cy + r * 0.2);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.globalAlpha = 0.74;
+  ctx.fillStyle = theme.accent;
+  ctx.beginPath();
+  ctx.moveTo(cx - r * 0.42, cy + r * 0.22);
+  ctx.quadraticCurveTo(cx - r * 0.96, cy - r * 0.08, cx - r * 1.04, cy - r * 0.42);
+  ctx.quadraticCurveTo(cx - r * 0.78, cy - r * 0.26, cx - r * 0.34, cy + r * 0.08);
+  ctx.closePath();
+  ctx.fill();
+
+  // Soft celadon wings tucked on lower flanks
+  ctx.globalAlpha = 0.58;
+  ctx.fillStyle = theme.accent;
+  ctx.beginPath();
+  ctx.ellipse(cx - r * 0.62, cy + r * 0.22, r * 0.24, r * 0.38, -0.34, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(cx + r * 0.62, cy + r * 0.22, r * 0.24, r * 0.38, 0.34, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tiny resting feet
+  ctx.globalAlpha = 0.72;
+  ctx.strokeStyle = theme.amber;
+  ctx.lineWidth = Math.max(1.2, r * 0.075);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx - r * 0.2, cy + r * 0.72);
+  ctx.lineTo(cx - r * 0.24, cy + r * 0.88);
+  ctx.moveTo(cx + r * 0.2, cy + r * 0.72);
+  ctx.lineTo(cx + r * 0.24, cy + r * 0.88);
+  ctx.stroke();
+
+  // Plump cream-paper body
+  const bodyGrad = ctx.createRadialGradient(
+    cx - r * 0.16,
+    cy - r * 0.22,
+    r * 0.12,
+    cx,
+    cy + r * 0.08,
+    r * 0.88,
+  );
+  bodyGrad.addColorStop(0, theme.cardBg);
+  bodyGrad.addColorStop(1, theme.cardSubtleBg);
+
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = bodyGrad;
+  ctx.strokeStyle = theme.accent;
+  ctx.lineWidth = Math.max(1.1, r * 0.065);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + r * 0.08, r * 0.78, r * 0.68, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.globalAlpha = 0.3;
+  ctx.stroke();
+
+  // Delicate celadon crown wash cap
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + r * 0.08, r * 0.78, r * 0.68, 0, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.globalAlpha = 0.15;
+  ctx.fillStyle = theme.accent;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - r * 0.56, r * 0.72, r * 0.38, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Optional tiny emerald sprout accent on crown
+  ctx.globalAlpha = 0.88;
+  ctx.strokeStyle = theme.emerald;
+  ctx.lineWidth = Math.max(1.1, r * 0.07);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r * 0.58);
+  ctx.quadraticCurveTo(cx + r * 0.02, cy - r * 0.78, cx + r * 0.04, cy - r * 0.84);
+  ctx.stroke();
+
+  ctx.fillStyle = theme.emerald;
+  ctx.beginPath();
+  ctx.ellipse(cx - r * 0.13, cy - r * 0.84, r * 0.14, r * 0.08, 0.55, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(cx + r * 0.17, cy - r * 0.86, r * 0.15, r * 0.08, -0.48, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Warm tea cheek blushes
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = theme.amber;
+  ctx.beginPath();
+  ctx.ellipse(cx - r * 0.39, cy + r * 0.16, r * 0.14, r * 0.085, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(cx + r * 0.39, cy + r * 0.16, r * 0.14, r * 0.085, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Happy crescent smile eyes
+  ctx.globalAlpha = 0.86;
+  ctx.strokeStyle = theme.textPrimary;
+  ctx.lineWidth = Math.max(1.5, r * 0.095);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.25, cy + r * 0.06, r * 0.115, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx + r * 0.25, cy + r * 0.06, r * 0.115, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+
+  // Tiny amber beak
+  ctx.globalAlpha = 0.94;
+  ctx.fillStyle = theme.amber;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + r * 0.06);
+  ctx.lineTo(cx + r * 0.11, cy + r * 0.14);
+  ctx.lineTo(cx, cy + r * 0.22);
+  ctx.lineTo(cx - r * 0.11, cy + r * 0.14);
+  ctx.closePath();
+  ctx.fill();
+
   ctx.restore();
 }
 
@@ -1263,7 +1305,7 @@ function drawColophonFooter(
 
   const midY = footerTopY + 46;
   if (options?.petVariant) {
-    drawPetPosterEmblem(ctx, padX + 22, midY, 18, options.petVariant);
+    drawPetPosterEmblem(ctx, padX + 22, midY, 18, theme);
     const petQuote = getPetPosterQuote(
       options.petVariant,
       {

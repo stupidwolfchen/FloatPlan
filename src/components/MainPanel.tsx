@@ -48,9 +48,17 @@ import {
   subscribeAppearance,
   type AppearanceMode,
   type PetAccessoryId,
+  type PetDailyGoalMin,
   type PetDisplayMode,
   type PetVariantId,
 } from '../lib/appearance';
+import {
+  evaluatePetCareState,
+  PET_REST_TIMER_SEC,
+  PET_TEA_BREAK_SNOOZE_MS,
+  resolvePetGrowthStage,
+  resolvePetScenePhase,
+} from '../lib/petState';
 import { CompanionPetButton, CompanionPetVisual, resolveAutoPetMood } from './CompanionPet';
 import { useImeGuard } from '../lib/ime';
 import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
@@ -348,8 +356,16 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const { imeInputProps: searchImeProps, isImeEvent: isSearchImeEvent } = useImeGuard();
   const [petName, setPetName] = useState<string>(() => {
     const p0 = loadAppearancePrefs();
-    return resolvePetCustomName(p0, resolveActivePetVariant(p0));
+    return resolvePetCustomName(p0);
   });
+  const [petDailyGoalMin, setPetDailyGoalMin] = useState<PetDailyGoalMin>(
+    () => loadAppearancePrefs().petDailyGoalMin ?? 120,
+  );
+  const [petTeaSnoozedUntilMs, setPetTeaSnoozedUntilMs] = useState<number | null>(null);
+  const [petRestEndsAtMs, setPetRestEndsAtMs] = useState<number | null>(null);
+  const [petRestCompletedAcked, setPetRestCompletedAcked] = useState(false);
+  const [petRestTaskId, setPetRestTaskId] = useState<string | null>(null);
+  const [petNowMs, setPetNowMs] = useState<number>(() => Date.now());
   const [petAccessory, setPetAccessory] = useState<PetAccessoryId>(() => {
     const p0 = loadAppearancePrefs();
     const unlocked = getUnlockedPetAccessories(p0.petRippleEnergy || 0);
@@ -422,8 +438,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       setIsDarkTheme(resolved.isDark);
       setPetMode(prefs.petMode);
       setPetVariant(resolveActivePetVariant(prefs));
-      // Static companion mode stays quiet in v0.3
-      setPetName(resolvePetCustomName(prefs, resolveActivePetVariant(prefs)));
+      setPetName(resolvePetCustomName(prefs));
+      setPetDailyGoalMin(prefs.petDailyGoalMin ?? 120);
       const unlocked = getUnlockedPetAccessories(prefs.petRippleEnergy || 0);
       setPetAccessory(unlocked.includes(prefs.petAccessory) ? prefs.petAccessory : 'none');
     });
@@ -1217,6 +1233,87 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   );
   const hasAiWaitingTask = attentionFocusedTasks.length > 0;
 
+  const isPetResting = petRestEndsAtMs !== null && petRestEndsAtMs > petNowMs;
+  useEffect(() => {
+    const intervalMs = isPetResting ? 1_000 : 30_000;
+    const tid = window.setInterval(() => {
+      setPetNowMs(Date.now());
+    }, intervalMs);
+    return () => window.clearInterval(tid);
+  }, [isPetResting]);
+
+  const activeRunningKey =
+    activeFocusedTask && activeFocusedTask.focusStartedAt
+      ? `${activeFocusedTask.id}:${activeFocusedTask.focusStartedAt}`
+      : null;
+  const prevRunningKeyRef = useRef<string | null>(activeRunningKey);
+  useEffect(() => {
+    if (activeRunningKey && activeRunningKey !== prevRunningKeyRef.current) {
+      setPetRestEndsAtMs(null);
+      setPetRestCompletedAcked(false);
+      setPetRestTaskId(null);
+    }
+    prevRunningKeyRef.current = activeRunningKey;
+  }, [activeRunningKey]);
+
+  const runningTask = focusedTasks.find((t) => t.focusStartedAt !== null) ?? null;
+  const sessionElapsedSec = useMemo(() => {
+    if (!runningTask?.focusStartedAt) return 0;
+    const startedMs = Date.parse(runningTask.focusStartedAt);
+    if (Number.isNaN(startedMs)) return 0;
+    return Math.max(0, Math.floor((petNowMs - startedMs) / 1000));
+  }, [runningTask?.focusStartedAt, petNowMs]);
+  const isTaskOverEstimate = Boolean(
+    runningTask?.estimatedMin &&
+      runningTask.actualSec + sessionElapsedSec > runningTask.estimatedMin * 60,
+  );
+  const petScenePhase = resolvePetScenePhase(new Date(petNowMs));
+  const petGrowthStage = resolvePetGrowthStage(todayFocusedSec);
+  const careEvaluation = evaluatePetCareState({
+    isFocusing: hasFocusingTask,
+    sessionElapsedSec,
+    isTaskOverEstimate,
+    snoozedUntilMs: petTeaSnoozedUntilMs,
+    restEndsAtMs: petRestEndsAtMs,
+    restCompletedAcked: petRestCompletedAcked,
+    nowMs: petNowMs,
+  });
+
+  const handlePetTakeBreak = () => {
+    const now = Date.now();
+    setPetRestTaskId(runningTask?.id ?? activeFocusedTask?.id ?? null);
+    if (runningTask) {
+      void onToggleFocus(runningTask.id);
+    }
+    setPetRestEndsAtMs(now + PET_REST_TIMER_SEC * 1000);
+    setPetRestCompletedAcked(false);
+    setPetNowMs(now);
+  };
+
+  const handlePetSnoozeBreak = () => {
+    const now = Date.now();
+    setPetTeaSnoozedUntilMs(now + PET_TEA_BREAK_SNOOZE_MS);
+    setPetNowMs(now);
+  };
+
+  const handlePetResumeFocus = () => {
+    const now = Date.now();
+    setPetRestEndsAtMs(null);
+    setPetRestCompletedAcked(true);
+    const targetId = petRestTaskId ?? (hasPausedTask ? activeFocusedTask?.id ?? null : null);
+    setPetRestTaskId(null);
+    setPetNowMs(now);
+    const targetPending =
+      targetId !== null &&
+      (activeFocusedTask?.id === targetId ||
+        todayTasks.some((tk) => tk.id === targetId && tk.status === 'pending' && !tk.deletedAt) ||
+        rolloverTasks.some((tk) => tk.id === targetId && tk.status === 'pending' && !tk.deletedAt) ||
+        inboxTasks.some((tk) => tk.id === targetId && tk.status === 'pending' && !tk.deletedAt));
+    if (targetId && targetPending && runningTask?.id !== targetId) {
+      void onToggleFocus(targetId);
+    }
+  };
+
   const panelPetMood = resolveAutoPetMood({
     isFocusing: hasFocusingTask,
     isPaused: hasPausedTask,
@@ -1320,12 +1417,22 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   variant={petVariant}
                   mood={panelPetMood}
                   locale={locale}
+                  scenePhase={petScenePhase}
+                  growthStage={petGrowthStage}
+                  dailyGoalMin={petDailyGoalMin}
+                  isFocusing={hasFocusingTask}
+                  canResumeFocus={hasPausedTask || Boolean(petRestTaskId)}
+                  careState={careEvaluation.state}
+                  restRemainingSec={careEvaluation.restRemainingSec}
                   accessory={petAccessory}
                   petName={petName}
                   focusedSec={todayFocusedSec}
                   showBubble={false}
                   bubbleAlign="left"
                   quiet
+                  onTakeBreak={handlePetTakeBreak}
+                  onSnoozeBreak={handlePetSnoozeBreak}
+                  onResumeFocus={handlePetResumeFocus}
                   onOpenSettings={() => openSettingsSection('pet')}
                 />
               </div>
@@ -2041,13 +2148,20 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         }}
                         className="flex items-center gap-2 rounded-xl bg-[var(--fp-card-subtle)] px-2.5 py-2 text-left transition-colors hover:bg-[var(--fp-card-hover)]"
                       >
-                        <CompanionPetVisual variant="dewdrop" mood="idle" size={38} quiet />
+                        <CompanionPetVisual
+                          variant="dewdrop"
+                          mood="idle"
+                          scenePhase={petScenePhase}
+                          growthStage={petGrowthStage}
+                          size={38}
+                          quiet
+                        />
                         <div className="min-w-0">
                           <div className="text-[11.5px] font-medium text-[var(--fp-text)]">
-                            {isZh ? '静态陪伴' : 'Static Pet'}
+                            {isZh ? '绘本陪伴' : 'Storybook Pet'}
                           </div>
                           <div className="text-[10px] text-[var(--fp-text-3)] truncate">
-                            {isZh ? '低打扰静图' : 'Calm illustration'}
+                            {isZh ? '青团 · 水彩小肥啾' : 'Pip · Watercolor Tit'}
                           </div>
                         </div>
                       </button>
@@ -2291,7 +2405,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     {filteredInboxTasks.length === 0 ? (
                       <div className="fp-bento-card rounded-2xl flex flex-col items-center justify-center py-8 px-4 gap-2.5 text-center">
                         {showPetInPanel ? (
-                          <CompanionPetVisual variant={petVariant} mood="idle" size={64} quiet />
+                          <CompanionPetVisual
+                            variant={petVariant}
+                            mood="idle"
+                            scenePhase={petScenePhase}
+                            growthStage={petGrowthStage}
+                            size={64}
+                            quiet
+                          />
                         ) : (
                           <Inbox className="h-6 w-6 text-[var(--fp-text-3)] opacity-60" />
                         )}
@@ -2744,7 +2865,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         <div className="flex flex-col items-center justify-center py-5 px-3 gap-3 fp-surface-enter">
                           <div className="flex items-center justify-center">
                             {showPetInPanel ? (
-                              <CompanionPetVisual variant={petVariant} mood="idle" size={68} quiet />
+                              <CompanionPetVisual
+                                variant={petVariant}
+                                mood="idle"
+                                scenePhase={petScenePhase}
+                                growthStage={petGrowthStage}
+                                size={68}
+                                quiet
+                              />
                             ) : (
                               <SunriseEmptyIllustration />
                             )}
