@@ -103,6 +103,17 @@ try {
         `Web Demo CSS drift detected in docs/index.html (committed=${committedCss.length}B vs fresh=${appCss.trim().length}B). Run "npm run build:demo" and commit docs/index.html.`,
       );
     }
+    const cModStart = committedHtml.indexOf('<script type="module">');
+    const cModEnd = committedHtml.indexOf('</script>', cModStart);
+    if (cModStart === -1 || cModEnd <= cModStart) {
+      throw new Error('Could not locate committed <script type="module"> slot in docs/index.html');
+    }
+    const committedJs = committedHtml.slice(cModStart + '<script type="module">'.length, cModEnd).trim();
+    if (committedJs !== appJs.trim()) {
+      throw new Error(
+        `Web Demo JS drift detected in docs/index.html (committed=${committedJs.length}B vs fresh=${appJs.trim().length}B). Run "npm run build:demo" and commit docs/index.html.`,
+      );
+    }
     if (!committedHtml.includes(`data-build-version="${version}"`)) {
       throw new Error(
         `Web Demo version drift detected in docs/index.html (expected data-build-version="${version}"). Run "npm run build:demo".`,
@@ -111,7 +122,42 @@ try {
     if (/backdrop-filter\s*:\s*blur\(/i.test(appCss)) {
       throw new Error('Cross-WebView parity violation: backdrop-filter: blur(...) found in app CSS bundle.');
     }
-    console.log(`[sync-web-demo] --check OK: build=${buildStamp}, css=${appCss.length}B, js=${appJs.length}B`);
+
+    // Anti-divergence checks on landing chrome (between <style id="lp-styles"> and <script type="module">)
+    const landingSlice = committedHtml.slice(cLpIdx, cModStart);
+    if (/\.theme-terminal\b/.test(landingSlice) || /class="[^"]*\btheme-terminal\b/.test(landingSlice)) {
+      throw new Error('Demo parity violation: .theme-terminal override found in docs/index.html. Use semantic tokens.css variables.');
+    }
+    if (/(?:#|\.)lp-edge-capsule\b/.test(landingSlice)) {
+      throw new Error('Demo parity violation: legacy fake lp-edge-capsule found in docs/index.html. Reuse real EarTab.');
+    }
+    if (/data-shortcut-action="spotlightCapture"/.test(landingSlice)) {
+      throw new Error('Demo parity violation: duplicate spotlightCapture chip found in docs/index.html. Keep a single quickCapture entry.');
+    }
+    if (/Alt\s*\+\s*Space/i.test(landingSlice)) {
+      throw new Error('Demo parity violation: stale "Alt + Space" copy found in docs/index.html. Use Alt + N / Alt + M.');
+    }
+    const aiPeekBlockMatch = landingSlice.match(/\.lp-ai-peek-card\s*\{[^}]*\}/);
+    if (!aiPeekBlockMatch) {
+      throw new Error('Demo parity violation: .lp-ai-peek-card CSS block missing in docs/index.html.');
+    }
+    if (!aiPeekBlockMatch[0].includes('var(--bg-surface') || /#(?:d97706|fcd34d)/i.test(aiPeekBlockMatch[0])) {
+      throw new Error('Demo parity violation: .lp-ai-peek-card must use semantic var(--bg-surface...) tokens without hardcoded amber.');
+    }
+    if (/#(?:d97706|fcd34d)/i.test(landingSlice)) {
+      throw new Error('Demo parity violation: hardcoded amber override (#d97706 / #fcd34d) found in docs/index.html.');
+    }
+    for (const sel of ['.lp-ai-hud-card', '.lp-ai-peek-card', '.lp-poster-overlay']) {
+      const re = new RegExp(`${sel.replace('.', '\\.')}\\s*\\{[^}]*\\}`, 'g');
+      const blocks = landingSlice.match(re) || [];
+      for (const block of blocks) {
+        if (/backdrop-filter\s*:\s*blur\(/i.test(block)) {
+          throw new Error(`Demo parity violation: backdrop-filter: blur(...) found inside ${sel} in docs/index.html.`);
+        }
+      }
+    }
+
+    console.log(`[sync-web-demo] --check OK: build=${buildStamp}, css=${appCss.length}B, js=${appJs.length}B, parity=OK`);
   } else {
     writeFileSync(docsPath, html, 'utf-8');
     console.log(`[sync-web-demo] Synced docs/index.html (${buildStamp}): css=${appCss.length}B, js=${appJs.length}B`);
