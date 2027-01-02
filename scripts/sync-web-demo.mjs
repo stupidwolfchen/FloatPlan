@@ -103,13 +103,20 @@ try {
         `Web Demo CSS drift detected in docs/index.html (committed=${committedCss.length}B vs fresh=${appCss.trim().length}B). Run "npm run build:demo" and commit docs/index.html.`,
       );
     }
+    const commitMatch = committedHtml.match(/data-build-commit="([0-9a-f]{4,40}|dev)"/i);
+    if (!commitMatch) {
+      throw new Error('Web Demo commit stamp missing in docs/index.html (expected data-build-commit="..."). Run "npm run build:demo".');
+    }
+    const committedCommit = commitMatch[1];
     const cModStart = committedHtml.indexOf('<script type="module">');
     const cModEnd = committedHtml.indexOf('</script>', cModStart);
     if (cModStart === -1 || cModEnd <= cModStart) {
       throw new Error('Could not locate committed <script type="module"> slot in docs/index.html');
     }
     const committedJs = committedHtml.slice(cModStart + '<script type="module">'.length, cModEnd).trim();
-    if (committedJs !== appJs.trim()) {
+    const normCommittedJs = committedJs.replaceAll(JSON.stringify(committedCommit), '"__FP_GIT_COMMIT__"');
+    const normFreshJs = appJs.trim().replaceAll(JSON.stringify(commit), '"__FP_GIT_COMMIT__"');
+    if (normCommittedJs !== normFreshJs) {
       throw new Error(
         `Web Demo JS drift detected in docs/index.html (committed=${committedJs.length}B vs fresh=${appJs.trim().length}B). Run "npm run build:demo" and commit docs/index.html.`,
       );
