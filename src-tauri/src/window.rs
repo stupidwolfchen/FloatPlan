@@ -6,6 +6,12 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUr
 
 pub const EAR_WIDTH: f64 = 28.0;
 pub const EAR_HEIGHT: f64 = 84.0;
+#[allow(dead_code)]
+pub const EAR_FOCUS_WIDTH: f64 = 34.0;
+#[allow(dead_code)]
+pub const EAR_FOCUS_HEIGHT: f64 = 116.0;
+pub const FOCUS_STRIP_WIDTH: f64 = 296.0;
+pub const FOCUS_STRIP_HEIGHT: f64 = 48.0;
 pub const PANEL_WIDTH: f64 = 420.0;
 pub const PANEL_HEIGHT: f64 = 720.0;
 pub const MIN_PANEL_WIDTH: f64 = 380.0;
@@ -151,6 +157,28 @@ pub fn compute_drawer_rect(
     let min_y = by + DRAWER_EDGE_MARGIN_Y.min((safe_h - h).max(0.0) * 0.5);
     let max_y = (by + safe_h - h - DRAWER_EDGE_MARGIN_Y).max(min_y);
     let y = (center_y - h * 0.5).clamp(min_y, max_y);
+    (x, y, w, h)
+}
+
+pub fn compute_focus_strip_rect(
+    bounds: (f64, f64, f64, f64),
+    dock_edge: &str,
+    y_ratio: f64,
+) -> (f64, f64, f64, f64) {
+    let (bx, by, bw, bh) = bounds;
+    let clamped_ratio = y_ratio.clamp(0.12, 0.88);
+    let safe_w = bw.max(FOCUS_STRIP_WIDTH);
+    let safe_h = bh.max(FOCUS_STRIP_HEIGHT);
+    let w = FOCUS_STRIP_WIDTH;
+    let h = FOCUS_STRIP_HEIGHT;
+    let x = if dock_edge == "left" {
+        bx
+    } else {
+        (bx + safe_w - w).max(bx)
+    };
+    let center_y = by + safe_h * clamped_ratio;
+    let max_y = (by + safe_h - h).max(by);
+    let y = (center_y - h * 0.5).clamp(by, max_y);
     (x, y, w, h)
 }
 
@@ -1016,7 +1044,6 @@ pub fn apply_window_mode(
     let settings = db.save_settings(settings)?;
 
     let bounds = primary_logical_bounds(&win);
-    let (bx, by, bw, bh) = bounds;
 
     let (w, h, cx, cy) = match target_mode.as_str() {
         "ear" => {
@@ -1036,29 +1063,12 @@ pub fn apply_window_mode(
             let _ = win.set_resizable(false);
             let _ = win.set_min_size(None::<LogicalSize<f64>>);
             let _ = win.set_max_size(None::<LogicalSize<f64>>);
-            let (cw, ch) = capsule_dimensions(&settings.capsule_size);
-            let default_x = bx + 48.0;
-            let default_y = by + bh - ch - 36.0;
-            let (raw_x, raw_y) = match (settings.capsule_x, settings.capsule_y) {
-                (Some(x), Some(y)) => (x as f64, y as f64),
-                _ => (default_x, default_y),
-            };
-            let (cx, cy) = match settings.capsule_dock_edge.as_str() {
-                "left" => (
-                    bx + 2.0,
-                    raw_y.clamp(by + 28.0, (by + bh - ch - 8.0).max(by + 28.0)),
-                ),
-                "right" => (
-                    (bx + bw - cw - 2.0).max(bx + 2.0),
-                    raw_y.clamp(by + 28.0, (by + bh - ch - 8.0).max(by + 28.0)),
-                ),
-                "top" => (
-                    raw_x.clamp(bx + 4.0, (bx + bw - cw - 4.0).max(bx + 4.0)),
-                    by + 28.0,
-                ),
-                _ => clamp_to_bounds(raw_x, raw_y, cw, ch, bounds),
-            };
-            (cw, ch, cx, cy)
+            let (rx, ry, rw, rh) = compute_focus_strip_rect(
+                bounds,
+                &settings.drawer_dock_edge,
+                settings.drawer_y_ratio,
+            );
+            (rw, rh, rx, ry)
         }
         _ => {
             mark_drawer_opened();
@@ -1095,7 +1105,7 @@ pub fn apply_window_mode(
         "capsule" => {
             let _ = win.set_always_on_top(true);
             let _ = win.set_skip_taskbar(true);
-            apply_macos_fullscreen_overlay_mode(&win, settings.capsule_show_over_fullscreen, true);
+            apply_macos_fullscreen_overlay_mode(&win, true, true);
             apply_windows_nonactivating_style(&win, true);
             let _ = win.show();
             refresh_macos_window_frame(&win, w, h, cx, cy, Some(frame_epoch), true);
@@ -1141,7 +1151,7 @@ pub fn set_drawer_dock_edge_window(
         "right".to_string()
     };
     let saved = db.save_settings(settings)?;
-    if saved.window_mode == "ear" || saved.window_mode == "panel" {
+    if saved.window_mode == "ear" || saved.window_mode == "capsule" || saved.window_mode == "panel" {
         let _ = apply_window_mode(app, db, &saved.window_mode);
     }
     let _ = app.emit("settings-updated", &saved);
@@ -1156,16 +1166,24 @@ pub fn set_ear_y_ratio_window(
     let mut settings = db.get_settings()?;
     settings.drawer_y_ratio = y_ratio.clamp(0.12, 0.88);
     let saved = db.save_settings(settings)?;
-    if saved.window_mode == "ear" {
+    if saved.window_mode == "ear" || saved.window_mode == "capsule" {
         if let Some(win) = app.get_webview_window("main") {
             let bounds = primary_logical_bounds(&win);
-            let (rx, ry, rw, rh) = compute_drawer_rect(
-                bounds,
-                &saved.drawer_dock_edge,
-                saved.drawer_y_ratio,
-                "ear",
-                saved.panel_width,
-            );
+            let (rx, ry, rw, rh) = if saved.window_mode == "capsule" {
+                compute_focus_strip_rect(
+                    bounds,
+                    &saved.drawer_dock_edge,
+                    saved.drawer_y_ratio,
+                )
+            } else {
+                compute_drawer_rect(
+                    bounds,
+                    &saved.drawer_dock_edge,
+                    saved.drawer_y_ratio,
+                    "ear",
+                    saved.panel_width,
+                )
+            };
             let epoch = next_main_window_frame_epoch();
             mark_programmatic_move(160);
             let _ = win.set_position(LogicalPosition::new(rx, ry));
@@ -1174,6 +1192,60 @@ pub fn set_ear_y_ratio_window(
     }
     let _ = app.emit("settings-updated", &saved);
     Ok(saved)
+}
+
+pub fn apply_ear_surface_layout_for_settings(
+    app: &AppHandle,
+    settings: &Settings,
+    width: f64,
+    height: f64,
+    interactive: bool,
+) -> Result<(), String> {
+    if settings.window_mode != "ear" {
+        return Ok(());
+    }
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+
+    let bounds = primary_logical_bounds(&win);
+    let (bx, by, bw, bh) = bounds;
+    let w = if width.is_finite() { width } else { EAR_WIDTH }.clamp(EAR_WIDTH, 340.0);
+    let h = if height.is_finite() { height } else { EAR_HEIGHT }.clamp(EAR_HEIGHT, 460.0);
+    let safe_w = bw.max(w);
+    let safe_h = bh.max(h);
+    let rx = if settings.drawer_dock_edge == "left" {
+        bx
+    } else {
+        (bx + safe_w - w).max(bx)
+    };
+    let clamped_ratio = settings.drawer_y_ratio.clamp(0.12, 0.88);
+    let center_y = by + safe_h * clamped_ratio;
+    let margin_y = 8.0_f64.min((safe_h - h).max(0.0) * 0.5);
+    let min_y = by + margin_y;
+    let max_y = (by + safe_h - h - margin_y).max(min_y);
+    let ry = (center_y - h * 0.5).clamp(min_y, max_y);
+
+    let epoch = next_main_window_frame_epoch();
+    mark_programmatic_move(220);
+
+    let non_activating = !interactive;
+    apply_macos_fullscreen_overlay_mode(&win, true, non_activating);
+    apply_windows_nonactivating_style(&win, non_activating);
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        win.set_size(LogicalSize::new(w, h))
+            .map_err(|e| format!("set_ear_surface_layout size: {e}"))?;
+        let _ = win.set_position(LogicalPosition::new(rx, ry));
+    }
+    refresh_macos_window_frame(&win, w, h, rx, ry, Some(epoch), non_activating);
+
+    if interactive {
+        let _ = win.set_focus();
+    }
+
+    Ok(())
 }
 
 pub fn reset_panel_size_window(app: &AppHandle, db: &Database) -> Result<crate::db::Settings, String> {
@@ -2179,6 +2251,42 @@ mod tests {
         assert_eq!(rx, 1440.0 - super::MAX_PANEL_WIDTH - super::DRAWER_EDGE_MARGIN_X);
         assert!(ry >= 25.0 + super::DRAWER_EDGE_MARGIN_Y);
         assert!(ry + rh <= 900.0 - super::DRAWER_EDGE_MARGIN_Y + 0.01);
+    }
+
+    #[test]
+    fn compute_focus_strip_rect_clamps_left_right_and_vertical_bounds() {
+        let bounds = (0.0, 25.0, 1440.0, 875.0);
+        let (lx, ly, lw, lh) = super::compute_focus_strip_rect(bounds, "left", 0.5);
+        assert_eq!(lw, super::FOCUS_STRIP_WIDTH);
+        assert_eq!(lh, super::FOCUS_STRIP_HEIGHT);
+        assert_eq!(lx, 0.0);
+        assert!((ly - (25.0 + 875.0 * 0.5 - 24.0)).abs() < 0.01);
+
+        let (rx_top, ry_top, rw_top, rh_top) = super::compute_focus_strip_rect(bounds, "right", 0.0);
+        assert_eq!(rw_top, super::FOCUS_STRIP_WIDTH);
+        assert_eq!(rh_top, super::FOCUS_STRIP_HEIGHT);
+        assert_eq!(rx_top, 1440.0 - super::FOCUS_STRIP_WIDTH);
+        assert!((ry_top - (25.0 + 875.0 * 0.12 - 24.0)).abs() < 0.01);
+        assert!(ry_top >= 25.0);
+
+        let (rx_bot, ry_bot, _, rh_bot) = super::compute_focus_strip_rect(bounds, "right", 1.5);
+        assert_eq!(rx_bot, 1440.0 - super::FOCUS_STRIP_WIDTH);
+        assert!((ry_bot - (25.0 + 875.0 * 0.88 - 24.0)).abs() < 0.01);
+        assert!(ry_bot + rh_bot <= 900.0 + 0.01);
+
+        // Tight vertical & horizontal bounds clamp cleanly within bounds
+        let tight = (10.0, 20.0, 800.0, 80.0);
+        let (tx, ty, _, _) = super::compute_focus_strip_rect(tight, "left", 0.0);
+        assert_eq!(tx, 10.0);
+        assert_eq!(ty, 20.0);
+
+        let (bx_r, by_b, _, _) = super::compute_focus_strip_rect(tight, "right", 1.0);
+        assert_eq!(bx_r, 10.0 + 800.0 - super::FOCUS_STRIP_WIDTH);
+        assert_eq!(by_b, 20.0 + 80.0 - super::FOCUS_STRIP_HEIGHT);
+
+        let narrow = (10.0, 20.0, 200.0, 600.0);
+        let (nx, _, _, _) = super::compute_focus_strip_rect(narrow, "right", 0.5);
+        assert_eq!(nx, 10.0);
     }
 
     #[test]

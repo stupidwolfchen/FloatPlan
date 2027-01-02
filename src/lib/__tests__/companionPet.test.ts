@@ -1,3 +1,5 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_APPEARANCE_PREFS,
@@ -11,14 +13,18 @@ import {
   savePetCustomName,
 } from '../appearance';
 import {
+  DewdropSvg,
   getPetDisplayName,
   getPetFarewellLine,
   getPetLine,
   getPetPosterQuote,
   getPetShiftGreeting,
+  MochiCatSvg,
+  PipOtterSvg,
   resolveAutoPetMood,
   resolvePetMilestone,
   resolvePetTimePhase,
+  resolveStaticExpression,
 } from '../../components/CompanionPet';
 import {
   clampPetBubbleCoords,
@@ -465,5 +471,47 @@ describe('CompanionPet appearance & mood logic', () => {
     expect(
       formatEdgeCapsuleStatusLabel({ status: 'focusing', showPetName: false, focusedMin: 120, locale: 'en-US' }),
     ).toBe('Focusing · 2h');
+  });
+
+  it('maps moods to 5 distinct static kawaii expressions with token-only SVG markup', () => {
+    expect(resolveStaticExpression('idle')).toBe('calm');
+    expect(resolveStaticExpression('focusing')).toBe('focused');
+    expect(resolveStaticExpression('celebrating')).toBe('happy');
+    expect(resolveStaticExpression('petted')).toBe('happy');
+    expect(resolveStaticExpression('feeding')).toBe('happy');
+    expect(resolveStaticExpression('sleepy')).toBe('sleepy');
+    expect(resolveStaticExpression('paused')).toBe('sleepy');
+    expect(resolveStaticExpression('overdue')).toBe('gentle');
+    expect(resolveStaticExpression('reminder')).toBe('gentle');
+    expect(resolveStaticExpression('ai_waiting')).toBe('gentle');
+
+    const expressionMoods = ['idle', 'focusing', 'petted', 'sleepy', 'reminder'] as const;
+    const species = [
+      { id: 'dewdrop', Comp: DewdropSvg, token: 'var(--fp-emerald)' },
+      { id: 'cat', Comp: MochiCatSvg, token: 'var(--fp-rose)' },
+      { id: 'otter', Comp: PipOtterSvg, token: 'var(--fp-amber)' },
+    ] as const;
+
+    for (const { Comp, token } of species) {
+      const rendered = expressionMoods.map((mood) =>
+        renderToStaticMarkup(React.createElement(Comp, { mood, quiet: true })),
+      );
+      expect(new Set(rendered).size).toBe(5);
+      for (const markup of rendered) {
+        expect(markup).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+        expect(markup).not.toContain('<text');
+        expect(markup).toContain(token);
+        expect(markup).toContain('var(--fp-rose)');
+      }
+      // Happy adds two 4-point sparkles beside cheeks
+      expect(rendered[2]).toContain('var(--fp-amber)');
+      // Sleepy renders static vector zZ marks
+      expect(rendered[3]).toContain('M51.2 13.5 H54.8 L51.2 17.2 H54.8');
+      // Gentle renders top-right exclamation accent
+      expect(rendered[4]).toContain('rect x="54.2" y="7.8"');
+      // Focused renders sparkling 4-point star inside eyes without diagonal brows
+      expect(rendered[1]).toContain('r="3.35"');
+      expect(rendered[1]).toContain('fill="var(--fp-card)"');
+    }
   });
 });

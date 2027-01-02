@@ -68,7 +68,8 @@ export const DEFAULT_SETTINGS: Settings = {
   drawerDockEdge: 'right',
   drawerYRatio: 0.42,
   drawerPinned: false,
-  drawerHoverOpen: false,
+  drawerHoverOpen: true,
+  earFocusStripPinned: false,
   remindersMuted: false,
   remindersMutedUntil: null,
   panelX: null,
@@ -1078,6 +1079,20 @@ const rawApi = {
       return invokeTauri<Settings>('set_ear_y_ratio', { yRatio: clamped });
     }
     return saveDevSettings({ ...loadDevSettings(), drawerYRatio: clamped });
+  },
+
+  async setEarSurfaceLayout(
+    width: number,
+    height: number,
+    interactive: boolean,
+  ): Promise<void> {
+    if (isTauriEnv()) {
+      await invokeTauri<void>('set_ear_surface_layout', {
+        width,
+        height,
+        interactive,
+      });
+    }
   },
 
   async setPanelHeadroom(topExtra: number): Promise<number> {

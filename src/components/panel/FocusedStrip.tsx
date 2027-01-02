@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Minimize2,
   MoreHorizontal,
   Pause,
   Play,
@@ -26,6 +27,8 @@ interface FocusedStripProps {
   showFocusStateBadges?: boolean;
   highlightedTaskIds?: Set<string>;
   onToggleCollapse: () => void;
+  onCollapseToCompanion?: () => void;
+  companionLabel?: string;
   onToggleFocus: (taskId: string) => void;
   onToggleComplete: (task: Task) => void;
   onStopFocus: (taskId: string) => void;
@@ -35,8 +38,6 @@ interface FocusedStripProps {
   onToggleSubtask?: (subtaskId: string) => void;
   onAddSubtask?: (taskId: string, title: string) => Promise<void>;
 }
-
-const MAX_FOCUS_SLOTS = 4;
 
 const NEXT_STATE: Record<FocusState, FocusState> = {
   focusing: 'waiting',
@@ -87,6 +88,8 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   showFocusStateBadges = false,
   highlightedTaskIds,
   onToggleCollapse,
+  onCollapseToCompanion,
+  companionLabel,
   onToggleFocus,
   onToggleComplete,
   onStopFocus,
@@ -139,12 +142,22 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
   const t = getMessages(locale).panel;
   const isZh = locale === 'zh-CN';
 
-  // Keep running tasks at the top of the clean unified focus group
+  // Keep running task as the primary single-task Focus Hero
   const orderedFocused = [...focusedTasks].sort((a, b) => {
     const aRun = a.focusStartedAt !== null ? 1 : 0;
     const bRun = b.focusStartedAt !== null ? 1 : 0;
     return bRun - aRun;
   });
+
+  const heroTask = orderedFocused[0];
+  const heroRunning = heroTask.focusStartedAt !== null;
+  const heroFocusedSec = computeFocusedSeconds(heroTask, nowMs);
+  const heroFocusedMins = Math.floor(heroFocusedSec / 60);
+  const heroEstMin = heroTask.estimatedMin && heroTask.estimatedMin > 0 ? heroTask.estimatedMin : null;
+  const heroOvertimeMins = heroEstMin && heroFocusedMins > heroEstMin ? heroFocusedMins - heroEstMin : 0;
+  const secondaryTasks = orderedFocused.slice(1);
+
+  const resolvedCompanionLabel = companionLabel ?? (isZh ? '收至耳签' : 'Ear Tab');
 
   const openMenuAt = (taskId: string, x: number, y: number, alignRight: boolean) => {
     setMenuState({ taskId, x, y, alignRight });
@@ -154,7 +167,7 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
     ? orderedFocused.find((tk) => tk.id === menuState.taskId) ?? null
     : null;
 
-  const menuWidth = 144;
+  const menuWidth = 148;
   const menuHeight = onDelete ? 76 : 42;
   const menuLeft = menuState
     ? Math.max(
@@ -171,392 +184,442 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
       : menuState.y
     : 0;
 
+  const renderFocusTaskRow = (ft: Task, isHero: boolean) => {
+    const running = ft.focusStartedAt !== null;
+    const fState: FocusState = ft.focusState ?? 'focusing';
+    const externalSourceApp =
+      ft.sourceApp && ft.sourceApp !== 'onboarding' ? ft.sourceApp : null;
+    const hasSource = Boolean(
+      externalSourceApp || ft.sourceBundleId || ft.sourceWindowTitle || ft.sourcePid,
+    );
+
+    const showAiStateBadge =
+      (fState === 'needs_attention' || fState === 'waiting') &&
+      shouldShowFocusState(ft, showFocusStateBadges);
+    const stateLabel =
+      fState === 'needs_attention'
+        ? locale === 'en'
+          ? 'Review'
+          : '待确认'
+        : externalSourceApp
+          ? locale === 'en'
+            ? `Waiting · ${externalSourceApp}`
+            : 'AI 处理中'
+          : locale === 'en'
+            ? 'Waiting'
+            : '等待回复';
+
+    const isExpanded = expandedTaskId === ft.id;
+    const doneSubs = ft.subtasks.filter((s) => s.completed).length;
+    const totalSubs = ft.subtasks.length;
+    const isHighlighted = highlightedTaskIds?.has(ft.id) ?? false;
+
+    const focusedSec = computeFocusedSeconds(ft, nowMs);
+    const focusedMins = Math.floor(focusedSec / 60);
+    const compactDuration = formatCompactDuration(focusedSec, running);
+    const estMin = ft.estimatedMin && ft.estimatedMin > 0 ? ft.estimatedMin : null;
+    const estProgressPct = estMin
+      ? Math.min(100, Math.max(focusedSec > 0 ? 4 : 0, Math.round((focusedSec / (estMin * 60)) * 100)))
+      : 0;
+    const overtimeMins = estMin && focusedMins > estMin ? focusedMins - estMin : 0;
+
+    // Running task title click collapses to companion instead of accidentally pausing
+    const handleTitleClick = () => {
+      if (running) {
+        if (onCollapseToCompanion) {
+          onCollapseToCompanion();
+        } else {
+          onToggleFocus(ft.id);
+        }
+        return;
+      }
+      onToggleFocus(ft.id);
+    };
+
+    const titleTooltip = running
+      ? onCollapseToCompanion
+        ? isZh
+          ? `${ft.title}\n点击${resolvedCompanionLabel}，专注不中断`
+          : `${ft.title}\nClick to dock to ${resolvedCompanionLabel}`
+        : isZh
+          ? `${ft.title}\n点击暂停专注`
+          : `${ft.title}\nClick to pause focus`
+      : isZh
+        ? `${ft.title}\n点击继续专注`
+        : `${ft.title}\nClick to resume focus`;
+
+    return (
+      <div
+        key={ft.id}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openMenuAt(ft.id, e.clientX, e.clientY, false);
+        }}
+        className={`group/frow relative overflow-hidden rounded-xl px-2.5 py-2 transition-colors ${
+          isHero
+            ? 'bg-[var(--fp-card)]'
+            : 'bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-card-hover)]'
+        } ${fState === 'waiting' && !running ? 'opacity-75' : ''} ${
+          isHighlighted ? 'fp-ai-ripple ring-1 ring-[var(--fp-accent-border)]' : ''
+        }`}
+        style={
+          fState === 'needs_attention'
+            ? { backgroundColor: 'var(--fp-emerald-soft)' }
+            : undefined
+        }
+      >
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          {/* Left: Title button (safe running click -> collapse to companion) */}
+          <button
+            type="button"
+            onClick={handleTitleClick}
+            className="flex items-center gap-2 min-w-0 flex-1 text-left group/ftitle cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fp-accent)]"
+            title={titleTooltip}
+          >
+            {!isHero &&
+              (running ? (
+                <span
+                  className="fp-ripple-dot w-2 h-2 rounded-full shrink-0"
+                  style={{
+                    backgroundColor:
+                      overtimeMins > 0 ? 'var(--fp-amber)' : 'var(--fp-emerald)',
+                  }}
+                />
+              ) : (
+                <FocusStatusGlyph focusState={fState} isRunning={false} size="sm" />
+              ))}
+
+            <span
+              className={`${
+                isExpanded ? 'whitespace-normal break-words leading-snug' : 'truncate'
+              } text-[12.5px] font-medium transition-opacity group-hover/ftitle:opacity-75`}
+              style={{ color: running ? 'var(--fp-text)' : 'var(--fp-text-2)' }}
+            >
+              {ft.title}
+            </span>
+
+            {ft.attentionMessage && (
+              <span
+                className="truncate text-[10.5px] max-w-[110px]"
+                style={{ color: 'var(--fp-emerald)' }}
+              >
+                · {ft.attentionMessage}
+              </span>
+            )}
+          </button>
+
+          {/* Right: Meta + Explicit Complete / Pause-Resume / More icons */}
+          <div className="flex items-center gap-0.5 shrink-0">
+            {showAiStateBadge && (
+              <button
+                type="button"
+                onClick={() => onSetFocusState(ft.id, NEXT_STATE[fState])}
+                className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-80"
+                style={{
+                  backgroundColor:
+                    fState === 'needs_attention'
+                      ? 'var(--fp-emerald-soft)'
+                      : 'var(--fp-card-subtle)',
+                  color:
+                    fState === 'needs_attention'
+                      ? 'var(--fp-emerald)'
+                      : 'var(--fp-indigo)',
+                }}
+                title={locale === 'en' ? 'Click to switch state' : '点击切换协同状态'}
+              >
+                {stateLabel}
+              </button>
+            )}
+
+            {totalSubs > 0 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setExpandedTaskId((cur) => (cur === ft.id ? null : ft.id));
+                }}
+                className="px-1 py-0.5 rounded-md text-[10.5px] font-mono tabular-nums transition-colors hover:bg-[var(--fp-card-subtle)]"
+                style={{
+                  color: isExpanded ? 'var(--fp-text)' : 'var(--fp-text-3)',
+                }}
+                title={locale === 'en' ? 'Toggle subtasks' : '展开/收起子步骤'}
+              >
+                {doneSubs}/{totalSubs}
+              </button>
+            )}
+
+            {!isHero && !running && !showAiStateBadge && (
+              <span
+                className="rounded-md px-1.5 py-0.5 text-[10px] font-medium shrink-0"
+                style={{
+                  backgroundColor: 'var(--fp-card)',
+                  color: 'var(--fp-text-3)',
+                }}
+              >
+                {isZh ? '已暂停' : 'Paused'}
+              </span>
+            )}
+
+            {compactDuration && (
+              <span
+                className="text-[10.5px] font-mono tabular-nums px-1"
+                style={{
+                  color: overtimeMins > 0 ? 'var(--fp-amber)' : 'var(--fp-text-3)',
+                }}
+                title={formatCalmFocusDuration(focusedSec, isZh)}
+              >
+                {compactDuration}
+                {estMin ? `/${estMin}m` : ''}
+              </span>
+            )}
+
+            {hasSource && (
+              <button
+                type="button"
+                onClick={() => onJumpToSource(ft.id)}
+                className="hidden group-hover/frow:inline-flex group-focus-within/frow:inline-flex fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm fp-btn-icon-hover-emerald"
+                title={t.jumpSourceTitle(ft.sourceApp)}
+                aria-label={t.jumpSourceTitle(ft.sourceApp)}
+              >
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onToggleComplete(ft)}
+              className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm fp-btn-icon-hover-emerald"
+              title={t.complete}
+              aria-label={t.complete}
+            >
+              <Check className="w-3.5 h-3.5" strokeWidth={2.2} />
+            </button>
+
+            {running ? (
+              <button
+                type="button"
+                onClick={() => onToggleFocus(ft.id)}
+                className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm"
+                title={t.pause}
+                aria-label={t.pause}
+              >
+                <Pause className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onToggleFocus(ft.id)}
+                className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm fp-btn-icon-hover-emerald"
+                title={isZh ? '继续专注' : 'Resume focus'}
+                aria-label={isZh ? '继续专注' : 'Resume focus'}
+              >
+                <Play className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (menuState?.taskId === ft.id) {
+                  setMenuState(null);
+                  return;
+                }
+                const rect = e.currentTarget.getBoundingClientRect();
+                openMenuAt(ft.id, rect.right, rect.bottom + 4, true);
+              }}
+              className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm opacity-65 group-hover/frow:opacity-100 focus-visible:opacity-100"
+              title={isZh ? '更多操作' : 'More actions'}
+              aria-label={isZh ? '更多操作' : 'More actions'}
+              aria-haspopup="menu"
+              aria-expanded={menuState?.taskId === ft.id}
+            >
+              <MoreHorizontal className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Ultra-thin 2px bottom progress hairline when running & estimatedMin is set */}
+        {running && estMin && estProgressPct > 0 && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 bottom-0 h-[2px] transition-[width] duration-700"
+            style={{
+              width: `${estProgressPct}%`,
+              backgroundColor:
+                overtimeMins > 0 ? 'var(--fp-amber)' : 'var(--fp-emerald)',
+              opacity: 0.78,
+            }}
+          />
+        )}
+
+        {/* Expandable Subtasks Drawer */}
+        {isExpanded && (
+          <div
+            className="mt-2 pt-2 space-y-1"
+            style={{ borderTop: '1px solid var(--fp-border)' }}
+          >
+            {ft.subtasks.map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => {
+                  if (!sub.completed) {
+                    setPoppedSubId(sub.id);
+                    window.setTimeout(
+                      () => setPoppedSubId((c) => (c === sub.id ? null : c)),
+                      480,
+                    );
+                  }
+                  onToggleSubtask?.(sub.id);
+                }}
+                className={`w-full flex items-start gap-1.5 rounded-lg px-1.5 py-1 text-[11px] text-left hover:bg-[var(--fp-card-subtle)] transition-colors ${
+                  poppedSubId === sub.id ? 'fp-subtask-done-wash' : ''
+                }`}
+              >
+                <span
+                  className={`fp-hit-target mt-[2px] w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,transform] ${
+                    poppedSubId === sub.id ? 'fp-check-pop' : ''
+                  }`}
+                  style={
+                    sub.completed
+                      ? {
+                          backgroundColor: 'var(--fp-emerald)',
+                          borderColor: 'var(--fp-emerald)',
+                        }
+                      : {
+                          backgroundColor: 'var(--fp-card)',
+                          borderColor: 'var(--fp-border-strong)',
+                        }
+                  }
+                >
+                  {sub.completed && (
+                    <Check className="w-2.5 h-2.5 fp-check-icon text-white" />
+                  )}
+                </span>
+                <span
+                  className={`break-words leading-snug ${
+                    sub.completed ? 'line-through opacity-50' : ''
+                  }`}
+                  style={{ color: 'var(--fp-text)' }}
+                >
+                  {sub.title}
+                </span>
+              </button>
+            ))}
+            {onAddSubtask && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (isImeEvent()) return;
+                  const val = subDraft.trim();
+                  if (!val) return;
+                  setSubDraft('');
+                  void onAddSubtask(ft.id, val);
+                }}
+                className="flex items-center gap-1.5 px-1.5 pt-0.5"
+              >
+                <Plus className="w-3 h-3 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
+                <input
+                  type="text"
+                  value={subDraft}
+                  onChange={(e) => setSubDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && isImeEvent(e)) {
+                      e.preventDefault();
+                    }
+                  }}
+                  {...imeInputProps}
+                  placeholder={locale === 'en' ? 'Add step...' : '添加子步骤（回车）...'}
+                  className="flex-1 bg-transparent text-[11px] focus:outline-none"
+                  style={{ color: 'var(--fp-text)' }}
+                />
+              </form>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className="space-y-1.5 shrink-0">
-      {/* Borderless Section Header */}
-      <div className="flex items-center justify-between gap-2 px-1 text-[11px]">
+    <section
+      className="fp-bento-card rounded-2xl p-2.5 space-y-2 overflow-hidden shrink-0"
+      style={{
+        backgroundImage:
+          'radial-gradient(circle at 12% 14%, var(--fp-accent-soft), transparent 55%), radial-gradient(circle at 88% 86%, var(--fp-emerald-soft), transparent 55%)',
+      }}
+    >
+      {/* Hero Header Row */}
+      <div className="flex items-center justify-between gap-2 px-0.5">
         <button
           type="button"
           onClick={onToggleCollapse}
-          className="inline-flex items-center gap-1 font-medium hover:opacity-85 min-w-0 flex-1 text-left transition-opacity"
-          style={{ color: 'var(--fp-text-2)' }}
+          className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-left transition-opacity hover:opacity-85"
           title={collapsed ? t.focusStripExpand : t.focusStripCollapse}
+          aria-expanded={!collapsed}
         >
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${heroRunning ? 'fp-ripple-dot' : ''}`}
+            style={{
+              backgroundColor: heroRunning
+                ? heroOvertimeMins > 0
+                  ? 'var(--fp-amber)'
+                  : 'var(--fp-emerald)'
+                : 'var(--fp-text-3)',
+            }}
+            aria-hidden="true"
+          />
+          <span
+            className="text-[12px] font-semibold tracking-tight shrink-0"
+            style={{ color: 'var(--fp-text)' }}
+          >
+            {heroRunning ? (isZh ? '专注中' : 'Focusing') : isZh ? '已暂停' : 'Paused'}
+          </span>
+          {collapsed && (
+            <span
+              className="truncate text-[11px] font-normal"
+              style={{ color: 'var(--fp-text-3)' }}
+            >
+              · {heroTask.title}
+            </span>
+          )}
           {collapsed ? (
             <ChevronRight className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
           ) : (
             <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
           )}
-          <span className="fp-section-label">{isZh ? '专注中' : 'Focus'}</span>
-          {collapsed && orderedFocused[0] && (
-            <span className="truncate font-normal opacity-75" style={{ color: 'var(--fp-text-3)' }}>
-              · {orderedFocused[0].title}
-            </span>
-          )}
         </button>
 
-        <span
-          className="text-[11px] font-mono tabular-nums shrink-0"
-          style={{ color: 'var(--fp-text-3)' }}
-          title={
-            isZh
-              ? `专注列表 ${focusedTasks.length} / ${MAX_FOCUS_SLOTS}`
-              : `Focus queue ${focusedTasks.length} of ${MAX_FOCUS_SLOTS}`
-          }
-        >
-          {focusedTasks.length}/{MAX_FOCUS_SLOTS}
-        </span>
+        {onCollapseToCompanion && (
+          <button
+            type="button"
+            onClick={onCollapseToCompanion}
+            className="inline-flex items-center gap-1 rounded-lg bg-[var(--fp-card)] px-2 py-0.5 text-[10.5px] font-medium transition-colors hover:text-[var(--fp-accent)] shrink-0"
+            style={{ color: 'var(--fp-text-2)' }}
+            title={
+              isZh
+                ? `收起主面板并切至${resolvedCompanionLabel}`
+                : `Collapse drawer to ${resolvedCompanionLabel}`
+            }
+          >
+            <Minimize2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+            <span>{resolvedCompanionLabel}</span>
+          </button>
+        )}
       </div>
 
-      {/* Unified Pure-White Grouped Focus List (no outer gray box, no Hero Card) */}
+      {/* Single-Task Bento Focus Inner Row */}
       {!collapsed && (
-        <div className="fp-list-group !rounded-[16px] overflow-hidden divide-y divide-[var(--fp-border)] max-h-[320px] overflow-y-auto fp-scroll">
-          {orderedFocused.map((ft) => {
-            const running = ft.focusStartedAt !== null;
-            const fState: FocusState = ft.focusState ?? 'focusing';
-            const externalSourceApp =
-              ft.sourceApp && ft.sourceApp !== 'onboarding' ? ft.sourceApp : null;
-            const hasSource = Boolean(
-              externalSourceApp || ft.sourceBundleId || ft.sourceWindowTitle || ft.sourcePid,
-            );
-
-            // Show badge ONLY for AI collaborative states (waiting / needs_attention), never redundant "专注"
-            const showAiStateBadge =
-              (fState === 'needs_attention' || fState === 'waiting') &&
-              shouldShowFocusState(ft, showFocusStateBadges);
-            const stateLabel =
-              fState === 'needs_attention'
-                ? locale === 'en'
-                  ? 'Review'
-                  : '待确认'
-                : externalSourceApp
-                  ? locale === 'en'
-                    ? `Waiting · ${externalSourceApp}`
-                    : 'AI 处理中'
-                  : locale === 'en'
-                    ? 'Waiting'
-                    : '等待回复';
-
-            const isExpanded = expandedTaskId === ft.id;
-            const doneSubs = ft.subtasks.filter((s) => s.completed).length;
-            const totalSubs = ft.subtasks.length;
-            const isHighlighted = highlightedTaskIds?.has(ft.id) ?? false;
-
-            const focusedSec = computeFocusedSeconds(ft, nowMs);
-            const focusedMins = Math.floor(focusedSec / 60);
-            const compactDuration = formatCompactDuration(focusedSec, running);
-            const estMin = ft.estimatedMin && ft.estimatedMin > 0 ? ft.estimatedMin : null;
-            const estProgressPct = estMin
-              ? Math.min(100, Math.max(focusedSec > 0 ? 4 : 0, Math.round((focusedSec / (estMin * 60)) * 100)))
-              : 0;
-            const overtimeMins = estMin && focusedMins > estMin ? focusedMins - estMin : 0;
-
-            return (
-              <div
-                key={ft.id}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  openMenuAt(ft.id, e.clientX, e.clientY, false);
-                }}
-                className={`group/frow relative px-3 py-2.5 transition-colors hover:bg-[var(--fp-card-subtle)] ${
-                  fState === 'waiting' && !running ? 'opacity-75' : ''
-                } ${isHighlighted ? 'fp-ai-ripple' : ''}`}
-                style={
-                  fState === 'needs_attention'
-                    ? { backgroundColor: 'var(--fp-emerald-soft)' }
-                    : undefined
-                }
-              >
-                <div className="flex items-center justify-between gap-2">
-                  {/* Left: Pulse dot (running) or quiet status glyph + Title */}
-                  <button
-                    type="button"
-                    onClick={() => onToggleFocus(ft.id)}
-                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left group/ftitle cursor-pointer"
-                    title={
-                      running
-                        ? isZh
-                          ? `${ft.title}\n点击暂停专注`
-                          : `${ft.title}\nClick to pause focus`
-                        : isZh
-                          ? `${ft.title}\n点击开始专注`
-                          : `${ft.title}\nClick to start focus`
-                    }
-                  >
-                    {running ? (
-                      <span
-                        className="fp-ripple-dot w-2 h-2 rounded-full shrink-0"
-                        style={{
-                          backgroundColor:
-                            overtimeMins > 0 ? 'var(--fp-amber)' : 'var(--fp-emerald)',
-                        }}
-                      />
-                    ) : (
-                      <FocusStatusGlyph focusState={fState} isRunning={false} size="sm" />
-                    )}
-
-                    <span
-                      className={`${
-                        isExpanded ? 'whitespace-normal break-words leading-snug' : 'truncate'
-                      } text-[13px] ${
-                        running ? 'font-semibold' : 'font-medium'
-                      } transition-colors group-hover/ftitle:opacity-75`}
-                      style={{ color: running ? 'var(--fp-text)' : 'var(--fp-text-2)' }}
-                    >
-                      {ft.title}
-                    </span>
-
-                    {ft.attentionMessage && (
-                      <span
-                        className="truncate text-[11px] max-w-[110px]"
-                        style={{ color: 'var(--fp-emerald)' }}
-                      >
-                        · {ft.attentionMessage}
-                      </span>
-                    )}
-                  </button>
-
-                  {/* Right: Quiet mono duration + hover-only secondary actions + flush-right primary icons */}
-                  <div className="flex items-center gap-1 shrink-0">
-                    {showAiStateBadge && (
-                      <button
-                        type="button"
-                        onClick={() => onSetFocusState(ft.id, NEXT_STATE[fState])}
-                        className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-opacity hover:opacity-80"
-                        style={{
-                          backgroundColor:
-                            fState === 'needs_attention'
-                              ? 'var(--fp-emerald-soft)'
-                              : 'var(--fp-card-subtle)',
-                          color:
-                            fState === 'needs_attention'
-                              ? 'var(--fp-emerald)'
-                              : 'var(--fp-indigo)',
-                        }}
-                        title={
-                          locale === 'en'
-                            ? 'Click to switch state'
-                            : '点击切换协同状态'
-                        }
-                      >
-                        {stateLabel}
-                      </button>
-                    )}
-
-                    {totalSubs > 0 && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setExpandedTaskId((cur) => (cur === ft.id ? null : ft.id));
-                        }}
-                        className="px-1 py-0.5 rounded text-[11px] font-mono tabular-nums transition-colors hover:bg-[var(--fp-card-subtle)]"
-                        style={{
-                          color: isExpanded ? 'var(--fp-text)' : 'var(--fp-text-3)',
-                        }}
-                        title={locale === 'en' ? 'Toggle subtasks' : '展开/收起子步骤'}
-                      >
-                        {doneSubs}/{totalSubs}
-                      </button>
-                    )}
-
-                    {!running && !showAiStateBadge && (
-                      <span
-                        className="rounded-md px-1.5 py-0.5 text-[10px] font-medium shrink-0"
-                        style={{
-                          backgroundColor: 'var(--fp-card-subtle)',
-                          color: 'var(--fp-text-3)',
-                        }}
-                      >
-                        {isZh ? '已暂停' : 'Paused'}
-                      </span>
-                    )}
-
-                    {compactDuration && (
-                      <span
-                        className="text-[11.5px] font-mono tabular-nums px-1"
-                        style={{
-                          color: overtimeMins > 0 ? 'var(--fp-amber)' : 'var(--fp-text-3)',
-                        }}
-                        title={formatCalmFocusDuration(focusedSec, isZh)}
-                      >
-                        {compactDuration}
-                        {estMin ? `/${estMin}m` : ''}
-                      </span>
-                    )}
-
-                    {hasSource && (
-                      <button
-                        type="button"
-                        onClick={() => onJumpToSource(ft.id)}
-                        className="hidden group-hover/frow:inline-flex group-focus-within/frow:inline-flex fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm fp-btn-icon-hover-emerald"
-                        title={t.jumpSourceTitle(ft.sourceApp)}
-                        aria-label={t.jumpSourceTitle(ft.sourceApp)}
-                      >
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-
-                    {/* More menu houses secondary & destructive actions away from Play (#33) */}
-                    <button
-                      type="button"
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (menuState?.taskId === ft.id) {
-                          setMenuState(null);
-                          return;
-                        }
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        openMenuAt(ft.id, rect.right, rect.bottom + 4, true);
-                      }}
-                      className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm opacity-60 group-hover/frow:opacity-100 focus-visible:opacity-100"
-                      title={isZh ? '更多操作' : 'More actions'}
-                      aria-label={isZh ? '更多操作' : 'More actions'}
-                      aria-haspopup="menu"
-                      aria-expanded={menuState?.taskId === ft.id}
-                    >
-                      <MoreHorizontal className="w-3.5 h-3.5" />
-                    </button>
-
-                    {running ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => onToggleComplete(ft)}
-                          className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm fp-btn-icon-hover-emerald"
-                          title={t.complete}
-                          aria-label={t.complete}
-                        >
-                          <Check className="w-3.5 h-3.5" strokeWidth={2.2} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onToggleFocus(ft.id)}
-                          className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm"
-                          title={t.pause}
-                          aria-label={t.pause}
-                        >
-                          <Pause className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onToggleFocus(ft.id)}
-                        className="fp-hit-target fp-btn-icon-ghost fp-btn-icon-sm fp-btn-icon-hover-emerald"
-                        title={isZh ? '开始专注' : 'Start focus'}
-                        aria-label={isZh ? '开始专注' : 'Start focus'}
-                      >
-                        <Play className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Ultra-thin 2px bottom progress hairline ONLY when running & estimatedMin is set */}
-                {running && estMin && estProgressPct > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-0 bottom-0 h-[2px] transition-[width] duration-700"
-                    style={{
-                      width: `${estProgressPct}%`,
-                      backgroundColor:
-                        overtimeMins > 0 ? 'var(--fp-amber)' : 'var(--fp-emerald)',
-                      opacity: 0.75,
-                    }}
-                  />
-                )}
-
-                {/* Expandable Subtasks Drawer */}
-                {isExpanded && (
-                  <div
-                    className="mt-2 pt-2 space-y-1"
-                    style={{ borderTop: '1px solid var(--fp-border)' }}
-                  >
-                    {ft.subtasks.map((sub) => (
-                      <button
-                        key={sub.id}
-                        type="button"
-                        onClick={() => {
-                          if (!sub.completed) {
-                            setPoppedSubId(sub.id);
-                            window.setTimeout(
-                              () => setPoppedSubId((c) => (c === sub.id ? null : c)),
-                              480,
-                            );
-                          }
-                          onToggleSubtask?.(sub.id);
-                        }}
-                        className={`w-full flex items-start gap-1.5 rounded-lg px-1 py-0.5 text-[11px] text-left hover:bg-[var(--fp-card-subtle)] transition-colors ${
-                          poppedSubId === sub.id ? 'fp-subtask-done-wash' : ''
-                        }`}
-                      >
-                        <span
-                          className={`fp-hit-target mt-[2px] w-3.5 h-3.5 rounded-[5px] border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,transform] ${
-                            poppedSubId === sub.id ? 'fp-check-pop' : ''
-                          }`}
-                          style={
-                            sub.completed
-                              ? {
-                                  backgroundColor: 'var(--fp-emerald)',
-                                  borderColor: 'var(--fp-emerald)',
-                                }
-                              : {
-                                  backgroundColor: 'var(--fp-card)',
-                                  borderColor: 'var(--fp-border-strong)',
-                                }
-                          }
-                        >
-                          {sub.completed && (
-                            <Check className="w-2.5 h-2.5 fp-check-icon text-white" />
-                          )}
-                        </span>
-                        <span
-                          className={`break-words leading-snug ${
-                            sub.completed ? 'line-through opacity-50' : ''
-                          }`}
-                          style={{ color: 'var(--fp-text)' }}
-                        >
-                          {sub.title}
-                        </span>
-                      </button>
-                    ))}
-                    {onAddSubtask && (
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          if (isImeEvent()) return;
-                          const val = subDraft.trim();
-                          if (!val) return;
-                          setSubDraft('');
-                          void onAddSubtask(ft.id, val);
-                        }}
-                        className="flex items-center gap-1 px-1 pt-0.5"
-                      >
-                        <Plus className="w-3 h-3 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
-                        <input
-                          type="text"
-                          value={subDraft}
-                          onChange={(e) => setSubDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && isImeEvent(e)) {
-                              e.preventDefault();
-                            }
-                          }}
-                          {...imeInputProps}
-                          placeholder={locale === 'en' ? 'Add step...' : '添加子步骤（回车）...'}
-                          className="flex-1 bg-transparent text-[11px] focus:outline-none"
-                          style={{ color: 'var(--fp-text)' }}
-                        />
-                      </form>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+        <div className="space-y-1.5">
+          {renderFocusTaskRow(heroTask, true)}
+          {secondaryTasks.length > 0 && (
+            <div className="space-y-1.5 pt-0.5">
+              {secondaryTasks.map((ft) => renderFocusTaskRow(ft, false))}
+            </div>
+          )}
         </div>
       )}
 
@@ -571,9 +634,8 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
             style={{
               left: menuLeft,
               top: menuTop,
-              backgroundColor: 'rgba(var(--fp-surface-rgb), 0.96)',
+              backgroundColor: 'var(--fp-card)',
               border: '1px solid var(--fp-border)',
-              backdropFilter: 'blur(14px)',
             }}
           >
             <button
@@ -607,6 +669,6 @@ export const FocusedStrip: React.FC<FocusedStripProps> = ({
           </div>,
           document.body,
         )}
-    </div>
+    </section>
   );
 };

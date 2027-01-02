@@ -923,12 +923,26 @@ export interface PetVisualProps {
 
 type StaticExpression = 'calm' | 'focused' | 'happy' | 'sleepy' | 'gentle';
 
-function resolveStaticExpression(mood: PetMood): StaticExpression {
+export function resolveStaticExpression(mood: PetMood): StaticExpression {
   if (mood === 'celebrating' || mood === 'petted' || mood === 'feeding') return 'happy';
   if (mood === 'sleepy' || mood === 'paused') return 'sleepy';
   if (mood === 'focusing') return 'focused';
   if (mood === 'overdue' || mood === 'reminder' || mood === 'ai_waiting') return 'gentle';
   return 'calm';
+}
+
+function buildFourPointStar(cx: number, cy: number, outerR: number, innerR = outerR * 0.32): string {
+  return [
+    `M${cx} ${cy - outerR}`,
+    `L${cx + innerR} ${cy - innerR}`,
+    `L${cx + outerR} ${cy}`,
+    `L${cx + innerR} ${cy + innerR}`,
+    `L${cx} ${cy + outerR}`,
+    `L${cx - innerR} ${cy + innerR}`,
+    `L${cx - outerR} ${cy}`,
+    `L${cx - innerR} ${cy - innerR}`,
+    'Z',
+  ].join(' ');
 }
 
 const StaticEyesAndMouth: React.FC<{
@@ -937,75 +951,200 @@ const StaticEyesAndMouth: React.FC<{
   mouthY: number;
   leftX?: number;
   rightX?: number;
-}> = ({ expr, eyeY, mouthY, leftX = 24.5, rightX = 39.5 }) => {
+  species?: PetVariantId;
+}> = ({ expr, eyeY, mouthY, leftX = 23.5, rightX = 40.5, species = 'dewdrop' }) => {
   const midX = (leftX + rightX) / 2;
-  if (expr === 'happy') {
-    return (
-      <g stroke="var(--fp-text)" strokeWidth="2.1" strokeLinecap="round" fill="none">
-        <path d={`M${leftX - 3.2} ${eyeY + 0.8} Q${leftX} ${eyeY - 2.6} ${leftX + 3.2} ${eyeY + 0.8}`} />
-        <path d={`M${rightX - 3.2} ${eyeY + 0.8} Q${rightX} ${eyeY - 2.6} ${rightX + 3.2} ${eyeY + 0.8}`} />
-        <path d={`M${midX - 3.2} ${mouthY} Q${midX} ${mouthY + 2.8} ${midX + 3.2} ${mouthY}`} />
-      </g>
-    );
-  }
-  if (expr === 'sleepy') {
-    return (
-      <g stroke="var(--fp-text-2)" strokeWidth="1.9" strokeLinecap="round" fill="none">
-        <path d={`M${leftX - 3} ${eyeY + 0.4} Q${leftX} ${eyeY + 2.2} ${leftX + 3} ${eyeY + 0.4}`} />
-        <path d={`M${rightX - 3} ${eyeY + 0.4} Q${rightX} ${eyeY + 2.2} ${rightX + 3} ${eyeY + 0.4}`} />
-        <line x1={midX - 2} y1={mouthY + 0.6} x2={midX + 2} y2={mouthY + 0.6} />
-      </g>
-    );
-  }
-  if (expr === 'focused') {
-    return (
-      <g>
-        <circle cx={leftX} cy={eyeY} r="2.2" fill="var(--fp-text)" />
-        <circle cx={rightX} cy={eyeY} r="2.2" fill="var(--fp-text)" />
+
+  const renderCalmMouth = () => {
+    if (species === 'cat') {
+      return (
         <path
-          d={`M${leftX - 3.2} ${eyeY - 4.4} L${leftX + 2.4} ${eyeY - 3.4}`}
+          d={`M${midX - 3.8} ${mouthY} Q${midX - 1.9} ${mouthY + 2.6} ${midX} ${mouthY + 0.1} Q${midX + 1.9} ${mouthY + 2.6} ${midX + 3.8} ${mouthY}`}
           stroke="var(--fp-text)"
-          strokeWidth="1.5"
+          strokeWidth="1.75"
           strokeLinecap="round"
-        />
-        <path
-          d={`M${rightX + 3.2} ${eyeY - 4.4} L${rightX - 2.4} ${eyeY - 3.4}`}
-          stroke="var(--fp-text)"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-        <path
-          d={`M${midX - 2.6} ${mouthY + 0.4} Q${midX} ${mouthY + 1.8} ${midX + 2.6} ${mouthY + 0.4}`}
-          stroke="var(--fp-text)"
-          strokeWidth="1.7"
-          strokeLinecap="round"
+          strokeLinejoin="round"
           fill="none"
         />
-      </g>
-    );
-  }
-  if (expr === 'gentle') {
+      );
+    }
+    if (species === 'otter') {
+      return (
+        <g stroke="var(--fp-text)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <line x1={midX} y1={mouthY - 1.2} x2={midX} y2={mouthY + 0.2} />
+          <path
+            d={`M${midX - 3.6} ${mouthY + 0.2} Q${midX - 1.8} ${mouthY + 2.5} ${midX} ${mouthY + 0.3} Q${midX + 1.8} ${mouthY + 2.5} ${midX + 3.6} ${mouthY + 0.2}`}
+          />
+        </g>
+      );
+    }
     return (
-      <g>
-        <circle cx={leftX} cy={eyeY} r="2.1" fill="var(--fp-text)" />
-        <circle cx={rightX} cy={eyeY} r="2.1" fill="var(--fp-text)" />
-        <circle cx={midX} cy={mouthY + 0.6} r="1.4" fill="none" stroke="var(--fp-text)" strokeWidth="1.5" />
-      </g>
-    );
-  }
-  return (
-    <g>
-      <circle cx={leftX} cy={eyeY} r="2.2" fill="var(--fp-text)" />
-      <circle cx={rightX} cy={eyeY} r="2.2" fill="var(--fp-text)" />
-      <circle cx={leftX + 0.7} cy={eyeY - 0.8} r="0.7" fill="var(--fp-card)" />
-      <circle cx={rightX + 0.7} cy={eyeY - 0.8} r="0.7" fill="var(--fp-card)" />
       <path
-        d={`M${midX - 2.8} ${mouthY} Q${midX} ${mouthY + 2.2} ${midX + 2.8} ${mouthY}`}
+        d={`M${midX - 3.1} ${mouthY} Q${midX} ${mouthY + 2.8} ${midX + 3.1} ${mouthY}`}
         stroke="var(--fp-text)"
-        strokeWidth="1.7"
+        strokeWidth="1.75"
         strokeLinecap="round"
         fill="none"
       />
+    );
+  };
+
+  if (expr === 'happy') {
+    const sparkleY = eyeY - 3.0;
+    return (
+      <g>
+        <g stroke="var(--fp-text)" strokeWidth="2.3" strokeLinecap="round" fill="none">
+          <path d={`M${leftX - 3.6} ${eyeY + 1.2} Q${leftX} ${eyeY - 2.9} ${leftX + 3.6} ${eyeY + 1.2}`} />
+          <path d={`M${rightX - 3.6} ${eyeY + 1.2} Q${rightX} ${eyeY - 2.9} ${rightX + 3.6} ${eyeY + 1.2}`} />
+        </g>
+        {species === 'cat' ? (
+          <g>
+            <path
+              d={`M${midX - 1.9} ${mouthY + 0.9} Q${midX} ${mouthY + 4.3} ${midX + 1.9} ${mouthY + 0.9} Z`}
+              fill="var(--fp-rose)"
+              fillOpacity="0.72"
+              stroke="var(--fp-text)"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+            <path
+              d={`M${midX - 4.0} ${mouthY} Q${midX - 2.0} ${mouthY + 2.7} ${midX} ${mouthY + 0.2} Q${midX + 2.0} ${mouthY + 2.7} ${midX + 4.0} ${mouthY}`}
+              stroke="var(--fp-text)"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+          </g>
+        ) : (
+          <path
+            d={`M${midX - 3.8} ${mouthY - 0.1} Q${midX} ${mouthY + 5.0} ${midX + 3.8} ${mouthY - 0.1} Z`}
+            fill="var(--fp-rose)"
+            fillOpacity="0.68"
+            stroke="var(--fp-text)"
+            strokeWidth="1.65"
+            strokeLinejoin="round"
+          />
+        )}
+        <path d={buildFourPointStar(9.8, sparkleY, 2.35, 0.72)} fill="var(--fp-amber)" fillOpacity="0.92" />
+        <path d={buildFourPointStar(54.2, sparkleY - 0.8, 1.95, 0.6)} fill="var(--fp-amber)" fillOpacity="0.92" />
+      </g>
+    );
+  }
+
+  if (expr === 'sleepy') {
+    return (
+      <g>
+        <g stroke="var(--fp-text-2)" strokeWidth="2.1" strokeLinecap="round" fill="none">
+          <path d={`M${leftX - 3.4} ${eyeY - 0.2} Q${leftX} ${eyeY + 2.8} ${leftX + 3.4} ${eyeY - 0.2}`} />
+          <path d={`M${rightX - 3.4} ${eyeY - 0.2} Q${rightX} ${eyeY + 2.8} ${rightX + 3.4} ${eyeY - 0.2}`} />
+        </g>
+        <circle
+          cx={midX}
+          cy={mouthY + 1.1}
+          r="1.5"
+          fill="var(--fp-rose)"
+          fillOpacity="0.28"
+          stroke="var(--fp-text-2)"
+          strokeWidth="1.5"
+        />
+        <g
+          stroke="var(--brand-primary)"
+          strokeOpacity="0.82"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        >
+          <path d="M51.2 13.5 H54.8 L51.2 17.2 H54.8" />
+          <path d="M55.4 5.5 H61.0 L55.4 11.5 H61.0" />
+        </g>
+      </g>
+    );
+  }
+
+  if (expr === 'focused') {
+    return (
+      <g>
+        {[leftX, rightX].map((cx) => (
+          <g key={cx}>
+            <circle cx={cx} cy={eyeY} r="3.35" fill="var(--fp-text)" />
+            <path d={buildFourPointStar(cx - 0.25, eyeY - 0.25, 2.35, 0.42)} fill="var(--fp-card)" />
+            <circle cx={cx + 1.45} cy={eyeY + 1.35} r="0.44" fill="var(--fp-card)" fillOpacity="0.92" />
+          </g>
+        ))}
+        {species === 'cat' ? (
+          <path
+            d={`M${midX - 3.2} ${mouthY + 0.3} Q${midX - 1.6} ${mouthY + 2.2} ${midX} ${mouthY + 0.3} Q${midX + 1.6} ${mouthY + 2.2} ${midX + 3.2} ${mouthY + 0.3}`}
+            stroke="var(--fp-text)"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+        ) : species === 'otter' ? (
+          <g stroke="var(--fp-text)" strokeWidth="1.7" strokeLinecap="round" fill="none">
+            <line x1={midX} y1={mouthY - 1.2} x2={midX} y2={mouthY + 0.2} />
+            <path d={`M${midX - 2.9} ${mouthY + 0.5} Q${midX} ${mouthY + 2.3} ${midX + 2.9} ${mouthY + 0.5}`} />
+          </g>
+        ) : (
+          <path
+            d={`M${midX - 2.7} ${mouthY + 0.4} Q${midX} ${mouthY + 2.3} ${midX + 2.7} ${mouthY + 0.4}`}
+            stroke="var(--fp-text)"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            fill="none"
+          />
+        )}
+      </g>
+    );
+  }
+
+  if (expr === 'gentle') {
+    return (
+      <g>
+        {[leftX, rightX].map((cx) => (
+          <g key={cx}>
+            <circle cx={cx} cy={eyeY} r="3.45" fill="var(--fp-text)" />
+            <circle cx={cx - 1.05} cy={eyeY - 1.15} r="1.3" fill="var(--fp-card)" />
+            <circle cx={cx + 1.1} cy={eyeY + 1.15} r="0.54" fill="var(--fp-card)" fillOpacity="0.92" />
+            <path
+              d={`M${cx - 2.6} ${eyeY - 5.3} Q${cx} ${eyeY - 6.3} ${cx + 2.6} ${eyeY - 5.3}`}
+              stroke="var(--fp-text-2)"
+              strokeWidth="1.35"
+              strokeLinecap="round"
+              strokeOpacity="0.65"
+              fill="none"
+            />
+          </g>
+        ))}
+        <circle
+          cx={midX}
+          cy={mouthY + 1.1}
+          r="1.85"
+          fill="var(--fp-rose)"
+          fillOpacity="0.34"
+          stroke="var(--fp-text)"
+          strokeWidth="1.6"
+        />
+        <g fill="var(--fp-amber)" fillOpacity="0.92">
+          <rect x="54.2" y="7.8" width="3.2" height="7.8" rx="1.6" />
+          <circle cx="55.8" cy="18.8" r="1.75" />
+        </g>
+      </g>
+    );
+  }
+
+  return (
+    <g>
+      {[leftX, rightX].map((cx) => (
+        <g key={cx}>
+          <circle cx={cx} cy={eyeY} r="3.3" fill="var(--fp-text)" />
+          <circle cx={cx - 1.05} cy={eyeY - 1.1} r="1.2" fill="var(--fp-card)" />
+          <circle cx={cx + 1.08} cy={eyeY + 1.12} r="0.52" fill="var(--fp-card)" fillOpacity="0.92" />
+        </g>
+      ))}
+      {renderCalmMouth()}
     </g>
   );
 };
@@ -1019,21 +1158,23 @@ export const DewdropSvg: React.FC<{
   const expr = resolveStaticExpression(mood);
   return (
     <svg viewBox="0 0 64 64" className="w-full h-full block" aria-hidden="true">
-      <path d="M32 14 C32 10 34 8 36 6" stroke="var(--fp-emerald)" strokeWidth="2" strokeLinecap="round" fill="none" />
-      <path d="M35.5 7.5 C40.5 4.5 45 7.5 42 10.5 C39.5 13 36.5 10.8 35.5 7.5 Z" fill="var(--fp-emerald)" fillOpacity="0.82" />
-      <path d="M32.4 10.5 C27.5 7.5 23 10.2 25.5 13 C27.8 15.2 31.2 13.5 32.4 10.5 Z" fill="var(--fp-emerald)" fillOpacity="0.58" />
+      <path d="M32 14.5 C31.8 10.2 33.8 7.5 36.8 6.2" stroke="var(--fp-emerald)" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+      <path d="M34.2 8.2 C39.5 3.6 46 6.4 43.6 10.8 C41.6 14.2 36.4 11.8 34.2 8.2 Z" fill="var(--fp-emerald)" fillOpacity="0.88" />
+      <path d="M35.5 8.8 Q39.2 8.2 41.6 9.6" stroke="var(--fp-card)" strokeWidth="0.9" strokeLinecap="round" strokeOpacity="0.55" fill="none" />
+      <path d="M32.2 11.2 C26.6 6.8 21.4 9.8 23.8 13.4 C25.8 16.2 30.2 14.2 32.2 11.2 Z" fill="var(--fp-emerald)" fillOpacity="0.64" />
       <path
-        d="M32 13 C32 13 13 30 13 42.5 C13 51.8 21.5 57.5 32 57.5 C42.5 57.5 51 51.8 51 42.5 C51 30 32 13 32 13 Z"
+        d="M32 13.5 C36.5 18.5 52.5 31 52.5 43 C52.5 52.2 43.8 58 32 58 C20.2 58 11.5 52.2 11.5 43 C11.5 31 27.5 18.5 32 13.5 Z"
         fill="var(--accent-wash)"
         stroke="var(--brand-primary)"
         strokeWidth="2.1"
         strokeLinejoin="round"
       />
-      <ellipse cx="32" cy="45.5" rx="12.5" ry="8.5" fill="var(--fp-card)" fillOpacity="0.72" />
-      <path d="M22.5 31 C20.5 34 19.6 37.5 19.8 40" stroke="var(--fp-card)" strokeWidth="2.2" strokeLinecap="round" strokeOpacity="0.85" fill="none" />
-      <ellipse cx="20.5" cy="42" rx="3" ry="1.8" fill="var(--brand-primary)" fillOpacity="0.16" />
-      <ellipse cx="43.5" cy="42" rx="3" ry="1.8" fill="var(--brand-primary)" fillOpacity="0.16" />
-      <StaticEyesAndMouth expr={expr} eyeY={38.5} mouthY={43.5} leftX={25.5} rightX={38.5} />
+      <ellipse cx="32" cy="45.5" rx="14.5" ry="9.5" fill="var(--fp-card)" fillOpacity="0.72" />
+      <path d="M21.8 29.5 C19.2 33 17.8 36.8 18.1 40.5" stroke="var(--fp-card)" strokeWidth="2.6" strokeLinecap="round" strokeOpacity="0.88" fill="none" />
+      <circle cx="18.6" cy="44" r="1.2" fill="var(--fp-card)" fillOpacity="0.85" />
+      <ellipse cx="17.8" cy="43.8" rx="3.4" ry="2.0" fill="var(--fp-rose)" fillOpacity="0.28" />
+      <ellipse cx="46.2" cy="43.8" rx="3.4" ry="2.0" fill="var(--fp-rose)" fillOpacity="0.28" />
+      <StaticEyesAndMouth expr={expr} eyeY={38.5} mouthY={43.6} leftX={24} rightX={40} species="dewdrop" />
     </svg>
   );
 };
@@ -1047,28 +1188,37 @@ export const MochiCatSvg: React.FC<{
   const expr = resolveStaticExpression(mood);
   return (
     <svg viewBox="0 0 64 64" className="w-full h-full block" aria-hidden="true">
-      <path d="M18.5 26 L16.5 14 L27.5 20.5 Z" fill="var(--accent-wash)" stroke="var(--brand-primary)" strokeWidth="2.1" strokeLinejoin="round" />
-      <path d="M45.5 26 L47.5 14 L36.5 20.5 Z" fill="var(--accent-wash)" stroke="var(--brand-primary)" strokeWidth="2.1" strokeLinejoin="round" />
-      <path d="M20.2 22.8 L19.2 17.6 L24.5 20.8 Z" fill="var(--brand-primary)" fillOpacity="0.22" />
-      <path d="M43.8 22.8 L44.8 17.6 L39.5 20.8 Z" fill="var(--brand-primary)" fillOpacity="0.22" />
+      <path d="M15.5 27.5 C14.5 19.5 15.2 13.5 18.8 12.6 C22 11.8 26.5 16.5 29 20.5 Z" fill="var(--fp-card)" stroke="var(--brand-primary)" strokeWidth="2.1" strokeLinejoin="round" />
+      <path d="M48.5 27.5 C49.5 19.5 48.8 13.5 45.2 12.6 C42 11.8 37.5 16.5 35 20.5 Z" fill="var(--fp-card)" stroke="var(--brand-primary)" strokeWidth="2.1" strokeLinejoin="round" />
+      <path d="M18.6 23.2 C18.2 18.8 18.6 15.8 20.4 15.4 C22 15.1 24.4 17.8 25.8 20.4 Z" fill="var(--fp-rose)" fillOpacity="0.28" />
+      <path d="M45.4 23.2 C45.8 18.8 45.4 15.8 43.6 15.4 C42 15.1 39.6 17.8 38.2 20.4 Z" fill="var(--fp-rose)" fillOpacity="0.28" />
       <path
-        d="M13 40.5 C13 26.8 21.5 19 32 19 C42.5 19 51 26.8 51 40.5 C51 50.8 43 56.5 32 56.5 C21 56.5 13 50.8 13 40.5 Z"
+        d="M11.5 40.5 C11.5 26 20.5 18.5 32 18.5 C43.5 18.5 52.5 26 52.5 40.5 C52.5 51.5 44 57 32 57 C20 57 11.5 51.5 11.5 40.5 Z"
         fill="var(--fp-card)"
         stroke="var(--brand-primary)"
         strokeWidth="2.1"
         strokeLinejoin="round"
       />
-      <path d="M28 21.5 V25 M32 20.8 V26 M36 21.5 V25" stroke="var(--brand-primary)" strokeWidth="1.9" strokeLinecap="round" strokeOpacity="0.45" />
-      <ellipse cx="19.5" cy="42.5" rx="3.2" ry="1.8" fill="var(--fp-amber)" fillOpacity="0.22" />
-      <ellipse cx="44.5" cy="42.5" rx="3.2" ry="1.8" fill="var(--fp-amber)" fillOpacity="0.22" />
-      <g stroke="var(--fp-text-2)" strokeWidth="1.2" strokeLinecap="round" strokeOpacity="0.48">
-        <line x1="10.5" y1="39.5" x2="16.5" y2="40.5" />
-        <line x1="10.5" y1="44" x2="16.5" y2="43.2" />
-        <line x1="53.5" y1="39.5" x2="47.5" y2="40.5" />
-        <line x1="53.5" y1="44" x2="47.5" y2="43.2" />
+      <g fill="var(--brand-primary)" fillOpacity="0.26">
+        <path d="M32 19.6 C33.5 21.8 33.4 24.8 32 25.6 C30.6 24.8 30.5 21.8 32 19.6 Z" />
+        <path d="M26.5 20.6 C27.8 22.5 27.9 24.8 26.8 25.5 C25.5 24.8 25.4 22.5 26.5 20.6 Z" />
+        <path d="M37.5 20.6 C38.6 22.5 38.5 24.8 37.2 25.5 C36.1 24.8 36.2 22.5 37.5 20.6 Z" />
       </g>
-      <path d="M22 52.8 Q32 55.6 42 52.8" stroke="var(--accent-wash)" strokeWidth="3.2" strokeLinecap="round" fill="none" />
-      <StaticEyesAndMouth expr={expr} eyeY={38} mouthY={43.5} leftX={24.5} rightX={39.5} />
+      <path d="M20.5 52.8 Q32 56.2 43.5 52.8" stroke="var(--accent-wash)" strokeWidth="3.6" strokeLinecap="round" fill="none" />
+      <ellipse cx="17.2" cy="43.5" rx="3.6" ry="2.0" fill="var(--fp-rose)" fillOpacity="0.30" />
+      <ellipse cx="46.8" cy="43.5" rx="3.6" ry="2.0" fill="var(--fp-rose)" fillOpacity="0.30" />
+      <g stroke="var(--fp-text-2)" strokeWidth="1.3" strokeLinecap="round" strokeOpacity="0.45" fill="none">
+        <path d="M8.8 39.2 Q12.2 39.8 15.2 40.4" />
+        <path d="M9.2 44.2 Q12.5 43.8 15.2 43.2" />
+        <path d="M55.2 39.2 Q51.8 39.8 48.8 40.4" />
+        <path d="M54.8 44.2 Q51.5 43.8 48.8 43.2" />
+      </g>
+      <path
+        d="M30.4 40.8 L33.6 40.8 Q34 40.8 33.7 41.4 L32.3 43.0 Q32 43.4 31.7 43.0 L30.3 41.4 Q30 40.8 30.4 40.8 Z"
+        fill="var(--fp-rose)"
+        fillOpacity="0.88"
+      />
+      <StaticEyesAndMouth expr={expr} eyeY={37.2} mouthY={43.8} leftX={23.2} rightX={40.8} species="cat" />
     </svg>
   );
 };
@@ -1082,19 +1232,35 @@ export const PipOtterSvg: React.FC<{
   const expr = resolveStaticExpression(mood);
   return (
     <svg viewBox="0 0 64 64" className="w-full h-full block" aria-hidden="true">
-      <circle cx="15.5" cy="24.5" r="5" fill="var(--accent-wash)" stroke="var(--brand-primary)" strokeWidth="2.1" />
-      <circle cx="48.5" cy="24.5" r="5" fill="var(--accent-wash)" stroke="var(--brand-primary)" strokeWidth="2.1" />
+      <circle cx="15" cy="24.2" r="5.6" fill="var(--accent-wash)" stroke="var(--brand-primary)" strokeWidth="2.1" />
+      <circle cx="15.4" cy="24.6" r="2.6" fill="var(--fp-rose)" fillOpacity="0.22" />
+      <circle cx="49" cy="24.2" r="5.6" fill="var(--accent-wash)" stroke="var(--brand-primary)" strokeWidth="2.1" />
+      <circle cx="48.6" cy="24.6" r="2.6" fill="var(--fp-rose)" fillOpacity="0.22" />
       <path
-        d="M14 40 C14 26 22 18.5 32 18.5 C42 18.5 50 26 50 40 C50 51 42.5 56.5 32 56.5 C21.5 56.5 14 51 14 40 Z"
+        d="M12.5 40.2 C12.5 25.5 21 18.2 32 18.2 C43 18.2 51.5 25.5 51.5 40.2 C51.5 51.5 43.2 57.2 32 57.2 C20.8 57.2 12.5 51.5 12.5 40.2 Z"
         fill="var(--accent-wash)"
         stroke="var(--brand-primary)"
         strokeWidth="2.1"
+        strokeLinejoin="round"
       />
-      <ellipse cx="32" cy="40.5" rx="13.5" ry="11.5" fill="var(--fp-card)" fillOpacity="0.88" />
-      <rect x="46" y="43" width="8" height="10" rx="3" fill="var(--fp-amber)" fillOpacity="0.28" stroke="var(--fp-amber)" strokeWidth="1.5" />
-      <circle cx="50" cy="48" r="1.6" fill="var(--fp-amber)" fillOpacity="0.9" />
-      <ellipse cx="32" cy="40.8" rx="2.6" ry="1.8" fill="var(--fp-text)" fillOpacity="0.82" />
-      <StaticEyesAndMouth expr={expr} eyeY={35.5} mouthY={44.2} leftX={24.5} rightX={39.5} />
+      <ellipse cx="32" cy="39.8" rx="14.2" ry="11.8" fill="var(--fp-card)" fillOpacity="0.86" />
+      <ellipse cx="32" cy="43.0" rx="7.8" ry="5.0" fill="var(--accent-wash)" fillOpacity="0.42" />
+      <ellipse cx="18.2" cy="42.4" rx="3.3" ry="1.9" fill="var(--fp-rose)" fillOpacity="0.28" />
+      <ellipse cx="45.8" cy="42.4" rx="3.3" ry="1.9" fill="var(--fp-rose)" fillOpacity="0.28" />
+      <ellipse cx="32" cy="40.0" rx="2.9" ry="2.0" fill="var(--fp-text)" fillOpacity="0.88" />
+      <ellipse cx="31.1" cy="39.3" rx="0.9" ry="0.5" fill="var(--fp-card)" fillOpacity="0.65" />
+      <StaticEyesAndMouth expr={expr} eyeY={35.4} mouthY={43.2} leftX={23.5} rightX={40.5} species="otter" />
+      <g>
+        <circle cx="51.5" cy="48.5" r="8.2" fill="var(--fp-amber)" fillOpacity="0.16" />
+        <circle cx="51.5" cy="48.5" r="5.5" fill="var(--fp-amber)" fillOpacity="0.24" />
+        <path d="M49 43 C49 40.4 54 40.4 54 43" stroke="var(--fp-amber)" strokeWidth="1.4" strokeLinecap="round" fill="none" />
+        <rect x="47.4" y="43.8" width="8.2" height="9.4" rx="3.2" fill="var(--fp-card)" fillOpacity="0.88" stroke="var(--fp-amber)" strokeWidth="1.5" />
+        <rect x="48.5" y="44.9" width="6.0" height="7.2" rx="2.2" fill="var(--fp-amber)" fillOpacity="0.28" />
+        <rect x="47.2" y="42.4" width="8.6" height="1.8" rx="0.9" fill="var(--fp-amber)" fillOpacity="0.85" />
+        <rect x="47.2" y="52.8" width="8.6" height="1.8" rx="0.9" fill="var(--fp-amber)" fillOpacity="0.85" />
+        <circle cx="51.5" cy="48.6" r="2.1" fill="var(--fp-amber)" fillOpacity="0.95" />
+        <circle cx="51.5" cy="48.3" r="0.85" fill="var(--fp-card)" />
+      </g>
     </svg>
   );
 };
@@ -1151,7 +1317,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
   variant,
   mood,
   locale,
-  size = 26,
+  size = 36,
   petName,
   focusedSec = 0,
   onOpenSettings,
@@ -1206,10 +1372,10 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
     setLineSeed((s) => s + 1);
     const rect = btnRef.current?.getBoundingClientRect();
     if (rect) {
-      const popW = 248;
+      const popW = 276;
       const maxLeft = Math.max(12, window.innerWidth - popW - 12);
       setPopoverPos({
-        top: Math.min(window.innerHeight - 130, Math.max(12, rect.bottom + 8)),
+        top: Math.min(window.innerHeight - 168, Math.max(12, rect.bottom + 8)),
         left: Math.min(maxLeft, Math.max(12, rect.left - 4)),
       });
     }
@@ -1235,7 +1401,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
         aria-expanded={whisperOpen}
         aria-label={isZh ? `${displayName}，点击查看轻语` : `${displayName}, click for quiet note`}
         title={isZh ? `${displayName}（点击查看轻语）` : `${displayName} (click for quiet note)`}
-        className="inline-flex items-center justify-center w-8 h-8 rounded-[10px] transition-colors duration-150 hover:bg-[var(--fp-card-subtle)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--brand-primary)] cursor-pointer"
+        className="inline-flex items-center justify-center w-[42px] h-[42px] rounded-[12px] transition-colors duration-150 hover:bg-[var(--fp-card-subtle)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--brand-primary)] cursor-pointer"
         style={{ backgroundColor: 'transparent' }}
       >
         <CompanionPetVisual variant={variant} mood={mood} size={size} quiet />
@@ -1248,37 +1414,37 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
             ref={popoverRef}
             role="dialog"
             aria-label={displayName}
-            className="fixed z-[9999] w-[248px] rounded-[14px] border p-3 shadow-lg fp-surface-enter"
+            className="fixed z-[9999] w-[276px] fp-bento-card rounded-2xl p-3 shadow-lg fp-surface-enter"
             style={{
               top: popoverPos.top,
               left: popoverPos.left,
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-default)',
+              backgroundColor: 'var(--fp-card)',
+              boxShadow: 'var(--glass-shadow)',
               color: 'var(--fp-text)',
             }}
           >
-            <div className="flex items-start gap-2.5">
+            <div className="flex items-start gap-3">
               <div
-                className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0"
-                style={{ backgroundColor: 'var(--accent-wash)' }}
+                className="w-16 h-16 rounded-2xl flex items-center justify-center shrink-0"
+                style={{ backgroundColor: 'var(--fp-accent-soft)' }}
               >
-                <CompanionPetVisual variant={variant} mood={mood} size={28} quiet />
+                <CompanionPetVisual variant={variant} mood="petted" size={56} quiet />
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-medium" style={{ color: 'var(--fp-text-2)' }}>
+              <div className="min-w-0 flex-1 pt-0.5">
+                <div className="text-[11px] font-semibold" style={{ color: 'var(--fp-text-2)' }}>
                   {displayName}
                 </div>
-                <p className="mt-0.5 text-[12px] leading-snug" style={{ color: 'var(--fp-text)' }}>
+                <p className="mt-1 text-[12px] leading-snug" style={{ color: 'var(--fp-text)' }}>
                   {currentLine}
                 </p>
               </div>
             </div>
 
             <div
-              className="mt-2.5 pt-2 flex items-center justify-between gap-1.5 border-t"
-              style={{ borderColor: 'var(--fp-border)' }}
+              className="mt-3 flex items-center justify-between gap-1.5 rounded-xl p-1"
+              style={{ backgroundColor: 'var(--fp-card-subtle)' }}
             >
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-0.5">
                 {PET_VARIANTS.map((v) => {
                   const active = v.id === variant;
                   return (
@@ -1286,10 +1452,12 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
                       key={v.id}
                       type="button"
                       onClick={() => handleSwitchVariant(v.id)}
-                      className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium transition-colors"
+                      className={`rounded-lg px-2 py-1 text-[10.5px] font-medium transition-colors ${
+                        active ? 'shadow-sm' : 'hover:text-[var(--fp-text-2)]'
+                      }`}
                       style={{
-                        backgroundColor: active ? 'var(--accent-wash)' : 'transparent',
-                        color: active ? 'var(--brand-text)' : 'var(--fp-text-3)',
+                        backgroundColor: active ? 'var(--fp-card)' : 'transparent',
+                        color: active ? 'var(--fp-accent)' : 'var(--fp-text-3)',
                       }}
                     >
                       {isZh ? v.nameZh : v.nameEn}
@@ -1297,11 +1465,11 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
                   );
                 })}
               </div>
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-0.5 shrink-0">
                 <button
                   type="button"
                   onClick={handleTurnOff}
-                  className="rounded-md px-1.5 py-0.5 text-[10.5px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+                  className="rounded-lg px-2 py-1 text-[10.5px] transition-colors hover:bg-[var(--fp-card)]"
                   style={{ color: 'var(--fp-text-3)' }}
                 >
                   {isZh ? '极简' : 'Hide'}
@@ -1313,7 +1481,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
                       setWhisperOpen(false);
                       onOpenSettings();
                     }}
-                    className="rounded-md px-1.5 py-0.5 text-[10.5px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+                    className="rounded-lg px-2 py-1 text-[10.5px] font-medium transition-colors hover:bg-[var(--fp-card)]"
                     style={{ color: 'var(--brand-text)' }}
                   >
                     {isZh ? '设置' : 'Setup'}

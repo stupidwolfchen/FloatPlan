@@ -58,7 +58,8 @@ describe('v0.3.0 structured tags, Inbox isolation, and Alt+N defaults', () => {
     expect(DEFAULT_SETTINGS.shortcutQuickCapture).toBe('Alt+N');
     expect(DEFAULT_SETTINGS.drawerDockEdge).toBe('right');
     expect(DEFAULT_SETTINGS.drawerPinned).toBe(false);
-    expect(DEFAULT_SETTINGS.drawerHoverOpen).toBe(false);
+    expect(DEFAULT_SETTINGS.drawerHoverOpen).toBe(true);
+    expect(DEFAULT_SETTINGS.earFocusStripPinned).toBe(false);
   });
 
   it('normalizes structured #tags and keeps Inbox tasks excluded from rollover', async () => {

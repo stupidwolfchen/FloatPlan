@@ -302,15 +302,15 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       setJustDoneSubId(subId);
       setCardBlooming(true);
       const nextDone = doneSubs + 1;
-      let cheer = isZh ? '又推进一小步 💧' : 'Nice ripple forward 💧';
+      let cheer = isZh ? '又推进一小步' : 'Nice ripple forward';
       if (nextDone >= totalSubs && totalSubs > 0) {
-        cheer = isZh ? '全部步骤已点亮 🎉' : 'All steps lit up 🎉';
+        cheer = isZh ? '全部步骤已点亮' : 'All steps lit up';
       } else if (nextDone === 1) {
-        cheer = isZh ? '点亮第一步 🌱' : 'First step lit 🌱';
+        cheer = isZh ? '点亮第一步' : 'First step lit';
       } else if (nextDone === totalSubs - 1 && totalSubs > 2) {
-        cheer = isZh ? '就差最后一步！' : 'Just one step left!';
+        cheer = isZh ? '就差最后一步' : 'Just one step left';
       } else if (nextDone >= Math.ceil(totalSubs / 2)) {
-        cheer = isZh ? '进度过半啦 ✨' : 'Halfway there ✨';
+        cheer = isZh ? '进度过半啦' : 'Halfway there';
       }
       setSubCelebrateMsg(cheer);
       if (subCelebrateTimerRef.current) {
@@ -378,35 +378,25 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         else openMenuAtCard();
       }}
       id={`task-card-${task.id}`}
-      className={`group relative w-full max-w-full min-w-0 overflow-visible rounded-[16px] fp-bento-card pl-3.5 pr-3 ${
-        isCompactSingleRow ? 'py-2.5' : 'py-3'
+      className={`group relative w-full max-w-full min-w-0 overflow-visible rounded-xl transition-colors pl-3 pr-2.5 ${
+        isCompactSingleRow ? 'py-2' : 'py-2.5'
+      } ${
+        isEditing || aiHighlighted || landingHighlighted || (task.isFocused && !overdue)
+          ? 'bg-[var(--fp-card)] ring-1 ring-[var(--fp-accent-border)]'
+          : overdue
+            ? 'bg-[var(--fp-rose-soft)] ring-1 ring-[var(--fp-rose-border)]'
+            : 'bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-card-hover)]'
       } ${
         cardBlooming ? 'fp-card-bloom' : ''
       } ${aiHighlighted || landingHighlighted ? 'fp-ai-ripple' : ''}`}
-      style={{
-        borderColor: overdue
-          ? 'var(--fp-rose-border)'
-          : task.isFocused
-            ? 'var(--fp-accent-border)'
-            : undefined,
-        backgroundColor: overdue
-          ? 'var(--fp-rose-soft)'
-          : task.isFocused
-            ? 'var(--fp-card)'
-            : undefined,
-        backgroundImage:
-          !overdue && task.isFocused
-            ? 'linear-gradient(var(--accent-wash), var(--accent-wash))'
-            : undefined,
-      }}
     >
       {/* Soft Background Progress Wash (collapses to crisp 2px top bar when subtasks expanded) */}
       {totalSubs > 0 && subRatio > 0 && (
         <span
           className={`pointer-events-none absolute left-0 transition-[height,top,bottom,stroke-dashoffset,background-color,opacity] duration-300 ${
             isSubtasksExpanded
-              ? 'top-0 h-[2px] rounded-tl-2xl rounded-tr-full'
-              : 'inset-y-0 rounded-2xl'
+              ? 'top-0 h-[2px] rounded-tl-xl rounded-tr-full'
+              : 'inset-y-0 rounded-xl'
           }`}
           style={{
             width: `${Math.round(subRatio * 100)}%`,
@@ -469,7 +459,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                   }}
                   {...imeInputProps}
                   aria-label={isZh ? '重命名任务标题' : 'Rename task title'}
-                  className="flex-1 min-w-0 rounded-lg px-1.5 py-0.5 text-[13px] font-medium focus:outline-none"
+                  className="flex-1 min-w-0 rounded-lg px-1.5 py-0.5 text-[12.5px] font-medium focus:outline-none"
                   style={{
                     backgroundColor: 'var(--fp-input-bg)',
                     border: '1px solid var(--fp-accent-border)',
@@ -497,7 +487,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
                     onToggleSubtaskDrawer(task.id);
                   }}
                   aria-expanded={isSubtasksExpanded}
-                  className={`text-left text-[13px] font-medium ${
+                  className={`text-left text-[12.5px] font-medium ${
                     isSubtasksExpanded ? 'line-clamp-none' : 'line-clamp-2'
                   } break-words leading-snug cursor-pointer transition-colors hover:text-[var(--fp-accent)] rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fp-accent)]`}
                   style={{ color: 'var(--fp-text)' }}
@@ -564,7 +554,7 @@ Click to expand details · Double-click to edit · Right-click for more`
           {/* Calm Metadata Row: Start / Due / Estimated Duration / Recurrence / Subtasks */}
           {hasMetaRow && (
             <div
-              className="mt-1 flex items-center gap-2 flex-wrap text-[11px] font-mono tabular-nums"
+              className="mt-1 flex items-center gap-2 flex-wrap text-[10.5px] font-mono tabular-nums"
               style={{ color: 'var(--fp-text-3)' }}
             >
               {startLabel && (
@@ -658,7 +648,7 @@ Click to expand details · Double-click to edit · Right-click for more`
                       />
                     </span>
                   )}
-                  <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
+                  <span className="text-[10.5px] font-mono tabular-nums" style={{ color: 'var(--fp-text-3)' }}>
                     {doneSubs}/{totalSubs}
                   </span>
                 </button>
@@ -805,7 +795,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
           role="menu"
           aria-label={isZh ? '任务操作菜单' : 'Task actions'}
           onClick={(e) => e.stopPropagation()}
-          className={`absolute right-2 ${menuFlipUp ? 'bottom-9' : 'top-9'} z-40 w-40 rounded-xl glass-surface p-1 shadow-xl flex flex-col gap-0.5 text-[11px] fp-spring-enter`}
+          className={`absolute right-2 ${menuFlipUp ? 'bottom-9' : 'top-9'} z-40 w-40 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card)] p-1 shadow-xl flex flex-col gap-0.5 text-[11px] fp-spring-enter`}
         >
           <button
             type="button"
@@ -946,11 +936,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
               onSaveEdit(task);
             }
           }}
-          className="relative mt-2 rounded-xl p-2 space-y-2 text-[11px] fp-surface-enter"
-          style={{
-            backgroundColor: 'var(--fp-input-bg)',
-            border: '1px solid var(--fp-border)',
-          }}
+          className="relative mt-2 rounded-xl bg-[var(--fp-card-subtle)] p-2 space-y-2 text-[11px] fp-surface-enter"
         >
           {/* Title & Notes Inputs (#23) */}
           <div className="space-y-1.5">
@@ -999,7 +985,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                     className={`rounded-md border px-1.5 py-0.5 text-[11px] font-mono transition-colors ${
                       selected
                         ? PRIORITY_BADGE[opt.value]
-                        : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)]'
+                        : 'border-transparent bg-[var(--fp-card)] text-[var(--fp-text-2)]'
                     }`}
                   >
                     {opt.label}
@@ -1012,7 +998,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
               <button
                 type="button"
                 onClick={() => onDefer1h(task.id)}
-                className="rounded-md px-1.5 py-0.5 text-[11px] font-mono bg-[var(--fp-card-subtle)]"
+                className="rounded-md px-1.5 py-0.5 text-[11px] font-mono bg-[var(--fp-card)]"
                 style={{ color: 'var(--fp-text-2)' }}
                 title={t.defer1hTitle}
               >
@@ -1021,7 +1007,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
               <button
                 type="button"
                 onClick={() => onCopyTask(task)}
-                className="fp-hit-target p-1 rounded-md bg-[var(--fp-card-subtle)]"
+                className="fp-hit-target p-1 rounded-md bg-[var(--fp-card)]"
                 style={{ color: copied ? 'var(--fp-emerald)' : 'var(--fp-text-2)' }}
                 title={t.copyTaskTitle}
               >
@@ -1075,7 +1061,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                           fontWeight: 500,
                         }
                       : {
-                          backgroundColor: 'var(--fp-card-subtle)',
+                          backgroundColor: 'var(--fp-card)',
                           borderColor: 'transparent',
                           color: 'var(--fp-text-3)',
                         }
@@ -1111,7 +1097,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                               fontWeight: 500,
                             }
                           : {
-                              backgroundColor: 'var(--fp-card-subtle)',
+                              backgroundColor: 'var(--fp-card)',
                               borderColor: 'transparent',
                               color: 'var(--fp-text-3)',
                             }
@@ -1150,7 +1136,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                               fontWeight: 500,
                             }
                           : {
-                              backgroundColor: 'var(--fp-card-subtle)',
+                              backgroundColor: 'var(--fp-card)',
                               borderColor: 'transparent',
                               color: 'var(--fp-text-3)',
                             }
@@ -1318,7 +1304,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
           <div
             className="flex items-center gap-1.5 rounded-lg px-2 py-1"
             style={{
-              backgroundColor: 'var(--fp-card-subtle)',
+              backgroundColor: 'var(--fp-card)',
               border: '1px dashed var(--fp-border-strong)',
             }}
           >
@@ -1367,7 +1353,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
             <button
               type="button"
               onClick={onCancelEdit}
-              className="rounded-md px-2 py-0.5 text-[11px] bg-[var(--fp-card-subtle)]"
+              className="rounded-md px-2 py-0.5 text-[11px] bg-[var(--fp-card)]"
               style={{ color: 'var(--fp-text-2)' }}
             >
               {t.cancel}
@@ -1407,7 +1393,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                 <button
                   type="button"
                   onClick={() => onOpenEditor(task)}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] transition-colors bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] transition-colors bg-[var(--fp-card)] hover:bg-[var(--fp-accent-soft)]"
                   style={{ color: 'var(--fp-text-2)' }}
                 >
                   <SlidersHorizontal className="w-2.5 h-2.5" />
@@ -1416,7 +1402,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                 <button
                   type="button"
                   onClick={() => onDefer1h(task.id)}
-                  className="rounded-md px-1.5 py-0.5 text-[11px] font-mono bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  className="rounded-md px-1.5 py-0.5 text-[11px] font-mono bg-[var(--fp-card)] hover:bg-[var(--fp-accent-soft)]"
                   style={{ color: 'var(--fp-text-2)' }}
                   title={t.defer1hTitle}
                 >
@@ -1425,7 +1411,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                 <button
                   type="button"
                   onClick={() => onMoveTomorrow(task.id)}
-                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-accent-soft)]"
+                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] bg-[var(--fp-card)] hover:bg-[var(--fp-accent-soft)]"
                   style={{ color: 'var(--fp-text-2)' }}
                 >
                   <CalendarArrowUp className="w-2.5 h-2.5" />
@@ -1436,7 +1422,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                 <button
                   type="button"
                   onClick={() => onCopyTask(task)}
-                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] bg-[var(--fp-card-subtle)]"
+                  className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] bg-[var(--fp-card)]"
                   style={{ color: copied ? 'var(--fp-emerald)' : 'var(--fp-text-3)' }}
                   title={t.copyTaskTitle}
                 >
@@ -1446,7 +1432,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                 <button
                   type="button"
                   onClick={() => onSoftDelete(task)}
-                  className="fp-hit-target p-1 rounded-md bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-rose-soft)] transition-colors"
+                  className="fp-hit-target p-1 rounded-md bg-[var(--fp-card)] hover:bg-[var(--fp-rose-soft)] transition-colors"
                   style={{ color: 'var(--fp-rose)' }}
                   title={t.deleteTaskTitle}
                 >
@@ -1459,7 +1445,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
               <div
                 className="mx-1 rounded-lg px-2 py-1 text-[11px] leading-relaxed break-words"
                 style={{
-                  backgroundColor: 'var(--fp-card-subtle)',
+                  backgroundColor: 'var(--fp-card)',
                   color: 'var(--fp-text-2)',
                 }}
               >
@@ -1521,7 +1507,7 @@ className="min-w-0 break-words leading-snug select-text cursor-text line-clamp-1
                     setDragSubId(null);
                     setDragOverSubId(null);
                   }}
-                  className={`group/sub flex items-start justify-between gap-1.5 rounded-xl px-1.5 py-1.5 text-xs hover:bg-[var(--fp-card-subtle)] transition-[background-color,border-color,color,opacity,transform] ${
+                  className={`group/sub flex items-start justify-between gap-1.5 rounded-xl px-1.5 py-1.5 text-xs hover:bg-[var(--fp-card)] transition-[background-color,border-color,color,opacity,transform] ${
                     isJustDone ? 'fp-subtask-done-wash' : ''
                   } ${dragSubId === sub.id ? 'opacity-45' : ''}`}
                   style={{

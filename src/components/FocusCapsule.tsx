@@ -1,33 +1,25 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Check,
+  PanelLeftOpen,
   PanelRightOpen,
   Pause,
+  PinOff,
   Play,
-  X,
 } from 'lucide-react';
 import type {
-  CapsuleSize,
+  DrawerDockEdge,
   FocusState,
   InlineTaskAlert,
   PeriodicReminder,
   Settings,
   Task,
 } from '../types';
-import { api, isTauriEnv } from '../lib/api';
-import {
-  loadAppearancePrefs,
-  subscribeAppearance,
-  type CapsuleShaderStyle,
-} from '../lib/appearance';
 import type { UnifiedCapturePayload } from './TaskCaptureBar';
-import { LiquidCapsuleCanvas } from './LiquidCanvas';
 import { LiveProgressBar, LiveTimerText } from './LiveTimerText';
 import type { ResolvedLocale } from '../lib/i18n';
-import { getTaskElapsedSec } from '../lib/sorting';
-import capsuleTokens from '../../shared/capsule-tokens.json';
 
-interface FocusCapsuleProps {
+export interface FocusCapsuleProps {
   focusedTasks: Task[];
   todayPendingTasks?: Task[];
   todayAllTasks?: Task[];
@@ -62,24 +54,18 @@ interface FocusCapsuleProps {
   onQuickCreateAndFocus?: (payload: UnifiedCapturePayload) => Promise<void>;
   onTaskCompletedInCapsule?: () => void;
   embedded?: boolean;
+  dockEdge?: DrawerDockEdge;
+  yRatio?: number;
+  onChangeYRatio?: (nextRatio: number) => void;
+  onUnpinToEar?: () => void;
 }
 
-const PURE_CAPSULE_HINT_KEY = 'floatplan_pure_capsule_hint_v3_dismissed';
+const DRAG_THRESHOLD_PX = 5;
 
-const CAPSULE_DIMENSIONS: Record<CapsuleSize, { width: number; height: number }> = {
-  compact: {
-    width: capsuleTokens.capsule.widths.compact,
-    height: capsuleTokens.capsule.height,
-  },
-  standard: {
-    width: capsuleTokens.capsule.widths.standard,
-    height: capsuleTokens.capsule.height,
-  },
-  large: {
-    width: capsuleTokens.capsule.widths.wide,
-    height: capsuleTokens.capsule.height,
-  },
-};
+function clampYRatio(value: number): number {
+  if (!Number.isFinite(value)) return 0.5;
+  return Math.max(0.12, Math.min(0.88, value));
+}
 
 function getPriorityDotColor(priority: Task['priority']): string {
   switch (priority) {
@@ -95,24 +81,9 @@ function getPriorityDotColor(priority: Task['priority']): string {
   }
 }
 
-function readHintDismissed(): boolean {
-  try {
-    return window.localStorage.getItem(PURE_CAPSULE_HINT_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function writeHintDismissed(): void {
-  try {
-    window.localStorage.setItem(PURE_CAPSULE_HINT_KEY, '1');
-  } catch {
-    // Ignore storage errors.
-  }
-}
-
 export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   focusedTasks,
+  todayPendingTasks = [],
   settings,
   locale,
   onExpandPanel,
@@ -120,174 +91,204 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   onToggleComplete,
   onTaskCompletedInCapsule,
   embedded = false,
+  dockEdge,
+  yRatio,
+  onChangeYRatio,
+  onUnpinToEar,
 }) => {
   const isZh = locale === 'zh-CN';
+  const resolvedDockEdge: DrawerDockEdge = dockEdge ?? settings.drawerDockEdge ?? 'right';
+  const isLeft = resolvedDockEdge === 'left';
+  const resolvedYRatio = clampYRatio(yRatio ?? settings.drawerYRatio ?? 0.42);
+
   const activeTask = focusedTasks[0] ?? null;
-  const dims = CAPSULE_DIMENSIONS[settings.capsuleSize] ?? CAPSULE_DIMENSIONS.standard;
-  const pillRadius = capsuleTokens.capsule.borderRadius;
-  const progressRailHeight = capsuleTokens.capsule.progressRailHeight;
-  const dragStartRef = useRef<{ x: number; y: number; moved: boolean; dragStarted: boolean } | null>(null);
-  const [shaderStyle, setShaderStyle] = useState<CapsuleShaderStyle>(
-    () => loadAppearancePrefs().capsuleStyle,
-  );
-  const [hovered, setHovered] = useState(false);
-  const [hintDismissed, setHintDismissed] = useState<boolean>(() => readHintDismissed());
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return false;
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
-
-  useEffect(() => {
-    return subscribeAppearance((prefs) => {
-      setShaderStyle(prefs.capsuleStyle);
-    });
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const onChange = (ev: MediaQueryListEvent) => setPrefersReducedMotion(ev.matches);
-    mq.addEventListener?.('change', onChange);
-    return () => mq.removeEventListener?.('change', onChange);
-  }, []);
-
   const isRunning = Boolean(activeTask && activeTask.focusStartedAt !== null);
-  const priorityColor = activeTask ? getPriorityDotColor(activeTask.priority) : 'var(--brand-primary)';
-  const showHint = !hintDismissed && !embedded && Boolean(activeTask);
+  const nextPendingTask = useMemo(
+    () =>
+      activeTask
+        ? null
+        : (todayPendingTasks.find((t) => !t.deletedAt && t.status === 'pending') ?? null),
+    [activeTask, todayPendingTasks],
+  );
 
-  useEffect(() => {
-    if (!isTauriEnv() || embedded) return;
-    const bottomExtra = showHint ? 28 : 0;
-    void api.setCapsuleLayout(0, bottomExtra, dims.width + 20, dims.height + 16);
-  }, [dims.width, dims.height, showHint, embedded]);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startY: number;
+    startScreenY: number;
+    startRatio: number;
+    moved: boolean;
+  } | null>(null);
+  const [dragging, setDragging] = useState(false);
 
-  const dismissHint = () => {
-    writeHintDismissed();
-    setHintDismissed(true);
-  };
+  const stripOpacity = useMemo(() => {
+    const raw = Number.isFinite(settings.capsuleOpacity) ? settings.capsuleOpacity : 0.96;
+    return Math.max(0.55, Math.min(1, raw));
+  }, [settings.capsuleOpacity]);
 
-  const handleComplete = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!activeTask) return;
-    dismissHint();
-    onToggleComplete(activeTask.id);
-    onTaskCompletedInCapsule?.();
-  };
-
-  const handleTogglePause = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!activeTask) return;
-    dismissHint();
-    onToggleFocus(activeTask.id);
-  };
-
-  const handleExpand = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    dismissHint();
-    onExpandPanel();
+  const computeDraggedRatio = (
+    state: { startY: number; startScreenY: number; startRatio: number },
+    e: React.PointerEvent<HTMLDivElement>,
+  ): number => {
+    if (embedded) {
+      return clampYRatio(
+        state.startRatio + (e.clientY - state.startY) / Math.max(window.innerHeight, 320),
+      );
+    }
+    const availHeight =
+      typeof window !== 'undefined' && window.screen?.availHeight ? window.screen.availHeight : 900;
+    return clampYRatio(
+      state.startRatio + (e.screenY - state.startScreenY) / Math.max(availHeight, 320),
+    );
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('button')) return;
-    dragStartRef.current = { x: e.screenX, y: e.screenY, moved: false, dragStarted: false };
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      startScreenY: e.screenY,
+      startRatio: resolvedYRatio,
+      moved: false,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore pointer capture errors in synthetic events.
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const start = dragStartRef.current;
-    if (!start) return;
-    if (Math.hypot(e.screenX - start.x, e.screenY - start.y) > 4) {
-      start.moved = true;
-      if (!start.dragStarted && isTauriEnv() && !embedded) {
-        start.dragStarted = true;
-        void api.startWindowDrag().then(() => api.finishCapsuleDrag());
-      }
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    const dy = embedded ? e.clientY - state.startY : e.screenY - state.startScreenY;
+    if (!state.moved && Math.abs(dy) < DRAG_THRESHOLD_PX) return;
+    if (!state.moved) {
+      state.moved = true;
+      setDragging(true);
     }
+    onChangeYRatio?.(computeDraggedRatio(state, e));
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const start = dragStartRef.current;
-    dragStartRef.current = null;
-    if (!start || start.moved) return;
+    const state = dragStateRef.current;
+    dragStateRef.current = null;
+    setDragging(false);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore.
+    }
+    if (!state) return;
+    if (state.moved) {
+      onChangeYRatio?.(computeDraggedRatio(state, e));
+      return;
+    }
     if ((e.target as HTMLElement).closest('button')) return;
-    handleExpand();
+    onExpandPanel();
   };
 
-  const capsuleOpacity = useMemo(() => {
-    const raw = Number.isFinite(settings.capsuleOpacity) ? settings.capsuleOpacity : 0.92;
-    return Math.max(0.55, Math.min(1, raw));
-  }, [settings.capsuleOpacity]);
+  const handleComplete = (target: Task, e: React.MouseEvent) => {
+    e.stopPropagation();
+    onToggleComplete(target.id);
+    onTaskCompletedInCapsule?.();
+  };
 
-  const progressRatio = useMemo(() => {
-    if (!activeTask) return 0;
-    if (activeTask.subtasks.length > 0) {
-      const done = activeTask.subtasks.filter((s) => s.completed).length;
-      return Math.min(1, done / activeTask.subtasks.length);
-    }
-    if (activeTask.estimatedMin && activeTask.estimatedMin > 0) {
-      return Math.min(1, getTaskElapsedSec(activeTask, new Date()) / (activeTask.estimatedMin * 60));
-    }
-    return isRunning ? 0.35 : 0;
-  }, [activeTask, isRunning]);
+  const handleToggleFocus = (taskId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    onToggleFocus(taskId);
+  };
 
-  const titleText = activeTask
-    ? activeTask.title
-    : isZh
-      ? '暂无专注任务'
-      : 'No active task';
+  const handleUnpin = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onUnpinToEar?.();
+  };
+
+  const handleExpand = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    onExpandPanel();
+  };
+
+  const edgeRoundClass = isLeft
+    ? 'rounded-r-2xl rounded-l-none border-l-0'
+    : 'rounded-l-2xl rounded-r-none border-r-0';
+
+  const displayTask = activeTask ?? nextPendingTask;
+  const isAllClear = !displayTask;
+  const ExpandIcon = isLeft ? PanelLeftOpen : PanelRightOpen;
 
   const pillNode = (
     <div
       data-testid="pure-focus-capsule"
-      className="group relative flex shrink-0 select-none items-center overflow-hidden border transition-opacity duration-150"
+      className={`fp-bento-card group relative flex h-[38px] w-[288px] shrink-0 select-none items-center overflow-hidden ${edgeRoundClass} shadow-md ${
+        dragging ? 'cursor-grabbing' : 'cursor-pointer'
+      }`}
       style={{
-        width: `${dims.width}px`,
-        height: `${dims.height}px`,
-        borderRadius: `${pillRadius}px`,
-        borderColor: 'var(--border-default)',
-        borderWidth: `${capsuleTokens.capsule.strokeWidth}px`,
-        backgroundColor: 'var(--bg-surface)',
-        opacity: capsuleOpacity,
-        boxShadow: 'var(--shadow-md, 0 8px 24px rgba(15, 23, 42, 0.12))',
+        backgroundImage: isRunning
+          ? 'radial-gradient(circle at 12% 14%, var(--fp-accent-soft), transparent 55%), radial-gradient(circle at 88% 86%, var(--fp-emerald-soft), transparent 55%)'
+          : undefined,
+        boxShadow: 'var(--glass-shadow)',
+        opacity: stripOpacity,
       }}
-      onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={() => {
-        dragStartRef.current = null;
+        dragStateRef.current = null;
+        setDragging(false);
       }}
       role="region"
-      aria-label={isZh ? '纯净单任务专注胶囊' : 'Pure single-task focus capsule'}
+      aria-label={isZh ? '贴边盯紧横条' : 'Pinned edge focus strip'}
     >
-      <LiquidCapsuleCanvas
-        className="pointer-events-none absolute inset-0"
-        priority={activeTask ? activeTask.priority : 'idle'}
-        progress={progressRatio}
-        reduceMotion={prefersReducedMotion || !isRunning}
-        styleId={shaderStyle}
-        hovered={hovered}
-        radiusPx={pillRadius}
-        surfaceOpacity={capsuleOpacity}
-      />
-
       <div className="relative z-10 flex h-full w-full items-center gap-2 px-2.5">
+        {/* Left Completion / Status Control */}
         {activeTask ? (
           <button
             type="button"
-            onClick={handleComplete}
+            onClick={(e) => handleComplete(activeTask, e)}
             aria-label={isZh ? `完成任务：${activeTask.title}` : `Complete task: ${activeTask.title}`}
             title={isZh ? '完成当前任务' : 'Complete current task'}
-            className="group/chk relative flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border transition-colors hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+            className="group/chk relative flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
             style={{
               borderColor: 'var(--fp-border-strong)',
-              backgroundColor: 'var(--fp-card)',
+              backgroundColor: 'var(--fp-card-subtle)',
             }}
           >
             <span
               className="h-2 w-2 rounded-full transition-opacity group-hover/chk:opacity-0"
-              style={{ backgroundColor: priorityColor }}
+              style={{
+                backgroundColor: isRunning
+                  ? getPriorityDotColor(activeTask.priority)
+                  : 'var(--fp-text-3)',
+              }}
+              aria-hidden="true"
+            />
+            <Check
+              className="absolute h-3 w-3 opacity-0 transition-opacity group-hover/chk:opacity-100 group-focus-visible/chk:opacity-100"
+              style={{ color: 'var(--fp-emerald)' }}
+              strokeWidth={2.5}
+              aria-hidden="true"
+            />
+          </button>
+        ) : nextPendingTask ? (
+          <button
+            type="button"
+            onClick={(e) => handleComplete(nextPendingTask, e)}
+            aria-label={
+              isZh ? `完成任务：${nextPendingTask.title}` : `Complete task: ${nextPendingTask.title}`
+            }
+            title={isZh ? '完成任务' : 'Complete task'}
+            className="group/chk relative flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+            style={{
+              borderColor: 'var(--fp-border-strong)',
+              backgroundColor: 'var(--fp-card-subtle)',
+            }}
+          >
+            <span
+              className="h-2 w-2 rounded-full transition-opacity group-hover/chk:opacity-0"
+              style={{ backgroundColor: getPriorityDotColor(nextPendingTask.priority) }}
               aria-hidden="true"
             />
             <Check
@@ -298,13 +299,15 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
             />
           </button>
         ) : (
-          <span
-            className="ml-1 h-2 w-2 shrink-0 rounded-full"
-            style={{ backgroundColor: 'var(--fp-text-3)', opacity: 0.45 }}
+          <Check
+            className="ml-0.5 h-3.5 w-3.5 shrink-0"
+            style={{ color: 'var(--fp-emerald)' }}
+            strokeWidth={2.3}
             aria-hidden="true"
           />
         )}
 
+        {/* Title & Status Region */}
         <div
           role="button"
           tabIndex={0}
@@ -315,64 +318,112 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
               handleExpand();
             }
           }}
-          className="flex min-w-0 flex-1 cursor-grab items-center gap-2 text-left active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] rounded-md"
-          title={titleText}
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+          title={displayTask ? displayTask.title : isZh ? '今日已清空' : 'All clear today'}
         >
           <span
             className="min-w-0 flex-1 truncate text-[12.5px] font-medium leading-none tracking-[-0.01em]"
-            style={{ color: activeTask ? 'var(--fp-text)' : 'var(--fp-text-3)' }}
+            style={{ color: isAllClear ? 'var(--fp-text-2)' : 'var(--fp-text)' }}
           >
-            {titleText}
+            {displayTask ? displayTask.title : isZh ? '今日已清空' : 'All clear today'}
           </span>
-          {activeTask && settings.showCapsuleTimer && (
+
+          {activeTask && isRunning && settings.showCapsuleTimer && (
             <LiveTimerText
               task={activeTask}
               mode="elapsed"
-              className="shrink-0 text-[11px] font-medium"
+              className="shrink-0 text-[11px] font-semibold"
               title={isZh ? '已专注时长' : 'Elapsed focus time'}
             />
           )}
+
+          {activeTask && !isRunning && (
+            <span
+              className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium leading-none"
+              style={{
+                backgroundColor: 'var(--fp-amber-soft)',
+                color: 'var(--fp-amber)',
+              }}
+            >
+              {isZh ? '已暂停' : 'Paused'}
+            </span>
+          )}
         </div>
 
+        {/* Right Controls */}
         <div className="flex shrink-0 items-center gap-0.5">
-          {activeTask && (
+          {activeTask && isRunning && (
             <button
               type="button"
-              onClick={handleTogglePause}
-              aria-label={
-                isRunning
-                  ? isZh
-                    ? '暂停专注'
-                    : 'Pause focus'
-                  : isZh
-                    ? '继续专注'
-                    : 'Resume focus'
-              }
-              title={isRunning ? (isZh ? '暂停' : 'Pause') : isZh ? '继续' : 'Resume'}
-              className="flex h-6 w-6 items-center justify-center rounded-full opacity-0 transition-opacity duration-150 hover:bg-[var(--fp-card-subtle)] group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+              onClick={(e) => handleToggleFocus(activeTask.id, e)}
+              aria-label={isZh ? '暂停专注' : 'Pause focus'}
+              title={isZh ? '暂停' : 'Pause'}
+              className="flex h-6 w-6 items-center justify-center rounded-lg opacity-0 transition-opacity duration-150 hover:bg-[var(--fp-card-subtle)] group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
               style={{ color: 'var(--fp-text-2)' }}
             >
-              {isRunning ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              <Pause className="h-3.5 w-3.5" />
             </button>
           )}
+
+          {activeTask && !isRunning && (
+            <button
+              type="button"
+              onClick={(e) => handleToggleFocus(activeTask.id, e)}
+              aria-label={isZh ? '继续专注' : 'Resume focus'}
+              title={isZh ? '继续专注' : 'Resume focus'}
+              className="flex h-6 w-6 items-center justify-center rounded-lg transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+              style={{
+                backgroundColor: 'var(--fp-accent-soft)',
+                color: 'var(--fp-accent)',
+              }}
+            >
+              <Play className="h-3 w-3" />
+            </button>
+          )}
+
+          {!activeTask && nextPendingTask && (
+            <button
+              type="button"
+              onClick={(e) => handleToggleFocus(nextPendingTask.id, e)}
+              aria-label={isZh ? '开始专注' : 'Start focus'}
+              title={isZh ? '开始专注' : 'Start focus'}
+              className="flex h-6 w-6 items-center justify-center rounded-lg transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+              style={{
+                backgroundColor: 'var(--fp-accent-soft)',
+                color: 'var(--fp-accent)',
+              }}
+            >
+              <Play className="h-3 w-3" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleUnpin}
+            aria-label={isZh ? '取消钉住，回到耳签' : 'Unpin to ear tab'}
+            title={isZh ? '取消钉住，回到耳签' : 'Unpin to ear tab'}
+            className="flex h-6 w-6 items-center justify-center rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+            style={{ color: 'var(--fp-text-3)' }}
+          >
+            <PinOff className="h-3.5 w-3.5" />
+          </button>
+
           <button
             type="button"
             onClick={handleExpand}
             aria-label={isZh ? '展开抽屉' : 'Expand drawer'}
             title={isZh ? '展开抽屉' : 'Expand drawer'}
-            className="flex h-6 w-6 items-center justify-center rounded-full transition-colors hover:bg-[var(--fp-card-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+            className="flex h-6 w-6 items-center justify-center rounded-lg transition-colors hover:bg-[var(--fp-card-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
             style={{ color: 'var(--fp-text-2)' }}
           >
-            <PanelRightOpen className="h-3.5 w-3.5" />
+            <ExpandIcon className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
+      {/* 2px Bottom Progress Rail */}
       {activeTask && (
-        <div
-          className="pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden"
-          style={{ height: `${progressRailHeight}px` }}
-        >
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden">
           <LiveProgressBar
             task={activeTask}
             isUrgent={activeTask.priority === 'P0'}
@@ -385,36 +436,28 @@ export const FocusCapsule: React.FC<FocusCapsuleProps> = ({
   );
 
   if (embedded) {
-    return pillNode;
+    return (
+      <div
+        className={`fixed z-40 flex h-[48px] w-[296px] items-center ${
+          isLeft ? 'left-0 justify-start' : 'right-0 justify-end'
+        }`}
+        style={{
+          top: `${Math.round(resolvedYRatio * 100)}%`,
+          transform: 'translateY(-50%)',
+        }}
+      >
+        {pillNode}
+      </div>
+    );
   }
 
   return (
-    <div className="flex h-screen w-screen flex-col items-center justify-center gap-1.5 bg-transparent px-2">
+    <div
+      className={`flex h-screen w-screen items-center bg-transparent ${
+        isLeft ? 'justify-start' : 'justify-end'
+      }`}
+    >
       {pillNode}
-      {showHint && (
-        <div
-          className="flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px]"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-default)',
-            color: 'var(--fp-text-2)',
-          }}
-        >
-          <span>
-            {isZh
-              ? '点左侧圆点完成 · 悬停暂停 · 点标题展开抽屉'
-              : 'Dot completes · Hover pauses · Click opens drawer'}
-          </span>
-          <button
-            type="button"
-            onClick={dismissHint}
-            aria-label={isZh ? '不再提示' : 'Dismiss hint'}
-            className="rounded-full p-0.5 hover:bg-[var(--fp-card-subtle)]"
-          >
-            <X className="h-2.5 w-2.5" />
-          </button>
-        </div>
-      )}
     </div>
   );
 };

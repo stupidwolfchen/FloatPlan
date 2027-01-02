@@ -36,14 +36,15 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use window::{
-    apply_hud_mode_window, apply_macos_fullscreen_overlay_mode, apply_macos_normal_panel_mode,
+    apply_hud_mode_window, apply_macos_fullscreen_overlay_mode,
     apply_window_mode, bring_main_panel_to_front, finish_capsule_drag_window,
     get_capsule_preview_data, get_reminder_popup_data, hide_capsule_preview_window,
     hide_quick_capture_window, hide_reminder_popup_window, is_main_window_frontmost,
     reposition_reminder_popup_if_visible, reset_panel_size_window, resolve_primary_recall_action,
     save_current_window_geometry, save_reminder_popup_position_window,
     set_capsule_collapsed_window, set_capsule_layout_window, set_drawer_dock_edge_window,
-    set_drawer_pinned_window, set_ear_y_ratio_window, set_panel_headroom_window,
+    set_drawer_pinned_window, apply_ear_surface_layout_for_settings, set_ear_y_ratio_window,
+    set_panel_headroom_window,
     set_quick_capture_expanded_window, set_quick_capture_height_window, should_ignore_drawer_blur,
     show_capsule_preview_window, show_reminder_popup_window, toggle_quick_capture_window,
     CapsuleCollapsedState, CapsuleLayoutState, CapsulePreviewPayload, CapsulePreviewState,
@@ -488,11 +489,19 @@ fn save_settings(
         let _ = autolaunch.disable();
     }
     if let Some(main_win) = app.get_webview_window("main") {
-        if saved.window_mode == "capsule" {
-            let _ = main_win.set_always_on_top(true);
-            apply_macos_fullscreen_overlay_mode(&main_win, saved.capsule_show_over_fullscreen, true);
-        } else {
-            apply_macos_normal_panel_mode(&main_win);
+        match saved.window_mode.as_str() {
+            "capsule" => {
+                let _ = main_win.set_always_on_top(true);
+                apply_macos_fullscreen_overlay_mode(&main_win, true, true);
+            }
+            "ear" => {
+                let _ = main_win.set_always_on_top(true);
+                apply_macos_fullscreen_overlay_mode(&main_win, true, true);
+            }
+            _ => {
+                let _ = main_win.set_always_on_top(true);
+                apply_macos_fullscreen_overlay_mode(&main_win, true, false);
+            }
         }
     }
     reposition_reminder_popup_if_visible(&app, &saved);
@@ -553,6 +562,21 @@ fn set_ear_y_ratio(
 ) -> Result<Settings, String> {
     let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
     set_ear_y_ratio_window(&app, &db, y_ratio)
+}
+
+#[tauri::command]
+fn set_ear_surface_layout(
+    app: AppHandle,
+    state: State<DbState>,
+    width: f64,
+    height: f64,
+    interactive: bool,
+) -> Result<(), String> {
+    let settings = {
+        let db = state.0.lock().map_err(|_| "db lock poisoned".to_string())?;
+        db.get_settings()?
+    };
+    apply_ear_surface_layout_for_settings(&app, &settings, width, height, interactive)
 }
 
 #[tauri::command]
@@ -1432,12 +1456,22 @@ fn setup_tray(app: &AppHandle, initial_settings: &Settings) -> Result<(), String
                         sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
                     }
                     PrimaryRecallAction::CollapseToEar => {
+                        let mut target_mode = "ear";
                         if let Some(db_state) = app.try_state::<DbState>() {
                             if let Ok(db) = db_state.0.lock() {
-                                let _ = apply_window_mode(app, &db, "ear");
+                                target_mode = if db
+                                    .get_settings()
+                                    .map(|s| s.ear_focus_strip_pinned)
+                                    .unwrap_or(false)
+                                {
+                                    "capsule"
+                                } else {
+                                    "ear"
+                                };
+                                let _ = apply_window_mode(app, &db, target_mode);
                             }
                         }
-                        sync_tray_menu_state(app, Some("ear"), Some(false), None, None);
+                        sync_tray_menu_state(app, Some(target_mode), Some(false), None, None);
                     }
                 }
             }
@@ -1708,12 +1742,22 @@ fn setup_shortcuts(app: &AppHandle, settings: &Settings) {
                             sync_tray_menu_state(app, Some("panel"), Some(false), None, None);
                         }
                         PrimaryRecallAction::CollapseToEar => {
+                            let mut target_mode = "ear";
                             if let Some(db_state) = app.try_state::<DbState>() {
                                 if let Ok(db) = db_state.0.lock() {
-                                    let _ = apply_window_mode(app, &db, "ear");
+                                    target_mode = if db
+                                        .get_settings()
+                                        .map(|s| s.ear_focus_strip_pinned)
+                                        .unwrap_or(false)
+                                    {
+                                        "capsule"
+                                    } else {
+                                        "ear"
+                                    };
+                                    let _ = apply_window_mode(app, &db, target_mode);
                                 }
                             }
-                            sync_tray_menu_state(app, Some("ear"), Some(false), None, None);
+                            sync_tray_menu_state(app, Some(target_mode), Some(false), None, None);
                         }
                     }
                 }
@@ -1884,7 +1928,7 @@ pub fn run() {
                             }
                         }
                         WindowEvent::Focused(false) => {
-                            let mut collapsed_to_ear = false;
+                            let mut collapsed_mode: Option<&'static str> = None;
                             if let (Some(win), Some(db_state)) = (
                                 app_handle.get_webview_window("main"),
                                 app_handle.try_state::<DbState>(),
@@ -1901,14 +1945,19 @@ pub fn run() {
                                             && !settings.drawer_pinned
                                             && !should_ignore_drawer_blur()
                                         {
-                                            let _ = apply_window_mode(&app_handle, &db, "ear");
-                                            collapsed_to_ear = true;
+                                            let target_mode = if settings.ear_focus_strip_pinned {
+                                                "capsule"
+                                            } else {
+                                                "ear"
+                                            };
+                                            let _ = apply_window_mode(&app_handle, &db, target_mode);
+                                            collapsed_mode = Some(target_mode);
                                         }
                                     }
                                 }
                             }
-                            if collapsed_to_ear {
-                                sync_tray_menu_state(&app_handle, Some("ear"), None, None, None);
+                            if let Some(mode) = collapsed_mode {
+                                sync_tray_menu_state(&app_handle, Some(mode), None, None, None);
                             }
                         }
                         _ => {}
@@ -1949,6 +1998,7 @@ pub fn run() {
                 set_drawer_pinned,
                 set_drawer_dock_edge,
                 set_ear_y_ratio,
+                set_ear_surface_layout,
                 set_panel_headroom,
                 set_capsule_layout,
                 set_capsule_collapsed,
