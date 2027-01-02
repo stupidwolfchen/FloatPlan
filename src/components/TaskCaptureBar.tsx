@@ -1083,7 +1083,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                     backgroundColor: focusImmediately ? 'var(--fp-emerald)' : 'var(--fp-ink-btn)',
                     color: focusImmediately ? 'var(--fp-on-emerald)' : 'var(--fp-ink-btn-text)',
                     border: '1px solid transparent',
-                    boxShadow: 'var(--glass-shadow)',
+                    boxShadow: 'none',
                   }
                 : {
                     backgroundColor: 'var(--fp-card-subtle)',
@@ -1118,7 +1118,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
         <div
           className={`flex-1 min-w-0 flex items-center transition-[border-color,box-shadow,background-color] ${
             isOverlay
-              ? 'gap-2 py-1'
+              ? 'fp-capture-input-shell gap-2 rounded-xl px-2.5 py-2'
               : isCompact
                 ? 'fp-input-shell gap-1.5 rounded-xl border border-transparent bg-[var(--fp-card-subtle)] px-2.5 py-1'
                 : 'fp-input-shell gap-1.5 rounded-xl border border-transparent bg-[var(--fp-card-subtle)] px-2.5 py-1.5'
@@ -1162,9 +1162,9 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
             placeholder={placeholder ?? defaultPlaceholder}
             className={`flex-1 min-w-0 bg-transparent outline-none ${
               variant === 'window'
-                ? 'text-[16px] font-medium'
+                ? 'text-[15px] font-medium'
                 : variant === 'modal'
-                  ? 'text-[15px] font-medium'
+                  ? 'text-[14px] font-medium'
                   : isCompact
                     ? 'text-[11.5px] py-0.5'
                     : 'text-[12px] py-0.5'

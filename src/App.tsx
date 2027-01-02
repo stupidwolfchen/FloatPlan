@@ -25,6 +25,7 @@ import {
   resolveCollapseWindowMode,
   resolveEarTopTasks,
 } from './lib/focusSelector';
+import { selectNextDemoMcpPreset } from './lib/demoMcpSync';
 import type { UnifiedCapturePayload } from './components/TaskCaptureBar';
 import {
   evaluatePeriodicReminders,
@@ -198,7 +199,12 @@ const MainAppView: React.FC = () => {
   const [focusRequestNonce, setFocusRequestNonce] = useState(0);
   const [quickCaptureRequestNonce, setQuickCaptureRequestNonce] = useState(0);
   const [demoQuickCaptureOpen, setDemoQuickCaptureOpen] = useState(false);
+  const [earHoverPreviewNonce, setEarHoverPreviewNonce] = useState(0);
   const demoQuickCapturePresence = useAnimatedPresence(demoQuickCaptureOpen, 165);
+  const demoMcpSyncRef = useRef<{ lastTaskId: string | null; cursor: number }>({
+    lastTaskId: null,
+    cursor: 0,
+  });
   const [modeTransition, setModeTransition] = useState<'to-capsule' | 'to-panel' | 'to-ear' | null>(null);
   const [modeEnterAnim, setModeEnterAnim] = useState<'capsule' | 'panel' | 'ear' | null>(null);
   const onboardingCheckedRef = useRef(false);
@@ -247,6 +253,8 @@ const MainAppView: React.FC = () => {
   const handleUndoAiActivityRef = useRef<(ev: AiActivityEvent) => Promise<void>>(async () => {});
   const latestSettingsRef = useRef<Settings | null>(null);
   latestSettingsRef.current = snapshot?.settings ?? null;
+  const latestSnapshotRef = useRef<AppSnapshot | null>(null);
+  latestSnapshotRef.current = snapshot;
 
   const rolloverHour = snapshot?.settings.rolloverHour ?? 4;
   const locale = resolveLocale(snapshot?.settings.language);
@@ -317,6 +325,7 @@ const MainAppView: React.FC = () => {
       title: string;
       sourceApp?: string | null;
       detail?: string | null;
+      skipToast?: boolean;
     }) => {
       const ev: AiActivityEvent = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -330,7 +339,7 @@ const MainAppView: React.FC = () => {
         timestamp: Date.now(),
       };
       setAiActivities((prev) => [ev, ...prev].slice(0, 12));
-      if (ev.taskId && (ev.kind === 'created' || ev.kind === 'completed')) {
+      if (!payload.skipToast && ev.taskId && (ev.kind === 'created' || ev.kind === 'completed')) {
         const toastText = ev.detail || ev.title;
         showUndoRef.current(
           ev.kind === 'completed' ? 'complete' : 'delete',
@@ -447,6 +456,9 @@ const MainAppView: React.FC = () => {
             );
           }
           await api.setWindowMode(targetMode);
+          if (targetMode !== 'ear') {
+            setEarHoverPreviewNonce(0);
+          }
           // Optimistically flip windowMode so React renders the target view immediately without waiting for refresh()
           setSnapshot((prev) =>
             prev
@@ -682,7 +694,12 @@ const MainAppView: React.FC = () => {
         ) {
           return;
         }
-        if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+        if (
+          document.querySelector(
+            '[role="dialog"]:not([aria-hidden="true"]), [role="menu"]:not([aria-hidden="true"])',
+          )
+        )
+          return;
         const nextMode = resolveCollapseWindowMode(cur);
         handleSwitchWindowMode(nextMode);
         emitShortcutTriggered('collapseDrawer', 'Escape', 'keyboard', nextMode);
@@ -707,6 +724,12 @@ const MainAppView: React.FC = () => {
         const nextMode = cur.windowMode === 'panel' ? resolveCollapseWindowMode(cur) : 'panel';
         handleSwitchWindowMode(nextMode);
         emitShortcutTriggered('toggleMode', tmShortcut, 'button', nextMode);
+      } else if (action === 'earHoverDemo') {
+        setDemoQuickCaptureOpen(false);
+        setEarHoverPreviewNonce((n) => n + 1);
+        if (cur.windowMode !== 'ear') {
+          handleSwitchWindowMode('ear');
+        }
       } else if (action === 'quickCapture') {
         openDemoQuickCapture('button', qcShortcut);
       } else if (action === 'spotlightCapture') {
@@ -739,6 +762,145 @@ const MainAppView: React.FC = () => {
       window.removeEventListener('floatplan-demo-trigger-shortcut', onTriggerShortcut as EventListener);
     };
   }, [demoQuickCaptureOpen, emitShortcutTriggered, handleSwitchWindowMode, openDemoQuickCapture, refresh, showError]);
+
+  // Landing-page real MCP task sync bridge (creates, reuses, views, and undoes real demo tasks)
+  useEffect(() => {
+    if (isTauriEnv()) return;
+
+    const highlightTask = (taskId: string, durationMs = 2800) => {
+      setAiHighlightedTaskIds((prev) => {
+        const next = new Set(prev);
+        next.add(taskId);
+        return next;
+      });
+      window.setTimeout(() => {
+        setAiHighlightedTaskIds((prev) => {
+          const next = new Set(prev);
+          next.delete(taskId);
+          return next;
+        });
+      }, durationMs);
+    };
+
+    const onDemoMcpSync = async () => {
+      const curSnap = latestSnapshotRef.current;
+      if (!curSnap) return;
+      const allTasks = [...curSnap.todayTasks, ...(curSnap.upcomingTasks ?? [])];
+      const selection = selectNextDemoMcpPreset(
+        allTasks,
+        demoMcpSyncRef.current.lastTaskId,
+        demoMcpSyncRef.current.cursor,
+      );
+      demoMcpSyncRef.current.cursor = selection.nextCursor;
+
+      try {
+        if (selection.kind === 'reuse') {
+          const existing = selection.existingTask;
+          demoMcpSyncRef.current.lastTaskId = existing.id;
+          highlightTask(existing.id, 2800);
+          const subtasks =
+            existing.subtasks.length > 0
+              ? existing.subtasks.map((s) => s.title)
+              : selection.preset.subtasks;
+          window.dispatchEvent(
+            new CustomEvent('floatplan-demo-mcp-synced', {
+              detail: {
+                taskId: existing.id,
+                title: existing.title,
+                subtasks,
+                sourceApp: existing.sourceApp || selection.preset.sourceApp,
+                toolName: selection.preset.toolName,
+                reused: true,
+              },
+            }),
+          );
+          return;
+        }
+
+        const preset = selection.preset;
+        const created = await api.createTask({
+          title: preset.title,
+          priority: preset.priority,
+          estimatedMin: preset.estimatedMin,
+          tags: ['MCP'],
+          sourceApp: preset.sourceApp,
+          scheduledDate: curSnap.logicalToday,
+        });
+        for (const subtaskTitle of preset.subtasks) {
+          await api.addSubtask(created.id, subtaskTitle);
+        }
+        demoMcpSyncRef.current.lastTaskId = created.id;
+        recordAiActivity({
+          kind: 'created',
+          taskId: created.id,
+          title: created.title,
+          sourceApp: preset.sourceApp,
+          skipToast: true,
+        });
+        await refresh();
+        window.dispatchEvent(
+          new CustomEvent('floatplan-demo-mcp-synced', {
+            detail: {
+              taskId: created.id,
+              title: created.title,
+              subtasks: preset.subtasks,
+              sourceApp: preset.sourceApp,
+              toolName: preset.toolName,
+              reused: false,
+            },
+          }),
+        );
+      } catch (err) {
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    };
+
+    const onDemoMcpView = (ev: Event) => {
+      const taskId = (ev as CustomEvent<{ taskId?: string }>).detail?.taskId;
+      const curSettings = latestSettingsRef.current;
+      if (curSettings && curSettings.windowMode !== 'panel') {
+        handleSwitchWindowMode('panel');
+      }
+      if (taskId) {
+        highlightTask(taskId, 2800);
+      }
+    };
+
+    const onDemoMcpUndo = async (ev: Event) => {
+      const taskId = (ev as CustomEvent<{ taskId?: string }>).detail?.taskId;
+      if (!taskId) return;
+      try {
+        await api.softDeleteTask(taskId);
+        if (demoMcpSyncRef.current.lastTaskId === taskId) {
+          demoMcpSyncRef.current.lastTaskId = null;
+        }
+        await refresh();
+        window.dispatchEvent(
+          new CustomEvent('floatplan-demo-mcp-undone', {
+            detail: { taskId },
+          }),
+        );
+      } catch (err) {
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    };
+
+    const handleSync = () => {
+      void onDemoMcpSync();
+    };
+    const handleUndo = (ev: Event) => {
+      void onDemoMcpUndo(ev);
+    };
+
+    window.addEventListener('floatplan-demo-mcp-sync', handleSync);
+    window.addEventListener('floatplan-demo-mcp-view', onDemoMcpView as EventListener);
+    window.addEventListener('floatplan-demo-mcp-undo', handleUndo as EventListener);
+    return () => {
+      window.removeEventListener('floatplan-demo-mcp-sync', handleSync);
+      window.removeEventListener('floatplan-demo-mcp-view', onDemoMcpView as EventListener);
+      window.removeEventListener('floatplan-demo-mcp-undo', handleUndo as EventListener);
+    };
+  }, [handleSwitchWindowMode, recordAiActivity, refresh, showError]);
 
   // Cross-window sync (Tauri events + browser dev fallback)
   useEffect(() => {
@@ -2163,6 +2325,8 @@ const MainAppView: React.FC = () => {
           onOpenQuickCapture={() => openDemoQuickCapture('button')}
           shortcutToggleMode={snapshot.settings.shortcutToggleMode || DEFAULT_SHORTCUTS.toggleMode}
           shortcutQuickCapture={snapshot.settings.shortcutQuickCapture || DEFAULT_SHORTCUTS.quickCapture}
+          hoverPreviewNonce={earHoverPreviewNonce}
+          onConsumeHoverPreview={() => setEarHoverPreviewNonce(0)}
           onCompleteTask={(tk) => void handleToggleCompleteWithUndo(tk)}
           onToggleFocus={(id) => void handleToggleFocus(id)}
           onDeferTask={(tk, mode) => void handleEarDeferTask(tk, mode)}

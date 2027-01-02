@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { ListPlus, Sparkles, X } from 'lucide-react';
+import { ListPlus, Plus, X } from 'lucide-react';
 import type { Priority, RecurrenceRule, Task } from '../types';
 import type { ResolvedLocale } from '../lib/i18n';
 import { useDialogFocusTrap } from '../lib/useDialogFocusTrap';
@@ -9,6 +9,7 @@ import { TaskCaptureBar, type UnifiedCapturePayload } from './TaskCaptureBar';
 interface QuickCaptureModalProps {
   open: boolean;
   exiting?: boolean;
+  backdropClassName?: string;
   locale: ResolvedLocale;
   rolloverHour: number;
   logicalToday: string;
@@ -38,6 +39,7 @@ interface QuickCaptureModalProps {
 export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
   open,
   exiting = false,
+  backdropClassName,
   locale,
   rolloverHour,
   logicalToday,
@@ -81,7 +83,7 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
 
   return (
     <div
-      className={`absolute top-[52px] inset-x-0 bottom-0 z-40 flex items-start justify-center pt-6 px-3 fp-capture-backdrop ${
+      className={`absolute ${backdropClassName ?? 'inset-0'} z-40 flex items-start justify-center pt-12 px-3.5 fp-capture-backdrop ${
         exiting ? 'fp-backdrop-exit' : 'fp-backdrop-enter'
       }`}
       onClick={(e) => {
@@ -95,12 +97,11 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={isZh ? '快速录入任务' : 'Quick capture task'}
-        className={`relative w-full max-h-full rounded-[16px] fp-bezel-surface overflow-hidden shadow-2xl focus:outline-none ${
+        className={`relative w-full max-h-full rounded-[18px] fp-capture-card overflow-hidden focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-spring-enter'
         }`}
-        style={{ backgroundColor: 'var(--bg-surface)' }}
       >
-        <div className="relative z-[1] w-full max-h-full overflow-y-auto fp-scroll px-4 py-3.5 pb-4">
+        <div className="relative z-[1] w-full max-h-full overflow-y-auto fp-scroll px-3.5 py-3 pb-3.5">
         {defaultScheduledDate && defaultScheduledDate !== logicalToday && (
           <div
             className="mb-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
@@ -132,7 +133,16 @@ export const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({
           supportBatchShortcut
           draftKey="quick-capture-modal"
           leadingSlot={
-            <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--fp-text-3)' }} />
+            <span
+              aria-hidden="true"
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg"
+              style={{
+                backgroundColor: 'var(--brand-subtle-bg)',
+                color: 'var(--brand-text)',
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
+            </span>
           }
           trailingSlot={
             <div className="flex items-center gap-0.5 shrink-0">

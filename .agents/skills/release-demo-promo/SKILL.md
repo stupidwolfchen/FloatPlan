@@ -15,7 +15,7 @@ description: >-
   - `package.json`
   - `src-tauri/tauri.conf.json`
   - `src-tauri/Cargo.toml` and `src-tauri/crates/floatplan-core/Cargo.toml`
-- Rebuild and verify the Web Demo bundle:
+- Rebuild and verify the Web Demo bundle (enforces CSS + JS bundle parity and landing chrome anti-divergence checks):
   ```bash
   npm test && npm run build && npm run build:demo
   node scripts/sync-web-demo.mjs --check
@@ -29,7 +29,7 @@ Using built-in demo mode (`?demo=1`), verify consistency across macOS (WKWebView
 3. **Companion Pets**: Dewdrop / Cat / Otter silhouettes and motions consistent across engines.
 4. **Settings Drawer**: typography scale, nickname field width, `vX.Y.Z (commit)` footer, and desktop-only labels on Web Demo.
 5. **Quick Capture Modal**: centered without clipped shadows; `Esc` closes modal first.
-- Desktop-only smoke test: edge hide/peek, mouse click-through lock (`Alt+L`), always-on-top, global shortcuts (`Alt+Space`, `Alt+M`, `Alt+L`), installer size kept lean (~tens of MB), and Linux AppImage `AppRun.wrapped` permission `0755`.
+- Desktop-only smoke test: edge hide/peek, mouse click-through lock (`Alt+L`), always-on-top, global shortcuts (`Alt+N`, `Alt+M`, `Alt+L`), installer size kept lean (~tens of MB), and Linux AppImage `AppRun.wrapped` permission `0755`.
 
 ## 3. Real-Device Visual Regression Baselines (`real-verify.yml`)
 - Automated 10-scene captures run on `macos-latest` and `windows-latest` with `--features verify-harness` and compare via `scripts/verify-visual-regression.mjs` (`--threshold 0.1 --max-diff-ratio 0.015`).

@@ -3810,6 +3810,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
           <QuickCaptureModal
             open={quickCapturePresence.mounted}
             exiting={quickCapturePresence.exiting}
+            backdropClassName={
+              isTauriEnv()
+                ? 'inset-x-2 top-1 bottom-2 rounded-[24px]'
+                : 'inset-1 rounded-[24px]'
+            }
             locale={locale}
             rolloverHour={settings.rolloverHour}
             logicalToday={logicalToday}
