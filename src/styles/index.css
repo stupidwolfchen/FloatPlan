@@ -1742,15 +1742,39 @@ input:focus-visible {
   background-color: var(--fp-emerald);
 }
 
-/* Subtle Frosted Backdrop for Quick Capture Overlay */
+/* Soft Theme-Tinted Backdrop & Unified Capture Surfaces (zero backdrop-filter blur) */
 .fp-capture-backdrop {
-  background-color: rgba(0, 0, 0, 0.42);
+  background-color: rgba(8, 13, 14, 0.44);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 
 :root[data-theme-mode='light'] .fp-capture-backdrop {
-  background-color: rgba(24, 24, 27, 0.14);
+  background-color: color-mix(in srgb, var(--brand-primary) 8%, rgba(20, 30, 31, 0.14));
+}
+
+.fp-capture-card {
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--glass-shadow);
+}
+
+.fp-capture-input-shell {
+  background-color: var(--bg-surface-sunken);
+  border: 1px solid var(--border-hairline);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.fp-capture-input-shell:focus-within {
+  background-color: var(--bg-surface);
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px var(--accent-wash);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-capture-input-shell {
+    transition: none;
+  }
 }
 
 /* Subordinate Paused Focus Row */

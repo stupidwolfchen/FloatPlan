@@ -39,6 +39,8 @@ export interface EarTabProps {
   showTimer?: boolean;
   shortcutToggleMode?: string;
   shortcutQuickCapture?: string;
+  hoverPreviewNonce?: number;
+  onConsumeHoverPreview?: () => void;
   onOpenDrawer: () => void;
   onChangeYRatio?: (nextRatio: number) => void;
   onToggleDockEdge?: (nextEdge: DrawerDockEdge) => void;
@@ -127,6 +129,8 @@ export const EarTab: React.FC<EarTabProps> = ({
   showTimer = true,
   shortcutToggleMode = 'Alt+M',
   shortcutQuickCapture = 'Alt+N',
+  hoverPreviewNonce = 0,
+  onConsumeHoverPreview,
   onOpenDrawer,
   onChangeYRatio,
   onToggleDockEdge,
@@ -149,6 +153,8 @@ export const EarTab: React.FC<EarTabProps> = ({
   const snapSettleTimerRef = useRef<number | null>(null);
   const badgeBumpTimerRef = useRef<number | null>(null);
   const prevCountRef = useRef<number>(todayRemainingCount);
+  const previewPinnedRef = useRef(false);
+  const lastPreviewNonceRef = useRef(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const earBtnRef = useRef<HTMLButtonElement | null>(null);
   const quickInputRef = useRef<HTMLInputElement | null>(null);
@@ -382,17 +388,33 @@ export const EarTab: React.FC<EarTabProps> = ({
     };
   }, [contextMenu, isImeEvent]);
 
+  // Open quick card immediately and keep pinned when triggered from an external demo button
+  useEffect(() => {
+    if (!hoverPreviewNonce || hoverPreviewNonce <= 0) {
+      lastPreviewNonceRef.current = 0;
+      return;
+    }
+    if (hoverPreviewNonce === lastPreviewNonceRef.current) return;
+    lastPreviewNonceRef.current = hoverPreviewNonce;
+    clearTimers();
+    setContextMenu(null);
+    previewPinnedRef.current = true;
+    setCardOpen(true);
+    onConsumeHoverPreview?.();
+  }, [clearTimers, hoverPreviewNonce, onConsumeHoverPreview]);
+
   // IME-guarded Escape handling while card is open (and menu is closed)
   useEffect(() => {
     if (!cardOpen || contextMenu !== null) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || isImeEvent(e)) return;
-      if (document.querySelector('[role="dialog"]')) return;
+      if (document.querySelector('[role="dialog"]:not([aria-hidden="true"])')) return;
       e.preventDefault();
       if (quickAddOpen) {
         setQuickAddOpen(false);
         setQuickAddFocused(false);
       } else {
+        previewPinnedRef.current = false;
         setCardOpen(false);
       }
     };
@@ -404,10 +426,13 @@ export const EarTab: React.FC<EarTabProps> = ({
   useEffect(() => {
     if (!embedded || !cardOpen) return;
     const onPointerDownOutside = (e: PointerEvent) => {
-      const target = e.target as Node;
+      const target = e.target as Element | null;
+      if (!target) return;
+      if (target.closest?.('[data-ear-hover-demo-trigger]')) return;
       if (menuRef.current?.contains(target)) return;
       if (rootRef.current && !rootRef.current.contains(target)) {
         if (quickAddOpen || quickAddFocused || contextMenu !== null) return;
+        previewPinnedRef.current = false;
         clearTimers();
         setCardOpen(false);
       }
@@ -442,11 +467,12 @@ export const EarTab: React.FC<EarTabProps> = ({
 
   const handleContainerPointerEnter = () => {
     clearCloseTimer();
+    previewPinnedRef.current = false;
   };
 
   const handleContainerPointerLeave = () => {
     clearOpenTimer();
-    if (cardOpen) {
+    if (cardOpen && !previewPinnedRef.current) {
       scheduleCloseCard();
     }
   };
@@ -493,6 +519,7 @@ export const EarTab: React.FC<EarTabProps> = ({
   };
 
   const handleOpenDrawerClick = () => {
+    previewPinnedRef.current = false;
     clearTimers();
     setContextMenu(null);
     onOpenDrawer();
@@ -1041,7 +1068,7 @@ export const EarTab: React.FC<EarTabProps> = ({
           {/* Inline Quick-Add Form (IME-safe Enter submit + explicit submit button) */}
           {quickAddOpen && (
             <form
-              className="flex items-center gap-1.5"
+              className="fp-capture-input-shell flex items-center gap-1.5 rounded-xl px-2 py-1"
               onSubmit={(e) => {
                 e.preventDefault();
                 void handleQuickAddSubmit();
@@ -1077,25 +1104,21 @@ export const EarTab: React.FC<EarTabProps> = ({
                 placeholder={
                   isZh ? '快速记一条（15:00 / #标签）…' : 'Quick add (15:00 / #tag)…'
                 }
-                className="min-w-0 flex-1 select-text rounded-xl border px-2.5 py-1.5 text-[12px] leading-tight outline-none transition-colors focus:border-[var(--fp-border-focus)]"
-                style={{
-                  backgroundColor: 'var(--fp-input-bg)',
-                  borderColor: 'var(--fp-border)',
-                  color: 'var(--fp-text)',
-                }}
+                className="min-w-0 flex-1 select-text bg-transparent py-0.5 text-[12px] leading-tight outline-none"
+                style={{ color: 'var(--fp-text)' }}
               />
               <button
                 type="submit"
                 disabled={quickSubmitting || !quickAddValue.trim()}
                 aria-label={isZh ? '添加待办' : 'Add task'}
                 title={isZh ? '添加待办' : 'Add task'}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl transition-opacity disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg transition-opacity disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
                 style={{
                   backgroundColor: 'var(--brand-primary)',
                   color: 'var(--text-on-brand)',
                 }}
               >
-                <Send className="h-3.5 w-3.5" />
+                <Send className="h-3 w-3" />
               </button>
             </form>
           )}
