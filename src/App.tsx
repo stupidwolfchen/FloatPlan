@@ -14,10 +14,12 @@ import type {
   WindowMode,
 } from './types';
 import { api, isTauriEnv, subscribeTasksMutated } from './lib/api';
-import { prefersReducedMotion } from './lib/useAnimatedPresence';
+import { prefersReducedMotion, useAnimatedPresence } from './lib/useAnimatedPresence';
 import { dispatchPetEvent, earnPetRippleEnergy, loadAppearancePrefs, subscribeAppearance } from './lib/appearance';
 import { getMessages, resolveLocale } from './lib/i18n';
+import { isImeKeyboardEvent } from './lib/ime';
 import { getLogicalDateString, parseQuickCaptureInput } from './lib/nlp';
+import { DEFAULT_SHORTCUTS, matchesShortcutEvent } from './lib/shortcuts';
 import {
   resolveActiveFocusedTask,
   resolveCollapseWindowMode,
@@ -49,6 +51,9 @@ import { EarTab } from './components/EarTab';
 import { FocusCapsule } from './components/FocusCapsule';
 import { hudStore } from './stores/hudStore';
 import { MainPanel } from './components/MainPanel';
+const QuickCaptureModal = React.lazy(() =>
+  import('./components/QuickCaptureModal').then((m) => ({ default: m.QuickCaptureModal })),
+);
 const QuickCaptureWindow = React.lazy(() =>
   import('./components/QuickCaptureWindow').then((m) => ({ default: m.QuickCaptureWindow })),
 );
@@ -191,6 +196,9 @@ const MainAppView: React.FC = () => {
   });
   const [dndExitSummary, setDndExitSummary] = useState<string | null>(null);
   const [focusRequestNonce, setFocusRequestNonce] = useState(0);
+  const [quickCaptureRequestNonce, setQuickCaptureRequestNonce] = useState(0);
+  const [demoQuickCaptureOpen, setDemoQuickCaptureOpen] = useState(false);
+  const demoQuickCapturePresence = useAnimatedPresence(demoQuickCaptureOpen, 165);
   const [modeTransition, setModeTransition] = useState<'to-capsule' | 'to-panel' | 'to-ear' | null>(null);
   const [modeEnterAnim, setModeEnterAnim] = useState<'capsule' | 'panel' | 'ear' | null>(null);
   const onboardingCheckedRef = useRef(false);
@@ -462,8 +470,18 @@ const MainAppView: React.FC = () => {
             }, 320);
           }
           try {
+            const cur = latestSettingsRef.current;
             window.dispatchEvent(
-              new CustomEvent('floatplan-window-mode-changed', { detail: { mode: targetMode } }),
+              new CustomEvent('floatplan-window-mode-changed', {
+                detail: {
+                  mode: targetMode,
+                  dockEdge: cur?.drawerDockEdge ?? 'right',
+                  pinned: Boolean(cur?.drawerPinned),
+                  earFocusStripPinned: Boolean(cur?.earFocusStripPinned),
+                  hoverOpen: cur?.drawerHoverOpen !== false,
+                  yRatio: cur?.drawerYRatio ?? 0.5,
+                },
+              }),
             );
           } catch {
             // Ignore in non-DOM environments
@@ -479,18 +497,78 @@ const MainAppView: React.FC = () => {
     [refresh],
   );
 
-  // Sync windowMode with landing-page host stage and allow host demo buttons to toggle real FocusCapsule <-> MainPanel
+  const emitShortcutTriggered = useCallback(
+    (
+      action: 'toggleMode' | 'quickCapture' | 'collapseDrawer',
+      shortcut: string,
+      source: 'keyboard' | 'button',
+      nextMode?: WindowMode,
+    ) => {
+      try {
+        window.dispatchEvent(
+          new CustomEvent('floatplan-shortcut-triggered', {
+            detail: { action, shortcut, source, nextMode },
+          }),
+        );
+      } catch {
+        // Ignore in non-DOM environments
+      }
+    },
+    [],
+  );
+
+  const openDemoQuickCapture = useCallback(
+    (source: 'keyboard' | 'button' = 'keyboard', shortcutOverride?: string) => {
+      const cur = latestSettingsRef.current;
+      const shortcut = shortcutOverride || cur?.shortcutQuickCapture || DEFAULT_SHORTCUTS.quickCapture;
+      if (cur?.windowMode === 'panel') {
+        setQuickCaptureRequestNonce((n) => n + 1);
+      } else {
+        setDemoQuickCaptureOpen((prev) => !prev);
+      }
+      emitShortcutTriggered('quickCapture', shortcut, source);
+    },
+    [emitShortcutTriggered],
+  );
+
+  // Sync windowMode + dock metadata with landing-page host stage
   useEffect(() => {
-    const mode = snapshot?.settings.windowMode;
-    if (!mode) return;
+    const settings = snapshot?.settings;
+    if (!settings) return;
     try {
       window.dispatchEvent(
-        new CustomEvent('floatplan-window-mode-changed', { detail: { mode } }),
+        new CustomEvent('floatplan-window-mode-changed', {
+          detail: {
+            mode: settings.windowMode,
+            dockEdge: settings.drawerDockEdge ?? 'right',
+            pinned: Boolean(settings.drawerPinned),
+            earFocusStripPinned: Boolean(settings.earFocusStripPinned),
+            hoverOpen: settings.drawerHoverOpen !== false,
+            yRatio: settings.drawerYRatio ?? 0.5,
+          },
+        }),
+      );
+      window.dispatchEvent(
+        new CustomEvent('floatplan-shortcuts-updated', {
+          detail: {
+            quickCapture: settings.shortcutQuickCapture || DEFAULT_SHORTCUTS.quickCapture,
+            toggleMode: settings.shortcutToggleMode || DEFAULT_SHORTCUTS.toggleMode,
+          },
+        }),
       );
     } catch {
       // Ignore
     }
-  }, [snapshot?.settings.windowMode]);
+  }, [
+    snapshot?.settings.windowMode,
+    snapshot?.settings.drawerDockEdge,
+    snapshot?.settings.drawerPinned,
+    snapshot?.settings.earFocusStripPinned,
+    snapshot?.settings.drawerHoverOpen,
+    snapshot?.settings.drawerYRatio,
+    snapshot?.settings.shortcutQuickCapture,
+    snapshot?.settings.shortcutToggleMode,
+  ]);
 
   useEffect(() => {
     const onDemoSwitch = (ev: Event) => {
@@ -501,6 +579,9 @@ const MainAppView: React.FC = () => {
           : snapshot?.settings.windowMode === 'panel'
             ? resolveCollapseWindowMode(snapshot.settings)
             : 'panel';
+      if (target === 'panel') {
+        setDemoQuickCaptureOpen(false);
+      }
       handleSwitchWindowMode(target);
     };
     window.addEventListener('floatplan-demo-switch-mode', onDemoSwitch as EventListener);
@@ -508,6 +589,30 @@ const MainAppView: React.FC = () => {
       window.removeEventListener('floatplan-demo-switch-mode', onDemoSwitch as EventListener);
     };
   }, [handleSwitchWindowMode, snapshot?.settings]);
+
+  // Clear floating demo QuickCapture when entering panel mode
+  useEffect(() => {
+    if (snapshot?.settings.windowMode === 'panel' && demoQuickCaptureOpen) {
+      setDemoQuickCaptureOpen(false);
+    }
+  }, [snapshot?.settings.windowMode, demoQuickCaptureOpen]);
+
+  // Keep landing mock desktop focus indicator synced when floating QuickCapture opens/closes in ear/strip mode
+  useEffect(() => {
+    if (isTauriEnv() || !snapshot || snapshot.settings.windowMode === 'panel') return;
+    try {
+      window.dispatchEvent(
+        new CustomEvent('floatplan-ear-interaction', {
+          detail: {
+            kind: demoQuickCaptureOpen ? 'quick-capture-open' : 'quick-capture-close',
+            interactive: demoQuickCaptureOpen,
+          },
+        }),
+      );
+    } catch {
+      // Ignore
+    }
+  }, [demoQuickCaptureOpen, snapshot?.settings.windowMode]);
 
   useEffect(() => {
     void refresh();
@@ -527,34 +632,113 @@ const MainAppView: React.FC = () => {
     };
   }, [refresh]);
 
-  // Web Demo keyboard parity: Alt+N opens drawer & focuses capture; Esc collapses unpinned drawer to ear tab or pinned focus strip
+  // Web Demo keyboard parity (bubble phase so SettingsDrawer shortcut recorder runs first):
+  // - Alt+M (or custom toggleMode): toggle drawer <-> ear tab / pinned focus strip
+  // - Alt+N (or custom quickCapture): float QuickCaptureModal in ear/strip mode or toggle in panel
+  // - Cmd+K / Ctrl+K: spotlight QuickCaptureModal when outside panel (MainPanel handles panel mode)
+  // - Esc: collapse unpinned drawer when no dialog/menu/input is active
   useEffect(() => {
     if (isTauriEnv()) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.key === 'Process' || e.keyCode === 229) return;
-      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'n') {
+      if (e.defaultPrevented) return;
+      if (isImeKeyboardEvent(e, false, 0, Date.now())) return;
+      const cur = latestSettingsRef.current;
+      if (!cur) return;
+
+      const qcShortcut = cur.shortcutQuickCapture || DEFAULT_SHORTCUTS.quickCapture;
+      const tmShortcut = cur.shortcutToggleMode || DEFAULT_SHORTCUTS.toggleMode;
+
+      if (matchesShortcutEvent(e, tmShortcut)) {
         e.preventDefault();
-        handleSwitchWindowMode('panel');
-        setFocusRequestNonce((n) => n + 1);
+        setDemoQuickCaptureOpen(false);
+        const nextMode = cur.windowMode === 'panel' ? resolveCollapseWindowMode(cur) : 'panel';
+        handleSwitchWindowMode(nextMode);
+        emitShortcutTriggered('toggleMode', tmShortcut, 'keyboard', nextMode);
         return;
       }
-      if (e.key === 'Escape' && snapshot?.settings.windowMode === 'panel' && !snapshot.settings.drawerPinned) {
+
+      if (matchesShortcutEvent(e, qcShortcut)) {
+        e.preventDefault();
+        openDemoQuickCapture('keyboard', qcShortcut);
+        return;
+      }
+
+      if (cur.windowMode !== 'panel' && matchesShortcutEvent(e, 'Mod+KeyK')) {
+        e.preventDefault();
+        setDemoQuickCaptureOpen((prev) => !prev);
+        emitShortcutTriggered('quickCapture', 'Mod+KeyK', 'keyboard');
+        return;
+      }
+
+      if (
+        matchesShortcutEvent(e, 'Escape') &&
+        cur.windowMode === 'panel' &&
+        !cur.drawerPinned
+      ) {
         const target = e.target as HTMLElement | null;
-        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        if (
+          target &&
+          (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+        ) {
           return;
         }
         if (document.querySelector('[role="dialog"], [role="menu"]')) return;
-        handleSwitchWindowMode(resolveCollapseWindowMode(snapshot.settings));
+        const nextMode = resolveCollapseWindowMode(cur);
+        handleSwitchWindowMode(nextMode);
+        emitShortcutTriggered('collapseDrawer', 'Escape', 'keyboard', nextMode);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    handleSwitchWindowMode,
-    snapshot?.settings.windowMode,
-    snapshot?.settings.drawerPinned,
-    snapshot?.settings.earFocusStripPinned,
-  ]);
+  }, [handleSwitchWindowMode, openDemoQuickCapture, emitShortcutTriggered]);
+
+  // Landing-page clickable shortcut chip bridge -> runs the exact same React logic
+  useEffect(() => {
+    if (isTauriEnv()) return;
+    const onTriggerShortcut = (ev: Event) => {
+      const cur = latestSettingsRef.current;
+      if (!cur) return;
+      const action = (ev as CustomEvent<{ action?: string }>).detail?.action;
+      const qcShortcut = cur.shortcutQuickCapture || DEFAULT_SHORTCUTS.quickCapture;
+      const tmShortcut = cur.shortcutToggleMode || DEFAULT_SHORTCUTS.toggleMode;
+
+      if (action === 'toggleMode') {
+        setDemoQuickCaptureOpen(false);
+        const nextMode = cur.windowMode === 'panel' ? resolveCollapseWindowMode(cur) : 'panel';
+        handleSwitchWindowMode(nextMode);
+        emitShortcutTriggered('toggleMode', tmShortcut, 'button', nextMode);
+      } else if (action === 'quickCapture') {
+        openDemoQuickCapture('button', qcShortcut);
+      } else if (action === 'spotlightCapture') {
+        openDemoQuickCapture('button', 'Mod+KeyK');
+      } else if (action === 'toggleDockEdge') {
+        const nextEdge: DrawerDockEdge = (cur.drawerDockEdge ?? 'right') === 'left' ? 'right' : 'left';
+        void api
+          .setDrawerDockEdge(nextEdge)
+          .catch(() => {})
+          .then(() => api.saveSettings({ ...cur, drawerDockEdge: nextEdge }))
+          .then((saved) => {
+            setSnapshot((prev) => (prev ? { ...prev, settings: saved } : prev));
+            latestSettingsRef.current = saved;
+            return refresh();
+          })
+          .catch((err) => showError(err instanceof Error ? err.message : String(err)));
+      } else if (action === 'collapseDrawer') {
+        if (demoQuickCaptureOpen) {
+          setDemoQuickCaptureOpen(false);
+          emitShortcutTriggered('collapseDrawer', 'Escape', 'button');
+        } else if (cur.windowMode === 'panel') {
+          const nextMode = resolveCollapseWindowMode(cur);
+          handleSwitchWindowMode(nextMode);
+          emitShortcutTriggered('collapseDrawer', 'Escape', 'button', nextMode);
+        }
+      }
+    };
+    window.addEventListener('floatplan-demo-trigger-shortcut', onTriggerShortcut as EventListener);
+    return () => {
+      window.removeEventListener('floatplan-demo-trigger-shortcut', onTriggerShortcut as EventListener);
+    };
+  }, [demoQuickCaptureOpen, emitShortcutTriggered, handleSwitchWindowMode, openDemoQuickCapture, refresh, showError]);
 
   // Cross-window sync (Tauri events + browser dev fallback)
   useEffect(() => {
@@ -852,6 +1036,57 @@ const MainAppView: React.FC = () => {
     }
   }, [handleSwitchWindowMode, showError]);
 
+  const handleToggleHoverOpen = useCallback(
+    async (next: boolean) => {
+      const cur = latestSettingsRef.current;
+      if (!cur) return;
+      try {
+        const saved = await api.saveSettings({ ...cur, drawerHoverOpen: next });
+        setSnapshot((prev) => (prev ? { ...prev, settings: saved } : prev));
+        latestSettingsRef.current = saved;
+      } catch (err) {
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [showError],
+  );
+
+  const handleEarDeferTask = useCallback(
+    async (tk: Task, mode: '+1h' | 'tomorrow') => {
+      if (!snapshot) return;
+      const prevStartAt = tk.startAt;
+      const prevDueAt = tk.dueAt;
+      const prevScheduledDate = tk.scheduledDate;
+      try {
+        await api.deferTask(tk.id, mode, snapshot.logicalToday);
+        showUndo(
+          'action',
+          tk.title,
+          mode === '+1h'
+            ? locale === 'zh-CN'
+              ? `已推迟 1 小时「${tk.title}」`
+              : `Deferred 1h: ${tk.title}`
+            : locale === 'zh-CN'
+              ? `已顺延至明天「${tk.title}」`
+              : `Moved to tomorrow: ${tk.title}`,
+          async () => {
+            await api.updateTask({
+              id: tk.id,
+              scheduledDate: prevScheduledDate,
+              startAt: prevStartAt,
+              dueAt: prevDueAt,
+            });
+            await refresh();
+          },
+        );
+        await refresh();
+      } catch (err) {
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [locale, refresh, showError, showUndo, snapshot],
+  );
+
   const handleEarQuickCreateTask = useCallback(
     async (rawInput: string) => {
       if (!snapshot) return;
@@ -876,6 +1111,52 @@ const MainAppView: React.FC = () => {
       }
     },
     [snapshot, rolloverHour, locale, refresh, showError],
+  );
+
+  const handleDemoQuickCaptureSubmit = useCallback(
+    async (payload: {
+      title: string;
+      priority: Task['priority'];
+      estimatedMin: number | null;
+      startAt: string | null;
+      dueAt: string | null;
+      scheduledDate: string;
+      recurrence?: Task['recurrence'] | null;
+      note?: string | null;
+      tags?: string[];
+      focusImmediately: boolean;
+      placementSummary?: string;
+    }) => {
+      if (!snapshot) return;
+      const created = await api.createTask({
+        title: payload.title,
+        priority: payload.priority,
+        estimatedMin: payload.estimatedMin,
+        startAt: payload.startAt,
+        dueAt: payload.dueAt,
+        scheduledDate: payload.scheduledDate || snapshot.logicalToday,
+        recurrence: payload.recurrence ?? null,
+        notes: payload.note ?? null,
+        tags: payload.tags ?? [],
+      });
+      showUndo(
+        'action',
+        created.title,
+        locale === 'zh-CN'
+          ? `已记下「${created.title}」`
+          : `Added: ${created.title}`,
+        async () => {
+          await api.softDeleteTask(created.id);
+          await refresh();
+        },
+      );
+      await refresh();
+      if (payload.focusImmediately && created.scheduledDate === snapshot.logicalToday) {
+        await api.toggleFocus(created.id);
+        await refresh();
+      }
+    },
+    [locale, refresh, showUndo, snapshot],
   );
 
   // Single-Active-Focus enforcement across Today, Inbox, and Rollover
@@ -1878,14 +2159,13 @@ const MainAppView: React.FC = () => {
           onOpenDrawer={() => handleSwitchWindowMode('panel')}
           onChangeYRatio={handleEarYRatioChange}
           onToggleDockEdge={(edge) => void handleToggleDockEdge(edge)}
+          onToggleHoverOpen={(next) => void handleToggleHoverOpen(next)}
+          onOpenQuickCapture={() => openDemoQuickCapture('button')}
+          shortcutToggleMode={snapshot.settings.shortcutToggleMode || DEFAULT_SHORTCUTS.toggleMode}
+          shortcutQuickCapture={snapshot.settings.shortcutQuickCapture || DEFAULT_SHORTCUTS.quickCapture}
           onCompleteTask={(tk) => void handleToggleCompleteWithUndo(tk)}
           onToggleFocus={(id) => void handleToggleFocus(id)}
-          onDeferTask={(tk, mode) =>
-            void api
-              .deferTask(tk.id, mode, snapshot.logicalToday)
-              .then(refresh)
-              .catch((err) => showError(err instanceof Error ? err.message : String(err)))
-          }
+          onDeferTask={(tk, mode) => void handleEarDeferTask(tk, mode)}
           onQuickCreateTask={handleEarQuickCreateTask}
           onPinFocusStrip={() => void handlePinFocusStrip()}
         />
@@ -1944,6 +2224,7 @@ const MainAppView: React.FC = () => {
             dockEdge={snapshot.settings.drawerDockEdge ?? 'right'}
             yRatio={snapshot.settings.drawerYRatio ?? 0.5}
             onChangeYRatio={handleEarYRatioChange}
+            onToggleDockEdge={(edge) => void handleToggleDockEdge(edge)}
             onUnpinToEar={() => void handleUnpinFocusStrip()}
           />
         </div>
@@ -1971,6 +2252,7 @@ const MainAppView: React.FC = () => {
           onRefresh={refresh}
           onSaveSettings={handleSaveSettings}
           focusRequestNonce={focusRequestNonce}
+          quickCaptureRequestNonce={quickCaptureRequestNonce}
           onCollapseCapsule={handleCollapseToCompanion}
           onCollapseToEar={handleCollapseToCompanion}
           onTogglePin={() => void handleTogglePin()}
@@ -2069,8 +2351,8 @@ const MainAppView: React.FC = () => {
         </div>
       )}
 
-      {/* Undo Toast positioned above bottom capture dock, showing full label incl. recurring next date (#22, #28, #101) */}
-      {undoToast && !errorToast && snapshot.settings.windowMode === 'panel' && (
+      {/* Undo Toast (in panel, or compact centered pill in Web Demo ear/strip mode) */}
+      {undoToast && !errorToast && (snapshot.settings.windowMode === 'panel' || !isTauriEnv()) && (
         <div
           key={undoToast.id}
           role="status"
@@ -2079,7 +2361,11 @@ const MainAppView: React.FC = () => {
           onMouseLeave={() => setUndoPaused(false)}
           onFocus={() => setUndoPaused(true)}
           onBlur={() => setUndoPaused(false)}
-          className="absolute top-[54px] left-3 right-3 z-40 overflow-hidden rounded-2xl glass-surface px-3 py-2 flex items-center justify-between gap-2 text-xs shadow-xl fp-celebrate-pill"
+          className={`z-40 overflow-hidden rounded-2xl glass-surface px-3 py-2 flex items-center justify-between gap-2 text-xs shadow-xl fp-celebrate-pill ${
+            snapshot.settings.windowMode === 'panel'
+              ? 'absolute top-[54px] left-3 right-3'
+              : 'absolute top-3 left-1/2 -translate-x-1/2 w-[min(320px,calc(100%-24px))]'
+          }`}
           style={{
             borderColor:
               undoToast.kind === 'complete' ? 'var(--fp-emerald-border)' : 'var(--fp-border-strong)',
@@ -2147,6 +2433,26 @@ const MainAppView: React.FC = () => {
           )}
         </div>
       )}
+
+      {/* Web Demo Spotlight Quick Capture overlay when docked as Ear Tab or Focus Strip */}
+      {!isTauriEnv() &&
+        snapshot.settings.windowMode !== 'panel' &&
+        demoQuickCapturePresence.mounted && (
+          <React.Suspense fallback={null}>
+            <QuickCaptureModal
+              open={demoQuickCapturePresence.mounted}
+              exiting={demoQuickCapturePresence.exiting}
+              locale={locale}
+              rolloverHour={rolloverHour}
+              logicalToday={snapshot.logicalToday}
+              existingTasks={[...snapshot.todayTasks, ...(snapshot.upcomingTasks ?? [])]}
+              dailyCapacityMin={snapshot.settings.dailyCapacityMin}
+              shortcutLabel={snapshot.settings.shortcutQuickCapture || DEFAULT_SHORTCUTS.quickCapture}
+              onClose={() => setDemoQuickCaptureOpen(false)}
+              onCapture={handleDemoQuickCaptureSubmit}
+            />
+          </React.Suspense>
+        )}
     </div>
   );
 };

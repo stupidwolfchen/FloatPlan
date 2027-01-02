@@ -3048,3 +3048,183 @@ input:focus-visible {
   animation-play-state: paused !important;
 }
 
+/* === v0.8 Ear Tab Quick Card, Context Menu & Magnetic Snap Motion === */
+@keyframes fp-ear-card-enter-right {
+  0% {
+    opacity: 0;
+    transform: translateX(8px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes fp-ear-card-enter-left {
+  0% {
+    opacity: 0;
+    transform: translateX(-8px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes fp-ear-card-exit-right {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(8px) scale(0.97);
+  }
+}
+
+@keyframes fp-ear-card-exit-left {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-8px) scale(0.97);
+  }
+}
+
+@keyframes fp-ear-menu-enter-kf {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fp-ear-snap-settle-right {
+  0% {
+    transform: translateX(-10px) scale(0.97);
+  }
+  65% {
+    transform: translateX(1.5px) scale(1.01);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes fp-ear-snap-settle-left {
+  0% {
+    transform: translateX(10px) scale(0.97);
+  }
+  65% {
+    transform: translateX(-1.5px) scale(1.01);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes fp-ear-badge-bump-kf {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.fp-ear-card-enter {
+  transform-origin: right center;
+  animation: fp-ear-card-enter-right 200ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.fp-ear-card-enter[data-dock-edge='left'] {
+  transform-origin: left center;
+  animation-name: fp-ear-card-enter-left;
+}
+
+.fp-ear-card-exit {
+  transform-origin: right center;
+  animation: fp-ear-card-exit-right 135ms cubic-bezier(0.3, 0, 1, 1) forwards;
+}
+
+.fp-ear-card-exit[data-dock-edge='left'] {
+  transform-origin: left center;
+  animation-name: fp-ear-card-exit-left;
+}
+
+.fp-ear-menu-enter {
+  transform-origin: top right;
+  animation: fp-ear-menu-enter-kf 160ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.fp-ear-menu-enter[data-dock-edge='left'] {
+  transform-origin: top left;
+}
+
+.fp-ear-snap-settle {
+  animation: fp-ear-snap-settle-right 210ms var(--ease-spring-snappy) both;
+}
+
+.fp-ear-snap-settle[data-dock-edge='left'] {
+  animation-name: fp-ear-snap-settle-left;
+}
+
+.fp-ear-badge-bump {
+  display: inline-block;
+  animation: fp-ear-badge-bump-kf 180ms var(--ease-spring-snappy) both;
+}
+
+.fp-ear-passive-tab {
+  transition: transform 150ms cubic-bezier(0.2, 0, 0, 1), border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.fp-ear-passive-tab:active {
+  transform: scale(0.97);
+}
+
+.fp-ear-passive-tab:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-ear-card-enter,
+  .fp-ear-card-exit,
+  .fp-ear-menu-enter,
+  .fp-ear-snap-settle,
+  .fp-ear-badge-bump {
+    animation: none !important;
+  }
+  .fp-ear-passive-tab {
+    transition: none !important;
+  }
+}
+
+:root[data-reduce-motion='true'] .fp-ear-card-enter,
+:root[data-reduce-motion='true'] .fp-ear-card-exit,
+:root[data-reduce-motion='true'] .fp-ear-menu-enter,
+:root[data-reduce-motion='true'] .fp-ear-snap-settle,
+:root[data-reduce-motion='true'] .fp-ear-badge-bump,
+:root[data-reduced-effects='true'] .fp-ear-card-enter,
+:root[data-reduced-effects='true'] .fp-ear-card-exit,
+:root[data-reduced-effects='true'] .fp-ear-menu-enter,
+:root[data-reduced-effects='true'] .fp-ear-snap-settle,
+:root[data-reduced-effects='true'] .fp-ear-badge-bump,
+:root[data-window-idle='true'] .fp-ear-card-enter,
+:root[data-window-idle='true'] .fp-ear-card-exit,
+:root[data-window-idle='true'] .fp-ear-menu-enter,
+:root[data-window-idle='true'] .fp-ear-snap-settle,
+:root[data-window-idle='true'] .fp-ear-badge-bump {
+  animation: none !important;
+  animation-play-state: paused !important;
+}
+
+
