@@ -13,6 +13,8 @@ import {
   Minimize2,
   Headphones,
   Inbox,
+  LayoutGrid,
+  List,
   Moon,
   PanelLeftClose,
   PanelRightClose,
@@ -30,7 +32,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { AiActivityEvent, AppSnapshot, FocusState, InlineTaskAlert, PeriodicReminder, Settings, Task } from '../types';
+import type { AiActivityEvent, AppSnapshot, FocusState, InlineTaskAlert, PeriodicReminder, Priority, Settings, Task } from '../types';
 import { api, isTauriEnv } from '../lib/api';
 import { useAnimatedPresence } from '../lib/useAnimatedPresence';
 import {
@@ -112,9 +114,18 @@ const CalendarView = React.lazy(() =>
   import('./panel/CalendarView').then((m) => ({ default: m.CalendarView })),
 );
 import { CapacityBar } from './panel/CapacityBar';
+import { EisenhowerMatrixView } from './panel/EisenhowerMatrixView';
 import { FocusedStrip } from './panel/FocusedStrip';
 import { RolloverBanner } from './panel/RolloverBanner';
+import {
+  collectMatrixTasks,
+  loadTodoViewMode,
+  saveTodoViewMode,
+  type EisenhowerScope,
+  type TodoViewMode,
+} from '../lib/eisenhower';
 import { resolveActiveFocusedTask } from '../lib/focusSelector';
+import { parseQuickCaptureInput } from '../lib/nlp';
 import { resolveTaskScheduleUpdate } from '../lib/taskSchedule';
 import { PRIORITY_BADGE, TaskCard, type TaskEditDraft } from './panel/TaskCard';
 import { PriorityBadge } from './panel/PriorityBadge';
@@ -183,7 +194,7 @@ interface MainPanelProps {
 const EMPTY_EDIT_DRAFT: TaskEditDraft = {
   title: '',
   notes: '',
-  priority: 'P2',
+  priority: 'P1',
   estMin: null,
   hoursText: '',
   startDate: '',
@@ -279,6 +290,27 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     () => resolveActivePetVariant(loadAppearancePrefs()),
   );
   const [taskSubView, setTaskSubView] = useState<'today' | 'inbox'>('today');
+  const [todoViewMode, setTodoViewMode] = useState<TodoViewMode>(() => loadTodoViewMode());
+  const [matrixScope, setMatrixScope] = useState<EisenhowerScope>('today');
+
+  const handleChangeTodoViewMode = (next: TodoViewMode) => {
+    setTodoViewMode(next);
+    saveTodoViewMode(next);
+  };
+
+  const handleSelectTaskSubView = (next: 'today' | 'inbox') => {
+    setTaskSubView(next);
+    if (matrixScope !== 'all') {
+      setMatrixScope(next);
+    }
+  };
+
+  const handleChangeMatrixScope = (next: EisenhowerScope) => {
+    setMatrixScope(next);
+    if (next === 'today' || next === 'inbox') {
+      setTaskSubView(next);
+    }
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Task[] | null>(null);
   const [activeTagFilter, setActiveTagFilter] = useState<string | null>(null);
@@ -433,6 +465,40 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       (tk.tags ?? []).some((t) => t.replace(/^#+/, '').trim().toLowerCase() === target),
     );
   }, [inboxTasks, activeTagFilter]);
+
+  const matrixTasks = useMemo(
+    () => collectMatrixTasks(snapshot, matrixScope, activeTagFilter),
+    [snapshot, matrixScope, activeTagFilter],
+  );
+
+  const handleChangeTaskPriority = async (taskId: string, nextPriority: Priority) => {
+    try {
+      await api.updateTask({ id: taskId, priority: nextPriority });
+      await onRefresh();
+    } catch (err) {
+      onReportError?.(err);
+    }
+  };
+
+  const handleQuickCreateInQuadrant = async (priority: Priority, rawInput: string) => {
+    const parsed = parseQuickCaptureInput(rawInput, new Date(), settings.rolloverHour, locale);
+    if (!parsed.title.trim()) return;
+    try {
+      await api.createTask({
+        title: parsed.title.trim(),
+        priority,
+        estimatedMin: parsed.estimatedMin,
+        startAt: parsed.startAt,
+        dueAt: parsed.dueAt,
+        scheduledDate: matrixScope === 'inbox' ? '' : (parsed.scheduledDate || logicalToday),
+        tags: parsed.tags,
+        recurrence: parsed.recurrence,
+      });
+      await onRefresh();
+    } catch (err) {
+      onReportError?.(err);
+    }
+  };
 
   const handleUnifiedCapture = async (
     payload: Omit<UnifiedCapturePayload, 'recurrence'> & {
@@ -1962,47 +2028,49 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   </div>
                 )}
 
-                {/* Today / Inbox Sub-Switch + Inline Search */}
+                {/* Today / Inbox Sub-Switch (list mode only) + Inline Search + List/Matrix Toggle */}
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <div
-                    className="inline-flex shrink-0 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5"
-                    role="tablist"
-                    aria-label={isZh ? '清单切换' : 'List switcher'}
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={taskSubView === 'today'}
-                      onClick={() => setTaskSubView('today')}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] transition-colors whitespace-nowrap ${
-                        taskSubView === 'today'
-                          ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] font-semibold'
-                          : 'text-[var(--fp-text-3)] font-medium hover:text-[var(--fp-text-2)]'
-                      }`}
+                  {todoViewMode === 'list' && (
+                    <div
+                      className="inline-flex h-[28px] shrink-0 items-center rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5"
+                      role="tablist"
+                      aria-label={isZh ? '清单切换' : 'List switcher'}
                     >
-                      <span>{isZh ? '今日' : 'Today'}</span>
-                      <span className="font-mono text-[10px] tabular-nums opacity-75">
-                        {pendingTasks.length}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={taskSubView === 'inbox'}
-                      onClick={() => setTaskSubView('inbox')}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] transition-colors whitespace-nowrap ${
-                        taskSubView === 'inbox'
-                          ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] font-semibold'
-                          : 'text-[var(--fp-text-3)] font-medium hover:text-[var(--fp-text-2)]'
-                      }`}
-                    >
-                      <Inbox className="h-3 w-3" aria-hidden="true" />
-                      <span>{isZh ? '收集箱' : 'Inbox'}</span>
-                      <span className="font-mono text-[10px] tabular-nums opacity-75">
-                        {inboxTasks.filter((tk) => !tk.deletedAt && tk.status === 'pending').length}
-                      </span>
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={taskSubView === 'today'}
+                        onClick={() => handleSelectTaskSubView('today')}
+                        className={`inline-flex h-full items-center gap-1 rounded-lg px-2 text-[11px] transition-colors whitespace-nowrap ${
+                          taskSubView === 'today'
+                            ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] font-semibold'
+                            : 'text-[var(--fp-text-3)] font-medium hover:text-[var(--fp-text-2)]'
+                        }`}
+                      >
+                        <span>{isZh ? '今日' : 'Today'}</span>
+                        <span className="font-mono text-[10px] tabular-nums opacity-75">
+                          {pendingTasks.length}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={taskSubView === 'inbox'}
+                        onClick={() => handleSelectTaskSubView('inbox')}
+                        className={`inline-flex h-full items-center gap-1 rounded-lg px-2 text-[11px] transition-colors whitespace-nowrap ${
+                          taskSubView === 'inbox'
+                            ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] font-semibold'
+                            : 'text-[var(--fp-text-3)] font-medium hover:text-[var(--fp-text-2)]'
+                        }`}
+                      >
+                        <Inbox className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{isZh ? '收集箱' : 'Inbox'}</span>
+                        <span className="font-mono text-[10px] tabular-nums opacity-75">
+                          {inboxTasks.filter((tk) => !tk.deletedAt && tk.status === 'pending').length}
+                        </span>
+                      </button>
+                    </div>
+                  )}
                   <div className="relative flex-1 min-w-0">
                     <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[var(--fp-text-3)]" />
                     <input
@@ -2019,7 +2087,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       {...searchImeProps}
                       placeholder={isZh ? '搜索待办…' : 'Search…'}
                       aria-label={isZh ? '搜索待办' : 'Search tasks'}
-                      className="h-[28px] w-full rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] pl-6 pr-6 text-[11px] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:border-[var(--brand-primary)] focus:bg-[var(--fp-card)] focus:outline-none"
+                      className={`h-[28px] w-full rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] pl-6 ${searchQuery ? 'pr-6' : 'pr-2'} text-[11px] text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:border-[var(--brand-primary)] focus:bg-[var(--fp-card)] focus:outline-none`}
                     />
                     {searchQuery && (
                       <button
@@ -2031,6 +2099,47 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         <X className="h-3 w-3" />
                       </button>
                     )}
+                  </div>
+                  <div
+                    data-testid="todo-view-mode-toggle"
+                    role="group"
+                    aria-label={isZh ? '视图模式' : 'View mode'}
+                    className="inline-flex h-[28px] shrink-0 items-center rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={todoViewMode === 'list'}
+                      aria-label={isZh ? '清单视图' : 'List view'}
+                      onClick={() => handleChangeTodoViewMode('list')}
+                      title={isZh ? '清单视图' : 'List view'}
+                      className={`inline-flex h-full items-center ${todoViewMode === 'list' ? 'px-1.5' : 'gap-1 px-1.5'} rounded-lg text-[11px] transition-colors whitespace-nowrap ${
+                        todoViewMode === 'list'
+                          ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] font-semibold'
+                          : 'text-[var(--fp-text-3)] font-medium hover:text-[var(--fp-text-2)]'
+                      }`}
+                    >
+                      <List className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span className={todoViewMode === 'list' ? 'sr-only' : ''}>
+                        {isZh ? '清单' : 'List'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={todoViewMode === 'matrix'}
+                      aria-label={isZh ? '四象限矩阵' : 'Eisenhower matrix'}
+                      onClick={() => handleChangeTodoViewMode('matrix')}
+                      title={isZh ? '四象限矩阵' : 'Eisenhower matrix'}
+                      className={`inline-flex h-full items-center ${todoViewMode === 'list' ? 'px-1.5' : 'gap-1 px-1.5'} rounded-lg text-[11px] transition-colors whitespace-nowrap ${
+                        todoViewMode === 'matrix'
+                          ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] font-semibold'
+                          : 'text-[var(--fp-text-3)] font-medium hover:text-[var(--fp-text-2)]'
+                      }`}
+                    >
+                      <LayoutGrid className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span className={todoViewMode === 'list' ? 'sr-only' : ''}>
+                        {isZh ? '四象限' : 'Matrix'}
+                      </span>
+                    </button>
                   </div>
                 </div>
 
@@ -2147,7 +2256,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   </div>
                 )}
 
-                {!searchQuery.trim() && taskSubView === 'inbox' && (
+                {!searchQuery.trim() && todoViewMode === 'list' && taskSubView === 'inbox' && (
                   <div
                     data-testid="inbox-list-panel"
                     className="flex-1 min-h-0 overflow-y-auto fp-scroll pr-0.5 pb-3"
@@ -2295,7 +2404,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   </div>
                 )}
 
-                {!searchQuery.trim() && taskSubView === 'today' && (
+                {!searchQuery.trim() && (todoViewMode === 'matrix' || taskSubView === 'today') && (
                 <>
                 <RolloverBanner
                   rolloverTasks={rolloverTasks}
@@ -2386,6 +2495,81 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   }}
                 />
 
+                {todoViewMode === 'matrix' ? (
+                  <EisenhowerMatrixView
+                    tasks={matrixTasks}
+                    completedTasks={matrixScope === 'today' ? completedTasks : []}
+                    scope={matrixScope}
+                    sortMode={settings.sortMode}
+                    locale={locale}
+                    logicalToday={logicalToday}
+                    onChangeScope={handleChangeMatrixScope}
+                    onToggleComplete={(tk) => void handleCompleteLinked(tk)}
+                    onToggleFocus={(id) => void handleToggleFocusLinked(id)}
+                    onChangePriority={handleChangeTaskPriority}
+                    onQuickCreateInQuadrant={handleQuickCreateInQuadrant}
+                    onOpenEditTask={openFutureTaskEditor}
+                    renderFullTaskCard={(task) => (
+                      <TaskCard
+                        key={task.id}
+                        task={task}
+                        locale={locale}
+                        logicalToday={logicalToday}
+                        sortMode={settings.sortMode}
+                        isEditing={editingTaskId === task.id}
+                        editDraft={editDraft}
+                        isSubtasksExpanded={expandedSubtaskIds.has(task.id)}
+                        subtaskDraft={subtaskDrafts[task.id] ?? ''}
+                        copied={copiedTaskId === task.id}
+                        aiHighlighted={aiHighlightedTaskIds.has(task.id)}
+                        landingHighlighted={recentlyMovedIds.has(task.id)}
+                        onDragStart={() => {}}
+                        onDrop={() => {}}
+                        onToggleComplete={(tk) => void handleCompleteLinked(tk)}
+                        onToggleFocus={(id) => void handleToggleFocusLinked(id)}
+                        onAddToFocusQueue={(id) => void handleAddToFocusQueueLinked(id)}
+                        onDefer1h={() => void handleDeferTaskWithUndo(task, '+1h')}
+                        onMoveTomorrow={() => void handleDeferTaskWithUndo(task, 'tomorrow')}
+                        onCopyTask={(tk) => void handleCopyTask(tk)}
+                        onOpenEditor={openTaskEditor}
+                        onChangeEditDraft={setEditDraft}
+                        onCancelEdit={() => {
+                          savedEditDraftsRef.current.delete(task.id);
+                          setEditingTaskId(null);
+                        }}
+                        onSaveEdit={(tk) => void handleSaveTaskEdit(tk)}
+                        onToggleSubtaskDrawer={toggleSubtaskDrawer}
+                        onToggleSubtask={(subId) => void onToggleSubtask(subId)}
+                        onRenameSubtask={async (subId, nextTitle) => {
+                          try {
+                            await api.renameSubtask(subId, nextTitle);
+                            await onRefresh();
+                          } catch (err) {
+                            onReportError?.(err);
+                          }
+                        }}
+                        onReorderSubtasks={(taskId, orderedIds) => void onReorderSubtasks(taskId, orderedIds)}
+                        onDeleteSubtask={(subId) => void handleDeleteSubtaskWithUndo(task, subId)}
+                        onChangeSubtaskDraft={(id, val) =>
+                          setSubtaskDrafts((prev) => ({ ...prev, [id]: val }))
+                        }
+                        onAddSubtask={(id) => void handleAddSubtask(id)}
+                        onSoftDelete={(tk) => {
+                          void onSoftDeleteWithUndo(tk).then(stabilizeTaskListScroll);
+                        }}
+                        onRenameTitle={handleRenameTaskTitle}
+                        onWheelEstimate={onUpdateEstimate}
+                        onClickTag={(tg) => setActiveTagFilter((cur) => (cur === tg ? null : tg))}
+                        onMoveToToday={
+                          task.scheduledDate === '' && onMoveTaskToToday
+                            ? (id) => void onMoveTaskToToday(id)
+                            : undefined
+                        }
+                      />
+                    )}
+                  />
+                ) : (
+                <>
                 {focusedTasks.length === 0 && relayCandidate && queuedTasks.some((q) => q.id === relayCandidate.id) && (
                   <div
                     onMouseEnter={() => setRelayPaused(true)}
@@ -2995,7 +3179,8 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   )}
                 </div>
 
-
+                </>
+                )}
                 </>
                 )}
               </div>
@@ -3058,7 +3243,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               rolloverHour={settings.rolloverHour}
               logicalToday={logicalToday}
               defaultScheduledDate={
-                activeTab === 'tasks' && taskSubView === 'inbox'
+                activeTab === 'tasks' &&
+                ((todoViewMode === 'list' && taskSubView === 'inbox') ||
+                  (todoViewMode === 'matrix' && matrixScope === 'inbox'))
                   ? ''
                   : activeTab === 'calendar'
                     ? calendarSelectedDate
@@ -3068,7 +3255,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               dailyCapacityMin={settings.dailyCapacityMin}
               submitLabel={isZh ? '记下' : 'Save'}
               placeholder={
-                activeTab === 'tasks' && taskSubView === 'inbox'
+                activeTab === 'tasks' &&
+                ((todoViewMode === 'list' && taskSubView === 'inbox') ||
+                  (todoViewMode === 'matrix' && matrixScope === 'inbox'))
                   ? isZh
                     ? '收入收集箱…（不计过期，可用 #标签）'
                     : 'Capture to Inbox… (use #tag)'
@@ -3235,7 +3424,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       key={opt.value}
                       type="button"
                       onClick={() => setEditDraft((prev) => ({ ...prev, priority: opt.value }))}
-                      className={`rounded-md border px-1.5 py-0.5 text-[11px] font-mono transition-colors ${
+                      className={`rounded-md border px-1.5 py-0.5 text-[11px] font-mono whitespace-nowrap transition-colors ${
                         selected
                           ? PRIORITY_BADGE[opt.value]
                           : 'border-transparent bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)]'

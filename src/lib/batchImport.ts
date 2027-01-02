@@ -95,10 +95,10 @@ function normalizePriority(raw: string | undefined): Priority | undefined {
   if (!raw) return undefined;
   const v = raw.trim().toLowerCase();
   if (!v) return undefined;
-  if (['p0', '0', 'urgent', 'must', 'critical', '紧急', '必做'].includes(v)) return 'P0';
-  if (['p1', '1', 'high', 'important', '高', '重要', '优先'].includes(v)) return 'P1';
-  if (['p2', '2', 'normal', 'medium', 'med', 'regular', '中', '常规', '普通'].includes(v)) return 'P2';
-  if (['p3', '3', 'low', 'later', 'someday', '低', '稍后', '有空'].includes(v)) return 'P3';
+  if (['p0', '0', 'q1', 'urgent', 'must', 'critical', 'do-first', '紧急', '必做', '重要且紧急', '重要紧急', '紧急且重要', '紧急重要', '马上做', '第一象限', '一象限'].includes(v)) return 'P0';
+  if (['p1', '1', 'q2', 'high', 'important', 'schedule', '高', '重要', '优先', '重要不紧急', '计划做', '第二象限', '二象限'].includes(v)) return 'P1';
+  if (['p2', '2', 'q3', 'normal', 'medium', 'med', 'regular', 'delegate', '中', '常规', '普通', '紧急不重要', '快处理', '委派', '第三象限', '三象限'].includes(v)) return 'P2';
+  if (['p3', '3', 'q4', 'low', 'later', 'someday', '低', '稍后', '有空', '不重要不紧急', '不紧急不重要', '有空做', '暂缓', '第四象限', '四象限', '不紧急'].includes(v)) return 'P3';
   return undefined;
 }
 

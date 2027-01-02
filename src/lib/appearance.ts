@@ -842,10 +842,10 @@ export function getPriorityOptions(
 ): PriorityOptionMeta[] {
   const isZh = locale === 'zh-CN';
   return [
-    { value: 'P0', label: isZh ? 'P0 必做' : 'P0 Must', short: 'P0' },
-    { value: 'P1', label: isZh ? 'P1 优先' : 'P1 High', short: 'P1' },
-    { value: 'P2', label: isZh ? 'P2 常规' : 'P2 Norm', short: 'P2' },
-    { value: 'P3', label: isZh ? 'P3 稍后' : 'P3 Later', short: 'P3' },
+    { value: 'P0', label: isZh ? 'P0 重要紧急' : 'P0 Do First', short: 'P0' },
+    { value: 'P1', label: isZh ? 'P1 重要不紧急' : 'P1 Schedule', short: 'P1' },
+    { value: 'P2', label: isZh ? 'P2 紧急不重要' : 'P2 Delegate', short: 'P2' },
+    { value: 'P3', label: isZh ? 'P3 不重要不紧急' : 'P3 Later', short: 'P3' },
   ];
 }
 

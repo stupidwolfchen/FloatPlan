@@ -112,7 +112,7 @@ describe('NLP quick capture parser', () => {
     // Canceling a single parsed token keeps its text in title
     const ignored = new Set<string>(['priority:紧急', 'duration:半小时']);
     const afterIgnore = parseQuickCaptureInput('明早 9点半 排查线上报错 半小时 紧急', now, 4, 'zh-CN', ignored);
-    expect(afterIgnore.priority).toBe('P2');
+    expect(afterIgnore.priority).toBe('P1');
     expect(afterIgnore.estimatedMin).toBeNull();
     expect(afterIgnore.title).toContain('半小时');
     expect(afterIgnore.title).toContain('紧急');
@@ -120,7 +120,7 @@ describe('NLP quick capture parser', () => {
     // Does not strip mid-sentence "紧急"
     const midSentence = parseQuickCaptureInput('处理紧急问题 下班前', now, 4);
     expect(midSentence.title).toBe('处理紧急问题');
-    expect(midSentence.priority).toBe('P2');
+    expect(midSentence.priority).toBe('P1');
     expect(midSentence.timeLabel).toBe('18:00');
 
     expect(detectClipboardSnippet('https://github.com/stupidwolfchen/FloatPlan/issues/12')?.kind).toBe('url');

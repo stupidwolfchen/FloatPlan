@@ -94,37 +94,133 @@ export function detectClipboardSnippet(rawText: string): ClipboardSnippet | null
   return null;
 }
 
-const PRIORITY_TOKEN_PATTERN =
-  /(?:^|(?<=\s)|(?<=[\u4e00-\u9fff]))([!！]?(?:p[0-3])(?=\s|$|[\u4e00-\u9fff])|[!！](?:紧急|必做|重要|优先|高|中|常规|低|稍后|有空|urgent|must|high|med|medium|low|later)(?=\s|$)|(?:紧急|必做)(?=\s|$))/gi;
+const PRIORITY_QUADRANT_PHRASES = [
+  // Multi-character quadrant phrases ordered longest-first so e.g. 重要不紧急 never splits into 重要 + 紧急
+  '不重要不紧急',
+  '不紧急不重要',
+  '重要且紧急',
+  '紧急且重要',
+  '重要不紧急',
+  '紧急不重要',
+  '重要紧急',
+  '紧急重要',
+  '第一象限',
+  '第二象限',
+  '第三象限',
+  '第四象限',
+  '一象限',
+  '二象限',
+  '三象限',
+  '四象限',
+  '马上做',
+  '计划做',
+  '快处理',
+  '有空做',
+].join('|');
+
+const BARE_PRIORITY_KEYWORDS = `${PRIORITY_QUADRANT_PHRASES}|紧急|必做|委派|暂缓|q[1-4]`;
+
+const BANG_PRIORITY_KEYWORDS = `${PRIORITY_QUADRANT_PHRASES}|重要|优先|紧急|必做|委派|暂缓|不紧急|高|中|常规|低|稍后|有空|do-first|important|schedule|delegate|urgent|must|high|medium|med|low|later|q[1-4]`;
+
+const PRIORITY_TOKEN_PATTERN = new RegExp(
+  `(?:(?:^|(?<=\\s)|(?<=[\\u4e00-\\u9fff]))([!！]?p[0-3](?=\\s|$|[\\u4e00-\\u9fff])|[!！](?:${BANG_PRIORITY_KEYWORDS})(?=\\s|$))|(?:^|(?<=\\s))((?:${BARE_PRIORITY_KEYWORDS})(?=\\s|$)))`,
+  'gi',
+);
+
+const PRIORITY_KEYWORD_MAP: Record<string, Priority> = {
+  p0: 'P0',
+  重要且紧急: 'P0',
+  重要紧急: 'P0',
+  紧急且重要: 'P0',
+  紧急重要: 'P0',
+  马上做: 'P0',
+  第一象限: 'P0',
+  一象限: 'P0',
+  q1: 'P0',
+  紧急: 'P0',
+  必做: 'P0',
+  urgent: 'P0',
+  must: 'P0',
+  'do-first': 'P0',
+  p1: 'P1',
+  重要不紧急: 'P1',
+  计划做: 'P1',
+  第二象限: 'P1',
+  二象限: 'P1',
+  q2: 'P1',
+  重要: 'P1',
+  优先: 'P1',
+  高: 'P1',
+  high: 'P1',
+  important: 'P1',
+  schedule: 'P1',
+  p2: 'P2',
+  紧急不重要: 'P2',
+  快处理: 'P2',
+  委派: 'P2',
+  第三象限: 'P2',
+  三象限: 'P2',
+  q3: 'P2',
+  常规: 'P2',
+  中: 'P2',
+  med: 'P2',
+  medium: 'P2',
+  delegate: 'P2',
+  p3: 'P3',
+  不重要不紧急: 'P3',
+  不紧急不重要: 'P3',
+  有空做: 'P3',
+  暂缓: 'P3',
+  第四象限: 'P3',
+  四象限: 'P3',
+  q4: 'P3',
+  不紧急: 'P3',
+  低: 'P3',
+  稍后: 'P3',
+  有空: 'P3',
+  low: 'P3',
+  later: 'P3',
+};
+
+function isQuarterMidSentence(raw: string, offset: number, token: string): boolean {
+  if (!/^Q[1-4]$/.test(token)) return false;
+  const atStart = raw.slice(0, offset).trim().length === 0;
+  const atEnd = raw.slice(offset + token.length).trim().length === 0;
+  return !atStart && !atEnd;
+}
 
 function parsePriorityToken(
   raw: string,
   ignoredTokens?: ReadonlySet<string>,
 ): { priority: Priority; cleaned: string; token: ParsedToken | null } {
-  let priority: Priority = 'P2';
+  let priority: Priority = 'P1';
   let matchedToken: ParsedToken | null = null;
 
-  const cleaned = raw.replace(PRIORITY_TOKEN_PATTERN, (full, token: string) => {
-    const tokenId = `priority:${token}`;
-    if (ignoredTokens?.has(tokenId)) {
-      return full;
-    }
-    const lower = token.replace(/^[!！]/, '').toLowerCase();
-    let resolved: Priority = 'P2';
-    if (lower === 'p0' || lower === '紧急' || lower === '必做' || lower === 'urgent' || lower === 'must') resolved = 'P0';
-    else if (lower === 'p1' || lower === '高' || lower === '重要' || lower === '优先' || lower === 'high') resolved = 'P1';
-    else if (lower === 'p2' || lower === '中' || lower === '常规' || lower === 'med' || lower === 'medium') resolved = 'P2';
-    else if (lower === 'p3' || lower === '低' || lower === '稍后' || lower === '有空' || lower === 'low' || lower === 'later') resolved = 'P3';
+  const cleaned = raw.replace(
+    PRIORITY_TOKEN_PATTERN,
+    (full, bangOrCode: string | undefined, bareToken: string | undefined, offset: number) => {
+      const token = bangOrCode ?? bareToken;
+      if (!token) return full;
+      if (isQuarterMidSentence(raw, offset, token)) {
+        return full;
+      }
+      const tokenId = `priority:${token}`;
+      if (ignoredTokens?.has(tokenId)) {
+        return full;
+      }
+      const lower = token.replace(/^[!！]/, '').toLowerCase();
+      const resolved: Priority = PRIORITY_KEYWORD_MAP[lower] ?? 'P1';
 
-    priority = resolved;
-    matchedToken = {
-      id: tokenId,
-      kind: 'priority',
-      raw: token,
-      label: resolved,
-    };
-    return ' ';
-  });
+      priority = resolved;
+      matchedToken = {
+        id: tokenId,
+        kind: 'priority',
+        raw: token,
+        label: resolved,
+      };
+      return ' ';
+    },
+  );
   return { priority, cleaned, token: matchedToken };
 }
 
@@ -137,10 +233,17 @@ export function replacePriorityTokenInInput(
   nextPriority: Priority | null,
 ): { text: string; replaced: boolean } {
   let replaced = false;
-  const updated = raw.replace(PRIORITY_TOKEN_PATTERN, () => {
-    replaced = true;
-    return nextPriority ?? ' ';
-  });
+  const updated = raw.replace(
+    PRIORITY_TOKEN_PATTERN,
+    (full, bangOrCode: string | undefined, bareToken: string | undefined, offset: number) => {
+      const token = bangOrCode ?? bareToken;
+      if (!token || isQuarterMidSentence(raw, offset, token)) {
+        return full;
+      }
+      replaced = true;
+      return nextPriority ?? ' ';
+    },
+  );
   if (!replaced) {
     return { text: raw, replaced: false };
   }

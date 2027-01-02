@@ -67,6 +67,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shortcutToggleMode: 'Alt+M',
   drawerDockEdge: 'right',
   drawerYRatio: 0.42,
+  drawerCustomHeight: null,
   drawerPinned: false,
   drawerHoverOpen: true,
   earFocusStripPinned: false,
@@ -470,7 +471,7 @@ const rawApi = {
     const task: Task = {
       id: crypto.randomUUID(),
       title: input.title.trim(),
-      priority: input.priority ?? 'P2',
+      priority: input.priority ?? 'P1',
       estimatedMin: input.estimatedMin ?? null,
       startAt: input.startAt ?? null,
       dueAt: input.dueAt ?? null,
