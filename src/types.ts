@@ -101,6 +101,7 @@ export interface Settings {
   shortcutToggleMode: string;
   drawerDockEdge?: DrawerDockEdge;
   drawerYRatio?: number;
+  drawerCustomHeight?: number | null;
   drawerPinned?: boolean;
   drawerHoverOpen?: boolean;
   earFocusStripPinned?: boolean;

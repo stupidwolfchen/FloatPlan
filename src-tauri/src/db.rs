@@ -486,6 +486,8 @@ pub struct Settings {
     pub panel_width: Option<u32>,
     #[serde(default)]
     pub panel_height: Option<u32>,
+    #[serde(default)]
+    pub drawer_custom_height: Option<u32>,
     pub capsule_x: Option<i32>,
     pub capsule_y: Option<i32>,
     #[serde(default = "default_capsule_opacity")]
@@ -547,6 +549,7 @@ impl Default for Settings {
             panel_y: None,
             panel_width: None,
             panel_height: None,
+            drawer_custom_height: None,
             capsule_x: None,
             capsule_y: None,
             capsule_opacity: default_capsule_opacity(),
@@ -712,7 +715,7 @@ impl Database {
                 CREATE TABLE IF NOT EXISTS tasks (
                     id TEXT PRIMARY KEY,
                     title TEXT NOT NULL,
-                    priority TEXT NOT NULL DEFAULT 'P2',
+                    priority TEXT NOT NULL DEFAULT 'P1',
                     estimated_min INTEGER,
                     start_at TEXT,
                     due_at TEXT,
@@ -1305,7 +1308,7 @@ impl Database {
         }
         let now = Utc::now().to_rfc3339();
         let id = Uuid::new_v4().to_string();
-        let priority = normalize_priority(input.priority.as_deref().unwrap_or("P2"));
+        let priority = normalize_priority(input.priority.as_deref().unwrap_or("P1"));
         let scheduled_date = input.scheduled_date.trim().to_string();
         let tags_json = tags_to_json(&input.tags);
         let next_order: i64 = self
@@ -1364,7 +1367,7 @@ impl Database {
 
         let now = Utc::now().to_rfc3339();
         let id = Uuid::new_v4().to_string();
-        let priority = normalize_priority(input.priority.as_deref().unwrap_or("P2"));
+        let priority = normalize_priority(input.priority.as_deref().unwrap_or("P1"));
         let scheduled_date = input.scheduled_date.trim().to_string();
         let tags_json = tags_to_json(&input.tags);
 
@@ -2787,7 +2790,7 @@ fn normalize_priority(raw: &str) -> String {
         "P1" => "P1".to_string(),
         "P2" => "P2".to_string(),
         "P3" => "P3".to_string(),
-        _ => "P2".to_string(),
+        _ => "P1".to_string(),
     }
 }
 
@@ -3738,5 +3741,83 @@ mod tests {
         let loaded = db.get_settings().expect("reload settings");
         assert!(loaded.ear_focus_strip_pinned);
         assert!(!loaded.drawer_hover_open);
+    }
+
+    #[test]
+    fn settings_drawer_custom_height_and_default_priority_p1() {
+        let defaults = Settings::default();
+        assert_eq!(defaults.drawer_custom_height, None);
+
+        let default_json = serde_json::to_string(&defaults).expect("serialize defaults");
+        assert!(default_json.contains("\"drawerCustomHeight\":null"));
+
+        let legacy: Settings = serde_json::from_str(
+            r#"{"opacity":0.9,"dailyCapacityMin":480,"rolloverHour":4,"sortMode":"smart","showCapsuleTimer":false,"soundEnabled":true,"autostartEnabled":false,"windowMode":"panel"}"#,
+        )
+        .expect("deserialize legacy settings without drawerCustomHeight");
+        assert_eq!(legacy.drawer_custom_height, None);
+
+        let mut db = Database::open_in_memory(None).expect("open db");
+        let mut s = db.get_settings().expect("read defaults");
+        assert_eq!(s.drawer_custom_height, None);
+
+        s.drawer_custom_height = Some(960);
+        let saved = db.save_settings(s).expect("save drawer_custom_height");
+        assert_eq!(saved.drawer_custom_height, Some(960));
+
+        let saved_json = serde_json::to_string(&saved).expect("serialize saved settings");
+        assert!(saved_json.contains("\"drawerCustomHeight\":960"));
+
+        let loaded = db.get_settings().expect("reload settings");
+        assert_eq!(loaded.drawer_custom_height, Some(960));
+
+        let created = db
+            .create_task(CreateTaskInput {
+                title: "默认优先级任务".to_string(),
+                priority: None,
+                estimated_min: Some(30),
+                start_at: None,
+                due_at: None,
+                notes: None,
+                tags: Vec::new(),
+                scheduled_date: "2027-01-02".to_string(),
+                recurrence: None,
+                source_app: None,
+            })
+            .expect("create task with default priority");
+        assert_eq!(created.priority, "P1");
+
+        let created_with_sub = db
+            .create_task_with_subtasks(
+                CreateTaskInput {
+                    title: "带子任务默认优先级".to_string(),
+                    priority: None,
+                    estimated_min: None,
+                    start_at: None,
+                    due_at: None,
+                    notes: None,
+                    tags: Vec::new(),
+                    scheduled_date: "2027-01-02".to_string(),
+                    recurrence: None,
+                    source_app: None,
+                },
+                &["步骤一".to_string()],
+            )
+            .expect("create task with subtasks and default priority");
+        assert_eq!(created_with_sub.priority, "P1");
+
+        assert_eq!(normalize_priority("unknown"), "P1");
+        assert_eq!(normalize_priority(""), "P1");
+
+        db.conn
+            .execute(
+                "INSERT INTO tasks (id, title, scheduled_date, created_at, updated_at) VALUES ('schema-default-1', 'schema check', '2027-01-02', '2027-01-02T00:00:00Z', '2027-01-02T00:00:00Z')",
+                [],
+            )
+            .expect("insert task omitting priority");
+        let schema_default = db
+            .get_task_by_id("schema-default-1")
+            .expect("fetch schema default task");
+        assert_eq!(schema_default.priority, "P1");
     }
 }

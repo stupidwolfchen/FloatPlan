@@ -15,6 +15,7 @@ describe('parseBatchImportText', () => {
     expect(res.tasks[0].priority).toBe('P0');
     expect(res.tasks[0].estimatedMin).toBe(30);
     expect(res.tasks[1].title).toBe('预约牙医检查');
+    expect(res.tasks[1].priority).toBe('P1');
     expect(res.tasks[1].scheduledDate).toBe('2026-12-17');
   });
 

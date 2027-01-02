@@ -2085,7 +2085,7 @@ mod tests {
     #[test]
     fn serializes_reminder_popup_payload_and_panel_width() {
         assert_eq!(PANEL_WIDTH, 420.0);
-        assert_eq!(crate::window::PANEL_HEIGHT, 720.0);
+        assert_eq!(crate::window::PANEL_HEIGHT, 840.0);
         let payload = ReminderPopupPayload {
             kind: "task".to_string(),
             id: "r1".to_string(),

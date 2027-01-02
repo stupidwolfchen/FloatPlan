@@ -13,15 +13,15 @@ pub const EAR_FOCUS_HEIGHT: f64 = 116.0;
 pub const FOCUS_STRIP_WIDTH: f64 = 296.0;
 pub const FOCUS_STRIP_HEIGHT: f64 = 48.0;
 pub const PANEL_WIDTH: f64 = 420.0;
-pub const PANEL_HEIGHT: f64 = 720.0;
+pub const PANEL_HEIGHT: f64 = 840.0;
 pub const MIN_PANEL_WIDTH: f64 = 380.0;
 pub const MIN_PANEL_HEIGHT: f64 = 500.0;
 pub const MAX_PANEL_WIDTH: f64 = 640.0;
-pub const MAX_PANEL_HEIGHT: f64 = 1080.0;
-pub const DRAWER_HEIGHT_RATIO: f64 = 0.82;
-pub const DRAWER_MAX_HEIGHT: f64 = 780.0;
+pub const MAX_PANEL_HEIGHT: f64 = 1600.0;
+pub const DRAWER_HEIGHT_RATIO: f64 = 0.92;
+pub const DRAWER_MAX_HEIGHT: f64 = 1200.0;
 pub const DRAWER_EDGE_MARGIN_X: f64 = 6.0;
-pub const DRAWER_EDGE_MARGIN_Y: f64 = 12.0;
+pub const DRAWER_EDGE_MARGIN_Y: f64 = 10.0;
 pub const DRAWER_OPEN_BLUR_GRACE_MS: u64 = 350;
 pub const CAPSULE_WIDTH: f64 = 332.0;
 pub const CAPSULE_HEIGHT: f64 = 40.0;
@@ -120,12 +120,20 @@ pub fn should_ignore_drawer_blur() -> bool {
     opened_at > 0 && now_epoch_ms().saturating_sub(opened_at) < DRAWER_OPEN_BLUR_GRACE_MS
 }
 
+pub fn compute_default_drawer_height(safe_h: f64) -> f64 {
+    let max_allowed_h = (safe_h - DRAWER_EDGE_MARGIN_Y * 2.0).max(EAR_HEIGHT);
+    (safe_h * DRAWER_HEIGHT_RATIO)
+        .clamp(MIN_PANEL_HEIGHT, DRAWER_MAX_HEIGHT)
+        .min(max_allowed_h)
+}
+
 pub fn compute_drawer_rect(
     bounds: (f64, f64, f64, f64),
     dock_edge: &str,
     y_ratio: f64,
     mode: &str,
     custom_width: Option<u32>,
+    custom_height: Option<u32>,
 ) -> (f64, f64, f64, f64) {
     let (bx, by, bw, bh) = bounds;
     let clamped_ratio = y_ratio.clamp(0.12, 0.88);
@@ -145,9 +153,13 @@ pub fn compute_drawer_rect(
         .clamp(MIN_PANEL_WIDTH, MAX_PANEL_WIDTH)
         .min(safe_w);
     let max_allowed_h = (safe_h - DRAWER_EDGE_MARGIN_Y * 2.0).max(EAR_HEIGHT);
-    let h = (safe_h * DRAWER_HEIGHT_RATIO)
-        .clamp(MIN_PANEL_HEIGHT, DRAWER_MAX_HEIGHT)
-        .min(max_allowed_h);
+    let default_h = compute_default_drawer_height(safe_h);
+    let h = match custom_height {
+        Some(ch) => (ch as f64)
+            .clamp(MIN_PANEL_HEIGHT, MAX_PANEL_HEIGHT)
+            .min(max_allowed_h),
+        None => default_h,
+    };
     let x = if is_left {
         bx + DRAWER_EDGE_MARGIN_X
     } else {
@@ -950,6 +962,7 @@ pub fn save_current_window_geometry(
                     settings.drawer_y_ratio,
                     "ear",
                     settings.panel_width,
+                    None,
                 );
                 if (sx - lx as f64).abs() > 1.0 || (sy - ly as f64).abs() > 1.0 {
                     mark_programmatic_move(240);
@@ -983,6 +996,16 @@ pub fn save_current_window_geometry(
             if let Some((lw, lh)) = size_opt {
                 settings.panel_width = Some(lw);
                 settings.panel_height = Some(lh);
+                if !is_programmatic_move() {
+                    let (_, _, _, bh) = primary_logical_bounds(win);
+                    let safe_h = bh.max(EAR_HEIGHT);
+                    let default_h = compute_default_drawer_height(safe_h);
+                    if (lh as f64 - default_h).abs() > 8.0 {
+                        settings.drawer_custom_height = Some(lh);
+                    } else if settings.drawer_custom_height.is_some() {
+                        settings.drawer_custom_height = None;
+                    }
+                }
             }
         }
         if let Ok(saved) = db.save_settings(settings) {
@@ -1056,6 +1079,7 @@ pub fn apply_window_mode(
                 settings.drawer_y_ratio,
                 "ear",
                 settings.panel_width,
+                None,
             );
             (rw, rh, rx, ry)
         }
@@ -1081,16 +1105,17 @@ pub fn apply_window_mode(
                 settings.drawer_y_ratio,
                 "panel",
                 settings.panel_width,
+                settings.drawer_custom_height,
             );
             (rw, rh, rx, ry)
         }
     };
 
     let frame_epoch = next_main_window_frame_epoch();
+    mark_programmatic_move(260);
     win.set_size(LogicalSize::new(w, h))
         .map_err(|e| format!("set_size: {e}"))?;
 
-    mark_programmatic_move(260);
     let _ = win.set_position(LogicalPosition::new(cx, cy));
     CAPSULE_DRAWER_ACTIVE.store(false, Ordering::SeqCst);
     match target_mode.as_str() {
@@ -1182,6 +1207,7 @@ pub fn set_ear_y_ratio_window(
                     saved.drawer_y_ratio,
                     "ear",
                     saved.panel_width,
+                    None,
                 )
             };
             let epoch = next_main_window_frame_epoch();
@@ -1252,6 +1278,7 @@ pub fn reset_panel_size_window(app: &AppHandle, db: &Database) -> Result<crate::
     let mut settings = db.get_settings()?;
     settings.panel_width = None;
     settings.panel_height = None;
+    settings.drawer_custom_height = None;
     let saved = db.save_settings(settings)?;
 
     if saved.window_mode == "panel" {
@@ -1260,20 +1287,19 @@ pub fn reset_panel_size_window(app: &AppHandle, db: &Database) -> Result<crate::
                 .try_state::<PanelHeadroomState>()
                 .and_then(|st| st.0.lock().ok().map(|v| *v))
                 .unwrap_or(0.0);
-            let target_h = PANEL_HEIGHT + extra;
-            let _ = win.set_size(LogicalSize::new(PANEL_WIDTH, target_h));
-            if let Ok(pos) = win.outer_position() {
-                let scale = win.scale_factor().unwrap_or(1.0);
-                let bounds = primary_logical_bounds(&win);
-                let (cx, cy) = clamp_to_bounds(
-                    pos.x as f64 / scale,
-                    pos.y as f64 / scale,
-                    PANEL_WIDTH,
-                    target_h,
-                    bounds,
-                );
-                let _ = win.set_position(LogicalPosition::new(cx, cy));
-            }
+            let bounds = primary_logical_bounds(&win);
+            let (cx, cy, target_w, base_h) = compute_drawer_rect(
+                bounds,
+                &saved.drawer_dock_edge,
+                saved.drawer_y_ratio,
+                "panel",
+                None,
+                None,
+            );
+            let target_h = base_h + extra;
+            mark_programmatic_move(260);
+            let _ = win.set_size(LogicalSize::new(target_w, target_h));
+            let _ = win.set_position(LogicalPosition::new(cx, cy - extra));
         }
     }
     let _ = app.emit("settings-updated", &saved);
@@ -2235,22 +2261,87 @@ mod tests {
     #[test]
     fn compute_drawer_rect_clamps_left_right_ear_and_drawer() {
         let bounds = (0.0, 25.0, 1440.0, 875.0);
-        let (ex, ey, ew, eh) = super::compute_drawer_rect(bounds, "right", 0.5, "ear", None);
+        let (ex, ey, ew, eh) = super::compute_drawer_rect(bounds, "right", 0.5, "ear", None, None);
         assert_eq!(ew, super::EAR_WIDTH);
         assert_eq!(eh, super::EAR_HEIGHT);
         assert_eq!(ex, 1440.0 - super::EAR_WIDTH);
         assert!(ey >= 25.0 && ey + eh <= 900.0);
 
-        let (lx, _, lw, lh) = super::compute_drawer_rect(bounds, "left", 0.0, "panel", Some(420));
+        let (lx, _, lw, lh) =
+            super::compute_drawer_rect(bounds, "left", 0.0, "panel", Some(420), None);
         assert_eq!(lx, super::DRAWER_EDGE_MARGIN_X);
         assert_eq!(lw, 420.0);
-        assert!((lh - 875.0 * 0.82).abs() < 0.01);
+        assert!((lh - 875.0 * super::DRAWER_HEIGHT_RATIO).abs() < 0.01);
 
-        let (rx, ry, rw, rh) = super::compute_drawer_rect(bounds, "right", 1.5, "panel", Some(999));
+        let (rx, ry, rw, rh) =
+            super::compute_drawer_rect(bounds, "right", 1.5, "panel", Some(999), None);
         assert_eq!(rw, super::MAX_PANEL_WIDTH);
         assert_eq!(rx, 1440.0 - super::MAX_PANEL_WIDTH - super::DRAWER_EDGE_MARGIN_X);
         assert!(ry >= 25.0 + super::DRAWER_EDGE_MARGIN_Y);
         assert!(ry + rh <= 900.0 - super::DRAWER_EDGE_MARGIN_Y + 0.01);
+    }
+
+    #[test]
+    fn compute_drawer_rect_scales_by_screen_height_and_preserves_custom_height() {
+        // 14" laptop work area: 92% of 875 = 805
+        let laptop = (0.0, 25.0, 1440.0, 875.0);
+        let (_, _, _, lh) =
+            super::compute_drawer_rect(laptop, "right", 0.42, "panel", None, None);
+        assert!((lh - 805.0).abs() < 0.01);
+        assert!((super::compute_default_drawer_height(875.0) - 805.0).abs() < 0.01);
+
+        // 1080p work area (taskbar subtracted) and full height
+        let fhd_work = (0.0, 0.0, 1920.0, 1040.0);
+        let (_, _, _, fhd_h) =
+            super::compute_drawer_rect(fhd_work, "right", 0.42, "panel", None, None);
+        assert!((fhd_h - 1040.0 * 0.92).abs() < 0.01);
+
+        let fhd_full = (0.0, 0.0, 1920.0, 1080.0);
+        let (_, _, _, fhd_full_h) =
+            super::compute_drawer_rect(fhd_full, "right", 0.42, "panel", None, None);
+        assert!((fhd_full_h - 1080.0 * 0.92).abs() < 0.01);
+
+        // Tall / 4K screens cap default auto-fit height at DRAWER_MAX_HEIGHT (1200)
+        let tall = (0.0, 0.0, 2560.0, 1400.0);
+        let (_, _, _, tall_h) =
+            super::compute_drawer_rect(tall, "right", 0.5, "panel", None, None);
+        assert!((tall_h - 1200.0).abs() < 0.01);
+
+        let uhd = (0.0, 0.0, 3840.0, 2120.0);
+        let (_, _, _, uhd_h) =
+            super::compute_drawer_rect(uhd, "right", 0.5, "panel", None, None);
+        assert!((uhd_h - 1200.0).abs() < 0.01);
+
+        // Explicit custom_height is preserved (can exceed 1200px default cap up to MAX_PANEL_HEIGHT)
+        let (_, _, _, custom_mid) =
+            super::compute_drawer_rect(tall, "right", 0.5, "panel", None, Some(980));
+        assert!((custom_mid - 980.0).abs() < 0.01);
+
+        let (_, _, _, custom_tall) =
+            super::compute_drawer_rect(uhd, "right", 0.5, "panel", None, Some(1420));
+        assert!((custom_tall - 1420.0).abs() < 0.01);
+
+        let (_, _, _, custom_over_max) =
+            super::compute_drawer_rect(uhd, "right", 0.5, "panel", None, Some(1800));
+        assert!((custom_over_max - super::MAX_PANEL_HEIGHT).abs() < 0.01);
+
+        let (_, _, _, custom_under_min) =
+            super::compute_drawer_rect(tall, "right", 0.5, "panel", None, Some(300));
+        assert!((custom_under_min - super::MIN_PANEL_HEIGHT).abs() < 0.01);
+
+        // Smaller screens clamp both custom and default heights inside vertical edge margins
+        let compact = (0.0, 0.0, 1280.0, 640.0);
+        let (_, cy, _, ch) =
+            super::compute_drawer_rect(compact, "right", 0.5, "panel", None, Some(1000));
+        assert!((ch - 620.0).abs() < 0.01);
+        assert!((cy - super::DRAWER_EDGE_MARGIN_Y).abs() < 0.01);
+
+        let tiny = (0.0, 20.0, 1024.0, 480.0);
+        let (_, ty, _, th) =
+            super::compute_drawer_rect(tiny, "left", 0.5, "panel", None, None);
+        assert!((th - 460.0).abs() < 0.01);
+        assert!(ty >= 20.0 + super::DRAWER_EDGE_MARGIN_Y - 0.01);
+        assert!(ty + th <= 500.0 - super::DRAWER_EDGE_MARGIN_Y + 0.01);
     }
 
     #[test]

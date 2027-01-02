@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Priority } from '../../types';
-import { formatPriorityBadge } from '../../lib/appearance';
+import { formatQuadrantTooltip } from '../../lib/eisenhower';
 import type { ResolvedLocale } from '../../lib/i18n';
 
 /**
@@ -56,7 +56,7 @@ export const PriorityBadge: React.FC<PriorityBadgeProps> = ({
     <span
       className={`fp-priority-badge shrink-0 px-1.5 py-[2px] text-[9.5px] font-medium tracking-[0.01em] ${className}`}
       style={PRIORITY_TONE_STYLES[priority]}
-      title={formatPriorityBadge(priority, 'code', locale)}
+      title={formatQuadrantTooltip(priority, locale)}
       data-priority-badge={priority}
     >
       {priority}

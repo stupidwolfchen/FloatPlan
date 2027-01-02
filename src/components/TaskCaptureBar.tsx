@@ -807,12 +807,13 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                     }
                   }}
                   onClick={() => handleSelectPriority(opt.value)}
-                  className={`rounded-md border px-1.5 py-0.5 text-[11px] font-mono transition-[background-color,border-color,color] ${
+                  className={`rounded-md border px-1.5 py-0.5 text-[11px] font-mono whitespace-nowrap transition-[background-color,border-color,color] ${
                     active
                       ? PRIORITY_BADGE[opt.value]
                       : 'border-transparent text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
                   }`}
                   title={opt.label}
+                  aria-label={opt.label}
                 >
                   {opt.short}
                 </button>
