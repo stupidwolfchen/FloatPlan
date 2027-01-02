@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Maximize2,
+  Minimize2,
   MoreHorizontal,
   Pause,
   Pencil,
@@ -39,6 +40,8 @@ export interface EisenhowerMatrixViewProps {
   onQuickCreateInQuadrant: (priority: Priority, rawInput: string) => Promise<void>;
   onOpenEditTask?: (task: Task) => void;
   renderFullTaskCard: (task: Task) => React.ReactNode;
+  isDemoFullscreen?: boolean;
+  onToggleDemoFullscreen?: () => void;
 }
 
 interface MenuState {
@@ -105,6 +108,8 @@ export const EisenhowerMatrixView: React.FC<EisenhowerMatrixViewProps> = ({
   onQuickCreateInQuadrant,
   onOpenEditTask,
   renderFullTaskCard,
+  isDemoFullscreen = false,
+  onToggleDemoFullscreen,
 }) => {
   const isZh = locale === 'zh-CN';
   const [zoomedPriority, setZoomedPriority] = useState<Priority | null>(null);
@@ -333,7 +338,7 @@ export const EisenhowerMatrixView: React.FC<EisenhowerMatrixViewProps> = ({
         onDragStart={(e) => handleRowDragStart(e, task)}
         onDragEnd={handleRowDragEnd}
         data-task-id={task.id}
-        className={`group/mrow relative flex items-center gap-1.5 rounded-xl px-2 py-1.5 cursor-grab active:cursor-grabbing transition-colors ${
+        className={`group/mrow relative flex items-start gap-1.5 rounded-xl px-2 py-1.5 cursor-grab active:cursor-grabbing transition-colors ${
           isRunning
             ? 'bg-[var(--fp-card)] ring-1 ring-[var(--fp-accent-border)]'
             : 'bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-card-hover)]'
@@ -345,7 +350,7 @@ export const EisenhowerMatrixView: React.FC<EisenhowerMatrixViewProps> = ({
             e.stopPropagation();
             onToggleComplete(task);
           }}
-          className="group/check w-3.5 h-3.5 rounded-full shrink-0 border border-[var(--fp-border-strong)] inline-flex items-center justify-center transition-colors hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)] hover:text-[var(--fp-emerald)]"
+          className="group/check mt-[2px] w-3.5 h-3.5 rounded-full shrink-0 border border-[var(--fp-border-strong)] inline-flex items-center justify-center transition-colors hover:border-[var(--fp-emerald)] hover:bg-[var(--fp-emerald-soft)] hover:text-[var(--fp-emerald)]"
           style={{ color: 'var(--fp-emerald)' }}
           aria-label={isZh ? `完成 ${task.title}` : `Complete ${task.title}`}
           title={isZh ? '完成任务' : 'Complete task'}
@@ -353,16 +358,16 @@ export const EisenhowerMatrixView: React.FC<EisenhowerMatrixViewProps> = ({
           <Check className="w-2.5 h-2.5 opacity-0 transition-opacity group-hover/check:opacity-100" />
         </button>
 
-        <div className="flex-1 min-w-0 flex items-center gap-1">
+        <div className="flex-1 min-w-0 flex items-start gap-1">
           {isRunning && (
             <span
-              className="fp-slot-pip fp-slot-pip-running shrink-0"
+              className="fp-slot-pip fp-slot-pip-running mt-[5px] shrink-0"
               aria-hidden="true"
               title={isZh ? '专注计时中' : 'Focus timer running'}
             />
           )}
           <span
-            className="min-w-0 flex-1 truncate text-[11.5px] font-medium leading-snug"
+            className="min-w-0 flex-1 line-clamp-2 break-words text-[12px] font-medium leading-[1.35]"
             style={{ color: 'var(--fp-text)' }}
             title={task.title}
           >
@@ -370,7 +375,7 @@ export const EisenhowerMatrixView: React.FC<EisenhowerMatrixViewProps> = ({
           </span>
           {metaChip && (
             <span
-              className="shrink-0 rounded px-1 py-[1px] text-[9.5px] font-mono tabular-nums leading-none"
+              className="mt-[1px] shrink-0 rounded px-1 py-[1px] text-[9.5px] font-mono tabular-nums leading-none"
               style={{
                 backgroundColor: isRunning ? 'var(--fp-card-subtle)' : 'var(--fp-card)',
                 color: 'var(--fp-text-3)',
@@ -382,10 +387,10 @@ export const EisenhowerMatrixView: React.FC<EisenhowerMatrixViewProps> = ({
         </div>
 
         <div
-          className={`shrink-0 items-center gap-0.5 ${
+          className={`absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card)] px-0.5 py-0.5 shadow-sm transition-opacity ${
             isMenuOpen
-              ? 'flex'
-              : 'hidden group-hover/mrow:flex group-focus-within/mrow:flex'
+              ? 'opacity-100 pointer-events-auto'
+              : 'opacity-0 pointer-events-none group-hover/mrow:opacity-100 group-hover/mrow:pointer-events-auto group-focus-within/mrow:opacity-100 group-focus-within/mrow:pointer-events-auto'
           }`}
         >
           <button
@@ -630,19 +635,47 @@ export const EisenhowerMatrixView: React.FC<EisenhowerMatrixViewProps> = ({
           })}
         </div>
 
-        <div
-          className="flex items-center gap-1 min-w-0 text-[10.5px] font-mono tabular-nums"
-          style={{ color: 'var(--fp-text-3)' }}
-        >
-          <span className="whitespace-nowrap shrink-0">
-            {isZh ? `共 ${totalCount} 项` : `${totalCount} ${totalCount === 1 ? 'task' : 'tasks'}`}
-          </span>
-          <span aria-hidden="true" className="opacity-50 shrink-0">
-            ·
-          </span>
-          <span className="truncate font-sans text-[10px]">
-            {isZh ? '拖拽换象限' : 'Drag to move'}
-          </span>
+        <div className="flex items-center gap-1 min-w-0">
+          <div
+            className="flex items-center gap-1 min-w-0 text-[10.5px] font-mono tabular-nums"
+            style={{ color: 'var(--fp-text-3)' }}
+          >
+            <span className="whitespace-nowrap shrink-0">
+              {isZh ? `共 ${totalCount} 项` : `${totalCount} ${totalCount === 1 ? 'task' : 'tasks'}`}
+            </span>
+            <span aria-hidden="true" className="opacity-50 shrink-0">
+              ·
+            </span>
+            <span className="truncate font-sans text-[10px]">
+              {isZh ? '拖拽换象限' : 'Drag to move'}
+            </span>
+          </div>
+          {onToggleDemoFullscreen && (
+            <button
+              type="button"
+              data-testid="matrix-demo-fullscreen-btn"
+              aria-pressed={isDemoFullscreen}
+              onClick={onToggleDemoFullscreen}
+              title={
+                isDemoFullscreen
+                  ? isZh
+                    ? '退出大屏四象限 (Esc)'
+                    : 'Exit wide matrix (Esc)'
+                  : isZh
+                    ? '大屏展开四象限'
+                    : 'Expand wide matrix'
+              }
+              className="ml-1 shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card)] px-2 py-0.5 text-[10.5px] font-medium transition-colors hover:bg-[var(--fp-card-hover)]"
+              style={{ color: isDemoFullscreen ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
+            >
+              {isDemoFullscreen ? (
+                <Minimize2 className="w-3 h-3 shrink-0" />
+              ) : (
+                <Maximize2 className="w-3 h-3 shrink-0" />
+              )}
+              <span>{isDemoFullscreen ? (isZh ? '还原' : 'Restore') : isZh ? '大屏' : 'Wide'}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -651,7 +684,7 @@ export const EisenhowerMatrixView: React.FC<EisenhowerMatrixViewProps> = ({
         renderZoomView(zoomedPriority)
       ) : (
         <>
-          <div className="grid grid-cols-2 grid-rows-2 gap-2 flex-1 min-h-0">
+          <div className="grid grid-cols-2 grid-rows-2 gap-2.5 flex-1 min-h-0">
             {QUADRANT_SPECS.map((spec) => {
               const items = grouped[spec.priority];
               const isDropTarget = dragOverPriority === spec.priority;
@@ -680,7 +713,7 @@ export const EisenhowerMatrixView: React.FC<EisenhowerMatrixViewProps> = ({
                   onDragOver={(e) => handleQuadrantDragOver(e, spec.priority)}
                   onDragLeave={(e) => handleQuadrantDragLeave(e, spec.priority)}
                   onDrop={(e) => handleQuadrantDrop(e, spec.priority)}
-                  className={`fp-bento-card rounded-2xl p-2 flex flex-col min-h-0 overflow-hidden ${
+                  className={`fp-bento-card rounded-2xl p-2.5 flex flex-col min-h-0 overflow-hidden ${
                     isDropTarget ? 'ring-1 ring-[var(--brand-primary)] bg-[var(--accent-wash)]' : ''
                   }`}
                   style={cardStyle}
@@ -704,13 +737,13 @@ export const EisenhowerMatrixView: React.FC<EisenhowerMatrixViewProps> = ({
                       />
                       <span className="min-w-0 flex flex-col leading-tight">
                         <span
-                          className="text-[11.5px] font-semibold truncate"
+                          className="text-[12px] font-semibold truncate"
                           style={{ color: 'var(--fp-text)' }}
                         >
                           {title}
                         </span>
                         <span
-                          className="text-[9.5px] truncate"
+                          className="text-[10px] truncate"
                           style={{ color: 'var(--fp-text-3)' }}
                         >
                           {actionCue}
@@ -757,10 +790,14 @@ export const EisenhowerMatrixView: React.FC<EisenhowerMatrixViewProps> = ({
                   {isQuickAddOpen && renderQuickAddInput(spec.priority)}
 
                   {/* Scrollable Quadrant Task List */}
-                  <div className="flex-1 min-h-0 overflow-y-auto fp-scroll space-y-1.5 pr-0.5">
+                  <div
+                    className={`flex-1 min-h-0 overflow-y-auto fp-scroll pr-0.5 ${
+                      items.length === 0 ? 'flex items-center justify-center' : 'space-y-1.5'
+                    }`}
+                  >
                     {items.length === 0 ? (
                       <div
-                        className="py-3 text-center text-[10.5px] select-none"
+                        className="py-3 text-center text-[11px] select-none"
                         style={{ color: 'var(--fp-text-3)' }}
                       >
                         {isZh ? '暂无事项' : 'Empty'}

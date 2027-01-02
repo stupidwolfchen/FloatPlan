@@ -292,6 +292,33 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const [taskSubView, setTaskSubView] = useState<'today' | 'inbox'>('today');
   const [todoViewMode, setTodoViewMode] = useState<TodoViewMode>(() => loadTodoViewMode());
   const [matrixScope, setMatrixScope] = useState<EisenhowerScope>('today');
+  const isWebDemoHost =
+    !isTauriEnv() &&
+    typeof document !== 'undefined' &&
+    Boolean(document.getElementById('lp-demo-frame'));
+  const [demoFullscreen, setDemoFullscreen] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.body.classList.contains('lp-fs-active') : false,
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.dataset.fpTodoView = activeTab === 'tasks' ? todoViewMode : 'other';
+    return () => {
+      delete document.documentElement.dataset.fpTodoView;
+    };
+  }, [activeTab, todoViewMode]);
+
+  useEffect(() => {
+    if (!isWebDemoHost) return;
+    const onFullscreenChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ open?: boolean }>).detail;
+      setDemoFullscreen(Boolean(detail?.open));
+    };
+    window.addEventListener('floatplan-demo-fullscreen-changed', onFullscreenChanged);
+    return () => {
+      window.removeEventListener('floatplan-demo-fullscreen-changed', onFullscreenChanged);
+    };
+  }, [isWebDemoHost]);
 
   const handleChangeTodoViewMode = (next: TodoViewMode) => {
     setTodoViewMode(next);
@@ -1826,7 +1853,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               </div>
             )}
 
-            {activeTab === 'tasks' && hasPendingOnboardingTasks(todayTasks) && (
+            {activeTab === 'tasks' && todoViewMode === 'list' && hasPendingOnboardingTasks(todayTasks) && (
               <div
                 className="rounded-[12px] px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0"
                 style={{
@@ -1924,7 +1951,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
             ) : (
               <div key="view-today" className="flex-1 min-h-0 flex flex-col gap-2 fp-view-switch">
                 {/* Existing-user 15s upgrade notice */}
-                {showUpgradeNotice && (
+                {todoViewMode === 'list' && showUpgradeNotice && (
                   <div
                     data-testid="v3-upgrade-notice"
                     className="flex items-center justify-between gap-2 rounded-xl border border-[var(--fp-accent-border)] bg-[var(--fp-card)] px-2.5 py-1.5 text-[11px] shrink-0"
@@ -1964,7 +1991,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 )}
 
                 {/* First-launch Minimal vs Static Companion choice */}
-                {!styleChoiceDismissed && (
+                {todoViewMode === 'list' && !styleChoiceDismissed && (
                   <div
                     data-testid="first-style-choice"
                     className="fp-bento-card rounded-2xl p-2.5 space-y-2 shrink-0"
@@ -2509,6 +2536,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                     onChangePriority={handleChangeTaskPriority}
                     onQuickCreateInQuadrant={handleQuickCreateInQuadrant}
                     onOpenEditTask={openFutureTaskEditor}
+                    isDemoFullscreen={isWebDemoHost ? demoFullscreen : undefined}
+                    onToggleDemoFullscreen={
+                      isWebDemoHost
+                        ? () => {
+                            window.dispatchEvent(new CustomEvent('floatplan-demo-toggle-fullscreen'));
+                          }
+                        : undefined
+                    }
                     renderFullTaskCard={(task) => (
                       <TaskCard
                         key={task.id}
