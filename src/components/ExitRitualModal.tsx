@@ -163,7 +163,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
       className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${
         exiting ? 'fp-backdrop-exit' : 'fp-backdrop-enter'
       }`}
-      style={{ backgroundColor: 'rgba(15, 23, 42, 0.56)', backdropFilter: 'blur(6px)' }}
+      style={{ backgroundColor: 'rgba(15, 23, 42, 0.56)' }}
       onClick={onStay}
       data-no-drag="true"
     >
@@ -173,20 +173,21 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={isZh ? '收工确认' : 'Wrap up confirmation'}
-        className={`w-full max-w-[348px] max-h-full rounded-2xl fp-bezel-surface overflow-hidden shadow-2xl focus:outline-none ${
+        className={`w-full max-w-[356px] max-h-full fp-bento-card rounded-2xl overflow-hidden shadow-2xl focus:outline-none ${
           exiting ? 'fp-modal-exit' : 'fp-surface-enter'
         }`}
         style={{
-          backgroundColor: 'var(--bg-surface)',
+          backgroundColor: 'var(--fp-card)',
+          boxShadow: 'var(--glass-shadow)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-full max-h-full overflow-y-auto fp-scroll p-4 space-y-3.5">
+        <div className="w-full max-h-full overflow-y-auto fp-scroll p-4 space-y-3">
         {/* Header with time-aware warm emblem */}
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <span
-              className="w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0"
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
               style={{
                 backgroundColor:
                   copy.icon === 'night'
@@ -194,7 +195,6 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
                     : copy.icon === 'evening'
                       ? 'var(--fp-amber-soft)'
                       : 'var(--accent-wash)',
-                border: '1px solid transparent',
                 color:
                   copy.icon === 'night'
                     ? 'var(--fp-violet)'
@@ -226,15 +226,16 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
 
         {/* Today's Ripple Summary Card */}
         <div
-          className="rounded-xl p-3 space-y-2"
+          className="rounded-2xl border border-[var(--fp-border)] p-2.5 space-y-2 overflow-hidden"
           style={{
-            backgroundColor: 'rgba(var(--fp-card-rgb), 0.96)',
-            border: '1px solid var(--fp-border)',
+            backgroundColor: 'var(--fp-card)',
+            backgroundImage:
+              'radial-gradient(circle at 14% 0%, var(--fp-accent-soft), transparent 58%), radial-gradient(circle at 86% 0%, var(--fp-emerald-soft), transparent 58%)',
           }}
         >
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-1.5">
             <div
-              className="rounded-lg px-2.5 py-2 flex items-center justify-between"
+              className="rounded-xl px-2.5 py-2 flex items-center justify-between"
               style={{ backgroundColor: 'var(--fp-card-subtle)' }}
             >
               <span className="inline-flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--fp-text-2)' }}>
@@ -246,7 +247,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
               </span>
             </div>
             <div
-              className="rounded-lg px-2.5 py-2 flex items-center justify-between"
+              className="rounded-xl px-2.5 py-2 flex items-center justify-between"
               style={{ backgroundColor: 'var(--fp-card-subtle)' }}
             >
               <span className="inline-flex items-center gap-1 text-[10.5px]" style={{ color: 'var(--fp-text-2)' }}>
@@ -260,22 +261,21 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
           </div>
 
           <div
-            className="flex items-center gap-2.5 text-[11px] leading-relaxed pt-0.5"
-            style={{ color: 'var(--fp-text-2)' }}
+            className="rounded-xl px-2.5 py-2 flex items-center gap-3 text-[11px] leading-relaxed"
+            style={{ backgroundColor: 'var(--fp-card-subtle)', color: 'var(--fp-text-2)' }}
           >
             {showPetInExit ? (
               <span
-                className="inline-flex items-center justify-center rounded-2xl p-1.5 shrink-0 shadow-sm"
+                className="inline-flex items-center justify-center w-16 h-16 rounded-2xl shrink-0"
                 style={{
                   backgroundColor: 'var(--fp-accent-soft)',
-                  border: '1.5px solid var(--fp-accent-border)',
                 }}
               >
                 <CompanionPetVisual
                   variant={activePetVariant}
                   mood={pendingCount === 0 && completedCount > 0 ? 'celebrating' : copy.icon === 'night' ? 'sleepy' : 'idle'}
                   accessory={activePetAccessory}
-                  size={40}
+                  size={56}
                 />
               </span>
             ) : (
@@ -290,17 +290,15 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
               role="checkbox"
               aria-checked={deferPending}
               onClick={() => setDeferPending((v) => !v)}
-              className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[11px] border transition-colors text-left"
+              className="w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[11px] transition-colors text-left"
               style={
                 deferPending
                   ? {
                       backgroundColor: 'var(--fp-accent-soft)',
-                      borderColor: 'var(--fp-accent-border)',
                       color: 'var(--fp-accent)',
                     }
                   : {
                       backgroundColor: 'var(--fp-card-subtle)',
-                      borderColor: 'var(--fp-border)',
                       color: 'var(--fp-text-2)',
                     }
               }
@@ -328,7 +326,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
 
           {hasRunningFocus && (
             <div
-              className="rounded-lg px-2 py-1 text-[10px]"
+              className="rounded-xl px-2.5 py-2 text-[10.5px]"
               style={{
                 backgroundColor: 'var(--fp-amber-soft)',
                 color: 'var(--fp-amber)',

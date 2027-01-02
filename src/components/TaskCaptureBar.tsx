@@ -704,15 +704,13 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
   const modKey = isMacPlatform() ? '⌘' : 'Ctrl+';
   const canSubmit = Boolean(parsed.title.trim()) && !submitting;
 
-  const borderColor = 'var(--border-hairline)';
-
   const controlsBody = (
     <div className={collapsibleControls ? 'pt-1.5 space-y-1.5' : 'space-y-1.5'}>
       {/* Optional Clipboard / Note Attachment Row */}
       {(attachedNote || clipboardSnippet) && (
         <div className="flex items-center gap-1 flex-wrap text-[11px]">
           {attachedNote ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--fp-violet-border)] bg-[var(--fp-violet-soft)] px-2 py-0.5 text-[var(--fp-violet)] max-w-[240px]">
+            <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--fp-violet-border)] bg-[var(--fp-violet-soft)] px-2 py-0.5 text-[var(--fp-violet)] max-w-[240px]">
               <Paperclip className="w-2.5 h-2.5 shrink-0" />
               <span className="truncate">
                 {attachedNote.split(/\r?\n/)[0]?.slice(0, 28) ?? ''}
@@ -731,7 +729,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
               <button
                 type="button"
                 onClick={() => setAttachedNote(clipboardSnippet.content)}
-                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 max-w-full truncate bg-[var(--fp-card-subtle)]"
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 max-w-full truncate bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-card-hover)] transition-colors"
                 style={{ color: 'var(--fp-text-2)' }}
               >
                 <Paperclip className="w-2.5 h-2.5 shrink-0" />
@@ -825,18 +823,16 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           <button
             type="button"
             onClick={handleToggle1800}
-            className="rounded-lg border px-2 py-0.5 font-mono text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+            className="rounded-lg px-2 py-0.5 font-mono text-[11px] transition-colors hover:bg-[var(--fp-card-hover)]"
             style={
               is1800Active
                 ? {
                     backgroundColor: 'var(--accent-wash)',
-                    borderColor: 'transparent',
                     color: 'var(--brand-text)',
-                    fontWeight: 500,
+                    fontWeight: 600,
                   }
                 : {
-                    backgroundColor: isOverlay ? 'transparent' : 'var(--fp-card-subtle)',
-                    borderColor: 'transparent',
+                    backgroundColor: 'var(--fp-card-subtle)',
                     color: 'var(--fp-text-3)',
                   }
             }
@@ -848,18 +844,16 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           <button
             type="button"
             onClick={handleCycleRecurrence}
-            className="inline-flex items-center gap-1 rounded-[10px] border px-2 py-0.5 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] transition-colors hover:bg-[var(--fp-card-hover)]"
             style={
               effectiveRecurrence
                 ? {
                     backgroundColor: 'var(--fp-amber-soft)',
-                    borderColor: 'transparent',
                     color: 'var(--fp-amber)',
-                    fontWeight: 500,
+                    fontWeight: 600,
                   }
                 : {
-                    backgroundColor: isOverlay ? 'transparent' : 'var(--fp-card-subtle)',
-                    borderColor: 'transparent',
+                    backgroundColor: 'var(--fp-card-subtle)',
                     color: 'var(--fp-text-3)',
                   }
             }
@@ -882,18 +876,16 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           <button
             type="button"
             onClick={() => setRangeOpenSynced(!rangeOpen)}
-            className="inline-flex items-center gap-1 rounded-[10px] border px-2 py-0.5 text-[11px] transition-colors hover:bg-[var(--fp-card-subtle)]"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] transition-colors hover:bg-[var(--fp-card-hover)]"
             style={
               rangeOpen || hasManualRange || parsed.timeLabel
                 ? {
                     backgroundColor: 'var(--accent-wash)',
-                    borderColor: 'transparent',
                     color: 'var(--brand-text)',
-                    fontWeight: 500,
+                    fontWeight: 600,
                   }
                 : {
-                    backgroundColor: isOverlay ? 'transparent' : 'var(--fp-card-subtle)',
-                    borderColor: 'transparent',
+                    backgroundColor: 'var(--fp-card-subtle)',
                     color: 'var(--fp-text-3)',
                   }
             }
@@ -920,17 +912,16 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                 setFocusImmediately((v) => !v);
                 inputRef.current?.focus();
               }}
-              className="inline-flex items-center gap-0.5 rounded-[10px] border px-1.5 py-0.5 text-[11px] font-medium transition-colors"
+              className="inline-flex items-center gap-0.5 rounded-lg px-2 py-0.5 text-[11px] font-medium transition-colors hover:bg-[var(--fp-card-hover)]"
               style={
                 focusImmediately
                   ? {
                       backgroundColor: 'var(--fp-emerald-soft)',
-                      borderColor: 'transparent',
                       color: 'var(--fp-emerald)',
+                      fontWeight: 600,
                     }
                   : {
                       backgroundColor: 'var(--fp-card-subtle)',
-                      borderColor: 'transparent',
                       color: 'var(--fp-text-3)',
                     }
               }
@@ -1091,7 +1082,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                     backgroundColor: focusImmediately ? 'var(--fp-emerald)' : 'var(--fp-ink-btn)',
                     color: focusImmediately ? 'var(--fp-on-emerald)' : 'var(--fp-ink-btn-text)',
                     border: '1px solid transparent',
-                    boxShadow: '0 2px 8px -2px rgba(15, 23, 42, 0.22)',
+                    boxShadow: 'var(--glass-shadow)',
                   }
                 : {
                     backgroundColor: 'var(--fp-card-subtle)',
@@ -1128,17 +1119,9 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
             isOverlay
               ? 'gap-2 py-1'
               : isCompact
-                ? 'fp-input-shell gap-1.5 rounded-xl px-2.5 py-1'
-                : 'fp-input-shell gap-1.5 rounded-xl px-3 py-1.5'
+                ? 'fp-input-shell gap-1.5 rounded-xl border border-transparent bg-[var(--fp-card-subtle)] px-2.5 py-1'
+                : 'fp-input-shell gap-1.5 rounded-xl border border-transparent bg-[var(--fp-card-subtle)] px-2.5 py-1.5'
           }`}
-          style={
-            isOverlay
-              ? undefined
-              : {
-                  backgroundColor: 'var(--fp-input-bg)',
-                  border: `1px solid ${borderColor}`,
-                }
-          }
         >
           {leadingSlot}
           <input
@@ -1183,7 +1166,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                   ? 'text-[15px] font-medium'
                   : isCompact
                     ? 'text-[11.5px] py-0.5'
-                    : 'text-xs py-0.5'
+                    : 'text-[12px] py-0.5'
             }`}
             style={{ color: 'var(--fp-text)' }}
           />
@@ -1308,7 +1291,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
             return (
               <span
                 key={tok.id}
-                className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 font-mono transition-[background-color,color,opacity] fp-surface-enter ${chipTone}`}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 font-mono transition-[background-color,color,opacity] fp-surface-enter ${chipTone}`}
                 title={isZh ? '点击 × 取消识别，保留原文' : 'Click × to keep raw text'}
               >
                 <TokenIcon className="w-2.5 h-2.5 shrink-0 opacity-85" />
@@ -1350,7 +1333,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
           style={{
             backgroundColor: 'var(--fp-card-subtle)',
             borderColor: scheduleAnalysis?.conflict
-              ? 'var(--fp-amber-border, rgba(217,119,6,0.38))'
+              ? 'var(--fp-amber-border)'
               : 'var(--fp-border)',
           }}
           aria-live="polite"
@@ -1365,7 +1348,7 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
               className="flex items-center justify-between gap-2 flex-wrap pt-1 text-[10.5px]"
               style={{
                 borderTop: '1px solid var(--fp-border)',
-                color: 'var(--fp-amber, #b45309)',
+                color: 'var(--fp-amber)',
               }}
             >
               <span>{scheduleAnalysis.conflict.message}</span>
@@ -1379,10 +1362,10 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
                   setSelectedAmbiguousTime(null);
                   inputRef.current?.focus();
                 }}
-                className="rounded-md px-2 py-0.5 font-medium transition-opacity hover:opacity-90"
+                className="rounded-lg px-2 py-0.5 font-medium transition-opacity hover:opacity-90"
                 style={{
                   backgroundColor: 'var(--fp-card)',
-                  border: '1px solid var(--fp-amber-border, rgba(217,119,6,0.38))',
+                  border: '1px solid var(--fp-amber-border)',
                   color: 'var(--fp-accent)',
                 }}
               >
@@ -1593,7 +1576,13 @@ export const TaskCaptureBar: React.FC<TaskCaptureBarProps> = ({
       onSubmit={handleFormSubmit}
       onFocusCapture={() => setFocused(true)}
       onBlurCapture={handleBlurCapture}
-      className={`shrink-0 ${isOverlay ? 'space-y-2' : 'space-y-0'} ${blooming ? 'fp-card-bloom' : ''}`}
+      className={`shrink-0 ${
+        isOverlay
+          ? 'space-y-2'
+          : isCompact
+            ? 'fp-bento-card rounded-2xl p-1.5 space-y-0'
+            : 'fp-bento-card rounded-2xl p-2 space-y-0'
+      } ${blooming ? 'fp-card-bloom' : ''}`}
     >
       {isExpandUp ? (
         <>

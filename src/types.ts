@@ -103,6 +103,7 @@ export interface Settings {
   drawerYRatio?: number;
   drawerPinned?: boolean;
   drawerHoverOpen?: boolean;
+  earFocusStripPinned?: boolean;
   remindersMuted: boolean;
   remindersMutedUntil: string | null;
   panelX: number | null;

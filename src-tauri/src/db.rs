@@ -472,8 +472,10 @@ pub struct Settings {
     pub drawer_y_ratio: f64,
     #[serde(default)]
     pub drawer_pinned: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub drawer_hover_open: bool,
+    #[serde(default)]
+    pub ear_focus_strip_pinned: bool,
     #[serde(default)]
     pub reminders_muted: bool,
     #[serde(default)]
@@ -537,7 +539,8 @@ impl Default for Settings {
             drawer_dock_edge: default_drawer_dock_edge(),
             drawer_y_ratio: default_drawer_y_ratio(),
             drawer_pinned: false,
-            drawer_hover_open: false,
+            drawer_hover_open: true,
+            ear_focus_strip_pinned: false,
             reminders_muted: false,
             reminders_muted_until: None,
             panel_x: None,
@@ -3698,5 +3701,42 @@ mod tests {
             db_custom.get_settings().unwrap().shortcut_quick_capture,
             "Control+Shift+Space"
         );
+    }
+
+    #[test]
+    fn settings_ear_focus_strip_pinned_and_drawer_hover_open_defaults_and_roundtrip() {
+        let defaults = Settings::default();
+        assert!(!defaults.ear_focus_strip_pinned);
+        assert!(defaults.drawer_hover_open);
+
+        let default_json = serde_json::to_string(&defaults).expect("serialize defaults");
+        assert!(default_json.contains("\"earFocusStripPinned\":false"));
+        assert!(default_json.contains("\"drawerHoverOpen\":true"));
+
+        let legacy: Settings = serde_json::from_str(
+            r#"{"opacity":0.9,"dailyCapacityMin":480,"rolloverHour":4,"sortMode":"smart","showCapsuleTimer":false,"soundEnabled":true,"autostartEnabled":false,"windowMode":"panel"}"#,
+        )
+        .expect("deserialize legacy settings without earFocusStripPinned/drawerHoverOpen");
+        assert!(!legacy.ear_focus_strip_pinned);
+        assert!(legacy.drawer_hover_open);
+
+        let explicit_false: Settings = serde_json::from_str(
+            r#"{"opacity":0.9,"dailyCapacityMin":480,"rolloverHour":4,"sortMode":"smart","showCapsuleTimer":false,"soundEnabled":true,"autostartEnabled":false,"windowMode":"panel","drawerHoverOpen":false,"earFocusStripPinned":true}"#,
+        )
+        .expect("deserialize explicit persisted values");
+        assert!(!explicit_false.drawer_hover_open);
+        assert!(explicit_false.ear_focus_strip_pinned);
+
+        let db = Database::open_in_memory(None).expect("open db");
+        let mut s = db.get_settings().expect("read defaults");
+        assert!(!s.ear_focus_strip_pinned);
+        assert!(s.drawer_hover_open);
+
+        s.ear_focus_strip_pinned = true;
+        s.drawer_hover_open = false;
+        db.save_settings(s).expect("save settings");
+        let loaded = db.get_settings().expect("reload settings");
+        assert!(loaded.ear_focus_strip_pinned);
+        assert!(!loaded.drawer_hover_open);
     }
 }

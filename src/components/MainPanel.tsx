@@ -114,6 +114,7 @@ const CalendarView = React.lazy(() =>
 import { CapacityBar } from './panel/CapacityBar';
 import { FocusedStrip } from './panel/FocusedStrip';
 import { RolloverBanner } from './panel/RolloverBanner';
+import { resolveActiveFocusedTask } from '../lib/focusSelector';
 import { resolveTaskScheduleUpdate } from '../lib/taskSchedule';
 import { PRIORITY_BADGE, TaskCard, type TaskEditDraft } from './panel/TaskCard';
 import { PriorityBadge } from './panel/PriorityBadge';
@@ -537,9 +538,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
     [todayTasks],
   );
 
+  const activeFocusedTask = useMemo(() => resolveActiveFocusedTask(snapshot), [snapshot]);
+
   const focusedTasks = useMemo(
-    () => pendingTasks.filter((tk) => tk.isFocused),
-    [pendingTasks],
+    () => (activeFocusedTask ? [activeFocusedTask] : []),
+    [activeFocusedTask],
   );
 
   const prevRunningRef = useRef(false);
@@ -554,12 +557,14 @@ export const MainPanel: React.FC<MainPanelProps> = ({
   const queuedTasks = useMemo(
     () =>
       pendingTasks.filter((tk) => {
-        if (tk.isFocused || tk.scheduledDate > logicalToday) return false;
+        if (tk.id === activeFocusedTask?.id || tk.isFocused || tk.scheduledDate > logicalToday) {
+          return false;
+        }
         if (!activeTagFilter) return true;
         const target = activeTagFilter.toLowerCase();
         return (tk.tags ?? []).some((tag) => tag.replace(/^#+/, '').trim().toLowerCase() === target);
       }),
-    [pendingTasks, logicalToday, activeTagFilter],
+    [pendingTasks, activeFocusedTask?.id, logicalToday, activeTagFilter],
   );
 
   useEffect(() => {
@@ -1200,7 +1205,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               <button
                 type="button"
                 onClick={() => openSettingsSection('pet')}
-                className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-transform hover:scale-105"
+                className="w-[42px] h-[42px] rounded-[12px] flex items-center justify-center shrink-0 transition-transform hover:scale-105"
                 style={{
                   backgroundColor: 'var(--fp-card-subtle)',
                   border: '1px solid var(--fp-border)',
@@ -1208,11 +1213,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 title={isZh ? '打开萌宠与外观设置' : 'Open companion & appearance settings'}
                 aria-label={isZh ? '打开萌宠与外观设置' : 'Open companion & appearance settings'}
               >
-                <FloatPlanLogo size={18} />
+                <FloatPlanLogo size={22} />
               </button>
             ) : (
               <div
-                className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 overflow-visible"
+                className="w-[42px] h-[42px] rounded-[12px] flex items-center justify-center shrink-0 overflow-visible"
                 style={{
                   backgroundColor: 'var(--accent-wash)',
                   border: '1px solid transparent',
@@ -1222,7 +1227,6 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   variant={petVariant}
                   mood={panelPetMood}
                   locale={locale}
-                  size={26}
                   accessory={petAccessory}
                   petName={petName}
                   focusedSec={todayFocusedSec}
@@ -1366,7 +1370,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 }}
                 title={
                   isPinned
-                    ? (isZh ? '取消图钉（失焦自动收起为耳签）' : 'Unpin drawer (auto-collapse on blur)')
+                    ? (isZh ? '取消图钉（失焦自动收起）' : 'Unpin drawer (auto-collapse on blur)')
                     : (isZh ? '图钉常驻（失焦不收起）' : 'Pin drawer (keep open on blur)')
                 }
                 aria-label={isPinned ? (isZh ? '取消图钉' : 'Unpin drawer') : (isZh ? '图钉常驻' : 'Pin drawer')}
@@ -1385,8 +1389,20 @@ export const MainPanel: React.FC<MainPanelProps> = ({
               }}
               className="relative fp-btn-icon"
               style={{ color: 'var(--fp-text-2)' }}
-              title={onCollapseToEar ? (isZh ? '收起为边缘耳签' : 'Collapse to ear tab') : t.collapseCapsuleTitle}
-              aria-label={onCollapseToEar ? (isZh ? '收起为边缘耳签' : 'Collapse to ear tab') : t.collapseCapsule}
+              title={
+                onCollapseToEar
+                  ? settings.earFocusStripPinned
+                    ? (isZh ? '收起为贴边盯紧横条' : 'Collapse to pinned focus strip')
+                    : (isZh ? '收起为边缘耳签' : 'Collapse to ear tab')
+                  : t.collapseCapsuleTitle
+              }
+              aria-label={
+                onCollapseToEar
+                  ? settings.earFocusStripPinned
+                    ? (isZh ? '收起为贴边盯紧横条' : 'Collapse to pinned focus strip')
+                    : (isZh ? '收起为边缘耳签' : 'Collapse to ear tab')
+                  : t.collapseCapsule
+              }
             >
               {onCollapseToEar ? (
                 dockEdge === 'left' ? (
@@ -1445,11 +1461,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
         <div
           role="tablist"
           aria-label={isZh ? '主导航' : 'Primary navigation'}
-          className="grid grid-cols-4 gap-0.5 rounded-xl p-0.5 shrink-0"
-          style={{
-            backgroundColor: 'var(--fp-card-subtle)',
-            border: '1px solid var(--fp-border)',
-          }}
+          className="grid grid-cols-4 gap-0.5 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5 shrink-0"
         >
           {(
             [
@@ -1488,21 +1500,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   }
                 }}
                 onClick={() => setActiveTab(tab.id)}
-                className="inline-flex items-center justify-center gap-1 rounded-lg py-1 text-[11.5px] transition-[background-color,color,box-shadow] whitespace-nowrap"
-                style={
+                className={`inline-flex items-center justify-center gap-1 rounded-lg py-1 text-[11.5px] transition-colors whitespace-nowrap ${
                   active
-                    ? {
-                        backgroundColor: 'var(--fp-card)',
-                        color: 'var(--fp-text)',
-                        fontWeight: 600,
-                        boxShadow: '0 1px 3px rgba(15, 23, 42, 0.08)',
-                      }
-                    : {
-                        backgroundColor: 'transparent',
-                        color: 'var(--fp-text-3)',
-                        fontWeight: 500,
-                      }
-                }
+                    ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] font-semibold'
+                    : 'bg-transparent text-[var(--fp-text-3)] font-medium hover:text-[var(--fp-text-2)]'
+                }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span>{tab.label}</span>
@@ -1899,7 +1901,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 {!styleChoiceDismissed && (
                   <div
                     data-testid="first-style-choice"
-                    className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card)] p-2.5 space-y-2 shrink-0"
+                    className="fp-bento-card rounded-2xl p-2.5 space-y-2 shrink-0"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11.5px] font-medium text-[var(--fp-text)]">
@@ -1925,9 +1927,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           markFirstStyleChoiceDismissed();
                           setStyleChoiceDismissed(true);
                         }}
-                        className="flex items-center gap-2 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-2 text-left transition-colors hover:border-[var(--fp-accent-border)] hover:bg-[var(--fp-card-hover)]"
+                        className="flex items-center gap-2 rounded-xl bg-[var(--fp-card-subtle)] px-2.5 py-2 text-left transition-colors hover:bg-[var(--fp-card-hover)]"
                       >
-                        <FloatPlanLogo size={20} />
+                        <FloatPlanLogo size={22} />
                         <div className="min-w-0">
                           <div className="text-[11.5px] font-medium text-[var(--fp-text)]">
                             {isZh ? '极简纯粹' : 'Minimal'}
@@ -1944,9 +1946,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                           markFirstStyleChoiceDismissed();
                           setStyleChoiceDismissed(true);
                         }}
-                        className="flex items-center gap-2 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-2 text-left transition-colors hover:border-[var(--fp-accent-border)] hover:bg-[var(--fp-card-hover)]"
+                        className="flex items-center gap-2 rounded-xl bg-[var(--fp-card-subtle)] px-2.5 py-2 text-left transition-colors hover:bg-[var(--fp-card-hover)]"
                       >
-                        <CompanionPetVisual variant="dewdrop" mood="idle" size={28} quiet />
+                        <CompanionPetVisual variant="dewdrop" mood="idle" size={38} quiet />
                         <div className="min-w-0">
                           <div className="text-[11.5px] font-medium text-[var(--fp-text)]">
                             {isZh ? '静态陪伴' : 'Static Pet'}
@@ -1963,7 +1965,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 {/* Today / Inbox Sub-Switch + Inline Search */}
                 <div className="flex items-center gap-1.5 shrink-0">
                   <div
-                    className="inline-flex shrink-0 rounded-lg p-0.5 border border-[var(--fp-border)] bg-[var(--fp-card-subtle)]"
+                    className="inline-flex shrink-0 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5"
                     role="tablist"
                     aria-label={isZh ? '清单切换' : 'List switcher'}
                   >
@@ -1972,10 +1974,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       role="tab"
                       aria-selected={taskSubView === 'today'}
                       onClick={() => setTaskSubView('today')}
-                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] transition-colors whitespace-nowrap ${
                         taskSubView === 'today'
-                          ? 'bg-[var(--fp-card)] text-[var(--fp-text)] shadow-sm'
-                          : 'text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
+                          ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] font-semibold'
+                          : 'text-[var(--fp-text-3)] font-medium hover:text-[var(--fp-text-2)]'
                       }`}
                     >
                       <span>{isZh ? '今日' : 'Today'}</span>
@@ -1988,10 +1990,10 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       role="tab"
                       aria-selected={taskSubView === 'inbox'}
                       onClick={() => setTaskSubView('inbox')}
-                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] transition-colors whitespace-nowrap ${
                         taskSubView === 'inbox'
-                          ? 'bg-[var(--fp-card)] text-[var(--fp-text)] shadow-sm'
-                          : 'text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
+                          ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] font-semibold'
+                          : 'text-[var(--fp-text-3)] font-medium hover:text-[var(--fp-text-2)]'
                       }`}
                     >
                       <Inbox className="h-3 w-3" aria-hidden="true" />
@@ -2068,7 +2070,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 {searchQuery.trim() && (
                   <div
                     data-testid="search-results-panel"
-                    className="flex-1 min-h-0 overflow-y-auto rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card)] p-2 space-y-1.5"
+                    className="flex-1 min-h-0 overflow-y-auto fp-bento-card rounded-2xl p-2.5 space-y-1.5"
                   >
                     <div className="flex items-center justify-between text-[10.5px] text-[var(--fp-text-3)] px-1">
                       <span>
@@ -2090,13 +2092,13 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         return (
                           <div
                             key={item.id}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-1.5"
+                            className="flex items-center justify-between gap-2 rounded-xl bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-card-hover)] transition-colors px-2.5 py-2"
                           >
                             <div className="min-w-0 flex-1">
-                              <div className={`truncate text-[12px] font-medium ${isDone ? 'line-through text-[var(--fp-text-3)]' : 'text-[var(--fp-text)]'}`}>
+                              <div className={`truncate text-[12.5px] font-medium ${isDone ? 'line-through text-[var(--fp-text-3)]' : 'text-[var(--fp-text)]'}`}>
                                 {item.title}
                               </div>
-                              <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[var(--fp-text-3)]">
+                              <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10.5px] text-[var(--fp-text-3)]">
                                 <span>
                                   {isDone
                                     ? (isZh ? '已完成' : 'Done')
@@ -2148,12 +2150,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                 {!searchQuery.trim() && taskSubView === 'inbox' && (
                   <div
                     data-testid="inbox-list-panel"
-                    className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-0.5"
+                    className="flex-1 min-h-0 overflow-y-auto fp-scroll pr-0.5 pb-3"
                   >
                     {filteredInboxTasks.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-8 gap-2 text-center">
+                      <div className="fp-bento-card rounded-2xl flex flex-col items-center justify-center py-8 px-4 gap-2.5 text-center">
                         {showPetInPanel ? (
-                          <CompanionPetVisual variant={petVariant} mood="idle" size={44} quiet />
+                          <CompanionPetVisual variant={petVariant} mood="idle" size={64} quiet />
                         ) : (
                           <Inbox className="h-6 w-6 text-[var(--fp-text-3)] opacity-60" />
                         )}
@@ -2167,63 +2169,65 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         </div>
                       </div>
                     ) : (
-                      filteredInboxTasks.map((task) => (
-                        <TaskCard
-                          key={task.id}
-                          task={task}
-                          locale={locale}
-                          logicalToday={logicalToday}
-                          sortMode={settings.sortMode}
-                          isEditing={editingTaskId === task.id}
-                          editDraft={editDraft}
-                          isSubtasksExpanded={expandedSubtaskIds.has(task.id)}
-                          subtaskDraft={subtaskDrafts[task.id] ?? ''}
-                          copied={copiedTaskId === task.id}
-                          aiHighlighted={aiHighlightedTaskIds.has(task.id)}
-                          landingHighlighted={recentlyMovedIds.has(task.id)}
-                          onDragStart={() => {}}
-                          onDrop={() => {}}
-                          onToggleComplete={(tk) => void handleCompleteLinked(tk)}
-                          onToggleFocus={(id) => void handleToggleFocusLinked(id)}
-                          onDefer1h={() => void handleDeferTaskWithUndo(task, '+1h')}
-                          onMoveTomorrow={() => void handleDeferTaskWithUndo(task, 'tomorrow')}
-                          onCopyTask={(tk) => void handleCopyTask(tk)}
-                          onOpenEditor={openTaskEditor}
-                          onChangeEditDraft={setEditDraft}
-                          onCancelEdit={() => {
-                            savedEditDraftsRef.current.delete(task.id);
-                            setEditingTaskId(null);
-                          }}
-                          onSaveEdit={(tk) => void handleSaveTaskEdit(tk)}
-                          onToggleSubtaskDrawer={toggleSubtaskDrawer}
-                          onToggleSubtask={(subId) => void onToggleSubtask(subId)}
-                          onRenameSubtask={async (subId, nextTitle) => {
-                            try {
-                              await api.renameSubtask(subId, nextTitle);
-                              await onRefresh();
-                            } catch (err) {
-                              onReportError?.(err);
+                      <div className="fp-bento-card rounded-2xl p-2.5 space-y-1.5">
+                        {filteredInboxTasks.map((task) => (
+                          <TaskCard
+                            key={task.id}
+                            task={task}
+                            locale={locale}
+                            logicalToday={logicalToday}
+                            sortMode={settings.sortMode}
+                            isEditing={editingTaskId === task.id}
+                            editDraft={editDraft}
+                            isSubtasksExpanded={expandedSubtaskIds.has(task.id)}
+                            subtaskDraft={subtaskDrafts[task.id] ?? ''}
+                            copied={copiedTaskId === task.id}
+                            aiHighlighted={aiHighlightedTaskIds.has(task.id)}
+                            landingHighlighted={recentlyMovedIds.has(task.id)}
+                            onDragStart={() => {}}
+                            onDrop={() => {}}
+                            onToggleComplete={(tk) => void handleCompleteLinked(tk)}
+                            onToggleFocus={(id) => void handleToggleFocusLinked(id)}
+                            onDefer1h={() => void handleDeferTaskWithUndo(task, '+1h')}
+                            onMoveTomorrow={() => void handleDeferTaskWithUndo(task, 'tomorrow')}
+                            onCopyTask={(tk) => void handleCopyTask(tk)}
+                            onOpenEditor={openTaskEditor}
+                            onChangeEditDraft={setEditDraft}
+                            onCancelEdit={() => {
+                              savedEditDraftsRef.current.delete(task.id);
+                              setEditingTaskId(null);
+                            }}
+                            onSaveEdit={(tk) => void handleSaveTaskEdit(tk)}
+                            onToggleSubtaskDrawer={toggleSubtaskDrawer}
+                            onToggleSubtask={(subId) => void onToggleSubtask(subId)}
+                            onRenameSubtask={async (subId, nextTitle) => {
+                              try {
+                                await api.renameSubtask(subId, nextTitle);
+                                await onRefresh();
+                              } catch (err) {
+                                onReportError?.(err);
+                              }
+                            }}
+                            onReorderSubtasks={(taskId, orderedIds) => void onReorderSubtasks(taskId, orderedIds)}
+                            onDeleteSubtask={(subId) => void handleDeleteSubtaskWithUndo(task, subId)}
+                            onChangeSubtaskDraft={(id, val) =>
+                              setSubtaskDrafts((prev) => ({ ...prev, [id]: val }))
                             }
-                          }}
-                          onReorderSubtasks={(taskId, orderedIds) => void onReorderSubtasks(taskId, orderedIds)}
-                          onDeleteSubtask={(subId) => void handleDeleteSubtaskWithUndo(task, subId)}
-                          onChangeSubtaskDraft={(id, val) =>
-                            setSubtaskDrafts((prev) => ({ ...prev, [id]: val }))
-                          }
-                          onAddSubtask={(id) => void handleAddSubtask(id)}
-                          onSoftDelete={(tk) => {
-                            void onSoftDeleteWithUndo(tk).then(stabilizeTaskListScroll);
-                          }}
-                          onRenameTitle={handleRenameTaskTitle}
-                          onWheelEstimate={onUpdateEstimate}
-                          onClickTag={(tg) => setActiveTagFilter((cur) => (cur === tg ? null : tg))}
-                          onMoveToToday={
-                            onMoveTaskToToday
-                              ? (id) => void onMoveTaskToToday(id)
-                              : undefined
-                          }
-                        />
-                      ))
+                            onAddSubtask={(id) => void handleAddSubtask(id)}
+                            onSoftDelete={(tk) => {
+                              void onSoftDeleteWithUndo(tk).then(stabilizeTaskListScroll);
+                            }}
+                            onRenameTitle={handleRenameTaskTitle}
+                            onWheelEstimate={onUpdateEstimate}
+                            onClickTag={(tg) => setActiveTagFilter((cur) => (cur === tg ? null : tg))}
+                            onMoveToToday={
+                              onMoveTaskToToday
+                                ? (id) => void onMoveTaskToToday(id)
+                                : undefined
+                            }
+                          />
+                        ))}
+                      </div>
                     )}
                   </div>
                 )}
@@ -2359,6 +2363,12 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                   collapsed={focusStripCollapsed}
                   highlightedTaskIds={combinedHighlightedIds}
                   onToggleCollapse={() => setFocusStripCollapsed((c) => !c)}
+                  onCollapseToCompanion={onCollapseToEar}
+                  companionLabel={
+                    settings.earFocusStripPinned
+                      ? (isZh ? '回盯紧条' : 'Focus Strip')
+                      : (isZh ? '收至耳签' : 'Ear Tab')
+                  }
                   onToggleFocus={(id) => void handleToggleFocusLinked(id)}
                   onToggleComplete={(task) => void handleCompleteLinked(task)}
                   onStopFocus={(id) => void handleStopFocusLinked(id)}
@@ -2513,9 +2523,9 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                         </div>
                       ) : (
                         <div className="flex flex-col items-center justify-center py-5 px-3 gap-3 fp-surface-enter">
-                          <div className="scale-90 -my-2">
+                          <div className="flex items-center justify-center">
                             {showPetInPanel ? (
-                              <CompanionPetVisual variant={petVariant} mood="idle" size={52} quiet />
+                              <CompanionPetVisual variant={petVariant} mood="idle" size={68} quiet />
                             ) : (
                               <SunriseEmptyIllustration />
                             )}
@@ -2608,63 +2618,65 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       </div>
                     )
                   ) : (
-                    queuedTasks.map((task, qIdx) => (
-                      <TaskCard
-                        key={task.id}
-                        task={task}
-                        locale={locale}
-                        logicalToday={logicalToday}
-                        sortMode={settings.sortMode}
-                        isEditing={editingTaskId === task.id}
-                        editDraft={editDraft}
-                        isSubtasksExpanded={expandedSubtaskIds.has(task.id)}
-                        subtaskDraft={subtaskDrafts[task.id] ?? ''}
-                        copied={copiedTaskId === task.id}
+                    <div className="fp-bento-card rounded-2xl p-2.5 space-y-1.5">
+                      {queuedTasks.map((task, qIdx) => (
+                        <TaskCard
+                          key={task.id}
+                          task={task}
+                          locale={locale}
+                          logicalToday={logicalToday}
+                          sortMode={settings.sortMode}
+                          isEditing={editingTaskId === task.id}
+                          editDraft={editDraft}
+                          isSubtasksExpanded={expandedSubtaskIds.has(task.id)}
+                          subtaskDraft={subtaskDrafts[task.id] ?? ''}
+                          copied={copiedTaskId === task.id}
                           aiHighlighted={aiHighlightedTaskIds.has(task.id)}
                           landingHighlighted={recentlyMovedIds.has(task.id)}
-                        canMoveUp={qIdx > 0}
-                        canMoveDown={qIdx < queuedTasks.length - 1}
-                        onMoveUp={() => void handleManualStep(task.id, -1)}
-                        onMoveDown={() => void handleManualStep(task.id, 1)}
-                        onDragStart={() => setDraggedId(task.id)}
-                        onDrop={() => void handleManualDrop(task.id)}
-                        onToggleComplete={(tk) => void handleCompleteLinked(tk)}
-                        onToggleFocus={(id) => void handleToggleFocusLinked(id)}
-                        onAddToFocusQueue={(id) => void handleAddToFocusQueueLinked(id)}
-                        onDefer1h={() => void handleDeferTaskWithUndo(task, '+1h')}
-                        onMoveTomorrow={() => void handleDeferTaskWithUndo(task, 'tomorrow')}
-                        onCopyTask={(tk) => void handleCopyTask(tk)}
-                        onOpenEditor={openTaskEditor}
-                        onChangeEditDraft={setEditDraft}
-                        onCancelEdit={() => {
-                          savedEditDraftsRef.current.delete(task.id);
-                          setEditingTaskId(null);
-                        }}
-                        onSaveEdit={(tk) => void handleSaveTaskEdit(tk)}
-                        onToggleSubtaskDrawer={toggleSubtaskDrawer}
-                        onToggleSubtask={(subId) => void onToggleSubtask(subId)}
-                        onRenameSubtask={async (subId, nextTitle) => {
-                          try {
-                            await api.renameSubtask(subId, nextTitle);
-                            await onRefresh();
-                          } catch (err) {
-                            onReportError?.(err);
+                          canMoveUp={qIdx > 0}
+                          canMoveDown={qIdx < queuedTasks.length - 1}
+                          onMoveUp={() => void handleManualStep(task.id, -1)}
+                          onMoveDown={() => void handleManualStep(task.id, 1)}
+                          onDragStart={() => setDraggedId(task.id)}
+                          onDrop={() => void handleManualDrop(task.id)}
+                          onToggleComplete={(tk) => void handleCompleteLinked(tk)}
+                          onToggleFocus={(id) => void handleToggleFocusLinked(id)}
+                          onAddToFocusQueue={(id) => void handleAddToFocusQueueLinked(id)}
+                          onDefer1h={() => void handleDeferTaskWithUndo(task, '+1h')}
+                          onMoveTomorrow={() => void handleDeferTaskWithUndo(task, 'tomorrow')}
+                          onCopyTask={(tk) => void handleCopyTask(tk)}
+                          onOpenEditor={openTaskEditor}
+                          onChangeEditDraft={setEditDraft}
+                          onCancelEdit={() => {
+                            savedEditDraftsRef.current.delete(task.id);
+                            setEditingTaskId(null);
+                          }}
+                          onSaveEdit={(tk) => void handleSaveTaskEdit(tk)}
+                          onToggleSubtaskDrawer={toggleSubtaskDrawer}
+                          onToggleSubtask={(subId) => void onToggleSubtask(subId)}
+                          onRenameSubtask={async (subId, nextTitle) => {
+                            try {
+                              await api.renameSubtask(subId, nextTitle);
+                              await onRefresh();
+                            } catch (err) {
+                              onReportError?.(err);
+                            }
+                          }}
+                          onReorderSubtasks={(taskId, orderedIds) => void onReorderSubtasks(taskId, orderedIds)}
+                          onDeleteSubtask={(subId) => void handleDeleteSubtaskWithUndo(task, subId)}
+                          onChangeSubtaskDraft={(id, val) =>
+                            setSubtaskDrafts((prev) => ({ ...prev, [id]: val }))
                           }
-                        }}
-                        onReorderSubtasks={(taskId, orderedIds) => void onReorderSubtasks(taskId, orderedIds)}
-                        onDeleteSubtask={(subId) => void handleDeleteSubtaskWithUndo(task, subId)}
-                        onChangeSubtaskDraft={(id, val) =>
-                          setSubtaskDrafts((prev) => ({ ...prev, [id]: val }))
-                        }
-                        onAddSubtask={(id) => void handleAddSubtask(id)}
-                        onSoftDelete={(tk) => {
-                          void onSoftDeleteWithUndo(tk).then(stabilizeTaskListScroll);
-                        }}
-                        onRenameTitle={handleRenameTaskTitle}
-                        onWheelEstimate={onUpdateEstimate}
-                        onClickTag={(tg) => setActiveTagFilter((cur) => (cur === tg ? null : tg))}
-                      />
-                    ))
+                          onAddSubtask={(id) => void handleAddSubtask(id)}
+                          onSoftDelete={(tk) => {
+                            void onSoftDeleteWithUndo(tk).then(stabilizeTaskListScroll);
+                          }}
+                          onRenameTitle={handleRenameTaskTitle}
+                          onWheelEstimate={onUpdateEstimate}
+                          onClickTag={(tg) => setActiveTagFilter((cur) => (cur === tg ? null : tg))}
+                        />
+                      ))}
+                    </div>
                   )}
 
                   {upcomingGroups.length > 0 && (
@@ -2866,11 +2878,11 @@ export const MainPanel: React.FC<MainPanelProps> = ({
                       </button>
 
                       {completedListOpen && (
-                        <div className="mt-1 space-y-0.5 pl-1">
+                        <div className="mt-1.5 fp-bento-card rounded-2xl p-2.5 space-y-1.5">
                           {completedTasks.map((ct) => (
                             <div
                               key={ct.id}
-                              className="group/done flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-[var(--fp-card-subtle)]"
+                              className="group/done flex items-center justify-between gap-2 rounded-xl bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-card-hover)] px-2.5 py-1.5 text-xs transition-colors"
                             >
                               <span
                                 className="truncate line-through opacity-55"
@@ -3151,7 +3163,7 @@ export const MainPanel: React.FC<MainPanelProps> = ({
       {modalEditingTask && (
         <div
           className="absolute inset-0 z-50 flex items-center justify-center p-3 fp-backdrop-enter"
-          style={{ backgroundColor: 'rgba(15, 23, 42, 0.45)', backdropFilter: 'blur(6px)' }}
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.48)' }}
           onClick={(e) => {
             if (e.target === e.currentTarget) setModalEditingTask(null);
           }}

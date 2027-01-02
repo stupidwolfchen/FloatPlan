@@ -1,7 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { LiquidCapsuleCanvas, type SoundVisualSignal } from './LiquidCanvas';
-import { useCapsuleTilt } from '../lib/capsuleTilt';
-import { hudStore } from '../stores/hudStore';
 import {
   ArrowLeft,
   Bell,
@@ -16,7 +13,6 @@ import {
   Eye,
   EyeOff,
   Keyboard,
-  Layers,
   Minus,
   MonitorOff,
   Palette,
@@ -33,7 +29,6 @@ import { getPlatformCapabilities } from '../lib/platform';
 import type {
   AiIntegrationInfo,
   BackupStatus,
-  CapsuleSize,
   PeriodicReminder,
   QuietTimeRange,
   Settings,
@@ -42,6 +37,7 @@ import { api, DEFAULT_SETTINGS } from '../lib/api';
 import { getMessages, type ResolvedLocale } from '../lib/i18n';
 import { formatMuteStatusLabel } from '../lib/reminders';
 import { parseBatchImportText } from '../lib/batchImport';
+import { useImeGuard } from '../lib/ime';
 import { ThemeTypographySection } from './settings/ThemeTypographySection';
 import { GlassCheckbox, GlassToggle } from './settings/SettingsControls';
 import { CompanionPetSettingsCard } from './CompanionPetSettingsCard';
@@ -49,10 +45,7 @@ import { McpToolsSettingsCard } from './McpToolsSettingsCard';
 import { AI_TOOL_COLORS, buildIdeMcpConfig, type McpIdeTarget } from '../lib/mcpTools';
 import { CompactTimeSelect } from './TimeRangePicker';
 import {
-  THEME_PRESETS,
-  type PresetId,
   loadAppearancePrefs,
-  type CapsuleShaderStyle,
   resetAppearancePrefs,
   saveAppearancePrefs,
   subscribeAppearance,
@@ -82,16 +75,15 @@ interface SettingsDrawerProps {
   initialSectionNonce?: number;
 }
 
-type SettingsPage = 'dock' | 'appearance' | 'reminders' | 'general';
+type SettingsPage = 'appearance' | 'reminders' | 'general';
 
-const LAST_SETTINGS_PAGE_KEY = 'floatplan_last_settings_page_v3';
+const LAST_SETTINGS_PAGE_KEY = 'floatplan_last_settings_page_v4';
 const VALID_SETTINGS_PAGES: ReadonlySet<SettingsPage> = new Set([
-  'dock',
   'appearance',
   'reminders',
   'general',
 ]);
-let lastVisitedSettingsPage: SettingsPage = 'dock';
+let lastVisitedSettingsPage: SettingsPage = 'appearance';
 
 function readLastSettingsPage(): SettingsPage {
   try {
@@ -114,21 +106,35 @@ function writeLastSettingsPage(page: SettingsPage): void {
     // ignore storage errors
   }
 }
+
 type ShortcutSlot = 'quickCapture' | 'toggleMode';
 
-const IS_MAC_PLATFORM =
-  typeof navigator !== 'undefined' &&
-  /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+function resolveInitialPage(
+  initialSection?: SettingsDrawerProps['initialSection'],
+): SettingsPage {
+  if (initialSection === 'pet') return 'appearance';
+  if (
+    initialSection === 'capsule' ||
+    initialSection === 'batchImport' ||
+    initialSection === 'ai'
+  ) {
+    return 'general';
+  }
+  return readLastSettingsPage();
+}
 
-const CAPSULE_SIZE_OPTIONS: Array<{
-  value: CapsuleSize;
-  label: string;
-  hint: string;
-}> = [
-  { value: 'compact', label: 'compact', hint: '268×34' },
-  { value: 'standard', label: 'standard', hint: '332×40' },
-  { value: 'large', label: 'large', hint: '392×46' },
-];
+const SEGMENTED_GROUP_CLASS =
+  'inline-flex items-center gap-0.5 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5 shrink-0';
+
+const segmentedBtnClass = (active: boolean): string =>
+  `rounded-[10px] px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors ${
+    active
+      ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] font-semibold'
+      : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] font-medium'
+  }`;
+
+const SUBTLE_ROW_CLASS =
+  'flex items-center justify-between gap-2.5 rounded-xl bg-[var(--fp-card-subtle)] px-2.5 py-2';
 
 export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   settings,
@@ -142,33 +148,32 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   embedded = false,
   onImported,
   onOpenQuickGuide,
-  activePreviewTaskTitle,
   initialSection,
   initialSectionNonce = 0,
 }) => {
   const s = getMessages(locale).settings;
   const isZh = locale === 'zh-CN';
   const platformCaps = getPlatformCapabilities();
+  const { isImeEvent, imeInputProps } = useImeGuard();
+
   const desktopOnlyBadge = !platformCaps.isDesktop ? (
     <span
       data-testid="desktop-only-badge"
       className="ml-1.5 inline-flex items-center rounded px-1.5 py-[1px] text-[9.5px] font-medium align-middle"
       style={{
-        backgroundColor: 'var(--fp-amber-soft, rgba(245,158,11,0.12))',
-        border: '1px solid var(--fp-amber-border, rgba(245,158,11,0.34))',
-        color: 'var(--fp-amber, #b45309)',
+        backgroundColor: 'var(--fp-amber-soft)',
+        border: '1px solid var(--fp-amber-border)',
+        color: 'var(--fp-amber)',
       }}
     >
       {isZh ? '桌面端效果' : 'Desktop Only'}
     </span>
   ) : null;
+
   const [devSectionOpen, setDevSectionOpen] = useState<boolean>(() => initialSection === 'ai');
-  const [activePage, setActivePageState] = useState<SettingsPage>(() => {
-    if (initialSection === 'batchImport' || initialSection === 'ai') return 'general';
-    if (initialSection === 'pet') return 'appearance';
-    if (initialSection === 'capsule') return 'dock';
-    return readLastSettingsPage();
-  });
+  const [activePage, setActivePageState] = useState<SettingsPage>(() =>
+    resolveInitialPage(initialSection),
+  );
 
   const setActivePage = (next: SettingsPage) => {
     writeLastSettingsPage(next);
@@ -184,23 +189,16 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       setActivePage('general');
       setDataBackupOpen(true);
       setBatchImportOpen(true);
+    } else if (initialSection === 'capsule') {
+      setActivePage('general');
     } else if (initialSection === 'pet') {
       setActivePage('appearance');
-    } else if (initialSection === 'capsule') {
-      setActivePage('dock');
     }
   }, [initialSection, initialSectionNonce]);
 
   const contentScrollRef = useRef<HTMLDivElement>(null);
-  const [capsuleAdvancedOpen, setCapsuleAdvancedOpen] = useState(false);
   const [dataBackupOpen, setDataBackupOpen] = useState(() => initialSection === 'batchImport');
-  const [appearancePrefsSnap, setAppearancePrefsSnap] = useState(() => loadAppearancePrefs());
-
   const [notice, setNotice] = useState<string | null>(null);
-  const [capsulePreviewStatus, setCapsulePreviewStatus] = useState<'size' | 'edge_peek' | null>(
-    null,
-  );
-  const capsulePreviewStatusTimerRef = useRef<number | null>(null);
 
   const [recordingSlot, setRecordingSlot] = useState<ShortcutSlot | null>(null);
   const [shortcutFeedback, setShortcutFeedback] = useState<{
@@ -226,31 +224,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   const [nowTick, setNowTick] = useState(() => Date.now());
   const copyTimerRef = useRef<number | null>(null);
 
-  const [themePreset, setThemePreset] = useState<PresetId>(
-    () => loadAppearancePrefs().preset ?? 'celadon',
-  );
-  const [capsuleStyle, setCapsuleStyle] = useState<CapsuleShaderStyle>(
-    () => loadAppearancePrefs().capsuleStyle ?? 'jade',
-  );
-  const [capsuleTiltEnabled, setCapsuleTiltEnabled] = useState<boolean>(
-    () => loadAppearancePrefs().capsuleTiltEnabled !== false,
-  );
-  const [capsuleSoundReactive, setCapsuleSoundReactive] = useState<boolean>(
-    () => loadAppearancePrefs().capsuleSoundReactive !== false,
-  );
-  const [previewHovered, setPreviewHovered] = useState(false);
-  const [previewStageMode, setPreviewStageMode] = useState<'focus' | 'edge_peek' | 'dnd'>('focus');
-  const previewSurfaceRef = useRef<HTMLDivElement>(null);
-  const previewContentRef = useRef<HTMLDivElement>(null);
-  const [capsuleTimelineEnabled, setCapsuleTimelineEnabled] = useState<boolean>(
-    () => loadAppearancePrefs().capsuleTimelineEnabled !== false,
-  );
-  const [capsuleDndBarrierEnabled, setCapsuleDndBarrierEnabled] = useState<boolean>(
-    () => loadAppearancePrefs().capsuleDndBarrierEnabled !== false,
-  );
-  const [capsuleDndAutoFullscreen, setCapsuleDndAutoFullscreen] = useState<boolean>(
-    () => Boolean(loadAppearancePrefs().capsuleDndAutoFullscreen),
-  );
   const [smartCaptureAssist, setSmartCaptureAssist] = useState<boolean>(() => {
     const p = loadAppearancePrefs();
     return (
@@ -259,26 +232,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       p.captureConflictLoadSuggest !== false
     );
   });
-  const [reduceMotion, setReduceMotion] = useState<boolean>(
-    () => Boolean(loadAppearancePrefs().reduceMotion),
-  );
 
   useEffect(() => {
     return subscribeAppearance((prefs) => {
-      setAppearancePrefsSnap(prefs);
-      setThemePreset(prefs.preset ?? 'celadon');
-      setCapsuleStyle(prefs.capsuleStyle ?? 'jade');
-      setCapsuleTiltEnabled(prefs.capsuleTiltEnabled !== false);
-      setCapsuleSoundReactive(prefs.capsuleSoundReactive !== false);
-      setCapsuleTimelineEnabled(prefs.capsuleTimelineEnabled !== false);
-      setCapsuleDndBarrierEnabled(prefs.capsuleDndBarrierEnabled !== false);
-      setCapsuleDndAutoFullscreen(Boolean(prefs.capsuleDndAutoFullscreen));
       setSmartCaptureAssist(
         prefs.capturePlacementPreview !== false ||
           prefs.captureDisambiguation !== false ||
           prefs.captureConflictLoadSuggest !== false,
       );
-      setReduceMotion(Boolean(prefs.reduceMotion));
     });
   }, []);
 
@@ -294,6 +255,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   // Esc closes SettingsDrawer when rendered standalone (non-embedded)
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
+      if (isImeEvent(e)) return;
       if (e.key !== 'Escape') return;
       if (recordingSlot) return;
       if (embedded || !onClose) return;
@@ -302,77 +264,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
-  }, [recordingSlot, onClose, embedded]);
-
-  // Live 3D tilt hook synced with capsuleTiltEnabled on the capsule settings page
-  useCapsuleTilt(previewSurfaceRef, previewContentRef, {
-    enabled:
-      activePage === 'dock' &&
-      capsuleTiltEnabled &&
-      previewStageMode !== 'dnd' &&
-      !appearancePrefsSnap.reduceMotion,
-  });
-
-  // Keep previewStageMode valid if user disables edge-peek/auto-hide or DND barrier while viewing them
-  useEffect(() => {
-    if (previewStageMode === 'edge_peek' && (settings.capsuleAutoHide === false || settings.capsuleEdgePeek === false)) {
-      setPreviewStageMode('focus');
-    } else if (previewStageMode === 'dnd' && !capsuleDndBarrierEnabled) {
-      setPreviewStageMode('focus');
-    }
-  }, [previewStageMode, settings.capsuleAutoHide, settings.capsuleEdgePeek, capsuleDndBarrierEnabled]);
-
-  const samplePreviewSoundSignal = useRef<() => SoundVisualSignal>(() => {
-    const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
-    return {
-      kindCode: 2,
-      energy: 0.34 + 0.12 * Math.sin(t * 1.1),
-    };
-  }).current;
-
-  const triggerRealCapsulePreview = (kind: 'size' | 'edge_peek', overrideSize?: CapsuleSize) => {
-    const targetSize = overrideSize ?? settings.capsuleSize;
-    const opacity = Math.max(0.55, Math.min(1, settings.capsuleOpacity ?? 0.92));
-    if (capsulePreviewStatusTimerRef.current) {
-      window.clearTimeout(capsulePreviewStatusTimerRef.current);
-      capsulePreviewStatusTimerRef.current = null;
-    }
-    setCapsulePreviewStatus(kind);
-    capsulePreviewStatusTimerRef.current = window.setTimeout(
-      () => {
-        setCapsulePreviewStatus(null);
-        capsulePreviewStatusTimerRef.current = null;
-      },
-      kind === 'edge_peek' ? 6200 : 3400,
-    );
-
-    void api
-      .showCapsulePreview({
-        kind,
-        capsuleSize: targetSize,
-        dockEdge: settings.capsuleDockEdge ?? 'none',
-        opacity,
-        locale,
-        runId: Date.now(),
-      })
-      .catch(() => {
-        setCapsulePreviewStatus(null);
-      });
-  };
-
-
-
-  useEffect(() => {
-    return () => {
-      if (capsulePreviewStatusTimerRef.current) {
-        window.clearTimeout(capsulePreviewStatusTimerRef.current);
-        capsulePreviewStatusTimerRef.current = null;
-      }
-
-      void api.hideCapsulePreview();
-    };
-  }, []);
-
+  }, [recordingSlot, onClose, embedded, isImeEvent]);
 
   const updateField = <K extends keyof Settings>(key: K, value: Settings[K]) => {
     void onSaveSettings({ ...settings, [key]: value });
@@ -386,6 +278,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     if (!recordingSlot) return;
 
     const handleKeyDown = async (e: KeyboardEvent) => {
+      if (isImeEvent(e)) return;
       e.preventDefault();
       e.stopPropagation();
 
@@ -427,7 +320,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [recordingSlot, settings, onSaveSettings, s]);
+  }, [recordingSlot, settings, onSaveSettings, s, isImeEvent]);
 
   const handleResetShortcuts = async () => {
     try {
@@ -467,8 +360,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
       setConfirmResetAll(false);
       setNotice(
         isZh
-          ? '已恢复全部默认设置（外观跟随系统、语言自动、提醒与胶囊已重置）'
-          : 'All settings restored to defaults (system theme, auto language, alerts & capsule reset)',
+          ? '已恢复全部默认设置（外观跟随系统、语言自动、提醒与停靠已重置）'
+          : 'All settings restored to defaults (system theme, auto language, alerts & dock reset)',
       );
     } finally {
       setResettingAll(false);
@@ -541,12 +434,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     }
   };
 
-  const handleResetSize = async () => {
-    const updated = await api.resetPanelSize();
-    await onSaveSettings(updated);
-    setNotice(s.resetSizeNotice);
-  };
-
   useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null) {
@@ -576,7 +463,14 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activePage, devSectionOpen, settings.aiApiEnabled, settings.aiApiPort, settings.aiApiToken, s.aiLoadError]);
+  }, [
+    activePage,
+    devSectionOpen,
+    settings.aiApiEnabled,
+    settings.aiApiPort,
+    settings.aiApiToken,
+    s.aiLoadError,
+  ]);
 
   const handleCopyAiSnippet = async (
     key: 'token' | 'mcp' | 'mcp-cli' | 'curl',
@@ -680,39 +574,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     updateReminder(ruleId, { quietRanges: nextRanges });
   };
 
-  const applyMute = (mode: '1h' | '2h' | 'today' | 'forever' | 'off') => {
-    const now = new Date();
-    if (mode === 'off') {
-      void onSaveSettings({ ...settings, remindersMuted: false, remindersMutedUntil: null });
-    } else if (mode === 'forever') {
-      void onSaveSettings({ ...settings, remindersMuted: true, remindersMutedUntil: null });
-    } else if (mode === '1h') {
-      void onSaveSettings({
-        ...settings,
-        remindersMuted: false,
-        remindersMutedUntil: new Date(now.getTime() + 3_600_000).toISOString(),
-      });
-    } else if (mode === '2h') {
-      void onSaveSettings({
-        ...settings,
-        remindersMuted: false,
-        remindersMutedUntil: new Date(now.getTime() + 7_200_000).toISOString(),
-      });
-    } else {
-      const endOfToday = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        23,
-        59,
-        59,
-      ).toISOString();
-      void onSaveSettings({
-        ...settings,
-        remindersMuted: false,
-        remindersMutedUntil: endOfToday,
-      });
-    }
+  const applyMuteOff = () => {
+    void onSaveSettings({ ...settings, remindersMuted: false, remindersMutedUntil: null });
   };
 
   const muteInfo = formatMuteStatusLabel(
@@ -723,13 +586,17 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   );
 
   const shortcutItems: Array<{ slot: ShortcutSlot; label: string; value: string }> = [
-    { slot: 'quickCapture', label: s.shortcutLabels.quickCapture, value: settings.shortcutQuickCapture },
-    { slot: 'toggleMode', label: s.shortcutLabels.toggleMode, value: settings.shortcutToggleMode },
+    {
+      slot: 'quickCapture',
+      label: s.shortcutLabels.quickCapture,
+      value: settings.shortcutQuickCapture,
+    },
+    {
+      slot: 'toggleMode',
+      label: s.shortcutLabels.toggleMode,
+      value: settings.shortcutToggleMode,
+    },
   ];
-
-  const capsuleOpacity = settings.capsuleOpacity ?? 0.84;
-  const activeSizeSpec =
-    CAPSULE_SIZE_OPTIONS.find((o) => o.value === settings.capsuleSize) ?? CAPSULE_SIZE_OPTIONS[1];
 
   const aiEnabled = aiInfo?.enabled ?? settings.aiApiEnabled;
   const aiRunning = Boolean(aiInfo?.running) && settings.aiApiEnabled;
@@ -743,12 +610,6 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     label: string;
     title: string;
   }> = [
-    {
-      id: 'dock',
-      icon: <Layers className="w-3.5 h-3.5 shrink-0" />,
-      label: isZh ? '停靠与胶囊' : 'Dock & Pill',
-      title: isZh ? '边缘停靠与纯净胶囊' : 'Edge Dock & Pure Capsule',
-    },
     {
       id: 'appearance',
       icon: <Palette className="w-3.5 h-3.5 shrink-0" />,
@@ -764,8 +625,8 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
     {
       id: 'general',
       icon: <Sliders className="w-3.5 h-3.5 shrink-0" />,
-      label: isZh ? '通用与数据' : 'General',
-      title: isZh ? '通用、快捷键与数据' : 'General, Shortcuts & Data',
+      label: isZh ? '通用与停靠' : 'General & Dock',
+      title: isZh ? '通用、停靠、快捷键与数据' : 'General, Dock, Shortcuts & Data',
     },
   ];
 
@@ -795,12 +656,12 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         </div>
       )}
 
-      {/* Direct 6-Category Icon + Short Label Tab Bar */}
+      {/* 3-Tab Bento Segmented Bar */}
       <div className="pb-2 border-b border-[var(--fp-border)] shrink-0">
         <div
           role="tablist"
           aria-label={s.title}
-          className="grid grid-cols-6 gap-1 rounded-[16px] border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-1.5"
+          className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5"
         >
           {navTabs.map((tab) => {
             const active = activePage === tab.id;
@@ -812,14 +673,16 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                 aria-selected={active}
                 title={tab.title}
                 onClick={() => setActivePage(tab.id)}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-[10px] py-1.5 px-0.5 border border-transparent transition-colors ${
+                className={`flex items-center justify-center gap-1 rounded-[10px] py-1.5 px-1.5 min-w-0 transition-colors ${
                   active
-                    ? 'bg-[var(--accent-wash)] text-[var(--brand-text)] font-medium'
-                    : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] hover:bg-[var(--fp-card)]'
+                    ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] font-semibold'
+                    : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] font-medium'
                 }`}
               >
                 {tab.icon}
-                <span className="text-[10px] leading-tight whitespace-nowrap">{tab.label}</span>
+                <span className="text-[11px] leading-tight truncate whitespace-nowrap">
+                  {tab.label}
+                </span>
               </button>
             );
           })}
@@ -831,1504 +694,630 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
         ref={contentScrollRef}
         className="flex-1 overflow-y-auto fp-scroll fp-scroll-shadow py-2.5 space-y-2.5 pr-1 text-[12.5px]"
       >
-        <>
-            {/* 1. 外观：主题、字体、窗口通透度与面板尺寸 */}
-            {activePage === 'appearance' && (
-              <>
-                <div data-setting-id="sec-theme">
-                  <ThemeTypographySection locale={locale} />
-                </div>
+        {/* 1. 外观与萌宠 */}
+        {activePage === 'appearance' && (
+          <>
+            <div data-setting-id="sec-theme">
+              <ThemeTypographySection locale={locale} />
+            </div>
 
-                <section
-                  data-setting-id="sec-motion"
-                  className={`flex items-center justify-between gap-3 rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
-                >
-                  <div className="min-w-0">
-                    <div className="font-medium text-[var(--fp-text)]">
-                      {isZh ? '减少动效' : 'Reduce Motion'}
-                    </div>
-                    <div className="text-[11px] text-[var(--fp-text-3)]">
-                      {isZh
-                        ? '减弱萌宠弹跳、呼吸与界面过渡动画，保持桌面极致沉静'
-                        : 'Disable pet bounce and UI motion for a calmer desktop'}
-                    </div>
+            <section
+              data-setting-id="sec-window"
+              className="fp-bento-card rounded-2xl p-2.5 space-y-2"
+            >
+              <div className="flex items-start justify-between gap-2 px-0.5">
+                <div className="min-w-0">
+                  <div className="font-medium text-xs text-[var(--fp-text)]">
+                    {isZh ? '主面板窗口' : 'Main Panel Window'}
                   </div>
-                  <GlassToggle
-                    checked={reduceMotion}
-                    ariaLabel={isZh ? '减少动效' : 'Reduce Motion'}
-                    onChange={(next: boolean) => {
-                      setReduceMotion(next);
-                      saveAppearancePrefs({ reduceMotion: next });
-                    }}
-                  />
-                </section>
+                  <div className="text-[11px] text-[var(--fp-text-3)]">
+                    {isZh ? '调节主面板背景不透明度' : 'Adjust main panel background opacity'}
+                  </div>
+                </div>
+                {Math.abs(settings.opacity - 0.96) > 0.005 && (
+                  <button
+                    type="button"
+                    onClick={() => void onSaveSettings({ ...settings, opacity: 0.96 })}
+                    className="text-[11px] text-[var(--fp-text-3)] hover:text-[var(--fp-accent)] transition-colors shrink-0"
+                  >
+                    {isZh ? '恢复默认' : 'Reset'}
+                  </button>
+                )}
+              </div>
 
-                <section
-                  data-setting-id="sec-window"
-                  className={`space-y-2.5 rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-medium text-[var(--fp-text)]">
-                        {isZh ? '主面板窗口' : 'Main Panel Window'}
-                      </div>
-                      <div className="text-[11px] text-[var(--fp-text-3)]">
-                        {isZh ? (
-                          <>
-                            调节主面板背景不透明度与默认尺寸（胶囊通透度在{' '}
-                            <button
-                              type="button"
-                              onClick={() => setActivePage('dock')}
-                              className="text-[var(--fp-accent)] hover:underline"
-                            >
-                              停靠与胶囊页
-                            </button>{' '}
-                            调节）
-                          </>
-                        ) : (
-                          <>
-                            Adjust main panel opacity &amp; size (capsule opacity is in{' '}
-                            <button
-                              type="button"
-                              onClick={() => setActivePage('dock')}
-                              className="text-[var(--fp-accent)] hover:underline"
-                            >
-                              Capsule
-                            </button>
-                            )
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    {Math.abs(settings.opacity - 0.96) > 0.005 && (
+              <div className="rounded-xl bg-[var(--fp-card-subtle)] px-2.5 py-2 space-y-1.5">
+                <div className="flex items-center justify-between text-[11.5px]">
+                  <span className="text-[var(--fp-text-2)]">
+                    {isZh ? '主面板不透明度' : 'Panel Opacity'}
+                  </span>
+                  <span className="font-mono tabular-nums text-[var(--fp-accent)]">
+                    {Math.round(settings.opacity * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.35}
+                  max={1}
+                  step={0.01}
+                  aria-label={isZh ? '主面板不透明度' : 'Panel opacity'}
+                  value={settings.opacity}
+                  onChange={(e) => updateField('opacity', parseFloat(e.target.value))}
+                  className="w-full fp-range"
+                />
+              </div>
+            </section>
+
+            <div data-setting-id="sec-pet">
+              <CompanionPetSettingsCard locale={locale} />
+            </div>
+          </>
+        )}
+
+        {/* 2. 提醒与节律 */}
+        {activePage === 'reminders' && (
+          <>
+            {(presentationDnd || muteInfo.active) && (
+              <section
+                data-setting-id="sec-dnd-status"
+                className="fp-bento-card rounded-2xl p-2.5 space-y-2"
+              >
+                <div className={SUBTLE_ROW_CLASS}>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <MonitorOff
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{
+                        color: presentationDnd ? 'var(--fp-amber)' : 'var(--fp-rose)',
+                      }}
+                    />
+                    <span className="text-[11.5px] font-medium text-[var(--fp-text)] truncate">
+                      {presentationDnd
+                        ? isZh
+                          ? '投屏免打扰已开启'
+                          : 'Presentation DND Active'
+                        : `${isZh ? '临时静音' : 'Muted'} · ${muteInfo.label}`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {presentationDnd && onTogglePresentationDnd && (
                       <button
                         type="button"
-                        onClick={() => void onSaveSettings({ ...settings, opacity: 0.96 })}
-                        className="text-[11px] text-[var(--fp-text-3)] hover:text-[var(--brand-text)] transition-colors shrink-0"
+                        onClick={() => onTogglePresentationDnd()}
+                        className="rounded-lg border border-[var(--fp-amber-border)] bg-[var(--fp-amber-soft)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--fp-amber)] hover:opacity-90"
                       >
-                        {isZh ? '恢复默认' : 'Reset'}
+                        {isZh ? '退出勿扰' : 'Exit DND'}
+                      </button>
+                    )}
+                    {muteInfo.active && (
+                      <button
+                        type="button"
+                        onClick={applyMuteOff}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-wash)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90"
+                      >
+                        <BellOff className="w-2.5 h-2.5" />
+                        {s.unmuteBtn}
                       </button>
                     )}
                   </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1 text-[11.5px]">
-                      <span className="text-[var(--fp-text-2)]">
-                        {isZh ? '主面板不透明度' : 'Panel Opacity'}
-                      </span>
-                      <span className="font-mono tabular-nums text-[var(--fp-accent)]">
-                        {Math.round(settings.opacity * 100)}%
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0.35}
-                      max={1}
-                      step={0.01}
-                      aria-label={isZh ? '主面板不透明度' : 'Panel opacity'}
-                      value={settings.opacity}
-                      onChange={(e) => updateField('opacity', parseFloat(e.target.value))}
-                      className="w-full fp-range"
-                    />
-                  </div>
-
-                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[var(--fp-text)]">{s.panelSizeLabel}</div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {s.panelSizeHint}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleResetSize}
-                      className="fp-btn-secondary whitespace-nowrap shrink-0 px-2.5 py-1.5 text-[11px]"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      {s.resetSizeBtn}
-                    </button>
-                  </div>
-                </section>
-
-                {notice && (
-                  <div className="text-[11.5px] text-[var(--fp-accent)] px-1 break-all">{notice}</div>
-                )}
-                <div data-setting-id="sec-pet" className="pt-1">
-                  <CompanionPetSettingsCard locale={locale} />
                 </div>
-              </>
+              </section>
             )}
 
-            {/* 1. 停靠与纯净胶囊 */}
-            {activePage === 'dock' && (
-              <>
-                <section
-                  data-setting-id="sec-edge-dock"
-                  className="space-y-2.5 rounded-[16px] border border-[var(--fp-border)] bg-[var(--fp-card)] p-2.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[12px] font-medium text-[var(--fp-text)]">
-                        {isZh ? '边缘停靠与抽屉' : 'Edge Dock & Drawer'}
-                      </div>
-                      <div className="text-[11px] text-[var(--fp-text-3)]">
-                        {isZh
-                          ? '平时收起为 28×84 耳签，点击展开贴边抽屉'
-                          : 'Rests as a 28×84 ear tab; click to open drawer'}
-                      </div>
-                    </div>
+            <section
+              data-setting-id="sec-cn-holidays"
+              className="fp-bento-card rounded-2xl p-2.5 space-y-2"
+            >
+              <div className={SUBTLE_ROW_CLASS}>
+                <div className="min-w-0">
+                  <div className="text-[12px] font-medium text-[var(--fp-text)]">
+                    {isZh
+                      ? '工作日跳过中国法定节假日（含调休上班）'
+                      : 'Skip CN statutory holidays on Weekdays'}
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-[11.5px]">
-                    <span className="text-[var(--fp-text-2)]">{isZh ? '停靠屏幕侧' : 'Dock edge'}</span>
-                    <div className="inline-flex rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5">
-                      {(['left', 'right'] as const).map((edge) => {
-                        const active = (settings.drawerDockEdge ?? 'right') === edge;
-                        return (
-                          <button
-                            key={edge}
-                            type="button"
-                            onClick={() => {
-                              void (async () => {
-                                try {
-                                  await api.setDrawerDockEdge(edge);
-                                } catch {
-                                  // ignore outside Tauri
-                                }
-                                await onSaveSettings({ ...settings, drawerDockEdge: edge });
-                              })();
-                            }}
-                            className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                              active
-                                ? 'bg-[var(--fp-card)] text-[var(--fp-text)] shadow-sm'
-                                : 'text-[var(--fp-text-3)] hover:text-[var(--fp-text-2)]'
-                            }`}
-                          >
-                            {edge === 'left' ? (isZh ? '左侧' : 'Left') : isZh ? '右侧' : 'Right'}
-                          </button>
-                        );
-                      })}
-                    </div>
+                  <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                    {isZh
+                      ? '内置 2026–2027 法定节假日与调休工作日表，仅影响「工作日」重复规则'
+                      : 'Offline 2026–2027 holiday & makeup-workday calendar for Weekday recurrence'}
                   </div>
-                  <label className="flex items-center justify-between gap-2 text-[11.5px]">
-                    <span className="text-[var(--fp-text-2)]">
-                      {isZh ? '悬停耳签自动展开 (220ms)' : 'Hover ear tab to open (220ms)'}
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(settings.drawerHoverOpen)}
-                      onChange={(e) => {
-                        void onSaveSettings({ ...settings, drawerHoverOpen: e.target.checked });
-                      }}
-                      className="h-3.5 w-3.5 rounded border-[var(--fp-border-strong)] accent-[var(--brand-primary)]"
-                    />
-                  </label>
-                  <label className="flex items-center justify-between gap-2 text-[11.5px]">
-                    <span className="text-[var(--fp-text-2)]">
-                      {isZh ? '图钉常驻（失焦不自动收起）' : 'Pin drawer (keep open on blur)'}
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(settings.drawerPinned)}
-                      onChange={(e) => {
-                        const pinned = e.target.checked;
-                        void (async () => {
-                          try {
-                            await api.setDrawerPinned(pinned);
-                          } catch {
-                            // ignore outside Tauri
-                          }
-                          await onSaveSettings({ ...settings, drawerPinned: pinned });
-                        })();
-                      }}
-                      className="h-3.5 w-3.5 rounded border-[var(--fp-border-strong)] accent-[var(--brand-primary)]"
-                    />
-                  </label>
-                </section>
-                {/* Top Hero: 1:1 WYSIWYG Live Capsule Preview synced with ALL capsule settings */}
-                {(() => {
-                  const previewDims =
-                    settings.capsuleSize === 'compact'
-                      ? { w: 268, h: 34, px: 'px-3', text: 'text-[11.5px]' }
-                      : settings.capsuleSize === 'large'
-                        ? { w: 392, h: 46, px: 'px-4', text: 'text-[13.5px]' }
-                        : { w: 332, h: 40, px: 'px-3.5', text: 'text-[12.5px]' };
-                  const isLiveTask = Boolean(activePreviewTaskTitle?.trim());
-                  const primaryTitle = isLiveTask
-                    ? activePreviewTaskTitle!.trim()
-                    : isZh
-                      ? '整理今日重点事项'
-                      : "Review today's top priorities";
-                  const previewTitle = primaryTitle;
-                  const previewEdgePeekEnabled =
-                    settings.capsuleAutoHide !== false && settings.capsuleEdgePeek !== false;
-                  const previewPeekInterval = settings.capsuleEdgePeekIntervalMin ?? 15;
-                  const previewFeatureBadges: string[] = [
-                    THEME_PRESETS.find((st) => st.id === themePreset)?.[
-                      isZh ? 'nameZh' : 'nameEn'
-                    ] ?? themePreset,
-                    ...(capsuleTiltEnabled ? [isZh ? '3D 倾角' : '3D Tilt'] : []),
-                    ...(capsuleSoundReactive ? [isZh ? '声效光学' : 'Audio Optics'] : []),
-                    ...(capsuleTimelineEnabled ? [isZh ? '时间轴' : 'Timeline'] : []),
-                    ...(settings.capsuleAutoHide !== false
-                      ? [isZh ? '自动贴边' : 'Auto-Hide']
-                      : []),
-                    ...(capsuleDndBarrierEnabled ? [isZh ? '勿扰灯条' : 'DND Bar'] : []),
-                  ];
+                </div>
+                <GlassToggle
+                  checked={Boolean(settings.respectCnHolidays)}
+                  ariaLabel={
+                    isZh
+                      ? '工作日跳过中国法定节假日（含调休上班）'
+                      : 'Skip CN statutory holidays on Weekdays'
+                  }
+                  onChange={(v) => updateField('respectCnHolidays', v)}
+                />
+              </div>
+            </section>
 
-                  return (
-                    <section
-                      data-testid="capsule-live-preview"
-                      className="rounded-[16px] border border-[var(--fp-border)] p-2.5 space-y-2"
-                      style={{
-                        backgroundImage:
-                          'radial-gradient(circle at 16% 18%, var(--fp-accent-soft), transparent 56%), radial-gradient(circle at 86% 82%, var(--fp-emerald-soft), transparent 54%)',
-                        backgroundColor: 'var(--fp-card)',
-                      }}
+            {/* Persistent Alert Preferences */}
+            <section
+              data-setting-id="sec-alert-persistent"
+              className="fp-bento-card rounded-2xl p-2.5 space-y-2"
+            >
+              <div className={SUBTLE_ROW_CLASS}>
+                <div className="min-w-0">
+                  <div className="text-[12px] font-medium text-[var(--fp-text)]">
+                    {s.soundLabel}
+                  </div>
+                  <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                    {isZh
+                      ? '任务到期或完成时播放柔和轻提示音'
+                      : 'Play a gentle chime when tasks are due or completed'}
+                  </div>
+                </div>
+                <GlassToggle
+                  checked={settings.soundEnabled}
+                  ariaLabel={s.soundLabel}
+                  onChange={(v) => updateField('soundEnabled', v)}
+                />
+              </div>
+            </section>
+
+            {/* Periodic Break Rules */}
+            <section
+              data-setting-id="sec-periodic"
+              className="fp-bento-card rounded-2xl p-2.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <div className="min-w-0">
+                  <div className="text-[var(--fp-text)] font-medium text-xs">
+                    {s.periodicSectionTitle}
+                  </div>
+                  <div className="text-[11px] text-[var(--fp-text-3)]">
+                    {isZh
+                      ? '按设定间隔轻柔提醒起身活动，支持工作日与免打扰时段'
+                      : 'Gentle periodic break nudges with weekday & quiet-hour rules'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddReminder}
+                  className="inline-flex items-center gap-1 rounded-[10px] bg-[var(--accent-wash)] px-2.5 py-1 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 shrink-0"
+                >
+                  <Plus className="w-3 h-3" />
+                  {s.addRuleBtn}
+                </button>
+              </div>
+
+              {settings.periodicReminders.length === 0 ? (
+                <div className="rounded-xl bg-[var(--fp-card-subtle)] px-2.5 py-2 text-[11.5px] text-[var(--fp-text-3)]">
+                  {s.noRulesHint}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {settings.periodicReminders.map((rule) => (
+                    <div
+                      key={rule.id}
+                      className="rounded-xl bg-[var(--fp-card-subtle)] px-2.5 py-2 space-y-1.5"
                     >
-                      <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="font-medium text-[var(--fp-text)]">
-                            {isZh ? '实时全联动预览' : 'Live Synced Preview'}
-                          </span>
-                          <span className="font-mono tabular-nums text-[var(--fp-text-3)]">
-                            {activeSizeSpec.hint}px · {Math.round(capsuleOpacity * 100)}%
-                          </span>
-                        </div>
+                      <div className="flex items-center gap-1.5">
+                        <GlassCheckbox
+                          checked={rule.enabled}
+                          label={rule.title}
+                          onChange={(v) => updateReminder(rule.id, { enabled: v })}
+                        />
+                        <input
+                          type="text"
+                          value={rule.title}
+                          {...imeInputProps}
+                          aria-label={isZh ? '提醒名称' : 'Reminder title'}
+                          onChange={(e) => updateReminder(rule.id, { title: e.target.value })}
+                          className="flex-1 min-w-0 bg-transparent text-[12px] text-[var(--fp-text)] border-b border-[var(--fp-border)] pb-0.5 focus:border-[var(--fp-accent-border)] focus:outline-none"
+                        />
                         <button
                           type="button"
-                          onClick={() =>
-                            triggerRealCapsulePreview(
-                              previewStageMode === 'edge_peek' ? 'edge_peek' : 'size',
-                            )
-                          }
-                          className="inline-flex items-center gap-1 rounded-[10px] border border-transparent bg-[var(--accent-wash)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90 shrink-0"
+                          onClick={() => handleDeleteReminder(rule.id)}
+                          className="p-1.5 rounded-lg hover:bg-[var(--fp-rose-soft)] text-[var(--fp-text-3)] hover:text-[var(--fp-rose)] shrink-0 transition-colors"
+                          title={s.deleteRuleTitle}
+                          aria-label={s.deleteRuleTitle}
                         >
-                          <Eye className="w-3 h-3" />
-                          <span>{isZh ? '桌面实景' : 'Desktop'}</span>
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
-                      {/* Preview State Mode Switcher: Focus / Edge Peek / DND Barrier */}
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5">
-                          {(
-                            [
-                              { id: 'focus', label: isZh ? '专注态' : 'Focus', enabled: true },
-                              {
-                                id: 'edge_peek',
-                                label: isZh ? '贴边轻探' : 'Edge Peek',
-                                enabled: previewEdgePeekEnabled,
-                              },
-                              {
-                                id: 'dnd',
-                                label: isZh ? '勿扰灯条' : 'DND Bar',
-                                enabled: capsuleDndBarrierEnabled,
-                              },
-                            ] as const
-                          ).map((tab) => {
-                            const active = previewStageMode === tab.id;
-                            return (
-                              <button
-                                key={tab.id}
-                                type="button"
-                                disabled={!tab.enabled}
-                                onClick={() => setPreviewStageMode(tab.id)}
-                                className={`rounded-md px-2 py-0.5 text-[10.5px] transition-colors ${
-                                  active
-                                    ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] font-medium'
-                                    : tab.enabled
-                                      ? 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
-                                      : 'text-[var(--fp-text-3)] opacity-45 cursor-not-allowed'
-                                }`}
-                              >
-                                {tab.label}
-                              </button>
-                            );
-                          })}
+                      <div className="flex items-center justify-between gap-1.5 flex-wrap text-[11px] text-[var(--fp-text-2)] font-mono">
+                        <div className="inline-flex items-center gap-1">
+                          <span>{s.everyPrefix}</span>
+                          <div className="inline-flex items-center rounded-lg border border-[var(--fp-border)] bg-[var(--fp-input-bg)] overflow-hidden">
+                            <button
+                              type="button"
+                              aria-label={isZh ? '减少间隔' : 'Decrease interval'}
+                              onClick={() =>
+                                updateReminder(rule.id, {
+                                  intervalMin: Math.max(5, rule.intervalMin - 5),
+                                })
+                              }
+                              className="p-1 text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)]"
+                            >
+                              <Minus className="w-2.5 h-2.5" />
+                            </button>
+                            <input
+                              type="number"
+                              min={5}
+                              max={480}
+                              step={5}
+                              value={rule.intervalMin}
+                              aria-label={isZh ? '间隔分钟' : 'Interval minutes'}
+                              onChange={(e) =>
+                                updateReminder(rule.id, {
+                                  intervalMin: Math.max(
+                                    5,
+                                    Math.min(480, parseInt(e.target.value, 10) || 60),
+                                  ),
+                                })
+                              }
+                              className="fp-no-spinner w-8 bg-transparent py-0.5 text-center text-[var(--fp-accent)] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              aria-label={isZh ? '增加间隔' : 'Increase interval'}
+                              onClick={() =>
+                                updateReminder(rule.id, {
+                                  intervalMin: Math.min(480, rule.intervalMin + 5),
+                                })
+                              }
+                              className="p-1 text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)]"
+                            >
+                              <Plus className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
+                          <span>{s.minSuffix}</span>
                         </div>
-                        <span className="text-[10px] text-[var(--fp-text-3)] truncate">
-                          {previewStageMode === 'dnd'
-                            ? isZh
-                              ? '投屏/勿扰缩为细灯条'
-                              : '9px light bar during DND'
-                            : previewStageMode === 'edge_peek'
-                              ? isZh
-                                ? `贴边每 ${previewPeekInterval} 分钟轻探 5 秒`
-                                : `Peeks 5s every ${previewPeekInterval}m`
-                              : isZh
-                                ? '悬停体验倾角与折光，点击涟漪'
-                                : 'Hover for tilt/optics, click for ripple'}
-                        </span>
+
+                        <div className="inline-flex items-center gap-1">
+                          <CompactTimeSelect
+                            value={rule.startTime}
+                            onChange={(val) => updateReminder(rule.id, { startTime: val })}
+                            ariaLabel="Start time"
+                          />
+                          <span className="text-[var(--fp-text-3)]">→</span>
+                          <CompactTimeSelect
+                            value={rule.endTime}
+                            onChange={(val) => updateReminder(rule.id, { endTime: val })}
+                            ariaLabel="End time"
+                          />
+                        </div>
+
+                        <div
+                          onClick={() =>
+                            updateReminder(rule.id, { weekdaysOnly: !rule.weekdaysOnly })
+                          }
+                          className="inline-flex items-center gap-1 font-sans text-[var(--fp-text)] cursor-pointer select-none"
+                        >
+                          <span onClick={(e) => e.stopPropagation()} className="inline-flex">
+                            <GlassCheckbox
+                              checked={rule.weekdaysOnly}
+                              onChange={(v) => updateReminder(rule.id, { weekdaysOnly: v })}
+                              label={s.weekdaysLabel}
+                            />
+                          </span>
+                          <span>{s.weekdaysLabel}</span>
+                        </div>
                       </div>
 
-                      {/* Interactive Stage with subtle dot backdrop so capsuleOpacity is clearly visible */}
-                      <div
-                        className="relative flex items-center justify-center rounded-xl border border-[var(--fp-border)] px-2 overflow-visible"
-                        style={{
-                          paddingTop: '14px',
-                          paddingBottom: '14px',
-                          backgroundImage:
-                            'radial-gradient(var(--fp-border-strong) 1px, transparent 1px), radial-gradient(ellipse 75% 85% at 22% 18%, var(--fp-wc-1), transparent 72%), radial-gradient(ellipse 70% 80% at 82% 85%, var(--fp-wc-2), transparent 70%)',
-                          backgroundSize: '14px 14px, 100% 100%, 100% 100%',
-                          backgroundColor: 'var(--fp-card-subtle)',
-                        }}
-                      >
-                        {previewStageMode === 'dnd' ? (
-                          <div
-                            className="h-[18px] rounded-full glass-capsule fp-dnd-barrier-bar flex items-center justify-between gap-2 px-2.5 transition-[width] duration-200 ease-surface-enter"
-                            style={{
-                              width: `min(100%, ${previewDims.w}px)`,
-                              borderColor: 'var(--status-warning)',
-                              backgroundColor: 'var(--status-warning-bg)',
-                            }}
+                      <div className="pt-1.5 border-t border-[var(--fp-border)] space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-[var(--fp-text-2)]">
+                            {isZh ? '免打扰时段（如午休不提醒）' : 'Quiet hours (skip breaks)'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleAddQuietRange(rule.id)}
+                            className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-input-bg)] px-1.5 py-0.5 text-[10.5px] text-[var(--fp-accent)] hover:border-[var(--fp-accent-border)] transition-colors"
                           >
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span
-                                className="w-2 h-2 rounded-full shrink-0"
-                                style={{ backgroundColor: 'var(--status-warning)' }}
-                                aria-hidden="true"
-                              />
-                              <span className="text-[9.5px] font-medium text-[var(--fp-text-2)] truncate leading-none">
-                                {isZh ? '勿扰中' : 'DND'}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span
-                                className="w-1.5 h-1.5 rounded-full animate-pulse"
-                                style={{ backgroundColor: 'var(--status-warning)' }}
-                                aria-hidden="true"
-                              />
-                              <span className="text-[9px] text-[var(--fp-text-3)]">
-                                {capsuleDndAutoFullscreen
-                                  ? isZh
-                                    ? '全屏自动切换'
-                                    : 'Auto on fullscreen'
-                                  : isZh
-                                    ? '待确认提醒灯'
-                                    : 'Approval dot'}
-                              </span>
-                            </div>
-                          </div>
-                        ) : (
-                          <div
-                            className="relative shrink-0 overflow-visible transition-[width] duration-200"
-                            style={{ width: `min(100%, ${previewDims.w}px)` }}
-                          >
-                            {null}
-                            <div
-                              ref={previewSurfaceRef}
-                              onPointerEnter={() => setPreviewHovered(true)}
-                              onPointerLeave={() => {
-                                setPreviewHovered(false);
-                                hudStore.setCapsulePointer(0.5, 0.5, false);
-                              }}
-                              onPointerMove={(e) => {
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                if (rect.width > 0 && rect.height > 0) {
-                                  hudStore.setCapsulePointer(
-                                    (e.clientX - rect.left) / rect.width,
-                                    (e.clientY - rect.top) / rect.height,
-                                    true,
-                                  );
-                                }
-                              }}
-                              onClick={(e) => {
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                if (rect.width > 0 && rect.height > 0) {
-                                  hudStore.triggerCapsuleRipple(
-                                    (e.clientX - rect.left) / rect.width,
-                                    (e.clientY - rect.top) / rect.height,
-                                    0.52,
-                                    'tap',
-                                  );
-                                }
-                              }}
-                              title={
-                                isZh
-                                  ? '滑动体验折光与 3D 倾角，点击试玩水波涟漪'
-                                  : 'Hover for optics & 3D tilt, click for ripples'
-                              }
-                              className={`relative z-10 overflow-hidden rounded-[13px] glass-capsule fp-capsule-liquid fp-capsule-aurora ${
-                                previewStageMode === 'edge_peek'
-                                  ? 'fp-capsule-aurora-amber fp-peek-care-glow'
-                                  : 'fp-capsule-aurora-accent'
-                              } ${previewHovered ? 'glass-capsule-hovered' : ''} ${previewDims.px} ${
-                                capsuleTimelineEnabled
-                                  ? settings.capsuleSize === 'compact'
-                                    ? 'pb-[7px]'
-                                    : 'pb-[9px]'
-                                  : ''
-                              } flex items-center justify-between gap-2 w-full cursor-pointer transition-[height] duration-200`}
-                              style={
-                                {
-                                  height: `${previewDims.h}px`,
-                                  '--capsule-opacity': String(capsuleOpacity),
-                                  borderColor:
-                                    previewStageMode === 'edge_peek'
-                                      ? 'var(--fp-amber-border)'
-                                      : undefined,
-                                } as React.CSSProperties
-                              }
-                            >
-                              <LiquidCapsuleCanvas
-                                priority={previewStageMode === 'edge_peek' ? 'P1' : 'P2'}
-                                progress={capsuleTimelineEnabled ? 0.56 : 0.62}
-                                reduceMotion={Boolean(appearancePrefsSnap.reduceMotion)}
-                                bloom={1.15}
-                                styleId={capsuleStyle}
-                                hovered={previewHovered}
-                                soundReactive={capsuleSoundReactive}
-                                sampleSoundSignal={samplePreviewSoundSignal}
-                                surfaceOpacity={Math.max(0.28, Math.min(0.96, capsuleOpacity + 0.1))}
-                              />
-                              <div
-                                ref={previewContentRef}
-                                className="relative z-[2] flex items-center gap-2 min-w-0 flex-1" 
-                              >
-                                <span
-                                  className={`w-[6px] h-[6px] rounded-full shrink-0 ${
-                                    appearancePrefsSnap.reduceMotion ? '' : 'animate-pulse'
-                                  }`}
-                                  style={{
-                                    backgroundColor:
-                                      previewStageMode === 'edge_peek'
-                                        ? 'var(--fp-amber)'
-                                        : 'var(--fp-emerald)',
-                                    boxShadow:
-                                      previewStageMode === 'edge_peek'
-                                        ? '0 0 6px var(--fp-amber-soft, rgba(245, 158, 11, 0.45))'
-                                        : '0 0 6px var(--fp-emerald-soft, rgba(16, 185, 129, 0.45))',
-                                  }}
-                                  aria-hidden="true"
-                                />
-                                <span
-                                  className={`${previewDims.text} font-medium truncate`}
-                                  style={{ color: 'var(--fp-text)' }}
-                                >
-                                  {previewTitle}
-                                </span>
-                              </div>
-                              {previewStageMode === 'edge_peek' && (
-                                <div className="relative z-[2] shrink-0 flex items-center gap-1">
-                                  {previewStageMode === 'edge_peek' && (
-                                    <span
-                                      className="rounded-full px-2 py-[3px] text-[9.5px] font-mono tabular-nums leading-none border"
-                                      style={{
-                                        backgroundColor: 'var(--fp-amber-soft)',
-                                        color: 'var(--fp-amber)',
-                                        borderColor: 'var(--fp-amber-border)',
-                                      }}
-                                    >
-                                      {isZh ? '轻探' : 'Peek'}
-                                    </span>
-                                  )}
-                                </div>
-                              )}
+                            <Plus className="w-2.5 h-2.5" />
+                            <span>{isZh ? '添加时段' : 'Add quiet'}</span>
+                          </button>
+                        </div>
 
-                              {/* Live Bottom Day Timeline Rail synced with real FocusCapsule optics */}
-                              {capsuleTimelineEnabled && (
-                                <div
-                                  className="pointer-events-none absolute inset-x-0 bottom-[1px] h-[11px] px-3 flex items-center z-20"
-                                  aria-hidden="true"
-                                >
-                                  <div
-                                    className="relative flex-1 h-[3px] rounded-full overflow-visible"
-                                    style={{
-                                      backgroundColor: appearancePrefsSnap.reduceMotion
-                                        ? 'var(--fp-capsule-tl-track)'
-                                        : 'transparent',
-                                    }}
-                                  >
-                                    {appearancePrefsSnap.reduceMotion && (
-                                      <div
-                                        className="absolute left-0 top-0 bottom-0 rounded-full"
-                                        style={{
-                                          width: '56%',
-                                          backgroundImage: 'var(--fp-capsule-tl-fill)',
-                                          opacity: 0.95,
-                                          boxShadow: 'var(--fp-capsule-tl-glow)',
-                                        }}
-                                      />
-                                    )}
-                                    {[25, 50, 75].map((pct) => (
-                                      <span
-                                        key={`prev-grid-${pct}`}
-                                        className="absolute top-0 bottom-0 w-[1px] opacity-45"
-                                        style={{ left: `${pct}%`, backgroundColor: 'var(--fp-text-2)' }}
-                                      />
-                                    ))}
-                                    {[22, 56, 78].map((pct, i) => (
-                                      <span
-                                        key={`prev-tick-${pct}`}
-                                        className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full ${
-                                          i === 1 ? 'w-[7px] h-[7px] border-[1.5px]' : 'w-[2px] h-[5.5px] opacity-90'
-                                        }`}
-                                        style={
-                                          i === 1
-                                            ? {
-                                                left: `${pct}%`,
-                                                backgroundColor: '#ffffff',
-                                                borderColor: 'var(--fp-accent)',
-                                                boxShadow: 'var(--fp-capsule-orb-shadow)',
-                                              }
-                                            : {
-                                                left: `${pct}%`,
-                                                backgroundColor:
-                                                  'color-mix(in srgb, var(--fp-accent) 78%, var(--fp-text-2))',
-                                                boxShadow: '0 0 4px rgba(0,0,0,0.22)',
-                                              }
-                                        }
-                                      />
-                                    ))}
-                                  </div>
+                        {(rule.quietRanges ?? []).length > 0 && (
+                          <div className="space-y-1">
+                            {(rule.quietRanges ?? []).map((qr, qIdx) => (
+                              <div
+                                key={`${rule.id}-quiet-${qIdx}`}
+                                className="flex items-center justify-between gap-1.5 text-[11px] font-mono"
+                              >
+                                <div className="inline-flex items-center gap-1">
+                                  <CompactTimeSelect
+                                    value={qr.startTime}
+                                    onChange={(val) =>
+                                      handleUpdateQuietRange(rule.id, qIdx, { startTime: val })
+                                    }
+                                    ariaLabel="Quiet start time"
+                                  />
+                                  <span className="text-[var(--fp-text-3)]">→</span>
+                                  <CompactTimeSelect
+                                    value={qr.endTime}
+                                    onChange={(val) =>
+                                      handleUpdateQuietRange(rule.id, qIdx, { endTime: val })
+                                    }
+                                    ariaLabel="Quiet end time"
+                                  />
                                 </div>
-                              )}
-                            </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveQuietRange(rule.id, qIdx)}
+                                  className="p-1 rounded-lg text-[var(--fp-text-3)] hover:text-[var(--fp-rose)] hover:bg-[var(--fp-rose-soft)] transition-colors"
+                                  title={isZh ? '删除免打扰时段' : 'Remove quiet range'}
+                                  aria-label={isZh ? '删除免打扰时段' : 'Remove quiet range'}
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ))}
                           </div>
                         )}
                       </div>
-
-                      {/* Opacity Slider directly under preview */}
-                      <div className="flex items-center gap-2 pt-0.5">
-                        <span className="text-[10.5px] text-[var(--fp-text-2)] shrink-0">
-                          {isZh ? '胶囊透明度' : 'Opacity'}
-                        </span>
-                        <input
-                          type="range"
-                          min={0.2}
-                          max={1}
-                          step={0.01}
-                          aria-label={isZh ? '实时预览胶囊不透明度' : 'Live preview capsule opacity'}
-                          value={capsuleOpacity}
-                          onChange={(e) => updateField('capsuleOpacity', parseFloat(e.target.value))}
-                          className="flex-1 fp-range"
-                        />
-                        <span className="font-mono tabular-nums text-[10.5px] text-[var(--fp-accent)] w-8 text-right shrink-0">
-                          {Math.round(capsuleOpacity * 100)}%
-                        </span>
-                      </div>
-
-                      {/* Active Feature Chips */}
-                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                        {previewFeatureBadges.map((badge) => (
-                          <span
-                            key={badge}
-                            className="rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-1.5 py-0.5 text-[9.5px] text-[var(--fp-text-2)] leading-none"
-                          >
-                            {badge}
-                          </span>
-                        ))}
-                      </div>
-
-                      {capsulePreviewStatus && (
-                        <div className="text-[11px] text-[var(--fp-accent)]">
-                          {capsulePreviewStatus === 'edge_peek'
-                            ? isZh
-                              ? '已在屏幕贴边位置演示 5 秒轻探（不抢焦点）'
-                              : 'Previewing 5s edge peek (no focus steal)'
-                            : isZh
-                              ? `已在桌面真实位置预览（${activeSizeSpec.hint}px · ${Math.round(capsuleOpacity * 100)}%），3 秒后自动收回`
-                              : `Previewing at real position (${activeSizeSpec.hint}px · ${Math.round(capsuleOpacity * 100)}%), auto-hides in 3s`}
-                        </div>
-                      )}
-                    </section>
-                  );
-                })()}
-
-                {/* Size & Optical Material */}
-                <section
-                  data-setting-id="sec-capsule-size"
-                  className="space-y-2.5 rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="font-medium text-[var(--fp-text)]">
-                        {isZh ? '胶囊尺寸' : 'Capsule Size'}
-                      </span>
-                      <span className="font-mono text-[10.5px] text-[var(--fp-accent)]">
-                        {activeSizeSpec.hint}
-                      </span>
                     </div>
-                    <div className="inline-flex items-center rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5 shrink-0">
-                      {CAPSULE_SIZE_OPTIONS.map((opt) => {
-                        const active = settings.capsuleSize === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => {
-                              updateField('capsuleSize', opt.value);
-                              setPreviewStageMode('focus');
-                              triggerRealCapsulePreview('size', opt.value);
-                            }}
-                            className={`rounded-md px-2 py-1 text-[11px] transition-colors ${
-                              active
-                                ? 'bg-[var(--accent-wash)] text-[var(--brand-text)] border border-transparent font-medium'
-                                : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] border border-transparent'
-                            }`}
-                            title={opt.hint}
-                          >
-                            {s.capsuleSizes.find((o) => o.value === opt.value)?.label ?? opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
 
-                  {/* v0.3 Capsule Optical Material Picker (4 orthogonal WebGL styles) */}
-                  <div
-                    data-setting-id="sec-capsule-optics-style"
-                    className="pt-2 border-t border-[var(--fp-border)] space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-[var(--fp-text)]">
-                        {isZh ? '胶囊光学与色板预设' : 'Capsule Optics & Theme Preset'}
-                      </span>
-                      <span className="text-[10.5px] text-[var(--fp-text-3)]">
-                        {isZh ? '联动主面板与着色器' : 'Synced with panel & shader'}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {THEME_PRESETS.map((opt) => {
-                        const active = themePreset === opt.id;
-                        const swatchBg =
-                          opt.id === 'mist'
-                            ? 'linear-gradient(120deg, #F6F4EF 0%, #B26140 52%, #1E564E 100%)'
-                            : opt.id === 'neon'
-                              ? 'linear-gradient(120deg, #0F1216 0%, #3F6CC3 54%, #6DD3AF 100%)'
-                              : 'linear-gradient(120deg, #0E1516 0%, #176969 52%, #66C6BD 100%)';
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              setThemePreset(opt.id);
-                              setCapsuleStyle(opt.capsuleStyle);
-                              setPreviewStageMode('focus');
-                              saveAppearancePrefs({ preset: opt.id });
-                              hudStore.triggerCapsuleRipple(0.5, 0.5, 0.48, 'tap');
-                            }}
-                            className={`text-left rounded-[10px] border p-2 transition-colors ${
-                              active
-                                ? 'bg-[var(--accent-wash)] border-transparent'
-                                : 'bg-[var(--fp-card-subtle)] border-[var(--fp-border)] hover:border-[var(--fp-border)]'
-                            }`}
-                          >
-                            <div className="flex items-center gap-1.5">
-                              <span
-                                className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/30"
-                                style={{ background: swatchBg }}
-                              />
-                              <span className="text-[11px] font-medium text-[var(--fp-text)] truncate">
-                                {isZh ? opt.nameZh : opt.nameEn}
-                              </span>
-                            </div>
-                            <div className="mt-1 text-[9.5px] leading-snug text-[var(--fp-text-3)] line-clamp-1">
-                              {isZh ? opt.schemeZh.replace(/^方案 [A-C] · /, '') : opt.schemeEn.replace(/^Scheme [A-C] · /, '')}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </section>
+        {/* 3. 通用与停靠 */}
+        {activePage === 'general' && (
+          <>
+            <section
+              data-setting-id="sec-edge-dock"
+              className="fp-bento-card rounded-2xl p-2.5 space-y-2"
+            >
+              <div className="px-0.5">
+                <div className="font-medium text-xs text-[var(--fp-text)]">
+                  {isZh ? '边缘停靠与耳签' : 'Edge Dock & Ear Tab'}
+                </div>
+              </div>
 
-                {/* Unified Edge Auto-Hide & Periodic Edge Peek (deduplicated) */}
-                <section
-                  data-setting-id="sec-edge-hide"
-                  className="space-y-2 rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-medium text-[var(--fp-text)]">
-                        {s.capsuleAutoHideLabel}
-                      </div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {s.capsuleAutoHideHint}
-                      </div>
-                    </div>
-                    <GlassToggle
-                      checked={settings.capsuleAutoHide !== false}
-                      ariaLabel={s.capsuleAutoHideLabel}
-                      onChange={(v) => updateField('capsuleAutoHide', v)}
-                    />
-                  </div>
-
-                  {settings.capsuleAutoHide !== false && (
-                    <div className="pt-2 border-t border-[var(--fp-border)] space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-[var(--fp-text)]">
-                            {isZh ? '贴边定时轻探' : 'Periodic Edge Peek'}
-                          </div>
-                          <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                            {isZh
-                              ? '贴边后定时探出 5 秒展示进行中任务，不抢焦点、自动收回'
-                              : 'Briefly peek 5s from screen edge without stealing focus'}
-                          </div>
-                        </div>
-                        <GlassToggle
-                          checked={settings.capsuleEdgePeek !== false}
-                          ariaLabel={isZh ? '贴边定时轻探' : 'Periodic Edge Peek'}
-                          onChange={(v) => {
-                            updateField('capsuleEdgePeek', v);
-                            if (v) setPreviewStageMode('edge_peek');
-                          }}
-                        />
-                      </div>
-
-                      {settings.capsuleEdgePeek !== false && (
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11.5px] text-[var(--fp-text-2)]">
-                            {isZh ? '轻探间隔' : 'Interval'}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <div className="inline-flex items-center gap-0.5 rounded-lg bg-[var(--fp-card-subtle)] p-0.5 border border-[var(--fp-border)]">
-                              {[10, 15, 30].map((mins) => {
-                                const active = (settings.capsuleEdgePeekIntervalMin ?? 15) === mins;
-                                return (
-                                  <button
-                                    key={mins}
-                                    type="button"
-                                    onClick={() => {
-                                      updateField('capsuleEdgePeekIntervalMin', mins);
-                                      setPreviewStageMode('edge_peek');
-                                    }}
-                                    className={`rounded-md px-2 py-0.5 text-[11px] font-mono transition-colors ${
-                                      active
-                                        ? 'bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] font-medium'
-                                        : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
-                                    }`}
-                                  >
-                                    {isZh ? `${mins}分钟` : `${mins}m`}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPreviewStageMode('edge_peek');
-                                triggerRealCapsulePreview('edge_peek');
-                              }}
-                              className="inline-flex items-center gap-1 rounded-[10px] border border-transparent bg-[var(--accent-wash)] px-2 py-1 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 shrink-0"
-                            >
-                              <Eye className="w-3 h-3" />
-                              <span>{isZh ? '预览' : 'Preview'}</span>
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </section>
-
-                {/* Collapsible Advanced Capsule Options (all linked live to the top preview) */}
-                <section className="rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden">
-                  <button
-                    type="button"
-                    aria-expanded={capsuleAdvancedOpen}
-                    onClick={() => setCapsuleAdvancedOpen((o) => !o)}
-                    className="w-full flex items-center justify-between gap-2 p-2.5 text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
-                      {capsuleAdvancedOpen ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
-                      )}
-                      <span>{isZh ? '交互与显示细节' : 'Interaction & Display Details'}</span>
-                    </span>
-                    <span className="text-[10.5px] text-[var(--fp-text-3)] shrink-0">
-                      {isZh ? '轮播 / 3D 倾角 / 时间轴 / 勿扰' : 'Carousel / Tilt / Timeline / DND'}
-                    </span>
-                  </button>
-                  {capsuleAdvancedOpen && (
-                    <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-2.5">
-                      <div className={`flex items-center justify-between gap-2 ${reduceMotion ? 'opacity-65' : ''}`}>
-                        <div className="min-w-0">
-                          <div className="text-[var(--fp-text)]">
-                            {isZh ? '3D 悬停微倾斜' : '3D Hover Micro-Tilt'}
-                          </div>
-                          <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                            {reduceMotion
-                              ? isZh
-                                ? '已开启「外观 → 减少动效」，3D 微倾斜暂不生效'
-                                : 'Paused while Reduce Motion is enabled in Appearance'
-                              : isZh
-                                ? '悬停时呈现克制水晶立体倾角与微视差，拖拽或展开抽屉时自动归零'
-                                : 'Subtle 3D crystal tilt on hover; auto-zeros while dragging or expanded'}
-                          </div>
-                        </div>
-                        <GlassToggle
-                          checked={capsuleTiltEnabled}
-                          disabled={reduceMotion}
-                          ariaLabel={isZh ? '3D 悬停微倾斜' : '3D Hover Micro-Tilt'}
-                          onChange={(v) => {
-                            setCapsuleTiltEnabled(v);
-                            setPreviewStageMode('focus');
-                            saveAppearancePrefs({ capsuleTiltEnabled: v });
-                          }}
-                        />
-                      </div>
-
-                      <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-[var(--fp-text)]">
-                            {isZh ? '白噪音光学联动' : 'Ambient Audio Optics'}
-                          </div>
-                          <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                            {isZh
-                              ? '开启雨声/溪流/森林白噪音时，胶囊实时呈现微雨滴、水流漂移与斑驳光呼吸'
-                              : 'Sync capsule optics with rain, stream, and forest ambient audio'}
-                          </div>
-                        </div>
-                        <GlassToggle
-                          checked={capsuleSoundReactive}
-                          ariaLabel={isZh ? '白噪音光学联动' : 'Ambient Audio Optics'}
-                          onChange={(v) => {
-                            setCapsuleSoundReactive(v);
-                            setPreviewStageMode('focus');
-                            saveAppearancePrefs({ capsuleSoundReactive: v });
-                          }}
-                        />
-                      </div>
-
-                      {/* #46: Timeline edge & DND barrier */}
-                      <div
-                        data-setting-id="sec-capsule-timeline-dnd"
-                        className="pt-2 border-t border-[var(--fp-border)] space-y-2.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-[var(--fp-text)]">
-                              {isZh ? '胶囊时间轴底边' : 'Capsule Timeline Edge'}
-                            </div>
-                            <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                              {isZh
-                                ? '底边 3px 细线呈现今日时间进度与任务刻度，点击展开迷你日程，萌宠随时间移动'
-                                : '3px bottom rail for today’s timeline & ticks; click for mini schedule and time-linked pet'}
-                            </div>
-                          </div>
-                          <GlassToggle
-                            checked={capsuleTimelineEnabled}
-                            ariaLabel={isZh ? '胶囊时间轴底边' : 'Capsule Timeline Edge'}
-                            onChange={(v) => {
-                              setCapsuleTimelineEnabled(v);
-                              setPreviewStageMode('focus');
-                              saveAppearancePrefs({ capsuleTimelineEnabled: v });
-                            }}
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-[var(--fp-text)]">
-                              {isZh ? '勿扰结界灯条' : 'DND Barrier Light Bar'}
-                            </div>
-                            <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                              {isZh
-                                ? '开启投屏免打扰时，胶囊缩为极简细灯条而非完全隐藏，仅透出待确认提示'
-                                : 'Shrink capsule to a slim light bar during DND instead of hiding completely'}
-                            </div>
-                          </div>
-                          <GlassToggle
-                            checked={capsuleDndBarrierEnabled}
-                            ariaLabel={isZh ? '勿扰结界灯条' : 'DND Barrier Light Bar'}
-                            onChange={(v) => {
-                              setCapsuleDndBarrierEnabled(v);
-                              saveAppearancePrefs({
-                                capsuleDndBarrierEnabled: v,
-                                ...(!v ? { capsuleDndAutoFullscreen: false } : {}),
-                              });
-                              if (!v) setCapsuleDndAutoFullscreen(false);
-                              if (v) setPreviewStageMode('dnd');
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      {IS_MAC_PLATFORM && (() => {
-                        const fullscreenPolicy: 'always_show' | 'auto_dnd' | 'hide' = !settings.capsuleShowOverFullscreen
-                          ? 'hide'
-                          : capsuleDndAutoFullscreen && capsuleDndBarrierEnabled
-                            ? 'auto_dnd'
-                            : 'always_show';
-                        const policyOptions: Array<{
-                          id: 'always_show' | 'auto_dnd' | 'hide';
-                          labelZh: string;
-                          labelEn: string;
-                        }> = [
-                          { id: 'always_show', labelZh: '正常悬浮', labelEn: 'Float' },
-                          { id: 'auto_dnd', labelZh: '自动勿扰灯条', labelEn: 'Auto DND Bar' },
-                          { id: 'hide', labelZh: '全屏隐藏', labelEn: 'Hide' },
-                        ];
-                        return (
-                          <div className="pt-2 border-t border-[var(--fp-border)] space-y-1.5">
-                            <div className="min-w-0">
-                              <div className="text-[var(--fp-text)]">
-                                {isZh ? '全屏应用时的行为' : 'Fullscreen App Behavior'}
-                              </div>
-                              <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                                {isZh
-                                  ? '当其他应用进入全屏（视频、演示、IDE）时胶囊的呈现策略（仅 macOS）'
-                                  : 'How the capsule behaves when another app enters fullscreen (macOS)'}
-                              </div>
-                            </div>
-                            <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5">
-                              {policyOptions.map((opt) => {
-                                const active = fullscreenPolicy === opt.id;
-                                return (
-                                  <button
-                                    key={opt.id}
-                                    type="button"
-                                    onClick={() => {
-                                      if (opt.id === 'always_show') {
-                                        updateField('capsuleShowOverFullscreen', true);
-                                        setCapsuleDndAutoFullscreen(false);
-                                        saveAppearancePrefs({ capsuleDndAutoFullscreen: false });
-                                        setPreviewStageMode('focus');
-                                      } else if (opt.id === 'auto_dnd') {
-                                        updateField('capsuleShowOverFullscreen', true);
-                                        setCapsuleDndBarrierEnabled(true);
-                                        setCapsuleDndAutoFullscreen(true);
-                                        saveAppearancePrefs({
-                                          capsuleDndBarrierEnabled: true,
-                                          capsuleDndAutoFullscreen: true,
-                                        });
-                                        setPreviewStageMode('dnd');
-                                      } else {
-                                        updateField('capsuleShowOverFullscreen', false);
-                                        setCapsuleDndAutoFullscreen(false);
-                                        saveAppearancePrefs({ capsuleDndAutoFullscreen: false });
-                                      }
-                                    }}
-                                    className={`rounded-md px-1.5 py-1 text-[11px] whitespace-nowrap transition-colors ${
-                                      active
-                                        ? 'bg-[var(--accent-wash)] text-[var(--brand-text)] border border-transparent font-medium'
-                                        : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] border border-transparent'
-                                    }`}
-                                  >
-                                    {isZh ? opt.labelZh : opt.labelEn}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      })()}
-                    </div>
-                  )}
-                </section>
-              </>
-            )}
-
-            {/* 3. 提醒与勿扰 */}
-            {activePage === 'reminders' && (
-              <>
-                <section
-                  data-setting-id="sec-cn-holidays"
-                  className="rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] px-2.5 py-2.5 flex items-center justify-between gap-2 text-[11.5px]"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[var(--fp-text)] font-medium">
-                      {isZh
-                        ? '工作日跳过中国法定节假日（含调休上班）'
-                        : 'Skip CN statutory holidays on Weekdays'}
-                    </div>
-                    <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                      {isZh
-                        ? '内置 2026–2027 法定节假日与调休工作日表，仅影响「工作日」重复规则'
-                        : 'Offline 2026–2027 holiday & makeup-workday calendar for Weekday recurrence'}
-                    </div>
-                  </div>
-                  <GlassToggle
-                    checked={Boolean(settings.respectCnHolidays)}
-                    ariaLabel={
-                      isZh
-                        ? '工作日跳过中国法定节假日（含调休上班）'
-                        : 'Skip CN statutory holidays on Weekdays'
-                    }
-                    onChange={(v) => updateField('respectCnHolidays', v)}
-                  />
-                </section>
-
-                {/* Live DND / Mute Status Strip (quick controls live in main header Ambient panel) */}
-                <section
-                  data-setting-id="sec-dnd-status"
-                  className="rounded-xl bg-[var(--fp-card-subtle)] border border-[var(--fp-border)] px-2.5 py-2 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <MonitorOff
-                        className="w-3.5 h-3.5 shrink-0"
-                        style={{
-                          color: presentationDnd
-                            ? 'var(--fp-amber)'
-                            : muteInfo.active
-                              ? 'var(--fp-rose)'
-                              : 'var(--fp-text-3)',
+              <div className={SUBTLE_ROW_CLASS}>
+                <span className="text-[12px] text-[var(--fp-text)]">
+                  {isZh ? '停靠屏幕侧' : 'Dock edge'}
+                </span>
+                <div className={SEGMENTED_GROUP_CLASS}>
+                  {(['left', 'right'] as const).map((edge) => {
+                    const active = (settings.drawerDockEdge ?? 'right') === edge;
+                    return (
+                      <button
+                        key={edge}
+                        type="button"
+                        onClick={() => {
+                          void (async () => {
+                            try {
+                              await api.setDrawerDockEdge(edge);
+                            } catch {
+                              // ignore outside Tauri
+                            }
+                            await onSaveSettings({ ...settings, drawerDockEdge: edge });
+                          })();
                         }}
-                      />
-                      <span className="text-[11.5px] font-medium text-[var(--fp-text)] truncate">
-                        {presentationDnd
-                          ? isZh
-                            ? '投屏免打扰已开启'
-                            : 'Presentation DND Active'
-                          : muteInfo.active
-                            ? `${isZh ? '临时静音' : 'Muted'} · ${muteInfo.label}`
-                            : isZh
-                              ? '提醒正常运行中'
-                              : 'Alerts Active'}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {presentationDnd && onTogglePresentationDnd && (
-                        <button
-                          type="button"
-                          onClick={() => onTogglePresentationDnd()}
-                          className="rounded-md border border-[var(--fp-amber-border)] bg-[var(--fp-amber-soft)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--fp-amber)] hover:opacity-90"
-                        >
-                          {isZh ? '退出勿扰' : 'Exit DND'}
-                        </button>
-                      )}
-                      {muteInfo.active && (
-                        <button
-                          type="button"
-                          onClick={() => applyMute('off')}
-                          className="inline-flex items-center gap-1 rounded-md border border-transparent bg-[var(--accent-wash)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--fp-accent)] hover:opacity-90"
-                        >
-                          <BellOff className="w-2.5 h-2.5" />
-                          {s.unmuteBtn}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="text-[10.5px] text-[var(--fp-text-3)] leading-snug">
+                        className={segmentedBtnClass(active)}
+                      >
+                        {edge === 'left' ? (isZh ? '左' : 'Left') : isZh ? '右' : 'Right'}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className={SUBTLE_ROW_CLASS}>
+                <span className="text-[12px] text-[var(--fp-text)]">
+                  {isZh ? '悬停耳签弹出快操卡' : 'Hover ear tab for quick actions'}
+                </span>
+                <GlassToggle
+                  checked={settings.drawerHoverOpen !== false}
+                  ariaLabel={isZh ? '悬停耳签弹出快操卡' : 'Hover ear tab for quick actions'}
+                  onChange={(v) => updateField('drawerHoverOpen', v)}
+                />
+              </div>
+
+              <div className={SUBTLE_ROW_CLASS}>
+                <span className="text-[12px] text-[var(--fp-text)]">
+                  {isZh ? '图钉常驻主面板' : 'Pin drawer open'}
+                </span>
+                <GlassToggle
+                  checked={Boolean(settings.drawerPinned)}
+                  ariaLabel={isZh ? '图钉常驻主面板' : 'Pin drawer open'}
+                  onChange={(pinned) => {
+                    void (async () => {
+                      try {
+                        await api.setDrawerPinned(pinned);
+                      } catch {
+                        // ignore outside Tauri
+                      }
+                      await onSaveSettings({ ...settings, drawerPinned: pinned });
+                    })();
+                  }}
+                />
+              </div>
+
+              <div className={SUBTLE_ROW_CLASS}>
+                <span className="text-[12px] text-[var(--fp-text)]">
+                  {isZh ? '盯紧横条显示专注计时' : 'Show timer on focus strip'}
+                </span>
+                <GlassToggle
+                  checked={Boolean(settings.showCapsuleTimer)}
+                  ariaLabel={isZh ? '盯紧横条显示专注计时' : 'Show timer on focus strip'}
+                  onChange={(v) => updateField('showCapsuleTimer', v)}
+                />
+              </div>
+            </section>
+
+            <section
+              data-setting-id="sec-general-prefs"
+              className="fp-bento-card rounded-2xl p-2.5 space-y-2"
+            >
+              <div className={SUBTLE_ROW_CLASS}>
+                <div className="min-w-0">
+                  <div className="text-[12px] text-[var(--fp-text)]">{s.languageLabel}</div>
+                  <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
                     {isZh
-                      ? '「投屏免打扰」与「临时静音」快捷开关已统一收口至主面板顶栏「专注氛围」'
-                      : 'Presentation DND & Temporary Mute quick switches live in the top header Ambient menu'}
+                      ? '默认跟随系统语言，可随时切换中文或英文'
+                      : 'Follows system language by default'}
                   </div>
-                </section>
+                </div>
+                <div className={SEGMENTED_GROUP_CLASS}>
+                  {s.languageOptions.map((opt) => {
+                    const active = (settings.language ?? 'auto') === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => updateField('language', opt.value)}
+                        className={segmentedBtnClass(active)}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-                {/* Persistent Alert Preferences */}
-                <section
-                  data-setting-id="sec-alert-persistent"
-                  className="rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5"
+              <div className={SUBTLE_ROW_CLASS}>
+                <div className="min-w-0">
+                  <div className="text-[12px] text-[var(--fp-text)]">{s.rolloverHourLabel}</div>
+                  <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                    {s.rolloverHourHint}
+                  </div>
+                </div>
+                <select
+                  value={settings.rolloverHour}
+                  aria-label={s.rolloverHourLabel}
+                  onChange={(e) => updateField('rolloverHour', parseInt(e.target.value, 10))}
+                  className="rounded-lg bg-[var(--fp-input-bg)] border border-[var(--fp-border)] px-2 py-1 text-[11.5px] text-[var(--fp-text)] font-mono focus:border-[var(--fp-accent-border)] focus:outline-none shrink-0"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-medium text-[var(--fp-text)]">{s.soundLabel}</div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {isZh
-                          ? '任务到期或完成时播放柔和轻提示音'
-                          : 'Play a gentle chime when tasks are due or completed'}
-                      </div>
-                    </div>
-                    <GlassToggle
-                      checked={settings.soundEnabled}
-                      ariaLabel={s.soundLabel}
-                      onChange={(v) => updateField('soundEnabled', v)}
-                    />
-                  </div>
-                </section>
+                  {[0, 1, 2, 3, 4, 5, 6].map((h) => (
+                    <option key={h} value={h}>
+                      {String(h).padStart(2, '0')}:00
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-                {/* Periodic Break Rules */}
-                <section
-                  data-setting-id="sec-periodic"
-                  className={`space-y-2 rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
+              <div className={SUBTLE_ROW_CLASS}>
+                <div className="min-w-0">
+                  <div className="text-[12px] text-[var(--fp-text)]">{s.autostartLabel}</div>
+                  <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                    {s.autostartHint}
+                  </div>
+                </div>
+                <GlassToggle
+                  checked={settings.autostartEnabled}
+                  ariaLabel={s.autostartLabel}
+                  onChange={(v) => updateField('autostartEnabled', v)}
+                />
+              </div>
+
+              <div data-setting-id="sec-capture-assist" className={SUBTLE_ROW_CLASS}>
+                <div className="min-w-0">
+                  <div className="text-[12px] text-[var(--fp-text)]">
+                    {isZh ? '智能录入辅助' : 'Smart Capture Assist'}
+                  </div>
+                  <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                    {isZh
+                      ? '速记窗实时提供落位预览、含糊时间消歧与冲突空档建议'
+                      : 'Live parse preview, fuzzy time chips & conflict free-slot suggestions'}
+                  </div>
+                </div>
+                <GlassToggle
+                  checked={smartCaptureAssist}
+                  ariaLabel={isZh ? '智能录入辅助' : 'Smart Capture Assist'}
+                  onChange={(v) => {
+                    setSmartCaptureAssist(v);
+                    saveAppearancePrefs({
+                      capturePlacementPreview: v,
+                      captureDisambiguation: v,
+                      captureConflictLoadSuggest: v,
+                    });
+                  }}
+                />
+              </div>
+            </section>
+
+            {/* Global Shortcuts */}
+            <section
+              data-setting-id="sec-shortcuts"
+              className="fp-bento-card rounded-2xl p-2.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium text-xs">
+                  <Keyboard className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
+                  {s.shortcutsTitle}
+                  {desktopOnlyBadge}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleResetShortcuts}
+                  className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[11px] text-[var(--fp-text-2)] hover:text-[var(--fp-text)] transition-colors"
                 >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-[var(--fp-text)] font-medium">
-                        {s.periodicSectionTitle}
-                      </div>
-                      <div className="text-[11px] text-[var(--fp-text-3)]">
-                        {isZh
-                          ? '按设定间隔轻柔提醒起身活动，支持工作日与免打扰时段'
-                          : 'Gentle periodic break nudges with weekday & quiet-hour rules'}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleAddReminder}
-                      className="inline-flex items-center gap-1 rounded-[10px] border border-transparent bg-[var(--accent-wash)] px-2.5 py-1 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 shrink-0"
-                    >
-                      <Plus className="w-3 h-3" />
-                      {s.addRuleBtn}
-                    </button>
-                  </div>
+                  <RotateCcw className="w-2.5 h-2.5" />
+                  {s.resetShortcutsBtn}
+                </button>
+              </div>
 
-                  {settings.periodicReminders.length === 0 ? (
-                    <div className="text-[11.5px] text-[var(--fp-text-3)] py-1">{s.noRulesHint}</div>
+              <div className="space-y-1.5">
+                {shortcutItems.map((item) => {
+                  const isRecording = recordingSlot === item.slot;
+                  return (
+                    <div key={item.slot} className={SUBTLE_ROW_CLASS}>
+                      <span className="text-[12px] text-[var(--fp-text)]">{item.label}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShortcutFeedback(null);
+                          setRecordingSlot(isRecording ? null : item.slot);
+                        }}
+                        className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                          isRecording
+                            ? 'border-[var(--fp-accent)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] motion-safe:animate-pulse'
+                            : 'border-[var(--fp-border)] bg-[var(--fp-card)] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] hover:bg-[var(--fp-accent-soft)]'
+                        }`}
+                      >
+                        {isRecording ? s.pressShortcutPrompt : formatShortcutDisplay(item.value)}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {shortcutFeedback && (
+                <div
+                  className={`text-[11px] px-0.5 ${
+                    shortcutFeedback.ok ? 'text-[var(--fp-accent)]' : 'text-[var(--fp-rose)]'
+                  }`}
+                >
+                  {shortcutFeedback.msg}
+                </div>
+              )}
+            </section>
+
+            {/* Collapsible Data Export & Backup */}
+            <section
+              data-setting-id="sec-data-backup"
+              className="fp-bento-card rounded-2xl overflow-hidden"
+            >
+              <button
+                type="button"
+                aria-expanded={dataBackupOpen}
+                onClick={() => setDataBackupOpen((o) => !o)}
+                className="w-full flex items-center justify-between gap-2 p-2.5 text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
+              >
+                <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium text-xs">
+                  {dataBackupOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
                   ) : (
-                    <div className="space-y-2">
-                      {settings.periodicReminders.map((rule) => (
-                        <div
-                          key={rule.id}
-                          className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-2 space-y-1.5"
-                        >
-                          <div className="flex items-center gap-1.5">
-                            <GlassCheckbox
-                              checked={rule.enabled}
-                              label={rule.title}
-                              onChange={(v) => updateReminder(rule.id, { enabled: v })}
-                            />
-                            <input
-                              type="text"
-                              value={rule.title}
-                              aria-label={isZh ? '提醒名称' : 'Reminder title'}
-                              onChange={(e) => updateReminder(rule.id, { title: e.target.value })}
-                              className="flex-1 min-w-0 bg-transparent text-[12px] text-[var(--fp-text)] border-b border-[var(--fp-border)] pb-0.5 focus:border-[var(--fp-accent-border)] focus:outline-none"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteReminder(rule.id)}
-                              className="p-1.5 rounded hover:bg-[var(--fp-rose-soft)] text-[var(--fp-text-3)] hover:text-[var(--fp-rose)] shrink-0 transition-colors"
-                              title={s.deleteRuleTitle}
-                              aria-label={s.deleteRuleTitle}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-
-                          <div className="flex items-center justify-between gap-1.5 flex-wrap text-[11px] text-[var(--fp-text-2)] font-mono">
-                            <div className="inline-flex items-center gap-1">
-                              <span>{s.everyPrefix}</span>
-                              <div className="inline-flex items-center rounded-lg border border-[var(--fp-border)] bg-[var(--fp-input-bg)] overflow-hidden">
-                                <button
-                                  type="button"
-                                  aria-label={isZh ? '减少间隔' : 'Decrease interval'}
-                                  onClick={() =>
-                                    updateReminder(rule.id, {
-                                      intervalMin: Math.max(5, rule.intervalMin - 5),
-                                    })
-                                  }
-                                  className="p-1 text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)]"
-                                >
-                                  <Minus className="w-2.5 h-2.5" />
-                                </button>
-                                <input
-                                  type="number"
-                                  min={5}
-                                  max={480}
-                                  step={5}
-                                  value={rule.intervalMin}
-                                  aria-label={isZh ? '间隔分钟' : 'Interval minutes'}
-                                  onChange={(e) =>
-                                    updateReminder(rule.id, {
-                                      intervalMin: Math.max(
-                                        5,
-                                        Math.min(480, parseInt(e.target.value, 10) || 60),
-                                      ),
-                                    })
-                                  }
-                                  className="fp-no-spinner w-8 bg-transparent py-0.5 text-center text-[var(--fp-accent)] focus:outline-none"
-                                />
-                                <button
-                                  type="button"
-                                  aria-label={isZh ? '增加间隔' : 'Increase interval'}
-                                  onClick={() =>
-                                    updateReminder(rule.id, {
-                                      intervalMin: Math.min(480, rule.intervalMin + 5),
-                                    })
-                                  }
-                                  className="p-1 text-[var(--fp-text-2)] hover:bg-[var(--fp-card-subtle)]"
-                                >
-                                  <Plus className="w-2.5 h-2.5" />
-                                </button>
-                              </div>
-                              <span>{s.minSuffix}</span>
-                            </div>
-
-                            <div className="inline-flex items-center gap-1">
-                              <CompactTimeSelect
-                                value={rule.startTime}
-                                onChange={(val) => updateReminder(rule.id, { startTime: val })}
-                                ariaLabel="Start time"
-                              />
-                              <span className="text-[var(--fp-text-3)]">→</span>
-                              <CompactTimeSelect
-                                value={rule.endTime}
-                                onChange={(val) => updateReminder(rule.id, { endTime: val })}
-                                ariaLabel="End time"
-                              />
-                            </div>
-
-                            <div
-                              onClick={() =>
-                                updateReminder(rule.id, { weekdaysOnly: !rule.weekdaysOnly })
-                              }
-                              className="inline-flex items-center gap-1 font-sans text-[var(--fp-text)] cursor-pointer select-none"
-                            >
-                              <span onClick={(e) => e.stopPropagation()} className="inline-flex">
-                                <GlassCheckbox
-                                  checked={rule.weekdaysOnly}
-                                  onChange={(v) => updateReminder(rule.id, { weekdaysOnly: v })}
-                                  label={s.weekdaysLabel}
-                                />
-                              </span>
-                              <span>{s.weekdaysLabel}</span>
-                            </div>
-                          </div>
-
-                          <div className="pt-1.5 border-t border-[var(--fp-border)] space-y-1.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[11px] text-[var(--fp-text-2)]">
-                                {isZh ? '免打扰时段（如午休不提醒）' : 'Quiet hours (skip breaks)'}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => handleAddQuietRange(rule.id)}
-                                className="inline-flex items-center gap-0.5 rounded-md border border-[var(--fp-border)] bg-[var(--fp-input-bg)] px-1.5 py-0.5 text-[10.5px] text-[var(--fp-accent)] hover:border-[var(--fp-accent-border)] transition-colors"
-                              >
-                                <Plus className="w-2.5 h-2.5" />
-                                <span>{isZh ? '添加时段' : 'Add quiet'}</span>
-                              </button>
-                            </div>
-
-                            {(rule.quietRanges ?? []).length > 0 && (
-                              <div className="space-y-1">
-                                {(rule.quietRanges ?? []).map((qr, qIdx) => (
-                                  <div
-                                    key={`${rule.id}-quiet-${qIdx}`}
-                                    className="flex items-center justify-between gap-1.5 text-[11px] font-mono"
-                                  >
-                                    <div className="inline-flex items-center gap-1">
-                                      <CompactTimeSelect
-                                        value={qr.startTime}
-                                        onChange={(val) =>
-                                          handleUpdateQuietRange(rule.id, qIdx, { startTime: val })
-                                        }
-                                        ariaLabel="Quiet start time"
-                                      />
-                                      <span className="text-[var(--fp-text-3)]">→</span>
-                                      <CompactTimeSelect
-                                        value={qr.endTime}
-                                        onChange={(val) =>
-                                          handleUpdateQuietRange(rule.id, qIdx, { endTime: val })
-                                        }
-                                        ariaLabel="Quiet end time"
-                                      />
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveQuietRange(rule.id, qIdx)}
-                                      className="p-1 rounded text-[var(--fp-text-3)] hover:text-[var(--fp-rose)] hover:bg-[var(--fp-rose-soft)] transition-colors"
-                                      title={isZh ? '删除免打扰时段' : 'Remove quiet range'}
-                                      aria-label={isZh ? '删除免打扰时段' : 'Remove quiet range'}
-                                    >
-                                      <Trash2 className="w-3 h-3" />
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
                   )}
-                </section>
-              </>
-            )}
-
-            {/* 5. 通用与数据：基础偏好、全局快捷键、可见导出与备份、批量导入、全局恢复默认 */}
-            {activePage === 'general' && (
-              <>
-                <section
-                  data-setting-id="sec-general-prefs"
-                  className={`space-y-2.5 rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[var(--fp-text)]">{s.languageLabel}</div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {isZh ? '默认跟随系统语言，可随时切换中文或英文' : 'Follows system language by default'}
-                      </div>
-                    </div>
-                    <div className="inline-flex items-center rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5 shrink-0">
-                      {s.languageOptions.map((opt) => {
-                        const active = (settings.language ?? 'auto') === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => updateField('language', opt.value)}
-                            className={`rounded-md px-2 py-1 text-[11px] transition-colors ${
-                              active
-                                ? 'bg-[var(--accent-wash)] text-[var(--brand-text)] border border-transparent font-medium'
-                                : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] border border-transparent'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[var(--fp-text)]">{s.rolloverHourLabel}</div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {s.rolloverHourHint}
-                      </div>
-                    </div>
-                    <select
-                      value={settings.rolloverHour}
-                      aria-label={s.rolloverHourLabel}
-                      onChange={(e) => updateField('rolloverHour', parseInt(e.target.value, 10))}
-                      className="rounded-lg bg-[var(--fp-input-bg)] border border-[var(--fp-border)] px-2 py-1 text-[11.5px] text-[var(--fp-text)] font-mono focus:border-[var(--fp-accent-border)] focus:outline-none shrink-0"
-                    >
-                      {[0, 1, 2, 3, 4, 5, 6].map((h) => (
-                        <option key={h} value={h}>
-                          {String(h).padStart(2, '0')}:00
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[var(--fp-text)]">{s.autostartLabel}</div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {s.autostartHint}
-                      </div>
-                    </div>
-                    <GlassToggle
-                      checked={settings.autostartEnabled}
-                      ariaLabel={s.autostartLabel}
-                      onChange={(v) => updateField('autostartEnabled', v)}
-                    />
-                  </div>
-
-                  <div className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[var(--fp-text)]">{s.autoCompleteSubtasksLabel}</div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {s.autoCompleteSubtasksHint}
-                      </div>
-                    </div>
-                    <GlassToggle
-                      checked={settings.autoCompleteOnSubtasksDone !== false}
-                      ariaLabel={s.autoCompleteSubtasksLabel}
-                      onChange={(v) => updateField('autoCompleteOnSubtasksDone', v)}
-                    />
-                  </div>
-
-                  <div
-                    data-setting-id="sec-capture-assist"
-                    className="pt-2 border-t border-[var(--fp-border)] flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-[var(--fp-text)]">
-                        {isZh ? '智能录入辅助' : 'Smart Capture Assist'}
-                      </div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {isZh
-                          ? '速记窗实时提供落位预览、含糊时间消歧与冲突空档建议'
-                          : 'Live parse preview, fuzzy time chips & conflict free-slot suggestions'}
-                      </div>
-                    </div>
-                    <GlassToggle
-                      checked={smartCaptureAssist}
-                      ariaLabel={isZh ? '智能录入辅助' : 'Smart Capture Assist'}
-                      onChange={(v) => {
-                        setSmartCaptureAssist(v);
-                        saveAppearancePrefs({
-                          capturePlacementPreview: v,
-                          captureDisambiguation: v,
-                          captureConflictLoadSuggest: v,
-                        });
-                      }}
-                    />
-                  </div>
-                </section>
-
-                {/* Global Shortcuts */}
-                <section
-                  data-setting-id="sec-shortcuts"
-                  className={`space-y-2 rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
-                      <Keyboard className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
-                      {s.shortcutsTitle}
-                      {desktopOnlyBadge}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleResetShortcuts}
-                      className="shrink-0 inline-flex items-center gap-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[11px] text-[var(--fp-text-2)] hover:text-[var(--fp-text)] transition-colors"
-                    >
-                      <RotateCcw className="w-2.5 h-2.5" />
-                      {s.resetShortcutsBtn}
-                    </button>
-                  </div>
-
-                  <div className="space-y-1.5 pt-1.5 border-t border-[var(--fp-border)]">
-                    {shortcutItems.map((item) => {
-                      const isRecording = recordingSlot === item.slot;
-                      return (
-                        <div key={item.slot} className="flex items-center justify-between gap-2">
-                          <span className="text-[var(--fp-text)]">{item.label}</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShortcutFeedback(null);
-                              setRecordingSlot(isRecording ? null : item.slot);
-                            }}
-                            className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors ${
-                              isRecording
-                                ? 'border-[var(--fp-accent)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)] motion-safe:animate-pulse'
-                                : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] hover:bg-[var(--fp-accent-soft)]'
-                            }`}
-                          >
-                            {isRecording ? s.pressShortcutPrompt : formatShortcutDisplay(item.value)}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {shortcutFeedback && (
-                    <div
-                      className={`text-[11px] ${
-                        shortcutFeedback.ok ? 'text-[var(--fp-accent)]' : 'text-[var(--fp-rose)]'
-                      }`}
-                    >
-                      {shortcutFeedback.msg}
-                    </div>
-                  )}
-                </section>
-
-                {/* Collapsible Data Export & Backup */}
-                <section
-                  data-setting-id="sec-data-backup"
-                  className="rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden"
-                >
-                  <button
-                    type="button"
-                    aria-expanded={dataBackupOpen}
-                    onClick={() => setDataBackupOpen((o) => !o)}
-                    className="w-full flex items-center justify-between gap-2 p-2.5 text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
-                      {dataBackupOpen ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
-                      )}
-                      <Database className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
-                      <span>{s.sqliteTitle}</span>
-                    </span>
-                    <span className="text-[10.5px] text-[var(--fp-text-3)] shrink-0">
-                      {s.sqliteStatus(backupStatus.dbOk, backupStatus.backupCount)}
-                    </span>
-                  </button>
-                  {dataBackupOpen && (
-                  <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-2">
+                  <Database className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
+                  <span>{s.sqliteTitle}</span>
+                </span>
+                <span className="text-[10.5px] text-[var(--fp-text-3)] shrink-0">
+                  {s.sqliteStatus(backupStatus.dbOk, backupStatus.backupCount)}
+                </span>
+              </button>
+              {dataBackupOpen && (
+                <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-2">
                   {backupStatus.lastBackupAt && (
                     <div className="text-[11px] text-[var(--fp-text-3)] font-mono">
                       {s.lastBackup(backupStatus.lastBackupAt)}
@@ -2338,7 +1327,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     <button
                       type="button"
                       onClick={() => handleExport('md')}
-                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] py-1.5 px-1 text-[11px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors"
+                      className="inline-flex items-center justify-center gap-1 rounded-xl bg-[var(--fp-card-subtle)] py-1.5 px-1 text-[11px] text-[var(--fp-text)] hover:bg-[var(--fp-card-hover)] transition-colors"
                     >
                       <Download className="w-3 h-3 shrink-0" />
                       <span className="truncate">{s.exportMdBtn}</span>
@@ -2346,7 +1335,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     <button
                       type="button"
                       onClick={() => handleExport('json')}
-                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] py-1.5 px-1 text-[11px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors"
+                      className="inline-flex items-center justify-center gap-1 rounded-xl bg-[var(--fp-card-subtle)] py-1.5 px-1 text-[11px] text-[var(--fp-text)] hover:bg-[var(--fp-card-hover)] transition-colors"
                     >
                       <Download className="w-3 h-3 shrink-0" />
                       <span className="truncate">{s.exportJsonBtn}</span>
@@ -2354,7 +1343,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                     <button
                       type="button"
                       onClick={handleImport}
-                      className="inline-flex items-center justify-center gap-1 rounded-[10px] border border-transparent bg-[var(--accent-wash)] py-1.5 px-1 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90"
+                      className="inline-flex items-center justify-center gap-1 rounded-xl bg-[var(--accent-wash)] py-1.5 px-1 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90"
                     >
                       <Upload className="w-3 h-3 shrink-0" />
                       <span className="truncate">{s.importJsonBtn}</span>
@@ -2365,7 +1354,10 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                   )}
 
                   {/* Batch Paste Import sub-section inside Data & Backup */}
-                  <div data-setting-id="sec-batch-import" className="pt-2 border-t border-[var(--fp-border)] space-y-2">
+                  <div
+                    data-setting-id="sec-batch-import"
+                    className="rounded-xl bg-[var(--fp-card-subtle)] px-2.5 py-2 space-y-2"
+                  >
                     <button
                       type="button"
                       aria-expanded={batchImportOpen}
@@ -2380,7 +1372,9 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                         )}
                         <Upload className="w-3 h-3 text-[var(--fp-accent)]" />
                         <span>
-                          {isZh ? '批量粘贴导入（文本 / Markdown / CSV）' : 'Batch Paste Import (Text / Markdown / CSV)'}
+                          {isZh
+                            ? '批量粘贴导入（文本 / Markdown / CSV）'
+                            : 'Batch Paste Import (Text / Markdown / CSV)'}
                         </span>
                       </span>
                       <span className="text-[10.5px] text-[var(--fp-text-3)] shrink-0">
@@ -2388,526 +1382,546 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
                       </span>
                     </button>
                     {batchImportOpen && (
-                    <div className="space-y-2 pt-1">
-                      <div className="text-[11px] leading-relaxed text-[var(--fp-text-3)]">
-                        {isZh
-                          ? '可直接粘贴备忘录 / Markdown 清单或 CSV 表格；每行一条，缩进行自动识别为子步骤，支持自动解析「必做 / P0-P3 / 18:00 / 30m」。'
-                          : 'Paste notes, Markdown checklists, or CSV tables. Indented lines become subtasks; inline priority/time/duration tokens are parsed automatically.'}
-                      </div>
-                      <textarea
-                        value={batchImportText}
-                        onChange={(e) => {
-                          setBatchImportText(e.target.value);
-                          if (batchImportNotice) setBatchImportNotice(null);
-                        }}
-                        rows={5}
-                        placeholder={
-                          isZh
-                            ? '- [ ] 整理周报 必做 18:00 30m\n  - 汇总本周进度\n- [ ] 预约体检'
-                            : '- [ ] Ship weekly notes !high 18:00 30m\n  - Summarize highlights\n- [ ] Book checkup'
-                        }
-                        className="w-full rounded-lg border border-[var(--fp-border)] bg-[var(--fp-input-bg)] px-2.5 py-2 text-[11.5px] leading-relaxed text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:outline-none focus:border-[var(--fp-accent)] font-mono"
-                      />
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <div
-                          onClick={() => setBatchIncludeCompleted((v) => !v)}
-                          className="inline-flex items-center gap-1 text-[var(--fp-text-2)] cursor-pointer select-none"
-                        >
-                          <span onClick={(e) => e.stopPropagation()} className="inline-flex">
-                            <GlassCheckbox
-                              checked={batchIncludeCompleted}
-                              onChange={setBatchIncludeCompleted}
-                              label={isZh ? '包含已完成项' : 'Include completed'}
-                            />
-                          </span>
-                          <span>{isZh ? '包含已完成项' : 'Include completed'}</span>
+                      <div className="space-y-2 pt-1">
+                        <div className="text-[11px] leading-relaxed text-[var(--fp-text-3)]">
+                          {isZh
+                            ? '可直接粘贴备忘录 / Markdown 清单或 CSV 表格；每行一条，缩进行自动识别为子步骤，支持自动解析「必做 / P0-P3 / 18:00 / 30m」。'
+                            : 'Paste notes, Markdown checklists, or CSV tables. Indented lines become subtasks; inline priority/time/duration tokens are parsed automatically.'}
                         </div>
-                        {batchPreview && (
-                          <span className="text-[10.5px] text-[var(--fp-text-3)]">
-                            {isZh
-                              ? `识别为 ${batchPreview.format.toUpperCase()} · ${batchPreview.tasks.length} 条任务${batchPreview.totalSubtasks > 0 ? ` · ${batchPreview.totalSubtasks} 子步骤` : ''}${batchPreview.skippedCompleted > 0 ? `（已跳过 ${batchPreview.skippedCompleted} 条已完成）` : ''}`
-                              : `${batchPreview.format.toUpperCase()} · ${batchPreview.tasks.length} tasks${batchPreview.totalSubtasks > 0 ? ` · ${batchPreview.totalSubtasks} subtasks` : ''}`}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center justify-end gap-2">
-                        {batchImportText && (
+                        <textarea
+                          value={batchImportText}
+                          {...imeInputProps}
+                          onChange={(e) => {
+                            setBatchImportText(e.target.value);
+                            if (batchImportNotice) setBatchImportNotice(null);
+                          }}
+                          rows={5}
+                          placeholder={
+                            isZh
+                              ? '- [ ] 整理周报 必做 18:00 30m\n  - 汇总本周进度\n- [ ] 预约体检'
+                              : '- [ ] Ship weekly notes !high 18:00 30m\n  - Summarize highlights\n- [ ] Book checkup'
+                          }
+                          className="w-full rounded-lg border border-[var(--fp-border)] bg-[var(--fp-input-bg)] px-2.5 py-2 text-[11.5px] leading-relaxed text-[var(--fp-text)] placeholder:text-[var(--fp-text-3)] focus:outline-none focus:border-[var(--fp-accent)] font-mono"
+                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <div
+                            onClick={() => setBatchIncludeCompleted((v) => !v)}
+                            className="inline-flex items-center gap-1 text-[var(--fp-text-2)] cursor-pointer select-none"
+                          >
+                            <span onClick={(e) => e.stopPropagation()} className="inline-flex">
+                              <GlassCheckbox
+                                checked={batchIncludeCompleted}
+                                onChange={setBatchIncludeCompleted}
+                                label={isZh ? '包含已完成项' : 'Include completed'}
+                              />
+                            </span>
+                            <span>{isZh ? '包含已完成项' : 'Include completed'}</span>
+                          </div>
+                          {batchPreview && (
+                            <span className="text-[10.5px] text-[var(--fp-text-3)]">
+                              {isZh
+                                ? `识别为 ${batchPreview.format.toUpperCase()} · ${batchPreview.tasks.length} 条任务${batchPreview.totalSubtasks > 0 ? ` · ${batchPreview.totalSubtasks} 子步骤` : ''}${batchPreview.skippedCompleted > 0 ? `（已跳过 ${batchPreview.skippedCompleted} 条已完成）` : ''}`
+                                : `${batchPreview.format.toUpperCase()} · ${batchPreview.tasks.length} tasks${batchPreview.totalSubtasks > 0 ? ` · ${batchPreview.totalSubtasks} subtasks` : ''}`}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-end gap-2">
+                          {batchImportText && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBatchImportText('');
+                                setBatchImportNotice(null);
+                              }}
+                              className="rounded-lg border border-[var(--fp-border)] px-2.5 py-1.5 text-[11px] text-[var(--fp-text-2)] hover:text-[var(--fp-text)]"
+                            >
+                              {isZh ? '清空' : 'Clear'}
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => {
-                              setBatchImportText('');
-                              setBatchImportNotice(null);
-                            }}
-                            className="rounded-lg border border-[var(--fp-border)] px-2.5 py-1.5 text-[11px] text-[var(--fp-text-2)] hover:text-[var(--fp-text)]"
+                            disabled={
+                              !batchPreview || batchPreview.tasks.length === 0 || batchImporting
+                            }
+                            onClick={handleBatchPasteImport}
+                            className="inline-flex items-center justify-center gap-1 rounded-[10px] bg-[var(--accent-wash)] px-3 py-1.5 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
                           >
-                            {isZh ? '清空' : 'Clear'}
+                            <Upload className="w-3 h-3" />
+                            {batchImporting
+                              ? isZh
+                                ? '正在导入...'
+                                : 'Importing...'
+                              : isZh
+                                ? `导入 ${batchPreview?.tasks.length ?? 0} 条任务`
+                                : `Import ${batchPreview?.tasks.length ?? 0} Tasks`}
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={!batchPreview || batchPreview.tasks.length === 0 || batchImporting}
-                          onClick={handleBatchPasteImport}
-                          className="inline-flex items-center justify-center gap-1 rounded-[10px] border border-transparent bg-[var(--accent-wash)] px-3 py-1.5 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          <Upload className="w-3 h-3" />
-                          {batchImporting
-                            ? isZh
-                              ? '正在导入...'
-                              : 'Importing...'
-                            : isZh
-                              ? `导入 ${batchPreview?.tasks.length ?? 0} 条任务`
-                              : `Import ${batchPreview?.tasks.length ?? 0} Tasks`}
-                        </button>
-                      </div>
-                      {batchImportNotice && (
-                        <div className="text-[11px] text-[var(--fp-accent)] break-all">
-                          {batchImportNotice}
                         </div>
-                      )}
-                    </div>
-                  )}
-                  </div>
-                  </div>
-                  )}
-                </section>
-
-                {/* Global Reset All Settings (#39) */}
-                <section
-                  data-setting-id="sec-reset-all"
-                  className={`space-y-2 rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-medium text-[var(--fp-text)]">
-                        {isZh ? '恢复全部默认设置' : 'Reset All Settings'}
+                        {batchImportNotice && (
+                          <div className="text-[11px] text-[var(--fp-accent)] break-all">
+                            {batchImportNotice}
+                          </div>
+                        )}
                       </div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {isZh
-                          ? '全局重置外观、胶囊、提醒、快捷键与通用偏好（不影响你的任务数据）'
-                          : 'Reset appearance, capsule, alerts, shortcuts & general prefs (keeps your tasks)'}
-                      </div>
-                    </div>
-                    {!confirmResetAll && (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmResetAll(true)}
-                        className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--fp-rose-border)] bg-[var(--fp-rose-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--fp-rose)] hover:opacity-90 transition-opacity"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        <span>{isZh ? '恢复默认' : 'Reset All'}</span>
-                      </button>
                     )}
                   </div>
+                </div>
+              )}
+            </section>
 
-                  {confirmResetAll && (
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--fp-rose-border)] bg-[var(--fp-rose-soft)] px-2.5 py-2">
-                      <span className="text-[11px] text-[var(--fp-rose)]">
-                        {isZh
-                          ? '确认将所有设置项恢复为出厂默认值？'
-                          : 'Restore all settings to factory defaults?'}
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          disabled={resettingAll}
-                          onClick={() => void handleResetAllDefaults()}
-                          className="rounded-md bg-[var(--fp-rose)] px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
-                        >
-                          {isZh ? '确认重置' : 'Confirm'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={resettingAll}
-                          onClick={() => setConfirmResetAll(false)}
-                          className="rounded-md border border-[var(--fp-border)] bg-[var(--fp-card)] px-2 py-1 text-[11px] text-[var(--fp-text-2)]"
-                        >
-                          {isZh ? '取消' : 'Cancel'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </section>
-
-                <section
-                  data-setting-id="sec-developer-extensions"
-                  className="overflow-hidden rounded-[16px] border border-[var(--fp-border)] bg-[var(--fp-card)]"
-                >
+            {/* Global Reset All Settings */}
+            <section
+              data-setting-id="sec-reset-all"
+              className="fp-bento-card rounded-2xl p-2.5 space-y-2"
+            >
+              <div className={SUBTLE_ROW_CLASS}>
+                <div className="min-w-0">
+                  <div className="font-medium text-[12px] text-[var(--fp-text)]">
+                    {isZh ? '恢复全部默认设置' : 'Reset All Settings'}
+                  </div>
+                  <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                    {isZh
+                      ? '全局重置外观、停靠、提醒、快捷键与通用偏好（不影响你的任务数据）'
+                      : 'Reset appearance, dock, alerts, shortcuts & general prefs (keeps your tasks)'}
+                  </div>
+                </div>
+                {!confirmResetAll && (
                   <button
                     type="button"
-                    onClick={() => setDevSectionOpen((v) => !v)}
-                    aria-expanded={devSectionOpen}
-                    className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors hover:bg-[var(--fp-card-hover)]"
+                    onClick={() => setConfirmResetAll(true)}
+                    className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-[var(--fp-rose-border)] bg-[var(--fp-rose-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--fp-rose)] hover:opacity-90 transition-opacity"
                   >
-                    <div className="inline-flex min-w-0 items-center gap-1.5">
-                      <Cpu className="h-3.5 w-3.5 shrink-0 text-[var(--fp-text-3)]" />
-                      <span className="text-[12px] font-medium text-[var(--fp-text)]">
-                        {isZh ? '开发者与扩展' : 'Developer & Extensions'}
-                      </span>
-                    </div>
-                    <ChevronDown
-                      className={`h-3.5 w-3.5 shrink-0 text-[var(--fp-text-3)] transition-transform duration-150 ${
-                        devSectionOpen ? 'rotate-180' : ''
-                      }`}
-                    />
+                    <RotateCcw className="w-3 h-3" />
+                    <span>{isZh ? '恢复默认' : 'Reset All'}</span>
                   </button>
-                  {devSectionOpen && (
-                    <div className="space-y-2.5 border-t border-[var(--fp-border)] p-2.5">
+                )}
+              </div>
 
-                <section
-                  data-setting-id="sec-ai-master"
-                  className={`space-y-2.5 rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium min-w-0">
-                      <Cpu className="w-3.5 h-3.5 text-[var(--fp-accent)] shrink-0" />
-                      <span className="truncate">{s.aiTitle}</span>
-                    </div>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10.5px] font-mono shrink-0 ${
-                        aiRunning
-                          ? 'bg-[var(--fp-accent-soft)] border border-[var(--fp-accent-border)] text-[var(--fp-accent)]'
-                          : 'bg-[var(--fp-card-subtle)] border border-[var(--fp-border)] text-[var(--fp-text-3)]'
-                      }`}
+              {confirmResetAll && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--fp-rose-border)] bg-[var(--fp-rose-soft)] px-2.5 py-2">
+                  <span className="text-[11px] text-[var(--fp-rose)]">
+                    {isZh
+                      ? '确认将所有设置项恢复为出厂默认值？'
+                      : 'Restore all settings to factory defaults?'}
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={resettingAll}
+                      onClick={() => void handleResetAllDefaults()}
+                      className="rounded-lg bg-[var(--fp-rose)] px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
                     >
-                      {aiRunning
-                        ? s.aiStatusRunning(aiHost, aiPort)
-                        : aiEnabled
-                          ? s.aiStatusStopped
-                          : isZh
-                            ? '未监听'
-                            : 'Not listening'}
-                    </span>
+                      {isZh ? '确认重置' : 'Confirm'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={resettingAll}
+                      onClick={() => setConfirmResetAll(false)}
+                      className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card)] px-2 py-1 text-[11px] text-[var(--fp-text-2)]"
+                    >
+                      {isZh ? '取消' : 'Cancel'}
+                    </button>
                   </div>
+                </div>
+              )}
 
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--fp-border)]">
-                    <div className="min-w-0">
-                      <div className="text-[12px] font-medium text-[var(--fp-text)]">
-                        {s.aiEnableLabel}
-                      </div>
-                      <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
-                        {s.aiEnableHint}
-                      </div>
-                    </div>
-                    <GlassToggle
-                      checked={settings.aiApiEnabled}
-                      onChange={handleToggleAiMaster}
-                      ariaLabel={s.aiEnableLabel}
-                    />
-                  </div>
-                </section>
+              {notice && !dataBackupOpen && (
+                <div className="text-[11px] text-[var(--fp-accent)] px-0.5 break-all">
+                  {notice}
+                </div>
+              )}
+            </section>
 
-                {/* Local MCP Tool Auto-Probe & One-Click Connect */}
-                <section
-                  data-setting-id="sec-ai-mcp-probe"
-                  className="rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] p-2.5"
-                >
-                  <McpToolsSettingsCard
-                    locale={locale}
-                    apiPort={aiInfo?.port ?? settings.aiApiPort}
-                    apiToken={aiInfo?.token || settings.aiApiToken}
-                    binaryPath={aiInfo?.binaryPath}
-                  />
-                </section>
-
-                {/* Manual IDE MCP Config + HTTP Token + curl */}
-                <section
-                  data-setting-id="sec-ai-advanced"
-                  className={`rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] overflow-hidden`}
-                >
-                  <button
-                    type="button"
-                    aria-expanded={aiAdvancedOpen}
-                    onClick={() => setAiAdvancedOpen((o) => !o)}
-                    className="w-full flex items-center justify-between gap-2 p-2.5 text-left hover:bg-[var(--fp-card-subtle)] transition-colors"
+            {/* Developer & Extensions (collapsed by default) */}
+            <section
+              data-setting-id="sec-developer-extensions"
+              className="fp-bento-card rounded-2xl overflow-hidden"
+            >
+              <button
+                type="button"
+                onClick={() => setDevSectionOpen((v) => !v)}
+                aria-expanded={devSectionOpen}
+                className="flex w-full items-center justify-between gap-2 p-2.5 text-left transition-colors hover:bg-[var(--fp-card-subtle)]"
+              >
+                <div className="inline-flex min-w-0 items-center gap-1.5">
+                  <Cpu className="h-3.5 w-3.5 shrink-0 text-[var(--fp-text-3)]" />
+                  <span className="text-xs font-medium text-[var(--fp-text)]">
+                    {isZh ? '开发者与扩展' : 'Developer & Extensions'}
+                  </span>
+                </div>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 text-[var(--fp-text-3)] transition-transform duration-150 ${
+                    devSectionOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+              {devSectionOpen && (
+                <div className="space-y-2 border-t border-[var(--fp-border)] p-2.5">
+                  <section
+                    data-setting-id="sec-ai-master"
+                    className="space-y-2 rounded-xl bg-[var(--fp-card-subtle)] p-2.5"
                   >
-                    <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium">
-                      {aiAdvancedOpen ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
-                      )}
-                      <Terminal className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
-                      <span>
-                        {isZh
-                          ? '手动配置片段与 HTTP Token'
-                          : 'Manual MCP Snippets & HTTP Token'}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium min-w-0">
+                        <Cpu className="w-3.5 h-3.5 text-[var(--fp-accent)] shrink-0" />
+                        <span className="truncate">{s.aiTitle}</span>
+                      </div>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-mono shrink-0 ${
+                          aiRunning
+                            ? 'bg-[var(--fp-accent-soft)] border border-[var(--fp-accent-border)] text-[var(--fp-accent)]'
+                            : 'bg-[var(--fp-card)] border border-[var(--fp-border)] text-[var(--fp-text-3)]'
+                        }`}
+                      >
+                        {aiRunning
+                          ? s.aiStatusRunning(aiHost, aiPort)
+                          : aiEnabled
+                            ? s.aiStatusStopped
+                            : isZh
+                              ? '未监听'
+                              : 'Not listening'}
                       </span>
-                    </span>
-                    <span className="text-[10.5px] text-[var(--fp-text-3)] font-mono shrink-0">
-                      JSON / curl
-                    </span>
-                  </button>
+                    </div>
 
-                  {aiAdvancedOpen && (
-                    <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-2.5">
-                      {(() => {
-                        const ideTabs: Array<{ id: McpIdeTarget; label: string; color: string }> = [
-                          { id: 'claude', label: 'Claude Code', color: AI_TOOL_COLORS.claude },
-                          { id: 'cursor', label: 'Cursor', color: AI_TOOL_COLORS.cursor },
-                          { id: 'codex', label: 'Codex', color: AI_TOOL_COLORS.codex },
-                        ];
-                        const activeIdeMcp = buildIdeMcpConfig(selectedMcpIde, {
-                          mcpConfigJson: aiInfo?.mcpConfigJson,
-                          binaryPath: aiInfo?.binaryPath,
-                        });
-                        const isMcpCopied = copiedKey === 'mcp';
-                        const isCliCmdCopied = copiedKey === 'mcp-cli';
-                        return (
-                          <div className="space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-medium text-[var(--fp-text)] text-[12px]">
-                                {isZh ? 'IDE MCP 配置一键复制' : '1-Click IDE MCP Config'}
-                              </span>
-                              <span className="rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-1.5 py-0.5 text-[9.5px] font-mono uppercase text-[var(--fp-text-3)]">
-                                {activeIdeMcp.format}
-                              </span>
-                            </div>
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--fp-border)]">
+                      <div className="min-w-0">
+                        <div className="text-[12px] font-medium text-[var(--fp-text)]">
+                          {s.aiEnableLabel}
+                        </div>
+                        <div className="text-[11px] text-[var(--fp-text-3)] leading-snug">
+                          {s.aiEnableHint}
+                        </div>
+                      </div>
+                      <GlassToggle
+                        checked={settings.aiApiEnabled}
+                        onChange={handleToggleAiMaster}
+                        ariaLabel={s.aiEnableLabel}
+                      />
+                    </div>
+                  </section>
 
-                            <div
-                              role="tablist"
-                              aria-label={isZh ? '选择编程工具' : 'Select coding tool'}
-                              className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5"
-                            >
-                              {ideTabs.map((tab) => {
-                                const active = selectedMcpIde === tab.id;
-                                return (
-                                  <button
-                                    key={tab.id}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={active}
-                                    onClick={() => setSelectedMcpIde(tab.id)}
-                                    className={`inline-flex items-center justify-center gap-1.5 rounded-md px-1.5 py-1 text-[11px] transition-colors ${
-                                      active
-                                        ? 'bg-[var(--accent-wash)] text-[var(--brand-text)] border border-transparent font-medium'
-                                        : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] border border-transparent'
-                                    }`}
-                                  >
-                                    <span
-                                      className="w-1.5 h-1.5 rounded-full shrink-0"
-                                      style={{ backgroundColor: tab.color }}
-                                    />
-                                    <span className="truncate">{tab.label}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
+                  {/* Local MCP Tool Auto-Probe & One-Click Connect */}
+                  <section
+                    data-setting-id="sec-ai-mcp-probe"
+                    className="rounded-xl bg-[var(--fp-card-subtle)] p-2.5"
+                  >
+                    <McpToolsSettingsCard
+                      locale={locale}
+                      apiPort={aiInfo?.port ?? settings.aiApiPort}
+                      apiToken={aiInfo?.token || settings.aiApiToken}
+                      binaryPath={aiInfo?.binaryPath}
+                    />
+                  </section>
 
-                            <div className="flex items-center justify-between gap-2 text-[10.5px] text-[var(--fp-text-3)]">
-                              <span className="shrink-0">
-                                {isZh ? '配置文件路径' : 'Config file'}
-                              </span>
-                              <code className="font-mono text-[10.5px] text-[var(--fp-text-2)] truncate">
-                                {activeIdeMcp.configPathHint}
-                              </code>
-                            </div>
+                  {/* Manual IDE MCP Config + HTTP Token + curl */}
+                  <section
+                    data-setting-id="sec-ai-advanced"
+                    className="rounded-xl bg-[var(--fp-card-subtle)] overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={aiAdvancedOpen}
+                      onClick={() => setAiAdvancedOpen((o) => !o)}
+                      className="w-full flex items-center justify-between gap-2 p-2.5 text-left hover:bg-[var(--fp-card)]/40 transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-[var(--fp-text)] font-medium text-[12px]">
+                        {aiAdvancedOpen ? (
+                          <ChevronDown className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                        ) : (
+                          <ChevronRight className="w-3.5 h-3.5 text-[var(--fp-text-3)]" />
+                        )}
+                        <Terminal className="w-3.5 h-3.5 text-[var(--fp-accent)]" />
+                        <span>
+                          {isZh
+                            ? '手动配置片段与 HTTP Token'
+                            : 'Manual MCP Snippets & HTTP Token'}
+                        </span>
+                      </span>
+                      <span className="text-[10.5px] text-[var(--fp-text-3)] font-mono shrink-0">
+                        JSON / curl
+                      </span>
+                    </button>
 
-                            <pre className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-2 font-mono text-[10px] leading-[1.45] text-[var(--fp-text)] max-h-[112px] overflow-auto fp-scroll select-all whitespace-pre">
-                              {activeIdeMcp.snippet}
-                            </pre>
-
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void handleCopyAiSnippet(
-                                    'mcp',
-                                    activeIdeMcp.snippet,
-                                    `${activeIdeMcp.label} MCP`,
-                                  )
-                                }
-                                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-transparent bg-[var(--accent-wash)] py-1.5 px-2 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 transition-colors"
-                              >
-                                {isMcpCopied ? (
-                                  <Check className="w-3.5 h-3.5 shrink-0" />
-                                ) : (
-                                  <Copy className="w-3.5 h-3.5 shrink-0" />
-                                )}
-                                <span className="truncate">
-                                  {isMcpCopied
-                                    ? s.aiCopiedLabel
-                                    : isZh
-                                      ? `复制 ${activeIdeMcp.label} MCP 配置`
-                                      : `Copy ${activeIdeMcp.label} MCP Config`}
+                    {aiAdvancedOpen && (
+                      <div className="px-2.5 pb-2.5 pt-2 border-t border-[var(--fp-border)] space-y-2.5">
+                        {(() => {
+                          const ideTabs: Array<{ id: McpIdeTarget; label: string; color: string }> =
+                            [
+                              { id: 'claude', label: 'Claude Code', color: AI_TOOL_COLORS.claude },
+                              { id: 'cursor', label: 'Cursor', color: AI_TOOL_COLORS.cursor },
+                              { id: 'codex', label: 'Codex', color: AI_TOOL_COLORS.codex },
+                            ];
+                          const activeIdeMcp = buildIdeMcpConfig(selectedMcpIde, {
+                            mcpConfigJson: aiInfo?.mcpConfigJson,
+                            binaryPath: aiInfo?.binaryPath,
+                          });
+                          const isMcpCopied = copiedKey === 'mcp';
+                          const isCliCmdCopied = copiedKey === 'mcp-cli';
+                          return (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-medium text-[var(--fp-text)] text-[12px]">
+                                  {isZh ? 'IDE MCP 配置一键复制' : '1-Click IDE MCP Config'}
                                 </span>
-                              </button>
+                                <span className="rounded-md border border-[var(--fp-border)] bg-[var(--fp-card)] px-1.5 py-0.5 text-[9.5px] font-mono uppercase text-[var(--fp-text-3)]">
+                                  {activeIdeMcp.format}
+                                </span>
+                              </div>
 
-                              {activeIdeMcp.cliCommand && (
+                              <div
+                                role="tablist"
+                                aria-label={isZh ? '选择编程工具' : 'Select coding tool'}
+                                className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5"
+                              >
+                                {ideTabs.map((tab) => {
+                                  const active = selectedMcpIde === tab.id;
+                                  return (
+                                    <button
+                                      key={tab.id}
+                                      type="button"
+                                      role="tab"
+                                      aria-selected={active}
+                                      onClick={() => setSelectedMcpIde(tab.id)}
+                                      className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] px-1.5 py-1 text-[11px] transition-colors ${
+                                        active
+                                          ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] font-semibold'
+                                          : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] font-medium'
+                                      }`}
+                                    >
+                                      <span
+                                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                                        style={{ backgroundColor: tab.color }}
+                                      />
+                                      <span className="truncate">{tab.label}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2 text-[10.5px] text-[var(--fp-text-3)]">
+                                <span className="shrink-0">
+                                  {isZh ? '配置文件路径' : 'Config file'}
+                                </span>
+                                <code className="font-mono text-[10.5px] text-[var(--fp-text-2)] truncate">
+                                  {activeIdeMcp.configPathHint}
+                                </code>
+                              </div>
+
+                              <pre className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card)] p-2 font-mono text-[10px] leading-[1.45] text-[var(--fp-text)] max-h-[112px] overflow-auto fp-scroll select-all whitespace-pre">
+                                {activeIdeMcp.snippet}
+                              </pre>
+
+                              <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() =>
                                     void handleCopyAiSnippet(
-                                      'mcp-cli',
-                                      activeIdeMcp.cliCommand!,
-                                      `${activeIdeMcp.label} CLI`,
+                                      'mcp',
+                                      activeIdeMcp.snippet,
+                                      `${activeIdeMcp.label} MCP`,
                                     )
                                   }
-                                  title={activeIdeMcp.cliCommand}
-                                  className={`shrink-0 inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 px-2.5 text-[11px] transition-colors ${
-                                    isCliCmdCopied
-                                      ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
-                                      : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)] hover:border-[var(--fp-accent-border)]'
-                                  }`}
+                                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[var(--accent-wash)] py-1.5 px-2 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 transition-colors"
                                 >
-                                  {isCliCmdCopied ? (
-                                    <Check className="w-3 h-3 shrink-0" />
+                                  {isMcpCopied ? (
+                                    <Check className="w-3.5 h-3.5 shrink-0" />
                                   ) : (
-                                    <Terminal className="w-3 h-3 shrink-0" />
+                                    <Copy className="w-3.5 h-3.5 shrink-0" />
                                   )}
-                                  <span>{isCliCmdCopied ? s.aiCopiedLabel : 'CLI'}</span>
+                                  <span className="truncate">
+                                    {isMcpCopied
+                                      ? s.aiCopiedLabel
+                                      : isZh
+                                        ? `复制 ${activeIdeMcp.label} MCP 配置`
+                                        : `Copy ${activeIdeMcp.label} MCP Config`}
+                                  </span>
                                 </button>
-                              )}
+
+                                {activeIdeMcp.cliCommand && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleCopyAiSnippet(
+                                        'mcp-cli',
+                                        activeIdeMcp.cliCommand!,
+                                        `${activeIdeMcp.label} CLI`,
+                                      )
+                                    }
+                                    title={activeIdeMcp.cliCommand}
+                                    className={`shrink-0 inline-flex items-center justify-center gap-1 rounded-lg border py-1.5 px-2.5 text-[11px] transition-colors ${
+                                      isCliCmdCopied
+                                        ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
+                                        : 'border-[var(--fp-border)] bg-[var(--fp-card)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)] hover:border-[var(--fp-accent-border)]'
+                                    }`}
+                                  >
+                                    {isCliCmdCopied ? (
+                                      <Check className="w-3 h-3 shrink-0" />
+                                    ) : (
+                                      <Terminal className="w-3 h-3 shrink-0" />
+                                    )}
+                                    <span>{isCliCmdCopied ? s.aiCopiedLabel : 'CLI'}</span>
+                                  </button>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })()}
+                          );
+                        })()}
 
-                      {/* Local HTTP Token + Single curl Copy */}
-                      <div className="space-y-2 pt-2 border-t border-[var(--fp-border)]">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[11.5px] text-[var(--fp-text-2)] shrink-0">Token</span>
-                          <div className="flex-1 min-w-0 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-1 font-mono text-[10.5px] text-[var(--fp-text)] truncate select-all">
-                            {showToken ? effectiveToken : '••••••••••••••••'}
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => setShowToken((v) => !v)}
-                              title={showToken ? s.aiTokenHideTitle : s.aiTokenShowTitle}
-                              aria-label={showToken ? s.aiTokenHideTitle : s.aiTokenShowTitle}
-                              className="p-1.5 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)] transition-colors"
-                            >
-                              {showToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleCopyAiSnippet('token', effectiveToken, s.aiTokenLabel)
-                              }
-                              title={s.aiTokenCopyTitle}
-                              aria-label={s.aiTokenCopyTitle}
-                              className="p-1.5 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] transition-colors"
-                            >
-                              {copiedKey === 'token' ? (
-                                <Check className="w-3 h-3 text-[var(--fp-accent)]" />
-                              ) : (
-                                <Copy className="w-3 h-3" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmRegen((v) => !v)}
-                              title={s.aiTokenRegenerateTitle}
-                              aria-label={s.aiTokenRegenerateTitle}
-                              className={`p-1.5 rounded-md border transition-colors ${
-                                confirmRegen
-                                  ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
-                                  : 'border-[var(--fp-border)] bg-[var(--fp-card-subtle)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
-                              }`}
-                            >
-                              <RefreshCw className={`w-3 h-3 ${regenerating ? 'animate-spin' : ''}`} />
-                            </button>
-                          </div>
-                        </div>
-
-                        {confirmRegen && (
-                          <div className="flex items-center justify-between gap-2 rounded-[10px] border border-transparent bg-[var(--accent-wash)] px-2 py-1.5">
-                            <span className="text-[11px] text-[var(--fp-text)]">
-                              {s.aiTokenRegenConfirmText}
+                        {/* Local HTTP Token + Single curl Copy */}
+                        <div className="space-y-2 pt-2 border-t border-[var(--fp-border)]">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11.5px] text-[var(--fp-text-2)] shrink-0">
+                              Token
                             </span>
+                            <div className="flex-1 min-w-0 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card)] px-2 py-1 font-mono text-[10.5px] text-[var(--fp-text)] truncate select-all">
+                              {showToken ? effectiveToken : '••••••••••••••••'}
+                            </div>
                             <div className="flex items-center gap-1 shrink-0">
                               <button
                                 type="button"
-                                disabled={regenerating}
-                                onClick={() => void handleRegenerateToken()}
-                                className="rounded-md border border-transparent bg-[var(--accent-wash)] px-2 py-0.5 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 disabled:opacity-50"
+                                onClick={() => setShowToken((v) => !v)}
+                                title={showToken ? s.aiTokenHideTitle : s.aiTokenShowTitle}
+                                aria-label={showToken ? s.aiTokenHideTitle : s.aiTokenShowTitle}
+                                className="p-1.5 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)] transition-colors"
                               >
-                                {s.aiTokenConfirmBtn}
+                                {showToken ? (
+                                  <EyeOff className="w-3 h-3" />
+                                ) : (
+                                  <Eye className="w-3 h-3" />
+                                )}
                               </button>
                               <button
                                 type="button"
-                                disabled={regenerating}
-                                onClick={() => setConfirmRegen(false)}
-                                className="rounded-md border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-0.5 text-[11px] text-[var(--fp-text-2)] disabled:opacity-50"
+                                onClick={() =>
+                                  void handleCopyAiSnippet('token', effectiveToken, s.aiTokenLabel)
+                                }
+                                title={s.aiTokenCopyTitle}
+                                aria-label={s.aiTokenCopyTitle}
+                                className="p-1.5 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card)] text-[var(--fp-text-2)] hover:text-[var(--fp-accent)] transition-colors"
                               >
-                                {s.aiTokenCancelBtn}
+                                {copiedKey === 'token' ? (
+                                  <Check className="w-3 h-3 text-[var(--fp-accent)]" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRegen((v) => !v)}
+                                title={s.aiTokenRegenerateTitle}
+                                aria-label={s.aiTokenRegenerateTitle}
+                                className={`p-1.5 rounded-md border transition-colors ${
+                                  confirmRegen
+                                    ? 'border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] text-[var(--fp-accent)]'
+                                    : 'border-[var(--fp-border)] bg-[var(--fp-card)] text-[var(--fp-text-2)] hover:text-[var(--fp-text)]'
+                                }`}
+                              >
+                                <RefreshCw
+                                  className={`w-3 h-3 ${regenerating ? 'animate-spin' : ''}`}
+                                />
                               </button>
                             </div>
                           </div>
-                        )}
 
-                        <button
-                          type="button"
-                          disabled={!aiInfo?.curlExample}
-                          onClick={() =>
-                            void handleCopyAiSnippet(
-                              'curl',
-                              aiInfo?.curlExample ?? '',
-                              s.aiCopyCurlBtn,
-                            )
-                          }
-                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] py-1.5 px-2 text-[11px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors disabled:opacity-50"
-                        >
-                          {copiedKey === 'curl' ? (
-                            <Check className="w-3 h-3 text-[var(--fp-accent)] shrink-0" />
-                          ) : (
-                            <Copy className="w-3 h-3 shrink-0" />
+                          {confirmRegen && (
+                            <div className="flex items-center justify-between gap-2 rounded-[10px] bg-[var(--accent-wash)] px-2 py-1.5">
+                              <span className="text-[11px] text-[var(--fp-text)]">
+                                {s.aiTokenRegenConfirmText}
+                              </span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={regenerating}
+                                  onClick={() => void handleRegenerateToken()}
+                                  className="rounded-md bg-[var(--accent-wash)] px-2 py-0.5 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90 disabled:opacity-50"
+                                >
+                                  {s.aiTokenConfirmBtn}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={regenerating}
+                                  onClick={() => setConfirmRegen(false)}
+                                  className="rounded-md border border-[var(--fp-border)] bg-[var(--fp-card)] px-2 py-0.5 text-[11px] text-[var(--fp-text-2)] disabled:opacity-50"
+                                >
+                                  {s.aiTokenCancelBtn}
+                                </button>
+                              </div>
+                            </div>
                           )}
-                          <span>{copiedKey === 'curl' ? s.aiCopiedLabel : s.aiCopyCurlBtn}</span>
-                        </button>
-                      </div>
 
-                      {aiFeedback && (
-                        <div
-                          className={`text-[11px] break-all ${
-                            aiFeedback.ok ? 'text-[var(--fp-accent)]' : 'text-[var(--fp-rose)]'
-                          }`}
-                        >
-                          {aiFeedback.msg}
+                          <button
+                            type="button"
+                            disabled={!aiInfo?.curlExample}
+                            onClick={() =>
+                              void handleCopyAiSnippet(
+                                'curl',
+                                aiInfo?.curlExample ?? '',
+                                s.aiCopyCurlBtn,
+                              )
+                            }
+                            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card)] py-1.5 px-2 text-[11px] text-[var(--fp-text)] hover:border-[var(--fp-accent-border)] transition-colors disabled:opacity-50"
+                          >
+                            {copiedKey === 'curl' ? (
+                              <Check className="w-3 h-3 text-[var(--fp-accent)] shrink-0" />
+                            ) : (
+                              <Copy className="w-3 h-3 shrink-0" />
+                            )}
+                            <span>{copiedKey === 'curl' ? s.aiCopiedLabel : s.aiCopyCurlBtn}</span>
+                          </button>
                         </div>
-                      )}
-                    </div>
-                  )}
-                </section>
 
-                    </div>
-                  )}
-                </section>
-
-                <section className="rounded-[16px] bg-[var(--fp-card)] border border-[var(--fp-border)] px-2.5 py-2 flex items-center justify-between gap-2 text-[11.5px]">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-medium text-[var(--fp-text)] truncate">
-                      {isZh ? '微澜待办 Floating Todo' : 'Floating Todo'}
-                    </span>
-                    <span className="text-[10.5px] font-mono text-[var(--fp-text-3)] shrink-0">
-                      {backupStatus.dbOk ? s.dbOk : s.dbErr}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {onOpenQuickGuide && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose?.();
-                          onOpenQuickGuide();
-                        }}
-                        className="fp-btn-secondary px-2 py-0.5 text-[11px]"
-                      >
-                        {isZh ? '速查卡' : 'Guide'}
-                      </button>
+                        {aiFeedback && (
+                          <div
+                            className={`text-[11px] break-all ${
+                              aiFeedback.ok ? 'text-[var(--fp-accent)]' : 'text-[var(--fp-rose)]'
+                            }`}
+                          >
+                            {aiFeedback.msg}
+                          </div>
+                        )}
+                      </div>
                     )}
-                    <span
-                      data-testid="settings-build-info"
-                      className="font-mono text-[10.5px] text-[var(--fp-text-3)] shrink-0"
-                      title={isZh ? '当前构建版本与 commit 短哈希（与 Web 演示页对齐）' : 'Build version & short commit hash'}
-                    >
-                      {BUILD_INFO.label}
-                    </span>
-                  </div>
-                </section>
-              </>
-            )}
-        </>
+                  </section>
+                </div>
+              )}
+            </section>
+
+            <section className="fp-bento-card rounded-2xl px-2.5 py-2 flex items-center justify-between gap-2 text-[11.5px]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-medium text-[var(--fp-text)] truncate">
+                  {isZh ? '微澜待办 Floating Todo' : 'Floating Todo'}
+                </span>
+                <span className="text-[10.5px] font-mono text-[var(--fp-text-3)] shrink-0">
+                  {backupStatus.dbOk ? s.dbOk : s.dbErr}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {onOpenQuickGuide && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose?.();
+                      onOpenQuickGuide();
+                    }}
+                    className="fp-btn-secondary px-2 py-0.5 text-[11px]"
+                  >
+                    {isZh ? '速查卡' : 'Guide'}
+                  </button>
+                )}
+                <span
+                  data-testid="settings-build-info"
+                  className="font-mono text-[10.5px] text-[var(--fp-text-3)] shrink-0"
+                  title={
+                    isZh
+                      ? '当前构建版本与 commit 短哈希（与 Web 演示页对齐）'
+                      : 'Build version & short commit hash'
+                  }
+                >
+                  {BUILD_INFO.label}
+                </span>
+              </div>
+            </section>
+          </>
+        )}
       </div>
     </div>
   );

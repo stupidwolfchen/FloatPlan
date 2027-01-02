@@ -45,26 +45,29 @@ export const RolloverBanner: React.FC<RolloverBannerProps> = ({
   return (
     <div
       data-testid="morning-triage-banner"
-      className="shrink-0 overflow-hidden rounded-xl border border-[var(--fp-accent-border)] bg-[var(--fp-card)]"
+      className="shrink-0 overflow-hidden fp-bento-card rounded-2xl"
     >
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-[var(--fp-card-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-primary)]"
+        className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors hover:bg-[var(--fp-card-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand-primary)]"
       >
         <div className="flex min-w-0 items-center gap-2">
           <History className="h-3.5 w-3.5 shrink-0 text-[var(--fp-accent)]" aria-hidden="true" />
-          <span className="truncate text-xs text-[var(--fp-text)]">
+          <span className="truncate text-[12px] font-semibold text-[var(--fp-text)]">
             {isZh ? (
               <>
-                昨天还有 <strong className="font-mono tabular-nums">{rolloverTasks.length}</strong> 项未收尾 · 整理一下
+                昨天还有 <span className="font-mono tabular-nums text-[var(--fp-accent)]">{rolloverTasks.length}</span> 项未收尾
               </>
             ) : (
               <>
-                <strong className="font-mono tabular-nums">{rolloverTasks.length}</strong> unfinished from yesterday · Triage
+                <span className="font-mono tabular-nums text-[var(--fp-accent)]">{rolloverTasks.length}</span> from yesterday
               </>
             )}
+          </span>
+          <span className="hidden sm:inline text-[10.5px] font-normal text-[var(--fp-text-3)] shrink-0">
+            {isZh ? '· 整理一下' : '· Triage'}
           </span>
         </div>
         {expanded ? (
@@ -76,18 +79,18 @@ export const RolloverBanner: React.FC<RolloverBannerProps> = ({
 
       {expanded && (
         <div className="border-t border-[var(--fp-border)] px-2.5 pb-2.5 pt-2">
-          <ul className="max-h-52 space-y-1.5 overflow-y-auto pr-0.5">
+          <ul className="max-h-52 space-y-1.5 overflow-y-auto fp-scroll pr-0.5">
             {rolloverTasks.map((task) => {
               const showDatePicker = datePickerTaskId === task.id;
               return (
                 <li
                   key={task.id}
-                  className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2.5 py-2"
+                  className="rounded-xl bg-[var(--fp-card-subtle)] hover:bg-[var(--fp-card-hover)] px-2.5 py-2 transition-colors"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-medium text-[var(--fp-text)]">{task.title}</p>
-                      <p className="mt-0.5 font-mono text-[10px] tabular-nums text-[var(--fp-text-3)]">
+                      <p className="truncate text-[12.5px] font-medium text-[var(--fp-text)]">{task.title}</p>
+                      <p className="mt-0.5 font-mono text-[10.5px] tabular-nums text-[var(--fp-text-3)]">
                         {task.scheduledDate}
                       </p>
                     </div>
@@ -97,7 +100,7 @@ export const RolloverBanner: React.FC<RolloverBannerProps> = ({
                       <button
                         type="button"
                         onClick={() => onMoveOneToToday(task.id)}
-                        className="inline-flex items-center gap-1 rounded-md border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--fp-accent)] transition-opacity hover:opacity-90"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[var(--fp-accent-soft)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--fp-accent)] transition-opacity hover:opacity-85"
                       >
                         <Sun className="h-3 w-3" aria-hidden="true" />
                         <span>{isZh ? '今日' : 'Today'}</span>
@@ -107,7 +110,7 @@ export const RolloverBanner: React.FC<RolloverBannerProps> = ({
                       <button
                         type="button"
                         onClick={() => onMoveOneToInbox(task.id)}
-                        className="inline-flex items-center gap-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card)] px-2 py-0.5 text-[11px] text-[var(--fp-text-2)] transition-colors hover:bg-[var(--fp-card-hover)]"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[var(--fp-card)] px-2 py-0.5 text-[10.5px] text-[var(--fp-text-2)] transition-colors hover:text-[var(--fp-accent)]"
                       >
                         <Inbox className="h-3 w-3" aria-hidden="true" />
                         <span>{isZh ? '收集箱' : 'Inbox'}</span>
@@ -124,7 +127,7 @@ export const RolloverBanner: React.FC<RolloverBannerProps> = ({
                               onRescheduleOne(task.id, tomorrowYmd);
                             }
                           }}
-                          className="inline-flex items-center gap-1 rounded-md border border-[var(--fp-border)] bg-[var(--fp-card)] px-2 py-0.5 text-[11px] text-[var(--fp-text-2)] transition-colors hover:bg-[var(--fp-card-hover)]"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--fp-card)] px-2 py-0.5 text-[10.5px] text-[var(--fp-text-2)] transition-colors hover:text-[var(--fp-accent)]"
                         >
                           <CalendarDays className="h-3 w-3" aria-hidden="true" />
                           <span>{isZh ? '明天' : 'Tomorrow'}</span>
@@ -132,7 +135,7 @@ export const RolloverBanner: React.FC<RolloverBannerProps> = ({
                         <button
                           type="button"
                           onClick={() => setDatePickerTaskId(showDatePicker ? null : task.id)}
-                          className="rounded-md border border-[var(--fp-border)] bg-[var(--fp-card)] px-1.5 py-0.5 text-[11px] text-[var(--fp-text-3)] transition-colors hover:bg-[var(--fp-card-hover)] hover:text-[var(--fp-text-2)]"
+                          className="rounded-lg bg-[var(--fp-card)] px-1.5 py-0.5 text-[10.5px] text-[var(--fp-text-3)] transition-colors hover:text-[var(--fp-text-2)]"
                         >
                           {isZh ? '选日' : 'Pick'}
                         </button>
@@ -142,7 +145,7 @@ export const RolloverBanner: React.FC<RolloverBannerProps> = ({
                       <button
                         type="button"
                         onClick={() => onAbandonOne(task.id)}
-                        className="ml-auto inline-flex items-center gap-1 rounded-md border border-transparent px-1.5 py-0.5 text-[11px] text-[var(--fp-text-3)] transition-colors hover:border-[var(--fp-rose-border)] hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)]"
+                        className="ml-auto inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[10.5px] text-[var(--fp-text-3)] transition-colors hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)]"
                       >
                         <Trash2 className="h-3 w-3" aria-hidden="true" />
                         <span>{isZh ? '放弃' : 'Drop'}</span>
@@ -160,13 +163,13 @@ export const RolloverBanner: React.FC<RolloverBannerProps> = ({
                           onRescheduleOne(task.id, e.target.value);
                           setDatePickerTaskId(null);
                         }}
-                        className="h-6 rounded-md border border-[var(--fp-border-strong)] bg-[var(--fp-card)] px-2 font-mono text-[11px] text-[var(--fp-text)] focus:border-[var(--brand-primary)] focus:outline-none"
+                        className="h-6 rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card)] px-2 font-mono text-[10.5px] text-[var(--fp-text)] focus:border-[var(--brand-primary)] focus:outline-none"
                         aria-label={isZh ? '选择目标日期' : 'Choose target date'}
                       />
                       <button
                         type="button"
                         onClick={() => setDatePickerTaskId(null)}
-                        className="text-[10px] text-[var(--fp-text-3)] hover:text-[var(--fp-text)]"
+                        className="text-[10.5px] text-[var(--fp-text-3)] hover:text-[var(--fp-text)]"
                       >
                         {isZh ? '取消' : 'Cancel'}
                       </button>
@@ -181,7 +184,7 @@ export const RolloverBanner: React.FC<RolloverBannerProps> = ({
             <button
               type="button"
               onClick={onMoveAll}
-              className="rounded-lg border border-[var(--fp-accent-border)] bg-[var(--fp-accent-soft)] px-2 py-1 text-[11px] font-medium text-[var(--fp-accent)] hover:opacity-90"
+              className="rounded-lg bg-[var(--fp-accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--fp-accent)] transition-opacity hover:opacity-85"
             >
               {isZh ? '全部移入今日' : 'All to Today'}
             </button>
@@ -189,7 +192,7 @@ export const RolloverBanner: React.FC<RolloverBannerProps> = ({
               <button
                 type="button"
                 onClick={onMoveAllToInbox}
-                className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[11px] text-[var(--fp-text-2)] hover:bg-[var(--fp-card-hover)]"
+                className="rounded-lg bg-[var(--fp-card-subtle)] px-2.5 py-1 text-[11px] text-[var(--fp-text-2)] transition-colors hover:bg-[var(--fp-card-hover)]"
               >
                 {isZh ? '全部放回收集箱' : 'All to Inbox'}
               </button>
@@ -197,7 +200,7 @@ export const RolloverBanner: React.FC<RolloverBannerProps> = ({
             <button
               type="button"
               onClick={onAbandonAll}
-              className="rounded-lg border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] px-2 py-1 text-[11px] text-[var(--fp-text-3)] hover:border-[var(--fp-rose-border)] hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)]"
+              className="rounded-lg bg-[var(--fp-card-subtle)] px-2.5 py-1 text-[11px] text-[var(--fp-text-3)] transition-colors hover:bg-[var(--fp-rose-soft)] hover:text-[var(--fp-rose)]"
             >
               {isZh ? '全部放弃' : 'Drop all'}
             </button>

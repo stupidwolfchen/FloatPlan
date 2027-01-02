@@ -912,7 +912,7 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                   variant={petDisplay.petVar}
                   mood={totalCompleted > 0 ? 'celebrating' : 'idle'}
                   accessory={petDisplay.petAcc}
-                  size={26}
+                  size={40}
                 />
               </span>
             ) : (

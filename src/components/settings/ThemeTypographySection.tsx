@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Monitor, Moon, RefreshCw, Sun, Type } from 'lucide-react';
+import { Check, Monitor, Moon, Sun, Type } from 'lucide-react';
 import {
-  detectInstalledSystemFonts,
   loadAppearancePrefs,
-  queryLocalSystemFonts,
   RECOMMENDED_FONTS,
   resolveActiveTheme,
   saveAppearancePrefs,
@@ -33,11 +31,8 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
   const [resolvedIsDark, setResolvedIsDark] = useState<boolean>(
     () => resolveActiveTheme(loadAppearancePrefs()).isDark,
   );
-  const [systemFonts, setSystemFonts] = useState<string[]>([]);
-  const [scanningFonts, setScanningFonts] = useState(false);
 
   useEffect(() => {
-    setSystemFonts(detectInstalledSystemFonts());
     return subscribeAppearance((nextPrefs, resolved) => {
       setPrefs(nextPrefs);
       setResolvedIsDark(resolved.isDark);
@@ -47,16 +42,6 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
   const update = (patch: Partial<AppearancePrefs>) => {
     const next = saveAppearancePrefs(patch);
     setPrefs(next);
-  };
-
-  const handleScanLocalFonts = async () => {
-    setScanningFonts(true);
-    try {
-      const fonts = await queryLocalSystemFonts();
-      if (fonts.length > 0) setSystemFonts(fonts);
-    } finally {
-      setScanningFonts(false);
-    }
   };
 
   const modes: Array<{ id: AppearanceMode; label: string; icon: React.ReactNode }> = [
@@ -78,7 +63,7 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
   return (
     <div className="space-y-2.5">
       {/* Appearance Mode + Circular Dual-Tone Theme Swatches */}
-      <section className="space-y-2 rounded-[16px] fp-bento-card p-2.5">
+      <section className="fp-bento-card rounded-2xl p-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="font-medium text-xs" style={{ color: 'var(--fp-text)' }}>
@@ -90,13 +75,7 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
                 : `${activePresetObj.schemeEn} · ${activePresetObj.descEn}`}
             </div>
           </div>
-          <div
-            className="inline-flex items-center gap-0.5 rounded-[10px] p-0.5 shrink-0 flex-nowrap"
-            style={{
-              backgroundColor: 'var(--fp-card-subtle)',
-              border: '1px solid var(--fp-border)',
-            }}
-          >
+          <div className="inline-flex items-center gap-0.5 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5 shrink-0 flex-nowrap">
             {modes.map((m) => {
               const active = prefs.mode === m.id;
               return (
@@ -104,12 +83,11 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
                   key={m.id}
                   type="button"
                   onClick={() => update({ mode: m.id })}
-                  className="inline-flex items-center justify-center gap-1 rounded-[8px] px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap shrink-0 transition-[background-color,color]"
-                  style={{
-                    backgroundColor: active ? 'var(--fp-card)' : 'transparent',
-                    color: active ? 'var(--brand-text)' : 'var(--fp-text-2)',
-                    boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                  }}
+                  className={`inline-flex items-center justify-center gap-1 rounded-[10px] px-2 py-0.5 text-[10.5px] whitespace-nowrap shrink-0 transition-[background-color,color] ${
+                    active
+                      ? 'bg-[var(--fp-card)] text-[var(--fp-accent)] font-semibold'
+                      : 'text-[var(--fp-text-2)] hover:text-[var(--fp-text)] font-medium'
+                  }`}
                 >
                   <span className="shrink-0">{m.icon}</span>
                   <span>{m.label}</span>
@@ -129,10 +107,10 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
                 type="button"
                 onClick={() => update({ preset: item.id })}
                 title={`${isZh ? item.schemeZh : item.schemeEn} · ${isZh ? item.descZh : item.descEn}`}
-                className="group rounded-[12px] px-2 py-2 text-center transition-[background-color,border-color,color] flex flex-col items-center gap-1.5 hover:bg-[var(--fp-card-subtle)]"
+                className="group rounded-xl px-2 py-2 text-center transition-[background-color,opacity,color] flex flex-col items-center gap-1.5 hover:opacity-95"
                 style={{
-                  backgroundColor: active ? 'var(--accent-wash)' : 'transparent',
-                  border: `1px solid ${active ? 'transparent' : 'var(--border-hairline)'}`,
+                  backgroundColor: active ? 'var(--accent-wash)' : 'var(--fp-card-subtle)',
+                  boxShadow: active ? 'inset 0 0 0 1px var(--fp-accent-border)' : 'none',
                 }}
               >
                 <span
@@ -167,7 +145,7 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
                 <div className="w-full min-w-0">
                   <div
                     className="text-[11px] font-semibold truncate leading-tight"
-                    style={{ color: active ? 'var(--brand-text)' : 'var(--fp-text)' }}
+                    style={{ color: active ? 'var(--fp-accent)' : 'var(--fp-text)' }}
                   >
                     {isZh ? item.nameZh : item.nameEn}
                   </div>
@@ -185,7 +163,7 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
       </section>
 
       {/* Global Typography */}
-      <section className="space-y-2 rounded-[16px] fp-bento-card p-2.5">
+      <section className="fp-bento-card rounded-2xl p-2.5 space-y-2">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5">
@@ -224,79 +202,30 @@ export const ThemeTypographySection: React.FC<ThemeTypographySectionProps> = ({ 
                 type="button"
                 onClick={() => update({ fontPreset: font.id })}
                 title={`${isZh ? font.nameZh : font.nameEn} — ${isZh ? font.descZh : font.descEn}`}
-                className="rounded-[10px] px-1 py-1.5 text-center transition-[background-color,border-color,color] flex flex-col items-center gap-0.5"
+                className="rounded-xl px-1 py-1.5 text-center transition-[background-color,color] flex flex-col items-center gap-0.5"
                 style={{
                   backgroundColor: active ? 'var(--accent-wash)' : 'var(--fp-card-subtle)',
-                  border: `1px solid ${active ? 'transparent' : 'var(--border-hairline)'}`,
+                  boxShadow: active ? 'inset 0 0 0 1px var(--fp-accent-border)' : 'none',
                 }}
               >
                 <span
                   className="text-[14px] font-semibold leading-tight"
                   style={{
                     fontFamily: font.stack,
-                    color: active ? 'var(--brand-text)' : 'var(--fp-text)',
+                    color: active ? 'var(--fp-accent)' : 'var(--fp-text)',
                   }}
                 >
                   Aa
                 </span>
                 <span
                   className="text-[9.5px] font-medium truncate w-full leading-tight"
-                  style={{ color: active ? 'var(--brand-text)' : 'var(--fp-text-2)' }}
+                  style={{ color: active ? 'var(--fp-accent)' : 'var(--fp-text-2)' }}
                 >
                   {isZh ? shortLabel.zh : shortLabel.en}
                 </span>
               </button>
             );
           })}
-        </div>
-
-        <div
-          className="pt-2 flex items-center gap-1.5"
-          style={{ borderTop: '1px solid var(--fp-border)' }}
-        >
-          <span className="text-[10.5px] shrink-0" style={{ color: 'var(--fp-text-2)' }}>
-            {isZh ? '本机字体' : 'System'}
-          </span>
-          <select
-            value={prefs.fontPreset === 'custom' ? prefs.customSystemFont : ''}
-            onChange={(e) => {
-              const val = e.target.value;
-              if (!val) {
-                update({ fontPreset: 'apple', customSystemFont: '' });
-              } else {
-                update({ fontPreset: 'custom', customSystemFont: val });
-              }
-            }}
-            className="flex-1 min-w-0 rounded-lg px-2 py-1 text-[10.5px] focus:outline-none"
-            style={{
-              backgroundColor: 'var(--fp-input-bg)',
-              border: '1px solid var(--fp-border-strong)',
-              color: 'var(--fp-text)',
-            }}
-          >
-            <option value="">
-              {isZh
-                ? `使用上方预设（${systemFonts.length} 款）`
-                : `Use preset above (${systemFonts.length})`}
-            </option>
-            {systemFonts.map((f) => (
-              <option key={f} value={f} style={{ fontFamily: `'${f}', sans-serif` }}>
-                {f}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => void handleScanLocalFonts()}
-            className="inline-flex items-center justify-center rounded-lg p-1.5 shrink-0 transition-colors bg-[var(--fp-card-subtle)]"
-            style={{
-              color: 'var(--fp-text-2)',
-              border: '1px solid var(--fp-border)',
-            }}
-            title={isZh ? '重新扫描本机字体' : 'Rescan system fonts'}
-          >
-            <RefreshCw className={`w-3 h-3 ${scanningFonts ? 'animate-spin' : ''}`} />
-          </button>
         </div>
       </section>
     </div>

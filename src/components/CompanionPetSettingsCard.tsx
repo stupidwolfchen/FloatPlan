@@ -12,6 +12,7 @@ import {
   type PetVariantId,
 } from '../lib/appearance';
 import type { ResolvedLocale } from '../lib/i18n';
+import { useImeGuard } from '../lib/ime';
 import { CompanionPetVisual } from './CompanionPet';
 
 interface CompanionPetSettingsCardProps {
@@ -20,6 +21,7 @@ interface CompanionPetSettingsCardProps {
 
 export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> = ({ locale }) => {
   const isZh = locale === 'zh-CN';
+  const { imeInputProps, isImeEvent } = useImeGuard();
   const [prefs, setPrefs] = useState<AppearancePrefs>(() => loadAppearancePrefs());
   const [nameDraft, setNameDraft] = useState('');
 
@@ -57,14 +59,8 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
   };
 
   return (
-    <section
-      className="space-y-3 rounded-[14px] p-3"
-      style={{
-        backgroundColor: 'var(--fp-card)',
-        border: '1px solid var(--fp-border)',
-      }}
-    >
-      <div>
+    <section className="fp-bento-card rounded-2xl p-2.5 space-y-2.5">
+      <div className="px-0.5">
         <div className="text-[12.5px] font-medium" style={{ color: 'var(--fp-text)' }}>
           {isZh ? '静态陪伴伙伴' : 'Static Companion'}
         </div>
@@ -76,21 +72,21 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
       </div>
 
       {/* 2-option Calm Switch */}
-      <div className="grid grid-cols-2 gap-1.5">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--fp-border)] bg-[var(--fp-card-subtle)] p-0.5">
         <button
           type="button"
           onClick={() => handleToggleEnabled(false)}
-          className="rounded-[10px] px-2.5 py-2 text-[11.5px] font-medium border transition-colors"
+          className={`rounded-lg px-2.5 py-1.5 text-[11.5px] transition-colors ${
+            !enabled ? 'font-semibold shadow-sm' : 'font-medium hover:text-[var(--fp-text)]'
+          }`}
           style={
             !enabled
               ? {
-                  backgroundColor: 'var(--accent-wash)',
-                  borderColor: 'var(--fp-accent-border)',
-                  color: 'var(--brand-text)',
+                  backgroundColor: 'var(--fp-card)',
+                  color: 'var(--fp-accent)',
                 }
               : {
-                  backgroundColor: 'var(--fp-card-subtle)',
-                  borderColor: 'var(--fp-border)',
+                  backgroundColor: 'transparent',
                   color: 'var(--fp-text-2)',
                 }
           }
@@ -100,17 +96,17 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
         <button
           type="button"
           onClick={() => handleToggleEnabled(true)}
-          className="rounded-[10px] px-2.5 py-2 text-[11.5px] font-medium border transition-colors"
+          className={`rounded-lg px-2.5 py-1.5 text-[11.5px] transition-colors ${
+            enabled ? 'font-semibold shadow-sm' : 'font-medium hover:text-[var(--fp-text)]'
+          }`}
           style={
             enabled
               ? {
-                  backgroundColor: 'var(--accent-wash)',
-                  borderColor: 'var(--fp-accent-border)',
-                  color: 'var(--brand-text)',
+                  backgroundColor: 'var(--fp-card)',
+                  color: 'var(--fp-accent)',
                 }
               : {
-                  backgroundColor: 'var(--fp-card-subtle)',
-                  borderColor: 'var(--fp-border)',
+                  backgroundColor: 'transparent',
                   color: 'var(--fp-text-2)',
                 }
           }
@@ -120,7 +116,7 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
       </div>
 
       {enabled && (
-        <div className="space-y-3 pt-1">
+        <div className="space-y-2 pt-0.5">
           {/* 3 Static Partner Cards */}
           <div className="grid grid-cols-3 gap-1.5">
             {PET_VARIANTS.map((v) => {
@@ -130,22 +126,21 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
                   key={v.id}
                   type="button"
                   onClick={() => handleSelectVariant(v.id)}
-                  className="flex flex-col items-center gap-1 rounded-[12px] p-2 border transition-colors"
+                  className="flex flex-col items-center gap-1 rounded-xl p-2 transition-colors"
                   style={
                     active
                       ? {
-                          backgroundColor: 'var(--accent-wash)',
-                          borderColor: 'var(--fp-accent-border)',
+                          backgroundColor: 'var(--fp-accent-soft)',
+                          boxShadow: 'inset 0 0 0 1px var(--border-focus)',
                           color: 'var(--brand-text)',
                         }
                       : {
                           backgroundColor: 'var(--fp-card-subtle)',
-                          borderColor: 'var(--fp-border)',
                           color: 'var(--fp-text-2)',
                         }
                   }
                 >
-                  <CompanionPetVisual variant={v.id} mood="idle" size={32} quiet />
+                  <CompanionPetVisual variant={v.id} mood="idle" size={48} quiet />
                   <span className="text-[11px] font-medium">{isZh ? v.nameZh : v.nameEn}</span>
                 </button>
               );
@@ -153,10 +148,9 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
           </div>
 
           <div
-            className="flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-2"
+            className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2"
             style={{
               backgroundColor: 'var(--fp-card-subtle)',
-              border: '1px solid var(--fp-border)',
             }}
           >
             <div className="min-w-0">
@@ -174,8 +168,11 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
             />
           </div>
 
-          <label className="flex items-center justify-between gap-2 text-[11.5px]">
-            <span className="shrink-0" style={{ color: 'var(--fp-text-2)' }}>
+          <label
+            className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[11.5px]"
+            style={{ backgroundColor: 'var(--fp-card-subtle)' }}
+          >
+            <span className="shrink-0 font-medium" style={{ color: 'var(--fp-text-2)' }}>
               {isZh ? '伙伴昵称' : 'Nickname'}
             </span>
             <input
@@ -183,16 +180,18 @@ export const CompanionPetSettingsCard: React.FC<CompanionPetSettingsCardProps> =
               value={nameDraft}
               maxLength={12}
               placeholder={isZh ? '留空使用默认名' : 'Default name'}
+              {...imeInputProps}
               onChange={(e) => setNameDraft(e.target.value)}
               onBlur={() => commitName(nameDraft)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
+                  if (isImeEvent(e)) return;
                   e.currentTarget.blur();
                 }
               }}
               className="w-36 rounded-lg px-2 py-1 text-[11.5px] focus:outline-none focus:ring-1 focus:ring-[var(--brand-primary)]"
               style={{
-                backgroundColor: 'var(--fp-card-subtle)',
+                backgroundColor: 'var(--fp-card)',
                 border: '1px solid var(--fp-border)',
                 color: 'var(--fp-text)',
               }}

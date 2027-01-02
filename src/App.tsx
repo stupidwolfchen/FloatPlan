@@ -17,7 +17,12 @@ import { api, isTauriEnv, subscribeTasksMutated } from './lib/api';
 import { prefersReducedMotion } from './lib/useAnimatedPresence';
 import { dispatchPetEvent, earnPetRippleEnergy, loadAppearancePrefs, subscribeAppearance } from './lib/appearance';
 import { getMessages, resolveLocale } from './lib/i18n';
-import { getLogicalDateString } from './lib/nlp';
+import { getLogicalDateString, parseQuickCaptureInput } from './lib/nlp';
+import {
+  resolveActiveFocusedTask,
+  resolveCollapseWindowMode,
+  resolveEarTopTasks,
+} from './lib/focusSelector';
 import type { UnifiedCapturePayload } from './components/TaskCaptureBar';
 import {
   evaluatePeriodicReminders,
@@ -494,7 +499,7 @@ const MainAppView: React.FC = () => {
         detail?.mode === 'capsule' || detail?.mode === 'panel' || detail?.mode === 'ear'
           ? detail.mode
           : snapshot?.settings.windowMode === 'panel'
-            ? 'ear'
+            ? resolveCollapseWindowMode(snapshot.settings)
             : 'panel';
       handleSwitchWindowMode(target);
     };
@@ -502,7 +507,7 @@ const MainAppView: React.FC = () => {
     return () => {
       window.removeEventListener('floatplan-demo-switch-mode', onDemoSwitch as EventListener);
     };
-  }, [handleSwitchWindowMode, snapshot?.settings.windowMode]);
+  }, [handleSwitchWindowMode, snapshot?.settings]);
 
   useEffect(() => {
     void refresh();
@@ -522,7 +527,7 @@ const MainAppView: React.FC = () => {
     };
   }, [refresh]);
 
-  // Web Demo keyboard parity: Alt+N opens drawer & focuses capture; Esc collapses unpinned drawer to ear tab
+  // Web Demo keyboard parity: Alt+N opens drawer & focuses capture; Esc collapses unpinned drawer to ear tab or pinned focus strip
   useEffect(() => {
     if (isTauriEnv()) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -539,12 +544,17 @@ const MainAppView: React.FC = () => {
           return;
         }
         if (document.querySelector('[role="dialog"], [role="menu"]')) return;
-        handleSwitchWindowMode('ear');
+        handleSwitchWindowMode(resolveCollapseWindowMode(snapshot.settings));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleSwitchWindowMode, snapshot?.settings.windowMode, snapshot?.settings.drawerPinned]);
+  }, [
+    handleSwitchWindowMode,
+    snapshot?.settings.windowMode,
+    snapshot?.settings.drawerPinned,
+    snapshot?.settings.earFocusStripPinned,
+  ]);
 
   // Cross-window sync (Tauri events + browser dev fallback)
   useEffect(() => {
@@ -675,10 +685,24 @@ const MainAppView: React.FC = () => {
     return () => window.clearInterval(id);
   }, [snapshot, activePeriodic, refresh, locale, msg]);
 
+  const activeFocusedTask = useMemo(() => resolveActiveFocusedTask(snapshot), [snapshot]);
+
   const focusedTasks = useMemo(
+    () => (activeFocusedTask ? [activeFocusedTask] : []),
+    [activeFocusedTask],
+  );
+
+  const earTopTasks = useMemo(
     () =>
-      snapshot ? snapshot.todayTasks.filter((t) => t.status === 'pending' && t.isFocused) : [],
-    [snapshot],
+      snapshot
+        ? resolveEarTopTasks(
+            snapshot,
+            activeFocusedTask?.id ?? null,
+            5,
+            snapshot.settings.sortMode,
+          )
+        : [],
+    [snapshot, activeFocusedTask?.id],
   );
 
   // Calm 60-second refresh for today's accumulated focused duration
@@ -687,6 +711,9 @@ const MainAppView: React.FC = () => {
       Boolean(
         snapshot &&
           (snapshot.todayTasks.some((t) => t.status === 'pending' && t.focusStartedAt !== null) ||
+            (snapshot.inboxTasks ?? []).some(
+              (t) => t.status === 'pending' && t.focusStartedAt !== null,
+            ) ||
             snapshot.rolloverTasks.some((t) => t.status === 'pending' && t.focusStartedAt !== null)),
       ),
     [snapshot],
@@ -697,7 +724,7 @@ const MainAppView: React.FC = () => {
     if (!hasActiveFocusTimer) return;
     const id = window.setInterval(() => setFocusTickNow(new Date()), 60_000);
     return () => window.clearInterval(id);
-  }, [hasActiveFocusTimer, snapshot?.todayTasks, snapshot?.rolloverTasks]);
+  }, [hasActiveFocusTimer, snapshot?.todayTasks, snapshot?.inboxTasks, snapshot?.rolloverTasks]);
 
   const todayFocusedSec = useMemo(() => {
     if (!snapshot) return 0;
@@ -785,6 +812,7 @@ const MainAppView: React.FC = () => {
         return {
           ...prev,
           todayTasks: prev.todayTasks.map((t) => (t.id === taskId ? updater(t) : t)),
+          inboxTasks: (prev.inboxTasks ?? []).map((t) => (t.id === taskId ? updater(t) : t)),
           rolloverTasks: prev.rolloverTasks.map((t) => (t.id === taskId ? updater(t) : t)),
           upcomingTasks: (prev.upcomingTasks ?? []).map((t) => (t.id === taskId ? updater(t) : t)),
         };
@@ -793,7 +821,64 @@ const MainAppView: React.FC = () => {
     [],
   );
 
-  // Single-Active-Focus + Seamless 4-Slot Auto-Rotation when promoting from Next queue
+  const handleCollapseToCompanion = useCallback(() => {
+    const cur = latestSettingsRef.current;
+    handleSwitchWindowMode(resolveCollapseWindowMode(cur));
+  }, [handleSwitchWindowMode]);
+
+  const handlePinFocusStrip = useCallback(async () => {
+    const cur = latestSettingsRef.current;
+    if (!cur) return;
+    try {
+      const saved = await api.saveSettings({ ...cur, earFocusStripPinned: true });
+      setSnapshot((prev) => (prev ? { ...prev, settings: saved } : prev));
+      latestSettingsRef.current = saved;
+      handleSwitchWindowMode('capsule');
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+    }
+  }, [handleSwitchWindowMode, showError]);
+
+  const handleUnpinFocusStrip = useCallback(async () => {
+    const cur = latestSettingsRef.current;
+    if (!cur) return;
+    try {
+      const saved = await api.saveSettings({ ...cur, earFocusStripPinned: false });
+      setSnapshot((prev) => (prev ? { ...prev, settings: saved } : prev));
+      latestSettingsRef.current = saved;
+      handleSwitchWindowMode('ear');
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+    }
+  }, [handleSwitchWindowMode, showError]);
+
+  const handleEarQuickCreateTask = useCallback(
+    async (rawInput: string) => {
+      if (!snapshot) return;
+      const draft = parseQuickCaptureInput(rawInput, new Date(), rolloverHour, locale);
+      const title = draft.title.trim();
+      if (!title) return;
+      try {
+        await api.createTask({
+          title,
+          priority: draft.priority,
+          estimatedMin: draft.estimatedMin,
+          startAt: draft.startAt,
+          dueAt: draft.dueAt,
+          scheduledDate: draft.scheduledDate || snapshot.logicalToday,
+          recurrence: draft.recurrence ?? null,
+          tags: draft.tags,
+        });
+        await refresh();
+      } catch (err) {
+        showError(err instanceof Error ? err.message : String(err));
+        throw err;
+      }
+    },
+    [snapshot, rolloverHour, locale, refresh, showError],
+  );
+
+  // Single-Active-Focus enforcement across Today, Inbox, and Rollover
   const handleToggleFocus = async (taskId: string) => {
     const prevSnapshot = snapshot;
     const knownTasksMap = new Map<string, Task>();
@@ -857,6 +942,7 @@ const MainAppView: React.FC = () => {
               ...prev,
               todayTasks: applyExclusive(prev.todayTasks),
               inboxTasks: applyExclusive(prev.inboxTasks ?? []),
+              rolloverTasks: applyExclusive(prev.rolloverTasks),
             }
           : prev,
       );
@@ -865,8 +951,12 @@ const MainAppView: React.FC = () => {
     try {
       await api.toggleFocus(taskId);
       await refresh();
-      if (willBecomeRunning && prevSnapshot?.settings.windowMode !== 'capsule') {
-        handleSwitchWindowMode('capsule');
+      if (
+        willBecomeRunning &&
+        !prevSnapshot?.settings.drawerPinned &&
+        prevSnapshot?.settings.windowMode === 'panel'
+      ) {
+        handleSwitchWindowMode(resolveCollapseWindowMode(prevSnapshot.settings));
       }
     } catch (err) {
       if (prevSnapshot) setSnapshot(prevSnapshot);
@@ -1009,8 +1099,8 @@ const MainAppView: React.FC = () => {
         const evicted = evictTarget;
         const label =
           locale === 'en'
-            ? `Focus queue full (4/4) · Moved "${evicted.title}" back to queue`
-            : `专注槽位已满 (4/4) · 已将「${evicted.title}」移回待办`;
+            ? `Moved "${evicted.title}" back to queue`
+            : `已将「${evicted.title}」移回待办`;
         showUndo('action', evicted.title, label, async () => {
           await api.stopFocus(taskId);
           await api.toggleFocus(evicted.id);
@@ -1093,6 +1183,7 @@ const MainAppView: React.FC = () => {
       return {
         ...prev,
         todayTasks: applySubtaskToggle(prev.todayTasks),
+        inboxTasks: applySubtaskToggle(prev.inboxTasks ?? []),
         rolloverTasks: applySubtaskToggle(prev.rolloverTasks),
         upcomingTasks: applySubtaskToggle(prev.upcomingTasks ?? []),
       };
@@ -1184,7 +1275,11 @@ const MainAppView: React.FC = () => {
     const nowIso = new Date(nowMs).toISOString();
     const runningOthers =
       focusState === 'focusing' && prevSnapshot
-        ? prevSnapshot.todayTasks.filter(
+        ? [
+            ...prevSnapshot.todayTasks,
+            ...(prevSnapshot.inboxTasks ?? []),
+            ...prevSnapshot.rolloverTasks,
+          ].filter(
             (t) =>
               t.id !== taskId &&
               t.status === 'pending' &&
@@ -1193,35 +1288,40 @@ const MainAppView: React.FC = () => {
           )
         : [];
 
+    const applyFocusState = (list: Task[]) =>
+      list.map((t) => {
+        if (focusState === 'focusing' && t.id !== taskId && t.isFocused && t.focusStartedAt) {
+          const extraSec = Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000));
+          return {
+            ...t,
+            focusStartedAt: null,
+            actualSec: t.actualSec + extraSec,
+            updatedAt: nowIso,
+          };
+        }
+        if (t.id !== taskId) return t;
+        const extraSec =
+          t.focusStartedAt && focusState !== 'focusing'
+            ? Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000))
+            : 0;
+        return {
+          ...t,
+          focusState,
+          attentionMessage:
+            focusState === 'focusing' ? null : (attentionMessage ?? t.attentionMessage ?? null),
+          focusStartedAt: focusState === 'focusing' ? (t.focusStartedAt ?? nowIso) : null,
+          actualSec: t.actualSec + extraSec,
+          updatedAt: nowIso,
+        };
+      });
+
     setSnapshot((prev) => {
       if (!prev) return prev;
       return {
         ...prev,
-        todayTasks: prev.todayTasks.map((t) => {
-          if (focusState === 'focusing' && t.id !== taskId && t.isFocused && t.focusStartedAt) {
-            const extraSec = Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000));
-            return {
-              ...t,
-              focusStartedAt: null,
-              actualSec: t.actualSec + extraSec,
-              updatedAt: nowIso,
-            };
-          }
-          if (t.id !== taskId) return t;
-          const extraSec =
-            t.focusStartedAt && focusState !== 'focusing'
-              ? Math.max(0, Math.floor((nowMs - Date.parse(t.focusStartedAt)) / 1000))
-              : 0;
-          return {
-            ...t,
-            focusState,
-            attentionMessage:
-              focusState === 'focusing' ? null : (attentionMessage ?? t.attentionMessage ?? null),
-            focusStartedAt: focusState === 'focusing' ? (t.focusStartedAt ?? nowIso) : null,
-            actualSec: t.actualSec + extraSec,
-            updatedAt: nowIso,
-          };
-        }),
+        todayTasks: applyFocusState(prev.todayTasks),
+        inboxTasks: applyFocusState(prev.inboxTasks ?? []),
+        rolloverTasks: applyFocusState(prev.rolloverTasks),
       };
     });
 
@@ -1400,6 +1500,7 @@ const MainAppView: React.FC = () => {
     setActiveTaskAlert(null);
     const existing =
       snapshot?.todayTasks.find((t) => t.id === taskId) ??
+      snapshot?.inboxTasks?.find((t) => t.id === taskId) ??
       snapshot?.rolloverTasks.find((t) => t.id === taskId);
     if (existing && existing.isFocused && existing.focusStartedAt !== null) {
       return;
@@ -1769,76 +1870,82 @@ const MainAppView: React.FC = () => {
           hoverOpen={Boolean(snapshot.settings.drawerHoverOpen)}
           locale={locale}
           embedded={!isTauriEnv()}
+          activeTask={activeFocusedTask}
+          todayPendingTasks={earTopTasks}
+          logicalToday={snapshot.logicalToday}
+          rolloverHour={rolloverHour}
+          showTimer={snapshot.settings.showCapsuleTimer}
           onOpenDrawer={() => handleSwitchWindowMode('panel')}
           onChangeYRatio={handleEarYRatioChange}
           onToggleDockEdge={(edge) => void handleToggleDockEdge(edge)}
+          onCompleteTask={(tk) => void handleToggleCompleteWithUndo(tk)}
+          onToggleFocus={(id) => void handleToggleFocus(id)}
+          onDeferTask={(tk, mode) =>
+            void api
+              .deferTask(tk.id, mode, snapshot.logicalToday)
+              .then(refresh)
+              .catch((err) => showError(err instanceof Error ? err.message : String(err)))
+          }
+          onQuickCreateTask={handleEarQuickCreateTask}
+          onPinFocusStrip={() => void handlePinFocusStrip()}
         />
       ) : snapshot.settings.windowMode === 'capsule' ? (
         <div className={isTauriEnv() ? 'h-full w-full' : 'flex h-full w-full items-center justify-center'}>
           <FocusCapsule
-          presentationDnd={presentationDnd}
-          dndExitSummary={dndExitSummary}
-          onDismissDndSummary={() => setDndExitSummary(null)}
-          onTogglePresentationDnd={() => void handleTogglePresentationDnd()}
-          focusedTasks={focusedTasks}
-          todayAllTasks={snapshot.todayTasks}
-          todayPendingTasks={snapshot.todayTasks.filter((t) => t.status === 'pending')}
-          todayCompletedCount={snapshot.todayTasks.filter((t) => t.status === 'completed').length}
-          todayFocusedSec={todayFocusedSec}
-          settings={snapshot.settings}
-          locale={locale}
-          activePeriodicReminder={activePeriodic}
-          activeTaskAlert={activeTaskAlert}
-          onDismissPeriodic={handleDismissPeriodic}
-          onSnoozePeriodic={handleSnoozePeriodic}
-          onDismissTaskAlert={() => setActiveTaskAlert(null)}
-          onFocusAlertTask={(id) => void handleFocusAlertTask(id)}
-          onDeferAlertTask={(id) => void handleDeferAlertTask(id)}
-          onExpandPanel={() => handleSwitchWindowMode('panel')}
-          onOpenCapsuleSettings={() => {
-            setPendingSettingsJump((prev) => ({ section: 'capsule', nonce: prev.nonce + 1 }));
-            void handleSwitchWindowMode('panel');
-          }}
-          onToggleFocus={(id) => void handleToggleFocus(id)}
-          onStopFocus={(id) => void handleStopFocus(id)}
-          onToggleComplete={(id) => {
-            const found = snapshot.todayTasks.find((t) => t.id === id);
-            if (found) void handleToggleCompleteWithUndo(found);
-          }}
-          onUndoComplete={(id) => {
-            void api.toggleComplete(id).then(refresh);
-          }}
-          onToggleSubtask={(subtaskId) => void handleToggleSubtask(subtaskId)}
-          onAddSubtask={async (taskId, title) => {
-            await api.addSubtask(taskId, title);
-            await refresh();
-          }}
-          onUpdateEstimate={handleUpdateEstimate}
-          onSetFocusState={(id, st) => void handleSetFocusState(id, st)}
-          onJumpToSource={(id) => void handleJumpToSource(id)}
-          rolloverHour={rolloverHour}
-          logicalToday={snapshot.logicalToday}
-          onQuickCreateAndFocus={handleQuickCreateAndFocus}
-          onTaskCompletedInCapsule={() =>
-            handleSwitchWindowMode(snapshot.settings.drawerPinned ? 'panel' : 'ear')
-          }
-          embedded={!isTauriEnv()}
-        />
-          {!isTauriEnv() && (
-            <EarTab
-              dockEdge={snapshot.settings.drawerDockEdge ?? 'right'}
-              yRatio={snapshot.settings.drawerYRatio ?? 0.5}
-              todayRemainingCount={
-                snapshot.todayTasks.filter((t) => !t.deletedAt && t.status === 'pending').length
-              }
-              hoverOpen={Boolean(snapshot.settings.drawerHoverOpen)}
-              locale={locale}
-              embedded
-              onOpenDrawer={() => handleSwitchWindowMode('panel')}
-              onChangeYRatio={handleEarYRatioChange}
-              onToggleDockEdge={(edge) => void handleToggleDockEdge(edge)}
-            />
-          )}
+            presentationDnd={presentationDnd}
+            dndExitSummary={dndExitSummary}
+            onDismissDndSummary={() => setDndExitSummary(null)}
+            onTogglePresentationDnd={() => void handleTogglePresentationDnd()}
+            focusedTasks={focusedTasks}
+            todayAllTasks={snapshot.todayTasks}
+            todayPendingTasks={earTopTasks}
+            todayCompletedCount={snapshot.todayTasks.filter((t) => t.status === 'completed').length}
+            todayFocusedSec={todayFocusedSec}
+            settings={snapshot.settings}
+            locale={locale}
+            activePeriodicReminder={activePeriodic}
+            activeTaskAlert={activeTaskAlert}
+            onDismissPeriodic={handleDismissPeriodic}
+            onSnoozePeriodic={handleSnoozePeriodic}
+            onDismissTaskAlert={() => setActiveTaskAlert(null)}
+            onFocusAlertTask={(id) => void handleFocusAlertTask(id)}
+            onDeferAlertTask={(id) => void handleDeferAlertTask(id)}
+            onExpandPanel={() => handleSwitchWindowMode('panel')}
+            onOpenCapsuleSettings={() => {
+              setPendingSettingsJump((prev) => ({ section: 'capsule', nonce: prev.nonce + 1 }));
+              void handleSwitchWindowMode('panel');
+            }}
+            onToggleFocus={(id) => void handleToggleFocus(id)}
+            onStopFocus={(id) => void handleStopFocus(id)}
+            onToggleComplete={(id) => {
+              const found = [
+                ...snapshot.todayTasks,
+                ...(snapshot.inboxTasks ?? []),
+                ...snapshot.rolloverTasks,
+              ].find((t) => t.id === id);
+              if (found) void handleToggleCompleteWithUndo(found);
+            }}
+            onUndoComplete={(id) => {
+              void api.toggleComplete(id).then(refresh);
+            }}
+            onToggleSubtask={(subtaskId) => void handleToggleSubtask(subtaskId)}
+            onAddSubtask={async (taskId, title) => {
+              await api.addSubtask(taskId, title);
+              await refresh();
+            }}
+            onUpdateEstimate={handleUpdateEstimate}
+            onSetFocusState={(id, st) => void handleSetFocusState(id, st)}
+            onJumpToSource={(id) => void handleJumpToSource(id)}
+            rolloverHour={rolloverHour}
+            logicalToday={snapshot.logicalToday}
+            onQuickCreateAndFocus={handleQuickCreateAndFocus}
+            onTaskCompletedInCapsule={() => {}}
+            embedded={!isTauriEnv()}
+            dockEdge={snapshot.settings.drawerDockEdge ?? 'right'}
+            yRatio={snapshot.settings.drawerYRatio ?? 0.5}
+            onChangeYRatio={handleEarYRatioChange}
+            onUnpinToEar={() => void handleUnpinFocusStrip()}
+          />
         </div>
       ) : (
         <MainPanel
@@ -1864,8 +1971,8 @@ const MainAppView: React.FC = () => {
           onRefresh={refresh}
           onSaveSettings={handleSaveSettings}
           focusRequestNonce={focusRequestNonce}
-          onCollapseCapsule={() => handleSwitchWindowMode('capsule')}
-          onCollapseToEar={() => handleSwitchWindowMode('ear')}
+          onCollapseCapsule={handleCollapseToCompanion}
+          onCollapseToEar={handleCollapseToCompanion}
           onTogglePin={() => void handleTogglePin()}
           onToggleDockEdge={(edge) => void handleToggleDockEdge(edge)}
           onMoveTaskToToday={handleMoveTaskToToday}
