@@ -31,6 +31,7 @@ import { TrajectoryShareModal } from './TrajectoryShareModal';
 import { PriorityBadge } from './PriorityBadge';
 import { TaskMeta } from './TaskMeta';
 import { CompanionPetVisual } from '../CompanionPet';
+import { resolvePetGrowthStage, resolvePetScenePhase } from '../../lib/petState';
 import { useAnimatedPresence } from '../../lib/useAnimatedPresence';
 import type { TrajectoryShareData } from '../../lib/trajectoryShareCard';
 import { useImeGuard } from '../../lib/ime';
@@ -911,6 +912,8 @@ export const TrajectoryView: React.FC<TrajectoryViewProps> = ({
                 <CompanionPetVisual
                   variant={petDisplay.petVar}
                   mood={totalCompleted > 0 ? 'celebrating' : 'idle'}
+                  scenePhase={resolvePetScenePhase()}
+                  growthStage={resolvePetGrowthStage(totalFocusedSec)}
                   accessory={petDisplay.petAcc}
                   size={40}
                 />

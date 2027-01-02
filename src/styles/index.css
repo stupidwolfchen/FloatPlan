@@ -2985,3 +2985,66 @@ input:focus-visible {
 :root[data-reduced-effects='true'] .group:hover .fp-edge-bulge-blade {
   transform: none !important;
 }
+
+/* === v0.7 Qingtuan (Pip) Watercolor Companion Pet === */
+:root {
+  --fp-pet-feather: var(--bg-surface-elevated);
+  --fp-pet-feather-mid: var(--bg-surface);
+  --fp-pet-eye: var(--fp-text);
+  --fp-pet-glint: var(--bg-surface-elevated);
+}
+
+:root[data-theme='dark'] {
+  --fp-pet-feather: color-mix(in srgb, var(--fp-text) 92%, var(--brand-primary) 8%);
+  --fp-pet-feather-mid: color-mix(in srgb, var(--fp-text) 78%, var(--brand-primary) 22%);
+  --fp-pet-eye: var(--bg-surface-sunken);
+  --fp-pet-glint: var(--fp-text);
+}
+
+@keyframes fp-pet-focus-breathe-anim {
+  0%, 100% {
+    opacity: 0.68;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes fp-pet-pat-pop-anim {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.fp-pet-focus-breathe {
+  animation: fp-pet-focus-breathe-anim 4.5s ease-in-out infinite;
+}
+
+.fp-pet-pat-pop {
+  transform-origin: center center;
+  animation: fp-pet-pat-pop-anim 190ms var(--ease-spring-snappy) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-pet-focus-breathe,
+  .fp-pet-pat-pop {
+    animation: none !important;
+  }
+}
+
+:root[data-reduce-motion='true'] .fp-pet-focus-breathe,
+:root[data-reduce-motion='true'] .fp-pet-pat-pop,
+:root[data-reduced-effects='true'] .fp-pet-focus-breathe,
+:root[data-reduced-effects='true'] .fp-pet-pat-pop,
+:root[data-window-idle='true'] .fp-pet-focus-breathe,
+:root[data-window-idle='true'] .fp-pet-pat-pop {
+  animation: none !important;
+  animation-play-state: paused !important;
+}
+

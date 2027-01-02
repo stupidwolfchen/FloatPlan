@@ -1,14 +1,43 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  PET_VARIANTS,
   saveAppearancePrefs,
   type PetAccessoryId,
+  type PetDailyGoalMin,
   type PetMood,
   type PetVariantId,
 } from '../lib/appearance';
 import type { ResolvedLocale } from '../lib/i18n';
 import type { PetBubblePlacement, PetMicroAction } from '../lib/petMotion';
+import {
+  computePetRingProgress,
+  evaluatePetCareState,
+  formatRestCountdown,
+  getPetGrowthMeta,
+  getPetSceneMeta,
+  getQingtuanFarewellLine,
+  getQingtuanLine,
+  getQingtuanPosterQuote,
+  getQingtuanShiftGreeting,
+  resolvePetGrowthStage,
+  resolvePetScenePhase,
+  type PetCareState,
+  type PetGrowthStage,
+  type PetScenePhase,
+} from '../lib/petState';
+
+export {
+  computePetRingProgress,
+  evaluatePetCareState,
+  formatRestCountdown,
+  getPetGrowthMeta,
+  getPetSceneMeta,
+  resolvePetGrowthStage,
+  resolvePetScenePhase,
+  type PetCareState,
+  type PetGrowthStage,
+  type PetScenePhase,
+};
 
 export type PetTimePhase = 'morning' | 'day' | 'noon' | 'afternoon' | 'evening' | 'night';
 export type PetMilestone = 'none' | 'flow45' | 'deep90';
@@ -55,743 +84,57 @@ export function resolveAutoPetMood(params: {
   return 'idle';
 }
 
-/** Real-time-aligned shift/switch greeting (#70). */
-export function getPetShiftGreeting(
-  variant: PetVariantId,
-  locale: ResolvedLocale,
-  now: Date = new Date(),
-  petName?: string,
-): string {
-  const isZh = locale === 'zh-CN';
-  const phase = resolvePetTimePhase(now);
-  const name = getPetDisplayName(variant, locale, petName);
-
-  const phaseZh: Record<PetTimePhase, string> = {
-    morning: '早安晨光正好',
-    day: '上午思路清透',
-    noon: '午间慢半拍',
-    afternoon: '午后茶歇时分',
-    evening: '傍晚余晖温柔',
-    night: now.getHours() >= 20 && now.getHours() < 22 ? '晚间灯火轻柔' : '夜深灯火轻柔',
-  };
-  const phaseEn: Record<PetTimePhase, string> = {
-    morning: 'Good morning',
-    day: 'Bright morning',
-    noon: 'Midday breather',
-    afternoon: 'Afternoon flow',
-    evening: 'Calm evening',
-    night: 'Late night',
-  };
-
-  if (variant === 'otter') {
-    return isZh
-      ? `${phaseZh[phase]}，我拎着小灯来接班啦`
-      : `${phaseEn[phase]} — ${name} checking in with the warm lantern`;
-  }
-  if (variant === 'cat') {
-    return isZh
-      ? `${phaseZh[phase]}，我伸个懒腰来陪你啦喵`
-      : `${phaseEn[phase]} — ${name} stretched in to cheer you on~`;
-  }
-  return isZh
-    ? `${phaseZh[phase]}，我来为你守着安静水面啦`
-    : `${phaseEn[phase]} — ${name} keeping the water calm beside you`;
-}
-
 export function getPetDisplayName(
-  variant: PetVariantId,
+  _variant: PetVariantId,
   locale: ResolvedLocale,
   customName?: string,
 ): string {
   const trimmed = customName?.trim();
   if (trimmed) return trimmed;
-  const meta = PET_VARIANTS.find((v) => v.id === variant);
-  if (!meta) return locale === 'zh-CN' ? '澜仔' : 'Dew';
-  return locale === 'zh-CN' ? meta.nameZh : meta.nameEn;
+  return locale === 'zh-CN' ? '青团' : 'Pip';
 }
 
-// ==================== PERSONA-DRIVEN LINE POOLS (#62, #65) ====================
-// 澜仔 (dewdrop): calm, poetic daytime guardian
-// 团子 (cat): warm, chatty, foodie cheerleader
-// 阿獭 (otter): cozy night-owl lantern keeper
+/** Real-time-aligned shift greeting delegating to single flagship IP copy (#70). */
+export function getPetShiftGreeting(
+  _variant: PetVariantId,
+  locale: ResolvedLocale,
+  now: Date = new Date(),
+  petName?: string,
+): string {
+  return getQingtuanShiftGreeting(locale, now, petName);
+}
 
-type PersonaLineMap = Record<PetMood, string[]>;
-
-const ZH_PERSONA_LINES: Record<PetVariantId, PersonaLineMap> = {
-  dewdrop: {
-    idle: [
-      '水面平平，挑一件小事泛起第一圈微澜吧',
-      '微澜待命，先做最轻的那一步就好',
-      '我在角落静静飘着，等你点亮今天',
-      '不急不赶，按自己的呼吸节奏来',
-      '水面清透，适合把思绪理成一条线',
-      '喝口温水，顺手看看下一件小事？',
-      '今天留点白也没关系，慢慢来',
-      '哪怕只推进五分钟，水面也会亮起来',
-    ],
-    focusing: [
-      '心流已起，我帮你守着这片安静水面',
-      '只看眼前这一件事，外面的喧嚣我挡着',
-      '稳稳推进中，每一分钟都在泛起微澜',
-      '呼吸放慢，手感正好，继续往前吧',
-      '这一段安静的时间，完全属于你',
-      '思路像溪水一样流得很顺呢',
-      '我在旁边轻声陪着，不打扰你',
-      '专注的涟漪一圈圈扩开啦',
-    ],
-    paused: [
-      '暂歇一下也好，伸个懒腰再回来',
-      '进度我都帮你按在水面上了，放心去倒杯水',
-      '停顿不是中断，是给思绪透口气',
-      '眨眨眼，看看窗外远处歇十秒吧',
-      '我替你看着计时器，歇好了再点继续',
-      '松松肩膀，等下回来会更顺手',
-      '短暂留白，往往能冒出好点子',
-      '不着急，我在原地等你回来',
-    ],
-    overdue: [
-      '有点超预估啦，没关系，拆成更小一步试试？',
-      '时间悄悄溜走了一点，先深呼吸再接着做',
-      '节奏偏慢也是常事，调整一下就好，不焦虑',
-      '这件事比想象中厚重一点，允许它多花点时间',
-      '要不要先收个尾，剩下的顺延到明天？',
-      '别责怪自己，能一直在推进就很棒了',
-      '水流慢一点也能到岸，我们稳稳来',
-      '超时只是提醒看看节奏，不是催促你哦',
-    ],
-    ai_waiting: [
-      'AI 伙伴那边举起小牌子啦，等你点个头',
-      '有位 AI 协作者完成了阶段活，等你确认哦',
-      '水面传来轻响，AI 小队在等你下一句指令',
-      'AI 助手举手示意中，方便时瞄一眼吧',
-      '协作节点到了，点开看看 AI 准备好的结果？',
-      '不用急，AI 伙伴乖乖举牌等你回来',
-      '那边亮起小绿灯了，去接力一下吧',
-      '我帮你记着呢，AI 正在安静等你批复',
-    ],
-    celebrating: [
-      '今日微澜圆满落幕，给自己泡杯喜欢的吧',
-      '全部清零！水面亮晶晶的，你真棒',
-      '每一颗嫩芽都点亮啦，安心享受余下的时光',
-      '今天节奏握得太稳了，收工快乐',
-      '清清爽爽的清单，是最好的晚风礼物',
-      '为你鼓掌，今天的自己值得好好夸一夸',
-      '水面一片澄澈，去放松一下眼睛吧',
-      '又一段安静而笃定的日子收官啦',
-    ],
-    reminder: [
-      '轻拍一下：起来走两步、喝口温水吧',
-      '眼睛辛苦啦，眺望远处二十秒歇一歇',
-      '水面提醒：松松颈椎，喝口水润润喉',
-      '站起来活动一下手腕，回来更有精神',
-      '给大脑换换气，喝口水再继续呀',
-      '温柔插播：眨眨眼，放松一下眉心',
-      '久坐提醒到站，伸个大大的懒腰吧',
-      '休息也是专注的一部分，歇两分钟吧',
-    ],
-    sleepy: [
-      '夜色渐沉，剩下的留给明早的自己吧',
-      '水面泛着月光，差不多可以安心收工啦',
-      '晚风温柔，早点休息明天思路更清澈',
-      '灯火轻柔，我陪你把最后一点收个尾',
-      '困了就别硬撑，清单我都帮你守着呢',
-      '今夜的涟漪够美啦，祝你好梦',
-      '夜深了，眼睛也需要关机充充电',
-      '慢慢收心，明早阳光里再见呀',
-    ],
-    petted: [
-      '嘿嘿，水面泛起一圈开心的小波纹～',
-      '被摸头啦！能量瞬间满格一点点',
-      '咕噜～今天也要温柔对待自己哦',
-      '贴贴！我在桌角一直陪着你呢',
-      '呀，痒痒的，像被春风吹过水面',
-      '收到你的好运拍拍，回你一朵小水花',
-      '摸摸头，烦恼统统漂走啦',
-      '开心！随时点我，我都在这儿',
-    ],
-    feeding: [
-      '咕噜咕噜～喝下一滴清甜的涟漪水！',
-      '子步骤 +1，嫩芽又长高了一毫米呢',
-      '哇，清凉的水滴能量补给到位！',
-      '一小步一小步，汇成大大的进步啦',
-      '吸溜～真甜！继续推进下一小步吧',
-      '水花叮咚响，感谢投喂今日进度！',
-      '每一颗小水滴都被好好存起来啦',
-      '能量 +1，离解锁新配饰又近一点啦',
-    ],
-  },
-  cat: {
-    idle: [
-      '喵呜～今天先叼哪件小事开张呀？',
-      '团子蹲好啦，要不要先来块小鱼干（我是说小任务）？',
-      '尾巴摇摇，随时准备给你加油打气！',
-      '软乎乎地趴在桌角，等你点名开干～',
-      '先挑个 5 分钟能搞定的，热热身喵！',
-      '喵？今天看起来元气满满的样子！',
-      '肚子不饿，但很想看你勾选完成键！',
-      '我在晒太阳等你，挑件顺眼的开始吧',
-    ],
-    focusing: [
-      '嘘——团子收起爪爪，乖乖蹲在旁边守着你',
-      '全神贯注的你超帅！干完这票奖励自己喝奶茶喵',
-      '我在心里给你挥小旗子，冲鸭！',
-      '稳住稳住，这波专注含金量拉满～',
-      '耳朵竖起来帮你挡噪音，放心沉浸吧',
-      '喵呜，这个节奏太丝滑了，保持住！',
-      '团子全程围观，你已经超过好多分钟啦',
-      '专注的样子闪闪发光，小鱼干都在朝你招手',
-    ],
-    paused: [
-      '伸个大大的猫猫懒腰～喵呼！',
-      '暂歇一下正好去倒杯热饮，团子帮你看摊儿',
-      '揉揉爪子歇口气，等下回来一口气拿下',
-      '暂停不是偷懒，是给猫猫（和你）充会儿电',
-      '呼噜呼噜～歇完这几分钟状态更好哦',
-      '我去舔舔毛，你去站起来晃两圈吧',
-      '进度我都用肉垫按住了，跑不掉的喵',
-      '喝口水吃颗糖，随时等你喊开始！',
-    ],
-    overdue: [
-      '诶呀超了一点点时间，没关系，猫猫从不催人喵',
-      '这件事比想象中难啃嘛，拆成两口慢慢嚼！',
-      '别皱眉头啦，摸摸我，调整下节奏接着来',
-      '超时而已，天不会塌，先做完手头这一小段',
-      '要不要把剩下的留给明天？团子支持你！',
-      '大工程本来就需要多点耐心，你已经很努力啦',
-      '喵呜～给自己松松绑，慢一点也能赢',
-      '不焦虑不焦虑，深呼吸三秒，我陪着你呢',
-    ],
-    ai_waiting: [
-      '喵！AI 小伙伴举牌找你啦，快去瞅一眼～',
-      '那边叮咚响啦，AI 干完活在等你验收呢',
-      '团子帮你举着小牌子：AI 伙伴喊你接力！',
-      'AI 协作者正在乖乖坐等你的下一句指令喵',
-      '有新进展送达！方便时点开看看吧',
-      '小耳朵听见啦，AI 在等你点个确认键',
-      'AI 小队发来信号，去看看它交的作业吧',
-      '别急，我帮你盯着呢，AI 一直在原地等你',
-    ],
-    celebrating: [
-      '喵哈哈哈！全部清空，今晚加餐庆祝！',
-      '太强啦！团子原地转三圈为你欢呼！',
-      '今日任务大满贯，奖励自己一顿好吃的吧',
-      '耶！清单干干净净，本喵宣布你今天满分！',
-      '撒花撒花！快去躺平刷会儿喜欢的吧',
-      '呼噜呼噜～和你一起收工太有成就感啦',
-      '所有小鱼干都叼回窝里啦，棒呆！',
-      '今日份闪闪发光已达成，安心玩耍去吧',
-    ],
-    reminder: [
-      '喵呜！站起来扭扭腰，喝口水再继续呀',
-      '团子提醒：再盯着屏幕眼睛要变成蚊香圈啦',
-      '喝水时间到！咕咚咕咚，本喵监督你',
-      '起来走两步吧，顺便活动一下发僵的肩膀',
-      '休息两分钟，效率翻倍喵～',
-      '眨眨眼看看窗外，给眼睛放个小假',
-      '猫猫伸懒腰时间，你也跟着伸一下嘛',
-      '喝口热茶润润嗓子，回来继续神勇！',
-    ],
-    sleepy: [
-      '哈欠——团子卷成毛球啦，你也早点歇着吧',
-      '天黑啦，剩下的交给明早精力满满的你喵',
-      '眼皮打架了吗？快收工去钻被窝吧',
-      '呼噜呼噜…明天的事明天再叼回来做',
-      '夜深了别熬啦，猫猫陪你关灯晚安',
-      '今天已经超棒了，快去好好睡一觉吧',
-      '月亮挂起来了，团子宣布进入省电模式',
-      '晚安喵～明天太阳出来再一起玩！',
-    ],
-    petted: [
-      '呼噜呼噜呼噜～下巴下面再挠两下喵！',
-      '喵呜～被顺毛的感觉太幸福啦',
-      '贴贴蹭蹭！给你沾满今天的好运猫毛',
-      '开心到踩奶！今天一定会顺顺利利的',
-      '诶嘿，耳朵被摸得暖烘烘的～',
-      '收到投喂的爱意！回你一个大大的呼噜',
-      '再来一下嘛，团子今天超黏人',
-      '被夸夸啦，尾巴翘成小天线咯！',
-    ],
-    feeding: [
-      '啊呜！接住一颗亮晶晶的子步骤水滴！',
-      '咔嚓咔嚓，推进一小步真香喵～',
-      '投喂成功！团子感觉又能再陪你战十回合',
-      '哇塞，进度条又往前拱了一截！',
-      '咕咚～清爽的能量水滴，比小鱼干还解渴',
-      '又啃下一小块，离整件完成超近啦！',
-      '喵呜谢谢投喂，涟漪能量 +1 到账！',
-      '步步为营，本喵给你打满分！',
-    ],
-  },
-  otter: {
-    idle: [
-      '阿獭拎着小提灯来值班啦，不紧不慢往前漂',
-      '漂在水面上最舒服，挑件小事一起顺流走吧',
-      '怀里揣好小石头，随时准备陪你开工',
-      '世界很吵，这里很静，按你的节奏来就好',
-      '先做最顺手的一件，剩下的慢慢漂过来',
-      '喝口热茶，我们把今天理得明明白白',
-      '阿獭浮在水面等你，想什么时候开始都行',
-      '稳扎稳打，每一件小事都会稳稳靠岸',
-    ],
-    focusing: [
-      '小灯调暖了，阿獭安静浮在旁边陪你潜行',
-      '顺流而下，这段专注手感真稳呀',
-      '别管外界纷扰，我替你照亮手边这一小块',
-      '一点点凿开硬骨头，你比想象中更有韧性',
-      '安静的河流走得最远，继续保持这个节奏',
-      '阿獭抱着小石子默默为你打拍子',
-      '沉下心来的每一分钟，都在悄悄发光',
-      '灯火不熄，我陪你把这件事稳稳做完',
-    ],
-    paused: [
-      '靠岸歇口气吧，阿獭拉着你的手浮一会儿',
-      '把船桨收起来歇两分钟，不着急赶路',
-      '暂歇一下，去倒杯温水暖暖手吧',
-      '进度都安安稳稳停在港湾里，歇好再出发',
-      '闭上眼深呼吸三次，肩膀立刻就松下来啦',
-      '水流不急，歇一歇再划更有劲儿',
-      '阿獭替你看着水面，放心去走动一下',
-      '缓一缓节奏，回来思路会更清亮',
-    ],
-    overdue: [
-      '比预想多漂了一会儿，没关系，安全靠岸最重要',
-      '时间多走了一点，说明这事本来就需要细磨',
-      '别急着自责，看看能不能拆个小段先收尾',
-      '顺水逆水都是风景，调整下配速接着走就好',
-      '阿獭提着灯陪你，不催不赶，稳稳来',
-      '要不要把尾声留给明天？体面收工也是智慧',
-      '超预估只是刻度提醒，你的努力我都看见了',
-      '深吸一口气，先完成眼前最小的一小步吧',
-    ],
-    ai_waiting: [
-      '小提灯闪了闪：AI 伙伴举牌在岸边等你啦',
-      'AI 协作者送来一封回信，方便时看看吧',
-      '水面漂来信号灯，AI 小队等你确认下一步',
-      '阿獭帮你举着提示牌，AI 正在安静候场呢',
-      '那边忙完一轮了，去给 AI 伙伴点个头吧',
-      '协作接力棒传到你手边啦，不急，随时看',
-      '有位 AI 助手举手请示，点开就能接着跑',
-      '灯火提示：AI 节点待确认，我帮你记着呢',
-    ],
-    celebrating: [
-      '今日全部靠岸！阿獭为你点亮整片星光水面',
-      '干得漂亮！收起船桨，今晚好好犒劳自己吧',
-      '清单清零的瞬间，连晚风都变温柔了呢',
-      '稳稳拿下今天，给你递上一杯热乎乎的晚安茶',
-      '所有小石子都收进兜里啦，满满当当的成就感',
-      '真了不起，安心关掉待办去享受生活吧',
-      '水面星光点点，这是属于你的完美收工',
-      '为你的笃定鼓掌，明天我们再一起漂呀',
-    ],
-    reminder: [
-      '阿獭轻敲小灯：起身活动一下，喝口温水吧',
-      '眼睛盯着屏幕好久啦，看看远处放松一下',
-      '靠岸补给两分钟，伸个懒腰再继续航行',
-      '松松肩颈，喝口热茶，状态立刻回血',
-      '水波提醒：站起来走十步，别久坐哦',
-      '给大脑吹吹风，歇一小会儿更清醒',
-      '眨眨眼，喝口水，阿獭陪你慢半拍',
-      '照顾好身体，才是最长久的专注秘诀',
-    ],
-    sleepy: [
-      '夜深啦，阿獭点亮夜行提灯，陪你安心收尾',
-      '星星都出来了，剩下的留给明天清晨吧',
-      '困意是身体在喊你回家，早点休息哦',
-      '拎着小灯送你去休息，清单我替你看着',
-      '今夜已经做得够好了，盖好被子睡个好觉',
-      '月光洒在水面上，祝你一夜好梦呀',
-      '别熬太晚啦，阿獭也要抱着石子打盹咯',
-      '晚安，明早我们再一起慢慢出发',
-    ],
-    petted: [
-      '嘿嘿，阿獭把最亮的小石子分你一半！',
-      '被拍拍头啦，肚皮暖洋洋的～',
-      '拉住你的手一起漂，就不会飘散啦',
-      '谢谢你的摸摸，小提灯都亮了一度呢',
-      '咕噜～水獭肚皮特供治愈，烦恼退散！',
-      '收到温柔补给，我也会好好陪着你的',
-      '摇摇小尾巴，今天辛苦啦！',
-      '贴贴！不管多晚，阿獭都在这里亮着灯',
-    ],
-    feeding: [
-      '接住一滴清泉！阿獭开心地拍拍肚皮～',
-      '子步骤落地，小提灯的暖光又亮了一格',
-      '叮咚～一颗清凉涟漪水滴收入囊中！',
-      '一小步一小步，我们离靠岸越来越近啦',
-      '真甜！谢谢投喂，涟漪能量稳稳 +1',
-      '水面泛起一圈金光，又完成一个小台阶',
-      '积微成著，阿獭为你记下这颗小水滴',
-      '能量满满，我们继续稳稳往前漂吧',
-    ],
-  },
-};
-
-const EN_PERSONA_LINES: Record<PetVariantId, PersonaLineMap> = {
-  dewdrop: {
-    idle: [
-      'Calm water ahead — pick one small thing to ripple',
-      'Standing by gently; start with the lightest step',
-      'Drifting softly here whenever you are ready',
-      'No rush at all — move at your own breathing pace',
-      'Clear water makes a great canvas for one small win',
-      'Take a sip of water and pick your next calm step',
-      'Slow starts count too; ease in whenever it feels right',
-      'Even five quiet minutes will brighten the surface',
-    ],
-    focusing: [
-      'Flow engaged — keeping the water still beside you',
-      'One thing at a time; I will guard the quiet',
-      'Steady ripples building with every focused minute',
-      'Breathe easy, you are right in your groove',
-      'This uninterrupted stretch belongs completely to you',
-      'Smooth current ahead — keep riding this wave',
-      'Floating quietly beside you, zero interruptions',
-      'Every focused minute leaves a lasting gentle ripple',
-    ],
-    paused: [
-      'Good pause — stretch your shoulders and take a breath',
-      'Progress safely held on the surface while you rest',
-      'A brief pause keeps the current clear and fresh',
-      'Look away from the screen for ten calm seconds',
-      'Watching your timer while you grab a sip of water',
-      'Unclench your jaw; you will come back sharper',
-      'Quiet white space often sparks the best ideas',
-      'No hurry — I am right here when you resume',
-    ],
-    overdue: [
-      'Running a bit over — totally okay, try splitting a tiny step',
-      'Time drifted a little; take a calm breath and continue',
-      'Some tasks weigh more than expected — no guilt here',
-      'Pace adjustments happen; steady beats hurried every time',
-      'Want to wrap this slice and carry the rest to tomorrow?',
-      'Be kind to yourself — showing up matters most',
-      'Even a slower stream reaches the shore smoothly',
-      'Just a gentle time nudge, never a scold',
-    ],
-    ai_waiting: [
-      'Your AI teammate raised a little sign — ready for your nod',
-      'An AI collaborator finished a step and awaits your review',
-      'Gentle ping: AI squad is waiting on your next cue',
-      'AI helper has its hand up whenever you have a moment',
-      'Relay point reached — peek at what AI prepared',
-      'No rush, your AI partner is patiently holding the sign',
-      'Green light from AI squad — ready for a quick check',
-      'Holding the note for you while AI waits calmly',
-    ],
-    celebrating: [
-      'Every ripple landed cleanly — enjoy your well-earned rest',
-      'All clear! The water is sparkling bright today',
-      'Every sprout lit up — time to unwind with peace',
-      'Such a steady day; give yourself a quiet cheer',
-      'A clear list is the gentlest gift to your evening',
-      'Bravo — you carried today with calm grace',
-      'Crystal-clear finish; go rest your eyes',
-      'Another grounded day wrapped up beautifully',
-    ],
-    reminder: [
-      'Gentle tap: stand up, stretch, and grab some water',
-      'Give your eyes a 20-second horizon break',
-      'Water check — roll your shoulders and breathe out',
-      'Loosen your wrists for a minute; you will feel fresher',
-      'Fresh air for your mind, then back to calm flow',
-      'Soft nudge: unclench your brow and blink slowly',
-      'Break stop arrived — treat yourself to a big stretch',
-      'Resting is part of deep focus too',
-    ],
-    sleepy: [
-      'Night is settling in — leave the rest for fresh morning light',
-      'Moonlight on the water; a lovely moment to wrap up',
-      'Rest well tonight so tomorrow feels crisp and light',
-      'Soft lamp glow — finishing the last gentle ripple with you',
-      'If your eyes feel heavy, I will keep your list safe',
-      'Enough ripples for tonight — sweet dreams ahead',
-      'Time to let both screen and mind power down',
-      'Winding down gently; see you in the morning',
-    ],
-    petted: [
-      'Hehe, happy little ripples spreading across the corner~',
-      'Head pat received! Feeling a little brighter already',
-      'Bloop~ remember to be gentle with yourself today',
-      'Right here cheering quietly in your corner',
-      'Tickles like a warm breeze across calm water',
-      'Sending a tiny splash of good luck back your way',
-      'Pat pat — letting every stray worry drift away',
-      'Always happy to see you tap by!',
-    ],
-    feeding: [
-      'Gulp~ sipping a crisp droplet of ripple energy!',
-      'Subtask +1! Our little sprout grew another millimeter',
-      'Refreshing droplet boost delivered!',
-      'Tiny steps quietly add up to big finishes',
-      'Mmm, sweet progress! Ready for the next little step',
-      'Splash~ thanks for feeding today’s momentum!',
-      'Every single droplet is treasured and saved',
-      'Ripple +1 — one step closer to a new accessory!',
-    ],
-  },
-  cat: {
-    idle: [
-      'Meow~ which little task are we pouncing on first?',
-      'Mochi is curled up and ready to cheer you on!',
-      'Tail wagging — pick a quick 5-minute win to warm up',
-      'Cozy in the corner, waiting for your first check-off~',
-      'Looking bright today! Let us snag one easy task',
-      'Meow? Ready to turn one tiny todo into a treat?',
-      'Sunbathing here until you hit start on something fun',
-      'No pressure — just bat one little pebble forward',
-    ],
-    focusing: [
-      'Shh— paws tucked in, cheering quietly beside you',
-      'You look unstoppable! Treat yourself after this sprint~',
-      'Waving a tiny invisible cheer flag for you!',
-      'Purr-fect rhythm — keep that smooth momentum rolling',
-      'Ears perked to block distractions while you dive in',
-      'Meow, this focus streak is pure gold!',
-      'Watching proudly as the minutes stack up',
-      'Glowing with focus — snacks await at the finish line',
-    ],
-    paused: [
-      'Biiig kitty stretch~ mrrrow!',
-      'Great time to grab a warm drink; Mochi will guard the desk',
-      'Rest those paws for a minute, then pounce back fresh',
-      'Pausing is just recharging your cozy battery',
-      'Purr~ a short breather makes the next sprint breeze by',
-      'Going to groom my whiskers while you stretch your legs',
-      'Holding your spot with both paws — nothing will slip',
-      'Sip something nice; tap resume whenever you are set!',
-    ],
-    overdue: [
-      'Ran a little past estimate — zero stress, cats never rush!',
-      'Tougher biscuit than expected; break it into two bites',
-      'No frowning allowed — pet me, reset, and take one step',
-      'Overtime happens; wrap this bite and breathe easy',
-      'Want to slide the rest to tomorrow? Mochi approves!',
-      'Big projects take cozy patience — you are doing great',
-      'Meow~ loosen the grip; slow progress still wins',
-      'Zero guilt zone here — deep breath, I am right beside you',
-    ],
-    ai_waiting: [
-      'Meow! Your AI buddy is holding up a sign for you~',
-      'Ding-dong! AI wrapped a piece and wants your eyes on it',
-      'Holding up a tiny paw-sign: AI needs your go-ahead!',
-      'AI teammate is sitting politely waiting for your cue',
-      'Fresh update from AI squad — peek when you have a sec',
-      'My ears caught a ping! AI is ready for your check',
-      'AI finished its turn — go see what it brought back!',
-      'Keeping an eye on the sign while you finish your thought',
-    ],
-    celebrating: [
-      'Meow-za!! All clear — celebratory snack time!',
-      'Doing three happy spins for you right now!',
-      'Full sweep today! You earned the coziest evening',
-      'Sparkling clean list — Mochi gives you 10/10!',
-      'Confetti and purrs! Go relax and enjoy your night',
-      'Every single treat brought home — awesome job!',
-      'Purring at max volume for today’s finish!',
-      'You nailed it! Time to curl up and unwind',
-    ],
-    reminder: [
-      'Meow! Stand up, stretch like a cat, and drink water',
-      'Break bell! Rest your eyes before they get dizzy',
-      'Hydration check — Mochi is watching you take a sip!',
-      'Shake out those wrists and walk around for a minute',
-      'Two-minute recharge = double the purr-formance~',
-      'Look out the window and let your eyes soften',
-      'Stretch o’clock! Arch your back and breathe deep',
-      'Grab a warm sip, then come back refreshed',
-    ],
-    sleepy: [
-      'Yawn— curling into a warm loaf; time to rest soon~',
-      'Stars are out — save the leftovers for fresh morning energy',
-      'Heavy eyelids? Wrap up and head somewhere cozy',
-      'Purr… tomorrow’s tasks will happily wait till sunrise',
-      'Late night alert! Mochi votes for good sleep',
-      'You did plenty today — off to dreamland soon',
-      'Moon is up, switching to low-power kitty mode',
-      'Goodnight meow~ see you in the morning sun!',
-    ],
-    petted: [
-      'Purrrrr~ right under the chin, please!',
-      'Meow~ nothing beats a mid-day head scratch',
-      'Nuzzle nuzzle! Sharing lucky cozy vibes with you',
-      'Happy biscuit-making activated! Today is going great',
-      'Hehe, warm ears and happy whiskers~',
-      'Love received! Returning one loud purr',
-      'One more pat? Mochi is feeling extra clingy today',
-      'Tail straight up like a happy antenna!',
-    ],
-    feeding: [
-      'Nom! Caught a sparkling subtask droplet!',
-      'Crunch crunch — tiny progress tastes amazing~',
-      'Treat received! Mochi is hyped to cheer ten more rounds',
-      'Whoa, that progress bar just hopped forward!',
-      'Slurp~ crisp ripple energy, even better than fish snacks',
-      'Another bite done — almost at the finish line!',
-      'Meow thanks for the treat! Ripple +1 banked',
-      'Step by step — Mochi gives you full marks!',
-    ],
-  },
-  otter: {
-    idle: [
-      'Pip is here with the lantern — drifting steady and calm',
-      'Floating easy; pick one small task to drift along with',
-      'Favorite pebble tucked in, ready whenever you start',
-      'The world is noisy, this corner is quiet — take your time',
-      'Start with the smoothest stone, let the rest follow',
-      'Warm tea ready? Let us tidy today step by step',
-      'Floating right here — jump in whenever it feels right',
-      'Steady strokes bring every small task safely to shore',
-    ],
-    focusing: [
-      'Lantern set to warm glow — drifting quietly beside you',
-      'Smooth current right now — lovely steady focus',
-      'Keeping this little patch of water bright for you',
-      'Chipping away calmly — you are steadier than you know',
-      'Still rivers travel the farthest; keep your pace',
-      'Tapping my pebble softly in rhythm with your work',
-      'Every quiet minute here adds real light to your day',
-      'Lantern stays lit until you bring this one home',
-    ],
-    paused: [
-      'Pull up to the bank for a breather; Pip will hold your paw',
-      'Rest the oars for a couple minutes — no rush downstream',
-      'Good moment for warm water and relaxed shoulders',
-      'Your progress is moored safely; come back when ready',
-      'Three slow breaths and your mind will feel crisp again',
-      'The river is patient — rest makes the next stretch lighter',
-      'Watching the water for you while you take a quick walk',
-      'Ease off for a moment; clarity loves a short pause',
-    ],
-    overdue: [
-      'Drifted a bit past estimate — safe arrival beats speed',
-      'Took a little longer because it deserved careful hands',
-      'Zero guilt; see if one small slice can wrap up first',
-      'Calm water or headwind, adjust the stroke and keep going',
-      'Holding the lantern beside you — zero rushing here',
-      'Carrying the tail end to tomorrow is smart pacing too',
-      'Just a soft clock check; your steady effort still counts',
-      'Deep breath — just focus on the very next tiny step',
-    ],
-    ai_waiting: [
-      'Lantern blinked softly: your AI partner is holding a sign',
-      'An AI teammate sent a dispatch when you have a moment',
-      'Signal on the water — AI squad awaits your next nod',
-      'Holding up the quiet sign: AI is ready for your review',
-      'One AI leg finished — pop over to pass the baton',
-      'Relay note waiting at the dock — check whenever ready',
-      'AI helper raised a hand; one click keeps it moving',
-      'Keeping the lantern on that AI check-in for you',
-    ],
-    celebrating: [
-      'Every boat docked safely! Starlight across the water tonight',
-      'Well done — stow the oars and enjoy a peaceful rest',
-      'An empty list makes the evening breeze feel extra soft',
-      'Steady work today; pouring you a warm mug of night tea',
-      'Every pebble safely pocketed — what a grounded finish',
-      'Truly proud of your calm rhythm; go enjoy your evening',
-      'Starlight ripples all around — you earned this quiet',
-      'Bravo! We will drift again together tomorrow',
-    ],
-    reminder: [
-      'Soft lantern tap: stretch your back and sip some water',
-      'Your eyes have rowed far — gaze into the distance a bit',
-      'Quick dockside break: big stretch, then back smoothly',
-      'Drop your shoulders and grab a warm sip',
-      'Ripple reminder: stand up and take ten easy steps',
-      'Let a little fresh breeze clear your head',
-      'Blink slowly and hydrate — Pip is taking a sip too',
-      'Caring for yourself is the secret to lasting focus',
-    ],
-    sleepy: [
-      'Night has arrived — Pip lit the lantern to help you wrap up',
-      'Stars are out; morning you will handle the rest with ease',
-      'Sleepiness is a kind signal — time to dock for the night',
-      'Lighting your path to rest; your list is safe with me',
-      'You did enough today — cozy up and sleep deeply',
-      'Moonlight on the stream — wishing you gentle dreams',
-      'Do not stay up too late; even otters need their nap',
-      'Goodnight — see you when the morning mist lifts',
-    ],
-    petted: [
-      'Hehe, Pip shares half of the shiniest pebble with you!',
-      'Head pat received — feeling warm from nose to tail~',
-      'Holding paws so we never drift apart on the current',
-      'Thanks for the pat — my lantern just glowed a bit warmer',
-      'Otter-belly comfort delivered; let the stress float away',
-      'Gentle energy received; right here keeping you company',
-      'Little tail splash! You have worked hard today',
-      'No matter how late, Pip keeps a warm light on for you',
-    ],
-    feeding: [
-      'Caught a fresh spring droplet! Happy otter belly taps~',
-      'Subtask landed — the night lantern glows one notch brighter',
-      'Plink~ one crisp ripple droplet tucked safely away',
-      'One small stroke at a time, shore is getting closer',
-      'Sweet progress! Ripple +1 happily collected',
-      'A tiny golden ring on the water for that finished step',
-      'Small drops make steady rivers — well done!',
-      'Refreshed and ready to drift to the next step with you',
-    ],
-  },
-};
-
-const TIME_PHASE_IDLE_LINES_ZH: Record<PetTimePhase, string[]> = {
-  morning: ['早安！伸个大懒腰，点亮今天第一颗嫩芽吧', '晨光正好，挑一件最轻的小事开场'],
-  day: ['上午思路最清澈，先攻克最关键的一件事吧', '水面平平，挑一件小事泛起微澜'],
-  noon: ['午间慢半拍，吃好饭再回来慢慢推进呀', '午后之前，先给大脑留一点柔软呼吸'],
-  afternoon: ['下午茶时间到，喝口水把节奏拉回手边', '稳住下午场，一小步一小步最踏实'],
-  evening: ['傍晚啦，把今天最想收尾的事画个温柔句号', '落日余晖里，整理一下今天的涟漪吧'],
-  night: ['夜深了，剩下的交给明早的自己吧', '灯火轻柔，做完手头这件就早点休息哦'],
-};
-
-const TIME_PHASE_IDLE_LINES_EN: Record<PetTimePhase, string[]> = {
-  morning: ['Good morning! Big stretch — light up your first sprout', 'Fresh morning air — start with one light win'],
-  day: ['Morning clarity is here — tackle one meaningful step', 'Calm water ahead — pick one small thing to ripple'],
-  noon: ['Midday pause — nourish yourself before the next wave', 'Noon breather — keep the pace light and easy'],
-  afternoon: ['Afternoon tea check — hydrate and glide forward', 'Steady afternoon strokes — small steps count'],
-  evening: ['Evening glow — give today a gentle, tidy wrap-up', 'Soft sunset light — celebrate what already landed'],
-  night: ['Late evening — let tomorrow carry the rest', 'Soft lamp light — wrap up gently and rest soon'],
-};
-
+/** Calm storybook whisper line delegating to single flagship IP copy. */
 export function getPetLine(
-  variant: PetVariantId,
+  _variant: PetVariantId,
   mood: PetMood,
   locale: ResolvedLocale,
   seed: number = 0,
-  context?: { now?: Date; focusedSec?: number; petName?: string },
+  context?: {
+    now?: Date;
+    focusedSec?: number;
+    petName?: string;
+    scenePhase?: PetScenePhase;
+    growthStage?: PetGrowthStage;
+    careState?: PetCareState;
+  },
 ): string {
-  const isZh = locale === 'zh-CN';
-  const milestone = resolvePetMilestone(context?.focusedSec ?? 0);
-
-  if (mood === 'focusing' && milestone !== 'none' && seed % 2 === 0) {
-    if (milestone === 'deep90') {
-      return isZh
-        ? '今日已专注 90m+ 啦！真了不起，记得起身喝口水哦'
-        : '90m+ of calm focus today! Stand up and sip some water';
-    }
-    return isZh
-      ? '已经稳稳专注 45 分钟啦，节奏超棒！'
-      : '45 minutes of steady flow already — wonderful pace!';
-  }
-
-  const personaPool = (isZh ? ZH_PERSONA_LINES : EN_PERSONA_LINES)[variant]?.[mood];
-  const fallbackPool = (isZh ? ZH_PERSONA_LINES : EN_PERSONA_LINES).dewdrop.idle;
-  const pool = personaPool && personaPool.length > 0 ? personaPool : fallbackPool;
-
-  // Blend real time-of-day lines on idle mood when context.now is provided or on even seeds
-  if (mood === 'idle' && context?.now) {
-    const phase = resolvePetTimePhase(context.now);
-    const phasePool = (isZh ? TIME_PHASE_IDLE_LINES_ZH : TIME_PHASE_IDLE_LINES_EN)[phase];
-    const combined = [...phasePool, ...pool];
-    return combined[Math.abs(seed) % combined.length];
-  }
-
-  return pool[Math.abs(seed) % pool.length];
+  return getQingtuanLine({
+    mood,
+    locale,
+    seed,
+    scenePhase: context?.scenePhase,
+    growthStage: context?.growthStage,
+    careState: context?.careState,
+    focusedSec: context?.focusedSec,
+    now: context?.now,
+    petName: context?.petName,
+  });
 }
 
 /** Personalized wrap-up line for ExitRitualModal (#65). */
 export function getPetFarewellLine(
-  variant: PetVariantId,
+  _variant: PetVariantId,
   params: {
     completedCount: number;
     pendingCount: number;
@@ -801,62 +144,12 @@ export function getPetFarewellLine(
   },
   locale: ResolvedLocale,
 ): string {
-  const isZh = locale === 'zh-CN';
-  const name = getPetDisplayName(variant, locale, params.petName);
-  const isNight = params.hour >= 21 || params.hour < 5;
-  const allDone = params.pendingCount === 0 && params.completedCount > 0;
-
-  if (variant === 'cat') {
-    if (allDone) {
-      return isZh
-        ? `${name}：今日全部清空喵！今晚奖励自己吃顿好的，明天继续一起冲！`
-        : `${name}: Full sweep today! Treat yourself tonight — see you tomorrow~`;
-    }
-    if (isNight) {
-      return isZh
-        ? `${name}：哈欠～剩下的小鱼干我都藏好啦，快去钻被窝吧喵！`
-        : `${name}: *Yawn* — I tucked the rest safely away. Go get cozy sleep!`;
-    }
-    return isZh
-      ? `${name}：已经推进 ${params.completedCount} 项啦，歇会儿充电，回来我还在桌角等你～`
-      : `${name}: ${params.completedCount} done already! Recharge well — I will hold the corner for you~`;
-  }
-
-  if (variant === 'otter') {
-    if (allDone) {
-      return isZh
-        ? `${name}：所有小船都稳稳靠岸啦，提灯为你亮到收工最后一刻。晚安！`
-        : `${name}: Every boat safely docked. Keeping the lantern warm till you rest.`;
-    }
-    if (isNight) {
-      return isZh
-        ? `${name}：夜深啦，拎着小灯送你去休息，未完的事明早我们再慢慢漂。`
-        : `${name}: Late night — walking you off with my lantern. Tomorrow will greet us gently.`;
-    }
-    return isZh
-      ? `${name}：哪怕只划了一小段，水面也记着你的笃定。放心暂别，我守着港湾。`
-      : `${name}: Even a gentle stretch leaves a clear wake. Step away calmly — harbor is safe.`;
-  }
-
-  // dewdrop
-  if (allDone) {
-    return isZh
-      ? `${name}：今日每一颗嫩芽都已点亮，水面一片澄澈，安心享受属于你的时光吧。`
-      : `${name}: Every sprout lit up today — crystal-clear water. Enjoy your peaceful rest.`;
-  }
-  if (isNight) {
-    return isZh
-      ? `${name}：月光落在水面上啦，今天已经够努力了，愿你一夜好梦。`
-      : `${name}: Moonlight on calm water — you did plenty today. Wishing you restful sleep.`;
-  }
-  return isZh
-    ? `${name}：进度已稳稳落在水面上，暂别片刻，随时回来都有微澜相伴。`
-    : `${name}: Everything is safely held on the water. Take a calm break — I will be right here.`;
+  return getQingtuanFarewellLine(params, locale);
 }
 
 /** Personalized watercolor poster signature quote for TrajectoryShareCard (#65). */
 export function getPetPosterQuote(
-  variant: PetVariantId,
+  _variant: PetVariantId,
   params: {
     totalCompleted: number;
     totalFocusedSec: number;
@@ -865,61 +158,10 @@ export function getPetPosterQuote(
   },
   locale: ResolvedLocale,
 ): { speaker: string; quote: string } {
-  const isZh = locale === 'zh-CN';
-  const speaker = getPetDisplayName(variant, locale, params.petName);
-  const hours = Math.round((params.totalFocusedSec / 3600) * 10) / 10;
-
-  if (variant === 'cat') {
-    return {
-      speaker,
-      quote: isZh
-        ? params.totalCompleted > 0
-          ? `「这段时间一起叼回 ${params.totalCompleted} 颗小鱼干，呼噜呼噜为你骄傲喵！」`
-          : '「留白晒太阳的日子也超治愈，随时准备陪你再开张喵！」'
-        : params.totalCompleted > 0
-          ? `"Brought home ${params.totalCompleted} wins together — purring with pride!"`
-          : '"Sunbathing pause days count too — ready whenever you pounce next!"',
-    };
-  }
-
-  if (variant === 'otter') {
-    return {
-      speaker,
-      quote: isZh
-        ? hours >= 1
-          ? `「提着小灯陪你潜行 ${hours} 小时，每一段安静航程都算数。」`
-          : `「稳稳靠岸 ${params.totalCompleted} 次，夜色和水面都记得你的步调。」`
-        : hours >= 1
-          ? `"Kept the lantern lit across ${hours}h of calm focus — every stroke counts."`
-          : `"${params.totalCompleted} gentle landings — the river remembers your steady pace."`,
-    };
-  }
-
-  return {
-    speaker,
-    quote: isZh
-      ? params.streakDays >= 3
-        ? `「陪你泛起连续 ${params.streakDays} 天微澜，静水深流最动人。」`
-        : `「点亮 ${params.totalCompleted} 颗嫩芽，每一次轻推都在悄悄滋养你。」`
-      : params.streakDays >= 3
-        ? `"${params.streakDays} calm days of ripples together — quiet consistency shines."`
-        : `"${params.totalCompleted} ${params.totalCompleted === 1 ? 'sprout' : 'sprouts'} lit — every small nudge quietly compounds."`,
-  };
+  return getQingtuanPosterQuote(params, locale);
 }
 
-// ==================== STATIC THEME-HARMONIZED FLAT VECTOR IP (v0.3.0) ====================
-
-export interface PetVisualProps {
-  variant: PetVariantId;
-  mood: PetMood;
-  size?: number;
-  accessory?: PetAccessoryId;
-  action?: PetMicroAction;
-  facing?: 'left' | 'right';
-  easterEgg?: 'none' | 'spin' | 'yawn';
-  quiet?: boolean;
-  className?: string;
-}
+// ==================== FLAGSHIP WATERCOLOR IP: 青团 / PIP (v0.7.0) ====================
 
 type StaticExpression = 'calm' | 'focused' | 'happy' | 'sleepy' | 'gentle';
 
@@ -931,7 +173,7 @@ export function resolveStaticExpression(mood: PetMood): StaticExpression {
   return 'calm';
 }
 
-function buildFourPointStar(cx: number, cy: number, outerR: number, innerR = outerR * 0.32): string {
+function buildFourPointStar(cx: number, cy: number, outerR: number, innerR = outerR * 0.3): string {
   return [
     `M${cx} ${cy - outerR}`,
     `L${cx + innerR} ${cy - innerR}`,
@@ -945,89 +187,144 @@ function buildFourPointStar(cx: number, cy: number, outerR: number, innerR = out
   ].join(' ');
 }
 
-const StaticEyesAndMouth: React.FC<{
-  expr: StaticExpression;
-  eyeY: number;
-  mouthY: number;
-  leftX?: number;
-  rightX?: number;
-  species?: PetVariantId;
-}> = ({ expr, eyeY, mouthY, leftX = 23.5, rightX = 40.5, species = 'dewdrop' }) => {
-  const midX = (leftX + rightX) / 2;
+function sanitizeSvgId(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9_-]/g, '') || 'qt';
+}
 
-  const renderCalmMouth = () => {
-    if (species === 'cat') {
+function resolveEffectiveExpression(mood: PetMood, careState: PetCareState): StaticExpression {
+  if (careState === 'resting') return 'sleepy';
+  if (careState === 'rest_done') return 'happy';
+  if (mood === 'petted' || mood === 'celebrating' || mood === 'feeding') return 'happy';
+  if (careState === 'tea_break' || careState === 'task_overrun') return 'gentle';
+  return resolveStaticExpression(mood);
+}
+
+function resolveSceneWashStops(phase: PetScenePhase): {
+  innerColor: string;
+  innerOpacity: number;
+  midColor: string;
+  midOpacity: number;
+} {
+  switch (phase) {
+    case 'morning':
+      return {
+        innerColor: 'var(--status-warning)',
+        innerOpacity: 0.2,
+        midColor: 'var(--fp-rose)',
+        midOpacity: 0.08,
+      };
+    case 'afternoon':
+      return {
+        innerColor: 'var(--status-warning)',
+        innerOpacity: 0.14,
+        midColor: 'var(--brand-primary)',
+        midOpacity: 0.11,
+      };
+    case 'evening':
+      return {
+        innerColor: 'var(--status-warning)',
+        innerOpacity: 0.24,
+        midColor: 'var(--fp-rose)',
+        midOpacity: 0.13,
+      };
+    case 'night':
+      return {
+        innerColor: 'var(--status-info)',
+        innerOpacity: 0.18,
+        midColor: 'var(--brand-primary)',
+        midOpacity: 0.1,
+      };
+    case 'day':
+    default:
+      return {
+        innerColor: 'var(--brand-primary)',
+        innerOpacity: 0.16,
+        midColor: 'var(--status-info)',
+        midOpacity: 0.07,
+      };
+  }
+}
+
+export interface QingtuanSvgProps {
+  mood: PetMood;
+  scenePhase?: PetScenePhase;
+  growthStage?: PetGrowthStage;
+  careState?: PetCareState;
+  detailMode?: 'compact' | 'full';
+  accessory?: PetAccessoryId;
+  action?: PetMicroAction;
+  quiet?: boolean;
+  idPrefix?: string;
+}
+
+const QingtuanFace: React.FC<{
+  expr: StaticExpression;
+  isCareOverrun: boolean;
+}> = ({ expr, isCareOverrun }) => {
+  const leftX = 31.8;
+  const rightX = 46.2;
+  const eyeY = 39.2;
+  const midX = 39.0;
+  const beakY = 42.0;
+
+  const renderBeak = (happy = false) => {
+    if (happy) {
       return (
-        <path
-          d={`M${midX - 3.8} ${mouthY} Q${midX - 1.9} ${mouthY + 2.6} ${midX} ${mouthY + 0.1} Q${midX + 1.9} ${mouthY + 2.6} ${midX + 3.8} ${mouthY}`}
-          stroke="var(--fp-text)"
-          strokeWidth="1.75"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
-      );
-    }
-    if (species === 'otter') {
-      return (
-        <g stroke="var(--fp-text)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" fill="none">
-          <line x1={midX} y1={mouthY - 1.2} x2={midX} y2={mouthY + 0.2} />
+        <g>
           <path
-            d={`M${midX - 3.6} ${mouthY + 0.2} Q${midX - 1.8} ${mouthY + 2.5} ${midX} ${mouthY + 0.3} Q${midX + 1.8} ${mouthY + 2.5} ${midX + 3.6} ${mouthY + 0.2}`}
+            d={`M${midX - 2.6} ${beakY - 0.6} Q${midX} ${beakY - 2.0} ${midX + 2.6} ${beakY - 0.6} Q${midX} ${beakY + 3.0} ${midX - 2.6} ${beakY - 0.6} Z`}
+            fill="var(--status-warning)"
+            fillOpacity="0.92"
+            stroke="var(--status-warning)"
+            strokeOpacity="0.28"
+            strokeWidth="0.6"
+            strokeLinejoin="round"
+          />
+          <path
+            d={`M${midX - 1.5} ${beakY + 0.1} Q${midX} ${beakY + 1.8} ${midX + 1.5} ${beakY + 0.1}`}
+            fill="var(--fp-rose)"
+            fillOpacity="0.45"
           />
         </g>
       );
     }
     return (
-      <path
-        d={`M${midX - 3.1} ${mouthY} Q${midX} ${mouthY + 2.8} ${midX + 3.1} ${mouthY}`}
-        stroke="var(--fp-text)"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        fill="none"
-      />
+      <g>
+        <path
+          d={`M${midX - 2.3} ${beakY - 0.3} Q${midX} ${beakY - 2.1} ${midX + 2.3} ${beakY - 0.3} Q${midX} ${beakY + 1.55} ${midX - 2.3} ${beakY - 0.3} Z`}
+          fill="var(--status-warning)"
+          fillOpacity="0.9"
+          stroke="var(--status-warning)"
+          strokeOpacity="0.26"
+          strokeWidth="0.55"
+          strokeLinejoin="round"
+        />
+        <path
+          d={`M${midX - 1.6} ${beakY + 0.05} Q${midX} ${beakY + 0.95} ${midX + 1.6} ${beakY + 0.05}`}
+          fill="none"
+          stroke="var(--fp-pet-eye, var(--fp-text))"
+          strokeOpacity="0.22"
+          strokeWidth="0.6"
+          strokeLinecap="round"
+        />
+      </g>
     );
   };
 
   if (expr === 'happy') {
-    const sparkleY = eyeY - 3.0;
     return (
       <g>
-        <g stroke="var(--fp-text)" strokeWidth="2.3" strokeLinecap="round" fill="none">
-          <path d={`M${leftX - 3.6} ${eyeY + 1.2} Q${leftX} ${eyeY - 2.9} ${leftX + 3.6} ${eyeY + 1.2}`} />
-          <path d={`M${rightX - 3.6} ${eyeY + 1.2} Q${rightX} ${eyeY - 2.9} ${rightX + 3.6} ${eyeY + 1.2}`} />
+        <g
+          fill="none"
+          stroke="var(--fp-pet-eye, var(--fp-text))"
+          strokeWidth="1.95"
+          strokeLinecap="round"
+          strokeOpacity="0.88"
+        >
+          <path d={`M${leftX - 2.8} ${eyeY + 0.8} Q${leftX} ${eyeY - 2.5} ${leftX + 2.8} ${eyeY + 0.8}`} />
+          <path d={`M${rightX - 2.8} ${eyeY + 0.8} Q${rightX} ${eyeY - 2.5} ${rightX + 2.8} ${eyeY + 0.8}`} />
         </g>
-        {species === 'cat' ? (
-          <g>
-            <path
-              d={`M${midX - 1.9} ${mouthY + 0.9} Q${midX} ${mouthY + 4.3} ${midX + 1.9} ${mouthY + 0.9} Z`}
-              fill="var(--fp-rose)"
-              fillOpacity="0.72"
-              stroke="var(--fp-text)"
-              strokeWidth="1.4"
-              strokeLinejoin="round"
-            />
-            <path
-              d={`M${midX - 4.0} ${mouthY} Q${midX - 2.0} ${mouthY + 2.7} ${midX} ${mouthY + 0.2} Q${midX + 2.0} ${mouthY + 2.7} ${midX + 4.0} ${mouthY}`}
-              stroke="var(--fp-text)"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
-          </g>
-        ) : (
-          <path
-            d={`M${midX - 3.8} ${mouthY - 0.1} Q${midX} ${mouthY + 5.0} ${midX + 3.8} ${mouthY - 0.1} Z`}
-            fill="var(--fp-rose)"
-            fillOpacity="0.68"
-            stroke="var(--fp-text)"
-            strokeWidth="1.65"
-            strokeLinejoin="round"
-          />
-        )}
-        <path d={buildFourPointStar(9.8, sparkleY, 2.35, 0.72)} fill="var(--fp-amber)" fillOpacity="0.92" />
-        <path d={buildFourPointStar(54.2, sparkleY - 0.8, 1.95, 0.6)} fill="var(--fp-amber)" fillOpacity="0.92" />
+        {renderBeak(true)}
       </g>
     );
   }
@@ -1035,30 +332,17 @@ const StaticEyesAndMouth: React.FC<{
   if (expr === 'sleepy') {
     return (
       <g>
-        <g stroke="var(--fp-text-2)" strokeWidth="2.1" strokeLinecap="round" fill="none">
-          <path d={`M${leftX - 3.4} ${eyeY - 0.2} Q${leftX} ${eyeY + 2.8} ${leftX + 3.4} ${eyeY - 0.2}`} />
-          <path d={`M${rightX - 3.4} ${eyeY - 0.2} Q${rightX} ${eyeY + 2.8} ${rightX + 3.4} ${eyeY - 0.2}`} />
-        </g>
-        <circle
-          cx={midX}
-          cy={mouthY + 1.1}
-          r="1.5"
-          fill="var(--fp-rose)"
-          fillOpacity="0.28"
-          stroke="var(--fp-text-2)"
-          strokeWidth="1.5"
-        />
         <g
-          stroke="var(--brand-primary)"
-          strokeOpacity="0.82"
-          strokeWidth="1.75"
-          strokeLinecap="round"
-          strokeLinejoin="round"
           fill="none"
+          stroke="var(--fp-pet-eye, var(--fp-text))"
+          strokeWidth="1.65"
+          strokeLinecap="round"
+          strokeOpacity="0.72"
         >
-          <path d="M51.2 13.5 H54.8 L51.2 17.2 H54.8" />
-          <path d="M55.4 5.5 H61.0 L55.4 11.5 H61.0" />
+          <path d={`M${leftX - 2.7} ${eyeY - 0.1} Q${leftX} ${eyeY + 2.1} ${leftX + 2.7} ${eyeY - 0.1}`} />
+          <path d={`M${rightX - 2.7} ${eyeY - 0.1} Q${rightX} ${eyeY + 2.1} ${rightX + 2.7} ${eyeY - 0.1}`} />
         </g>
+        {renderBeak(false)}
       </g>
     );
   }
@@ -1068,69 +352,56 @@ const StaticEyesAndMouth: React.FC<{
       <g>
         {[leftX, rightX].map((cx) => (
           <g key={cx}>
-            <circle cx={cx} cy={eyeY} r="3.35" fill="var(--fp-text)" />
-            <path d={buildFourPointStar(cx - 0.25, eyeY - 0.25, 2.35, 0.42)} fill="var(--fp-card)" />
-            <circle cx={cx + 1.45} cy={eyeY + 1.35} r="0.44" fill="var(--fp-card)" fillOpacity="0.92" />
+            <ellipse
+              cx={cx}
+              cy={eyeY + 0.2}
+              rx="2.3"
+              ry="2.05"
+              fill="var(--fp-pet-eye, var(--fp-text))"
+              fillOpacity="0.9"
+            />
+            <circle cx={cx - 0.7} cy={eyeY - 0.55} r="0.82" fill="var(--fp-pet-glint, var(--bg-surface-elevated))" />
+            <circle
+              cx={cx + 0.78}
+              cy={eyeY + 0.72}
+              r="0.34"
+              fill="var(--fp-pet-glint, var(--bg-surface-elevated))"
+              fillOpacity="0.85"
+            />
           </g>
         ))}
-        {species === 'cat' ? (
-          <path
-            d={`M${midX - 3.2} ${mouthY + 0.3} Q${midX - 1.6} ${mouthY + 2.2} ${midX} ${mouthY + 0.3} Q${midX + 1.6} ${mouthY + 2.2} ${midX + 3.2} ${mouthY + 0.3}`}
-            stroke="var(--fp-text)"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-        ) : species === 'otter' ? (
-          <g stroke="var(--fp-text)" strokeWidth="1.7" strokeLinecap="round" fill="none">
-            <line x1={midX} y1={mouthY - 1.2} x2={midX} y2={mouthY + 0.2} />
-            <path d={`M${midX - 2.9} ${mouthY + 0.5} Q${midX} ${mouthY + 2.3} ${midX + 2.9} ${mouthY + 0.5}`} />
-          </g>
-        ) : (
-          <path
-            d={`M${midX - 2.7} ${mouthY + 0.4} Q${midX} ${mouthY + 2.3} ${midX + 2.7} ${mouthY + 0.4}`}
-            stroke="var(--fp-text)"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            fill="none"
-          />
-        )}
+        {renderBeak(false)}
       </g>
     );
   }
 
   if (expr === 'gentle') {
     return (
-      <g>
+      <g transform="rotate(-3.2 38.8 43.2)">
         {[leftX, rightX].map((cx) => (
           <g key={cx}>
-            <circle cx={cx} cy={eyeY} r="3.45" fill="var(--fp-text)" />
-            <circle cx={cx - 1.05} cy={eyeY - 1.15} r="1.3" fill="var(--fp-card)" />
-            <circle cx={cx + 1.1} cy={eyeY + 1.15} r="0.54" fill="var(--fp-card)" fillOpacity="0.92" />
-            <path
-              d={`M${cx - 2.6} ${eyeY - 5.3} Q${cx} ${eyeY - 6.3} ${cx + 2.6} ${eyeY - 5.3}`}
-              stroke="var(--fp-text-2)"
-              strokeWidth="1.35"
-              strokeLinecap="round"
-              strokeOpacity="0.65"
-              fill="none"
+            <circle cx={cx + 0.25} cy={eyeY - 0.15} r="2.45" fill="var(--fp-pet-eye, var(--fp-text))" fillOpacity="0.9" />
+            <circle cx={cx - 0.5} cy={eyeY - 0.9} r="0.94" fill="var(--fp-pet-glint, var(--bg-surface-elevated))" />
+            <circle
+              cx={cx + 0.92}
+              cy={eyeY + 0.5}
+              r="0.38"
+              fill="var(--fp-pet-glint, var(--bg-surface-elevated))"
+              fillOpacity="0.86"
             />
           </g>
         ))}
-        <circle
-          cx={midX}
-          cy={mouthY + 1.1}
-          r="1.85"
-          fill="var(--fp-rose)"
-          fillOpacity="0.34"
-          stroke="var(--fp-text)"
-          strokeWidth="1.6"
-        />
-        <g fill="var(--fp-amber)" fillOpacity="0.92">
-          <rect x="54.2" y="7.8" width="3.2" height="7.8" rx="1.6" />
-          <circle cx="55.8" cy="18.8" r="1.75" />
-        </g>
+        {renderBeak(false)}
+        {!isCareOverrun && (
+          <path
+            d={`M${leftX - 2.1} ${eyeY - 4.1} Q${leftX} ${eyeY - 4.8} ${leftX + 2.0} ${eyeY - 4.2}`}
+            fill="none"
+            stroke="var(--brand-primary)"
+            strokeOpacity="0.26"
+            strokeWidth="1"
+            strokeLinecap="round"
+          />
+        )}
       </g>
     );
   }
@@ -1139,139 +410,662 @@ const StaticEyesAndMouth: React.FC<{
     <g>
       {[leftX, rightX].map((cx) => (
         <g key={cx}>
-          <circle cx={cx} cy={eyeY} r="3.3" fill="var(--fp-text)" />
-          <circle cx={cx - 1.05} cy={eyeY - 1.1} r="1.2" fill="var(--fp-card)" />
-          <circle cx={cx + 1.08} cy={eyeY + 1.12} r="0.52" fill="var(--fp-card)" fillOpacity="0.92" />
+          <circle cx={cx} cy={eyeY} r="2.45" fill="var(--fp-pet-eye, var(--fp-text))" fillOpacity="0.9" />
+          <circle cx={cx - 0.78} cy={eyeY - 0.78} r="0.92" fill="var(--fp-pet-glint, var(--bg-surface-elevated))" />
+          <circle
+            cx={cx + 0.78}
+            cy={eyeY + 0.75}
+            r="0.38"
+            fill="var(--fp-pet-glint, var(--bg-surface-elevated))"
+            fillOpacity="0.86"
+          />
         </g>
       ))}
-      {renderCalmMouth()}
+      {renderBeak(false)}
     </g>
   );
 };
 
-export const DewdropSvg: React.FC<{
-  mood: PetMood;
-  accessory?: PetAccessoryId;
-  action?: PetMicroAction;
-  quiet?: boolean;
-}> = ({ mood }) => {
-  const expr = resolveStaticExpression(mood);
+const QingtuanCrown: React.FC<{
+  stage: PetGrowthStage;
+  isFull: boolean;
+  isRestDone: boolean;
+  sproutGradId: string;
+  accessory: PetAccessoryId;
+}> = ({ stage, isFull, isRestDone, sproutGradId, accessory }) => {
+  const showLeafHat = accessory === 'leaf_hat';
+
   return (
-    <svg viewBox="0 0 64 64" className="w-full h-full block" aria-hidden="true">
-      <path d="M32 14.5 C31.8 10.2 33.8 7.5 36.8 6.2" stroke="var(--fp-emerald)" strokeWidth="2.2" strokeLinecap="round" fill="none" />
-      <path d="M34.2 8.2 C39.5 3.6 46 6.4 43.6 10.8 C41.6 14.2 36.4 11.8 34.2 8.2 Z" fill="var(--fp-emerald)" fillOpacity="0.88" />
-      <path d="M35.5 8.8 Q39.2 8.2 41.6 9.6" stroke="var(--fp-card)" strokeWidth="0.9" strokeLinecap="round" strokeOpacity="0.55" fill="none" />
-      <path d="M32.2 11.2 C26.6 6.8 21.4 9.8 23.8 13.4 C25.8 16.2 30.2 14.2 32.2 11.2 Z" fill="var(--fp-emerald)" fillOpacity="0.64" />
+    <g>
+      {isRestDone && (
+        <circle cx="38.8" cy="19.2" r="9.5" fill="var(--status-success)" fillOpacity="0.16" />
+      )}
+      {stage === 'seed' && (
+        <g>
+          <path
+            d="M39 25.2 C37.2 21.8 34.4 20.5 34.8 18.8 C36.9 19.2 38.6 21.2 39.2 24.4"
+            fill="var(--fp-pet-feather, var(--bg-surface-elevated))"
+            stroke="var(--brand-primary)"
+            strokeOpacity="0.26"
+            strokeWidth="0.95"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M39.4 24.8 C40.8 21.2 43.2 20.2 43.7 21.6 C43.2 23 41.4 24 39.7 25.2"
+            fill="var(--brand-primary)"
+            fillOpacity="0.22"
+            stroke="var(--brand-primary)"
+            strokeOpacity="0.24"
+            strokeWidth="0.8"
+            strokeLinecap="round"
+          />
+        </g>
+      )}
+
+      {(stage === 'sprout' || stage === 'bloom' || stage === 'starlight') && (
+        <g>
+          {stage === 'starlight' && (
+            <ellipse
+              cx="38.8"
+              cy="15.8"
+              rx={isFull ? 14 : 12.2}
+              ry={isFull ? 5.6 : 4.8}
+              fill="none"
+              stroke="var(--status-warning)"
+              strokeOpacity="0.26"
+              strokeWidth="0.85"
+              strokeDasharray="2.4 2.4"
+            />
+          )}
+          <path
+            d="M39 25.6 Q39.4 21.2 38.6 17.8"
+            fill="none"
+            stroke="var(--status-success)"
+            strokeOpacity="0.72"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M38.8 21.6 C34.2 19.6 31.2 16.2 32.8 14.5 C34.8 13.6 37.8 16.2 38.9 20.4 Z"
+            fill={`url(#${sproutGradId})`}
+            stroke="var(--status-success)"
+            strokeOpacity="0.26"
+            strokeWidth="0.65"
+          />
+          <path
+            d="M39.0 20.6 C42.8 17.8 46.2 16.2 46.2 18.4 C45.8 20.8 42.4 22.0 39.0 21.5 Z"
+            fill="var(--status-success)"
+            fillOpacity="0.58"
+            stroke="var(--status-success)"
+            strokeOpacity="0.24"
+            strokeWidth="0.65"
+          />
+          {isFull && (
+            <path
+              d="M34.2 16.1 Q36.6 17.4 37.9 19.3"
+              fill="none"
+              stroke="var(--fp-pet-feather, var(--bg-surface-elevated))"
+              strokeOpacity="0.52"
+              strokeWidth="0.65"
+              strokeLinecap="round"
+            />
+          )}
+        </g>
+      )}
+
+      {(stage === 'bloom' || stage === 'starlight') && (
+        <g transform="translate(38.6, 14.8)">
+          {[0, 72, 144, 216, 288].map((deg) => (
+            <ellipse
+              key={deg}
+              cx="0"
+              cy="-2.8"
+              rx="1.95"
+              ry="2.65"
+              transform={`rotate(${deg})`}
+              fill="var(--fp-pet-feather, var(--bg-surface-elevated))"
+              stroke="var(--brand-primary)"
+              strokeOpacity="0.26"
+              strokeWidth="0.6"
+            />
+          ))}
+          <circle cx="0" cy="0" r="1.55" fill="var(--status-warning)" fillOpacity="0.88" />
+        </g>
+      )}
+
+      {stage === 'starlight' && (
+        <g>
+          <path d={buildFourPointStar(25.2, 13.5, 2.7, 0.72)} fill="var(--status-warning)" fillOpacity="0.84" />
+          <path d={buildFourPointStar(52.5, 14.8, 2.2, 0.62)} fill="var(--brand-primary)" fillOpacity="0.68" />
+          {isFull && (
+            <path d={buildFourPointStar(47.2, 8.8, 1.65, 0.46)} fill="var(--status-warning)" fillOpacity="0.62" />
+          )}
+        </g>
+      )}
+
+      {showLeafHat && (
+        <g transform="translate(49.5, 28.5) rotate(18)">
+          <path
+            d="M0 0 C2.6 -3.8 7.0 -4.2 7.2 -1.2 C6.4 1.6 2.8 2.2 0 0 Z"
+            fill="var(--status-success)"
+            fillOpacity="0.66"
+            stroke="var(--status-success)"
+            strokeOpacity="0.28"
+            strokeWidth="0.65"
+          />
+          <path
+            d="M1.2 -0.3 Q4.2 -1.3 6.0 -1.0"
+            fill="none"
+            stroke="var(--fp-pet-feather, var(--bg-surface-elevated))"
+            strokeOpacity="0.5"
+            strokeWidth="0.55"
+            strokeLinecap="round"
+          />
+        </g>
+      )}
+    </g>
+  );
+};
+
+const MiniTeacup: React.FC<{
+  isFull: boolean;
+  showWarmSteamDot: boolean;
+}> = ({ isFull, showWarmSteamDot }) => {
+  if (!isFull) {
+    return (
+      <g transform="translate(5.5, 52.5)">
+        <path
+          d="M2.2 4.6 H11.2 L10.3 10.6 C10.1 11.7 9.1 12.4 7.9 12.4 H5.5 C4.3 12.4 3.3 11.7 3.1 10.6 Z"
+          fill="var(--fp-pet-feather, var(--bg-surface-elevated))"
+          stroke="var(--brand-primary)"
+          strokeOpacity="0.3"
+          strokeWidth="0.85"
+          strokeLinejoin="round"
+        />
+        <ellipse cx="6.7" cy="4.6" rx="4.2" ry="1.2" fill="var(--status-warning)" fillOpacity="0.62" />
+        <path
+          d="M10.9 6.0 C13.0 6.0 13.0 9.4 10.6 9.6"
+          fill="none"
+          stroke="var(--brand-primary)"
+          strokeOpacity="0.28"
+          strokeWidth="0.85"
+          strokeLinecap="round"
+        />
+        {showWarmSteamDot && (
+          <circle cx="6.7" cy="1.2" r="1.2" fill="var(--status-warning)" fillOpacity="0.78" />
+        )}
+      </g>
+    );
+  }
+
+  return (
+    <g transform="translate(5.5, 52)">
+      <ellipse cx="7.4" cy="14.2" rx="6.6" ry="1.6" fill="var(--brand-primary)" fillOpacity="0.14" />
       <path
-        d="M32 13.5 C36.5 18.5 52.5 31 52.5 43 C52.5 52.2 43.8 58 32 58 C20.2 58 11.5 52.2 11.5 43 C11.5 31 27.5 18.5 32 13.5 Z"
-        fill="var(--accent-wash)"
+        d="M2.0 5.4 H12.8 L11.7 12.0 C11.4 13.3 10.2 14.0 8.8 14.0 H6.0 C4.6 14.0 3.4 13.3 3.1 12.0 Z"
+        fill="var(--fp-pet-feather, var(--bg-surface-elevated))"
         stroke="var(--brand-primary)"
-        strokeWidth="2.1"
+        strokeOpacity="0.3"
+        strokeWidth="0.9"
         strokeLinejoin="round"
       />
-      <ellipse cx="32" cy="45.5" rx="14.5" ry="9.5" fill="var(--fp-card)" fillOpacity="0.72" />
-      <path d="M21.8 29.5 C19.2 33 17.8 36.8 18.1 40.5" stroke="var(--fp-card)" strokeWidth="2.6" strokeLinecap="round" strokeOpacity="0.88" fill="none" />
-      <circle cx="18.6" cy="44" r="1.2" fill="var(--fp-card)" fillOpacity="0.85" />
-      <ellipse cx="17.8" cy="43.8" rx="3.4" ry="2.0" fill="var(--fp-rose)" fillOpacity="0.28" />
-      <ellipse cx="46.2" cy="43.8" rx="3.4" ry="2.0" fill="var(--fp-rose)" fillOpacity="0.28" />
-      <StaticEyesAndMouth expr={expr} eyeY={38.5} mouthY={43.6} leftX={24} rightX={40} species="dewdrop" />
+      <path
+        d="M3.2 9.6 H11.6 L11.2 12.0 C11.0 12.8 10.1 13.3 8.8 13.3 H6.0 C4.7 13.3 3.8 12.8 3.6 12.0 Z"
+        fill="var(--brand-primary)"
+        fillOpacity="0.12"
+      />
+      <ellipse cx="7.4" cy="5.4" rx="5.2" ry="1.5" fill="var(--status-warning)" fillOpacity="0.58" />
+      <path
+        d="M12.5 6.8 C15.2 6.8 15.2 10.7 12.0 10.9"
+        fill="none"
+        stroke="var(--brand-primary)"
+        strokeOpacity="0.28"
+        strokeWidth="0.9"
+        strokeLinecap="round"
+      />
+      <path
+        d="M5.6 3.0 C4.9 1.6 6.2 0.8 5.8 -0.8"
+        fill="none"
+        stroke="var(--status-warning)"
+        strokeOpacity="0.46"
+        strokeWidth="0.9"
+        strokeLinecap="round"
+      />
+      <path
+        d="M9.0 2.6 C8.4 1.3 9.7 0.5 9.2 -1.0"
+        fill="none"
+        stroke="var(--brand-primary)"
+        strokeOpacity="0.3"
+        strokeWidth="0.85"
+        strokeLinecap="round"
+      />
+      {showWarmSteamDot && (
+        <circle cx="7.3" cy="-2.2" r="1.4" fill="var(--status-warning)" fillOpacity="0.85" />
+      )}
+    </g>
+  );
+};
+
+const WarmLantern: React.FC<{
+  lanternGradId: string;
+  breathe: boolean;
+  isFull: boolean;
+}> = ({ lanternGradId, breathe, isFull }) => (
+  <g transform="translate(61.8, 50.5)">
+    <circle
+      cx="6"
+      cy="8.5"
+      r={isFull ? 10.5 : 8.5}
+      fill={`url(#${lanternGradId})`}
+      className={breathe ? 'fp-pet-focus-breathe' : undefined}
+    />
+    <path
+      d="M3.6 3.2 C3.6 0.6 8.4 0.6 8.4 3.2"
+      fill="none"
+      stroke="var(--status-warning)"
+      strokeOpacity="0.48"
+      strokeWidth="0.95"
+      strokeLinecap="round"
+    />
+    <rect
+      x="2.2"
+      y="4.2"
+      width="7.6"
+      height="8.6"
+      rx="3.0"
+      fill="var(--fp-pet-feather, var(--bg-surface-elevated))"
+      fillOpacity="0.92"
+      stroke="var(--status-warning)"
+      strokeOpacity="0.3"
+      strokeWidth="0.85"
+    />
+    <rect x="3.4" y="5.4" width="5.2" height="6.2" rx="2.0" fill="var(--status-warning)" fillOpacity="0.28" />
+    <rect x="1.8" y="3.0" width="8.4" height="1.5" rx="0.75" fill="var(--status-warning)" fillOpacity="0.68" />
+    <rect x="1.8" y="12.6" width="8.4" height="1.5" rx="0.75" fill="var(--status-warning)" fillOpacity="0.68" />
+    <circle cx="6" cy="8.5" r="1.7" fill="var(--status-warning)" fillOpacity="0.92" />
+    <circle cx="5.6" cy="7.9" r="0.65" fill="var(--fp-pet-glint, var(--bg-surface-elevated))" />
+  </g>
+);
+
+export const QingtuanSvg: React.FC<QingtuanSvgProps> = ({
+  mood,
+  scenePhase = 'day',
+  growthStage = 'seed',
+  careState = 'none',
+  detailMode = 'full',
+  accessory = 'none',
+  quiet = false,
+  idPrefix,
+}) => {
+  const reactId = useId();
+  const uid = sanitizeSvgId(idPrefix ? `${idPrefix}-${reactId}` : `qt-${reactId}`);
+  const isFull = detailMode === 'full';
+  const expr = resolveEffectiveExpression(mood, careState);
+  const wash = resolveSceneWashStops(scenePhase);
+  const isJoyful = expr === 'happy';
+  const isOverrun = careState === 'task_overrun';
+  const isTeaBreak = careState === 'tea_break';
+  const isRestDone = careState === 'rest_done';
+  const showTeacup = scenePhase === 'afternoon' || isTeaBreak;
+  const showLantern = scenePhase === 'night' || accessory === 'night_lamp';
+  const wingShiftY = isJoyful ? -1.0 : isOverrun ? -0.7 : 0;
+  const tailRotate = isJoyful ? -4.5 : isOverrun ? -2.8 : 0;
+  const blushOpacity = isJoyful ? 0.96 : 0.72;
+
+  const sceneGradId = `${uid}-scene`;
+  const bodyWashId = `${uid}-body-wash`;
+  const wingGradId = `${uid}-wing`;
+  const tailGradId = `${uid}-tail`;
+  const blushGradId = `${uid}-blush`;
+  const lanternGradId = `${uid}-lantern`;
+  const sproutGradId = `${uid}-sprout`;
+
+  return (
+    <svg
+      viewBox="0 0 80 80"
+      className="w-full h-full block fp-qingtuan-svg"
+      aria-hidden="true"
+    >
+      <defs>
+        <radialGradient id={sceneGradId} cx="46%" cy="46%" r="52%">
+          <stop offset="0%" stopColor={wash.innerColor} stopOpacity={wash.innerOpacity} />
+          <stop offset="56%" stopColor={wash.midColor} stopOpacity={wash.midOpacity} />
+          <stop offset="100%" stopColor={wash.midColor} stopOpacity="0" />
+        </radialGradient>
+
+        <radialGradient id={bodyWashId} cx="68%" cy="76%" r="64%">
+          <stop offset="0%" stopColor="var(--brand-primary)" stopOpacity="0.22" />
+          <stop offset="58%" stopColor="var(--brand-primary)" stopOpacity="0.06" />
+          <stop offset="100%" stopColor="var(--brand-primary)" stopOpacity="0" />
+        </radialGradient>
+
+        <linearGradient id={wingGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="var(--brand-hover)" stopOpacity="0.44" />
+          <stop offset="58%" stopColor="var(--brand-primary)" stopOpacity="0.66" />
+          <stop offset="100%" stopColor="var(--brand-primary)" stopOpacity="0.82" />
+        </linearGradient>
+
+        <linearGradient id={tailGradId} x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="var(--brand-primary)" stopOpacity="0.62" />
+          <stop offset="100%" stopColor="var(--brand-hover)" stopOpacity="0.28" />
+        </linearGradient>
+
+        <radialGradient id={blushGradId} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="var(--fp-rose)" stopOpacity="0.34" />
+          <stop offset="58%" stopColor="var(--status-warning)" stopOpacity="0.14" />
+          <stop offset="100%" stopColor="var(--fp-rose)" stopOpacity="0" />
+        </radialGradient>
+
+        <radialGradient id={lanternGradId} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="var(--status-warning)" stopOpacity="0.42" />
+          <stop offset="52%" stopColor="var(--status-warning)" stopOpacity="0.14" />
+          <stop offset="100%" stopColor="var(--status-warning)" stopOpacity="0" />
+        </radialGradient>
+
+        <linearGradient id={sproutGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="var(--status-success)" stopOpacity="0.72" />
+          <stop offset="100%" stopColor="var(--brand-primary)" stopOpacity="0.68" />
+        </linearGradient>
+      </defs>
+
+      {/* Time-scene atmospheric watercolor wash */}
+      <circle cx="40" cy="43" r="35" fill={`url(#${sceneGradId})`} />
+
+      {scenePhase === 'morning' && (
+        <g>
+          {isFull && (
+            <path
+              d="M14 57 Q40 46 66 57"
+              fill="none"
+              stroke="var(--status-warning)"
+              strokeOpacity="0.18"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+            />
+          )}
+          <path
+            d="M18.5 22.5 C21.2 26.2 22.0 28.4 20.5 30.2 C19.0 31.8 16.0 31.8 14.8 30.0 C13.6 28.2 15.8 25.8 18.5 22.5 Z"
+            fill="var(--status-info)"
+            fillOpacity="0.34"
+            stroke="var(--status-info)"
+            strokeOpacity="0.28"
+            strokeWidth="0.75"
+          />
+          <circle cx="17.2" cy="27.8" r="0.95" fill="var(--fp-pet-glint, var(--bg-surface-elevated))" fillOpacity="0.88" />
+        </g>
+      )}
+
+      {scenePhase === 'evening' && (
+        <g>
+          <circle cx="40" cy="41" r="28.5" fill="var(--status-warning)" fillOpacity="0.12" />
+          {isFull && (
+            <path
+              d="M11.5 55.5 A21 21 0 0 1 28 37"
+              fill="none"
+              stroke="var(--fp-rose)"
+              strokeOpacity="0.2"
+              strokeWidth="1.3"
+              strokeLinecap="round"
+            />
+          )}
+        </g>
+      )}
+
+      {scenePhase === 'night' && (
+        <g>
+          <path
+            d="M18.8 11.4 A6.2 6.2 0 1 0 24.4 20.2 A4.9 4.9 0 1 1 18.8 11.4 Z"
+            fill="var(--status-warning)"
+            fillOpacity="0.62"
+            stroke="var(--status-warning)"
+            strokeOpacity="0.22"
+            strokeWidth="0.6"
+          />
+          {isFull && (
+            <g fill="var(--status-warning)" fillOpacity="0.58">
+              <circle cx="12.5" cy="25.8" r="0.95" />
+              <path d={buildFourPointStar(63.2, 20.4, 2.0, 0.54)} />
+            </g>
+          )}
+        </g>
+      )}
+
+      {/* Soft ground shadow & serene daytime ripple */}
+      <ellipse cx="39" cy="66.8" rx="15.8" ry="3.2" fill="var(--brand-primary)" fillOpacity="0.11" />
+      {scenePhase === 'day' && isFull && (
+        <g fill="none" stroke="var(--brand-primary)" strokeLinecap="round">
+          <ellipse cx="39" cy="67.5" rx="22.5" ry="4.4" strokeOpacity="0.18" strokeWidth="0.9" />
+          <path d="M12.5 68.5 Q39 74.2 65.5 68.5" strokeOpacity="0.1" strokeWidth="0.9" />
+        </g>
+      )}
+
+      {/* Delicate folded feet */}
+      <g
+        fill="none"
+        stroke="var(--status-warning)"
+        strokeOpacity="0.62"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+      >
+        <path d="M34.2 62.2 V65.8 M32.6 66.0 H35.8" />
+        <path d="M43.4 62.2 V65.8 M41.8 66.0 H45.0" />
+      </g>
+
+      {/* Upturned long-tailed tit tail */}
+      <g transform={tailRotate ? `rotate(${tailRotate} 55 49)` : undefined}>
+        <path
+          d="M55.8 49.4 C61.2 44.8 66.2 37.2 71.2 30.8 C72.2 29.6 73.3 30.7 72.3 32.4 C68.8 39.2 63.4 47.6 56.6 53.2 Z"
+          fill={`url(#${tailGradId})`}
+          stroke="var(--brand-primary)"
+          strokeOpacity="0.24"
+          strokeWidth="0.8"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M56.8 51.0 C61.6 47.6 66.4 42.0 70.0 36.8 C70.6 36.0 71.2 37.0 70.4 38.2 C66.8 44.0 61.8 49.8 56.6 54.0 Z"
+          fill="var(--brand-primary)"
+          fillOpacity="0.26"
+        />
+        {isFull && (
+          <path
+            d="M58.8 48.2 Q64.4 42.0 69.6 34.4"
+            fill="none"
+            stroke="var(--fp-pet-feather, var(--bg-surface-elevated))"
+            strokeOpacity="0.46"
+            strokeWidth="0.7"
+            strokeLinecap="round"
+          />
+        )}
+      </g>
+
+      {/* Plump cream-paper round body */}
+      <path
+        d="M39 24.4 C50.8 24.4 59.8 32.6 59.8 44.5 C59.8 56.2 51.2 63.6 39 63.6 C26.8 63.6 18.2 56.2 18.2 44.5 C18.2 32.6 27.2 24.4 39 24.4 Z"
+        fill="var(--fp-pet-feather, var(--bg-surface-elevated))"
+        stroke="var(--brand-primary)"
+        strokeOpacity="0.22"
+        strokeWidth="1.15"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M39 24.4 C50.8 24.4 59.8 32.6 59.8 44.5 C59.8 56.2 51.2 63.6 39 63.6 C26.8 63.6 18.2 56.2 18.2 44.5 C18.2 32.6 27.2 24.4 39 24.4 Z"
+        fill={`url(#${bodyWashId})`}
+      />
+
+      {/* Soft celadon eyebrow-cap watercolor tint (signature long-tailed tit markings) */}
+      <path
+        d="M22.2 34.6 C25.0 27.2 31.6 25.0 39 25.0 C46.4 25.0 53.0 27.2 55.8 34.6 C51.2 30.2 45.0 29.2 39 31.8 C33.0 29.2 26.8 30.2 22.2 34.6 Z"
+        fill="var(--brand-primary)"
+        fillOpacity="0.14"
+      />
+
+      {/* Fluffy inner belly paper highlight */}
+      <ellipse
+        cx="38.8"
+        cy="47.2"
+        rx="14.2"
+        ry="11.8"
+        fill="var(--fp-pet-feather, var(--bg-surface-elevated))"
+        fillOpacity="0.56"
+      />
+
+      {/* Cozy scarf accessory */}
+      {accessory === 'scarf' && (
+        <g>
+          <path
+            d="M24.2 52.8 Q39 58.6 53.8 52.8 Q52.6 56.8 39 59.2 Q25.4 56.8 24.2 52.8 Z"
+            fill="var(--fp-rose)"
+            fillOpacity="0.54"
+            stroke="var(--brand-primary)"
+            strokeOpacity="0.2"
+            strokeWidth="0.6"
+          />
+          <path
+            d="M46.8 56.6 L49.4 62.6 L45.2 61.8 L44.4 57.6 Z"
+            fill="var(--fp-rose)"
+            fillOpacity="0.46"
+          />
+        </g>
+      )}
+
+      {/* Symmetric soft celadon flank wings cradling lower sides (face 100% open) */}
+      <g transform={wingShiftY ? `translate(0, ${wingShiftY})` : undefined}>
+        {/* Left folded flank wing */}
+        <path
+          d="M20.4 45.8 C15.6 47.0 15.0 53.6 18.8 57.4 C21.2 59.2 24.0 58.0 25.0 55.2 C25.6 52.0 23.8 47.2 20.4 45.8 Z"
+          fill={`url(#${wingGradId})`}
+          stroke="var(--brand-primary)"
+          strokeOpacity="0.22"
+          strokeWidth="0.8"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M21.0 50.0 Q19.2 52.4 19.6 55.2"
+          fill="none"
+          stroke="var(--fp-pet-feather, var(--bg-surface-elevated))"
+          strokeOpacity="0.42"
+          strokeWidth="0.7"
+          strokeLinecap="round"
+        />
+        {/* Right folded flank wing */}
+        <path
+          d="M57.6 45.8 C62.4 47.0 63.0 53.6 59.2 57.4 C56.8 59.2 54.0 58.0 53.0 55.2 C52.4 52.0 54.2 47.2 57.6 45.8 Z"
+          fill={`url(#${wingGradId})`}
+          stroke="var(--brand-primary)"
+          strokeOpacity="0.22"
+          strokeWidth="0.8"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M57.0 50.0 Q58.8 52.4 58.4 55.2"
+          fill="none"
+          stroke="var(--fp-pet-feather, var(--bg-surface-elevated))"
+          strokeOpacity="0.42"
+          strokeWidth="0.7"
+          strokeLinecap="round"
+        />
+      </g>
+
+      {/* Warm tea cheek blush */}
+      <ellipse cx="26.8" cy="43.8" rx="4.6" ry="2.9" fill={`url(#${blushGradId})`} opacity={blushOpacity} />
+      <ellipse cx="51.2" cy="43.8" rx="4.6" ry="2.9" fill={`url(#${blushGradId})`} opacity={blushOpacity} />
+
+      {/* Expression face */}
+      <QingtuanFace expr={expr} isCareOverrun={isOverrun} />
+
+      {/* Growth stage crown */}
+      <QingtuanCrown
+        stage={growthStage}
+        isFull={isFull}
+        isRestDone={isRestDone}
+        sproutGradId={sproutGradId}
+        accessory={accessory}
+      />
+
+      {/* Joyful sparkles */}
+      {isJoyful && (
+        <g>
+          <path d={buildFourPointStar(18.0, 35.5, 2.5, 0.7)} fill="var(--status-warning)" fillOpacity="0.82" />
+          <path d={buildFourPointStar(60.6, 33.2, 2.0, 0.56)} fill="var(--brand-primary)" fillOpacity="0.62" />
+        </g>
+      )}
+
+      {/* Calm sleepy Z hint in full mode */}
+      {expr === 'sleepy' && isFull && (
+        <g
+          fill="none"
+          stroke="var(--brand-primary)"
+          strokeOpacity="0.52"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M55.8 25.0 H58.8 L55.8 28.2 H58.8" />
+          <path d="M60.2 19.6 H64.2 L60.2 23.8 H64.2" />
+        </g>
+      )}
+
+      {/* Soft attentive warm dot for gentle/reminder/overrun (never red) */}
+      {(expr === 'gentle' || isOverrun) && !isTeaBreak && (
+        <g>
+          <circle cx="58.2" cy="24.5" r="4.2" fill="var(--status-warning)" fillOpacity="0.18" />
+          <circle cx="58.2" cy="24.5" r="2.1" fill="var(--status-warning)" fillOpacity="0.88" />
+        </g>
+      )}
+
+      {/* Afternoon or tea_break miniature porcelain teacup */}
+      {showTeacup && <MiniTeacup isFull={isFull} showWarmSteamDot={isTeaBreak} />}
+
+      {/* Night or unlocked night_lamp warm lantern */}
+      {showLantern && (
+        <WarmLantern
+          lanternGradId={lanternGradId}
+          breathe={mood === 'focusing' && !quiet}
+          isFull={isFull}
+        />
+      )}
     </svg>
   );
 };
 
-export const MochiCatSvg: React.FC<{
-  mood: PetMood;
-  accessory?: PetAccessoryId;
-  action?: PetMicroAction;
-  quiet?: boolean;
-}> = ({ mood }) => {
-  const expr = resolveStaticExpression(mood);
-  return (
-    <svg viewBox="0 0 64 64" className="w-full h-full block" aria-hidden="true">
-      <path d="M15.5 27.5 C14.5 19.5 15.2 13.5 18.8 12.6 C22 11.8 26.5 16.5 29 20.5 Z" fill="var(--fp-card)" stroke="var(--brand-primary)" strokeWidth="2.1" strokeLinejoin="round" />
-      <path d="M48.5 27.5 C49.5 19.5 48.8 13.5 45.2 12.6 C42 11.8 37.5 16.5 35 20.5 Z" fill="var(--fp-card)" stroke="var(--brand-primary)" strokeWidth="2.1" strokeLinejoin="round" />
-      <path d="M18.6 23.2 C18.2 18.8 18.6 15.8 20.4 15.4 C22 15.1 24.4 17.8 25.8 20.4 Z" fill="var(--fp-rose)" fillOpacity="0.28" />
-      <path d="M45.4 23.2 C45.8 18.8 45.4 15.8 43.6 15.4 C42 15.1 39.6 17.8 38.2 20.4 Z" fill="var(--fp-rose)" fillOpacity="0.28" />
-      <path
-        d="M11.5 40.5 C11.5 26 20.5 18.5 32 18.5 C43.5 18.5 52.5 26 52.5 40.5 C52.5 51.5 44 57 32 57 C20 57 11.5 51.5 11.5 40.5 Z"
-        fill="var(--fp-card)"
-        stroke="var(--brand-primary)"
-        strokeWidth="2.1"
-        strokeLinejoin="round"
-      />
-      <g fill="var(--brand-primary)" fillOpacity="0.26">
-        <path d="M32 19.6 C33.5 21.8 33.4 24.8 32 25.6 C30.6 24.8 30.5 21.8 32 19.6 Z" />
-        <path d="M26.5 20.6 C27.8 22.5 27.9 24.8 26.8 25.5 C25.5 24.8 25.4 22.5 26.5 20.6 Z" />
-        <path d="M37.5 20.6 C38.6 22.5 38.5 24.8 37.2 25.5 C36.1 24.8 36.2 22.5 37.5 20.6 Z" />
-      </g>
-      <path d="M20.5 52.8 Q32 56.2 43.5 52.8" stroke="var(--accent-wash)" strokeWidth="3.6" strokeLinecap="round" fill="none" />
-      <ellipse cx="17.2" cy="43.5" rx="3.6" ry="2.0" fill="var(--fp-rose)" fillOpacity="0.30" />
-      <ellipse cx="46.8" cy="43.5" rx="3.6" ry="2.0" fill="var(--fp-rose)" fillOpacity="0.30" />
-      <g stroke="var(--fp-text-2)" strokeWidth="1.3" strokeLinecap="round" strokeOpacity="0.45" fill="none">
-        <path d="M8.8 39.2 Q12.2 39.8 15.2 40.4" />
-        <path d="M9.2 44.2 Q12.5 43.8 15.2 43.2" />
-        <path d="M55.2 39.2 Q51.8 39.8 48.8 40.4" />
-        <path d="M54.8 44.2 Q51.5 43.8 48.8 43.2" />
-      </g>
-      <path
-        d="M30.4 40.8 L33.6 40.8 Q34 40.8 33.7 41.4 L32.3 43.0 Q32 43.4 31.7 43.0 L30.3 41.4 Q30 40.8 30.4 40.8 Z"
-        fill="var(--fp-rose)"
-        fillOpacity="0.88"
-      />
-      <StaticEyesAndMouth expr={expr} eyeY={37.2} mouthY={43.8} leftX={23.2} rightX={40.8} species="cat" />
-    </svg>
-  );
-};
+// Backward-compatible thin aliases delegating to flagship QingtuanSvg
+export const DewdropSvg: React.FC<QingtuanSvgProps> = (props) => <QingtuanSvg {...props} />;
+export const MochiCatSvg: React.FC<QingtuanSvgProps> = (props) => <QingtuanSvg {...props} />;
+export const PipOtterSvg: React.FC<QingtuanSvgProps> = (props) => <QingtuanSvg {...props} />;
 
-export const PipOtterSvg: React.FC<{
+export interface PetVisualProps {
+  variant: PetVariantId;
   mood: PetMood;
+  size?: number;
+  scenePhase?: PetScenePhase;
+  growthStage?: PetGrowthStage;
+  careState?: PetCareState;
+  detailMode?: 'compact' | 'full';
   accessory?: PetAccessoryId;
   action?: PetMicroAction;
+  facing?: 'left' | 'right';
+  easterEgg?: 'none' | 'spin' | 'yawn';
   quiet?: boolean;
-}> = ({ mood }) => {
-  const expr = resolveStaticExpression(mood);
-  return (
-    <svg viewBox="0 0 64 64" className="w-full h-full block" aria-hidden="true">
-      <circle cx="15" cy="24.2" r="5.6" fill="var(--accent-wash)" stroke="var(--brand-primary)" strokeWidth="2.1" />
-      <circle cx="15.4" cy="24.6" r="2.6" fill="var(--fp-rose)" fillOpacity="0.22" />
-      <circle cx="49" cy="24.2" r="5.6" fill="var(--accent-wash)" stroke="var(--brand-primary)" strokeWidth="2.1" />
-      <circle cx="48.6" cy="24.6" r="2.6" fill="var(--fp-rose)" fillOpacity="0.22" />
-      <path
-        d="M12.5 40.2 C12.5 25.5 21 18.2 32 18.2 C43 18.2 51.5 25.5 51.5 40.2 C51.5 51.5 43.2 57.2 32 57.2 C20.8 57.2 12.5 51.5 12.5 40.2 Z"
-        fill="var(--accent-wash)"
-        stroke="var(--brand-primary)"
-        strokeWidth="2.1"
-        strokeLinejoin="round"
-      />
-      <ellipse cx="32" cy="39.8" rx="14.2" ry="11.8" fill="var(--fp-card)" fillOpacity="0.86" />
-      <ellipse cx="32" cy="43.0" rx="7.8" ry="5.0" fill="var(--accent-wash)" fillOpacity="0.42" />
-      <ellipse cx="18.2" cy="42.4" rx="3.3" ry="1.9" fill="var(--fp-rose)" fillOpacity="0.28" />
-      <ellipse cx="45.8" cy="42.4" rx="3.3" ry="1.9" fill="var(--fp-rose)" fillOpacity="0.28" />
-      <ellipse cx="32" cy="40.0" rx="2.9" ry="2.0" fill="var(--fp-text)" fillOpacity="0.88" />
-      <ellipse cx="31.1" cy="39.3" rx="0.9" ry="0.5" fill="var(--fp-card)" fillOpacity="0.65" />
-      <StaticEyesAndMouth expr={expr} eyeY={35.4} mouthY={43.2} leftX={23.5} rightX={40.5} species="otter" />
-      <g>
-        <circle cx="51.5" cy="48.5" r="8.2" fill="var(--fp-amber)" fillOpacity="0.16" />
-        <circle cx="51.5" cy="48.5" r="5.5" fill="var(--fp-amber)" fillOpacity="0.24" />
-        <path d="M49 43 C49 40.4 54 40.4 54 43" stroke="var(--fp-amber)" strokeWidth="1.4" strokeLinecap="round" fill="none" />
-        <rect x="47.4" y="43.8" width="8.2" height="9.4" rx="3.2" fill="var(--fp-card)" fillOpacity="0.88" stroke="var(--fp-amber)" strokeWidth="1.5" />
-        <rect x="48.5" y="44.9" width="6.0" height="7.2" rx="2.2" fill="var(--fp-amber)" fillOpacity="0.28" />
-        <rect x="47.2" y="42.4" width="8.6" height="1.8" rx="0.9" fill="var(--fp-amber)" fillOpacity="0.85" />
-        <rect x="47.2" y="52.8" width="8.6" height="1.8" rx="0.9" fill="var(--fp-amber)" fillOpacity="0.85" />
-        <circle cx="51.5" cy="48.6" r="2.1" fill="var(--fp-amber)" fillOpacity="0.95" />
-        <circle cx="51.5" cy="48.3" r="0.85" fill="var(--fp-card)" />
-      </g>
-    </svg>
-  );
-};
+  className?: string;
+}
 
 export const CompanionPetVisual: React.FC<PetVisualProps> = ({
-  variant,
   mood,
   size = 24,
+  scenePhase,
+  growthStage,
+  careState = 'none',
+  detailMode,
+  accessory = 'none',
+  action,
   facing = 'right',
+  quiet = true,
   className = '',
 }) => {
+  const resolvedScene = scenePhase ?? resolvePetScenePhase();
+  const resolvedDetailMode = detailMode ?? (size <= 46 ? 'compact' : 'full');
+
   return (
     <span
       className={`inline-flex items-center justify-center shrink-0 select-none ${className}`}
@@ -1281,24 +1075,34 @@ export const CompanionPetVisual: React.FC<PetVisualProps> = ({
         transform: facing === 'left' ? 'scaleX(-1)' : undefined,
       }}
     >
-      {variant === 'cat' ? (
-        <MochiCatSvg mood={mood} quiet />
-      ) : variant === 'otter' ? (
-        <PipOtterSvg mood={mood} quiet />
-      ) : (
-        <DewdropSvg mood={mood} quiet />
-      )}
+      <QingtuanSvg
+        mood={mood}
+        scenePhase={resolvedScene}
+        growthStage={growthStage ?? 'seed'}
+        careState={careState}
+        detailMode={resolvedDetailMode}
+        accessory={accessory}
+        action={action}
+        quiet={quiet}
+      />
     </span>
   );
 };
 
-// ==================== ZERO-MOTION CLICK-ONLY WHISPER BUTTON (v0.3.0) ====================
+// ==================== OUTER RING + INTERACTIVE MINI CARD (v0.7.0) ====================
 
 export interface CompanionPetButtonProps {
   variant: PetVariantId;
   mood: PetMood;
   locale: ResolvedLocale;
   size?: number;
+  scenePhase?: PetScenePhase;
+  growthStage?: PetGrowthStage;
+  dailyGoalMin?: PetDailyGoalMin;
+  isFocusing?: boolean;
+  canResumeFocus?: boolean;
+  careState?: PetCareState;
+  restRemainingSec?: number;
   accessory?: PetAccessoryId;
   action?: PetMicroAction;
   facing?: 'left' | 'right';
@@ -1308,33 +1112,89 @@ export interface CompanionPetButtonProps {
   bubbleAlign?: 'left' | 'right';
   bubblePlacement?: PetBubblePlacement;
   quiet?: boolean;
+  onTakeBreak?: () => void;
+  onSnoozeBreak?: () => void;
+  onResumeFocus?: () => void;
   onOpenSettings?: () => void;
   onInteractChange?: (interacting: boolean) => void;
   className?: string;
 }
 
+const RING_RADIUS = 19.5;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const POPOVER_WIDTH = 292;
+const POPOVER_EST_HEIGHT = 276;
+
 export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
   variant,
   mood,
   locale,
-  size = 36,
+  size = 34,
+  scenePhase,
+  growthStage,
+  dailyGoalMin = 120,
+  isFocusing,
+  canResumeFocus = false,
+  careState = 'none',
+  restRemainingSec = 0,
+  accessory = 'none',
   petName,
   focusedSec = 0,
+  onTakeBreak,
+  onSnoozeBreak,
+  onResumeFocus,
   onOpenSettings,
+  onInteractChange,
   className = '',
 }) => {
   const isZh = locale === 'zh-CN';
   const [whisperOpen, setWhisperOpen] = useState(false);
   const [lineSeed, setLineSeed] = useState(0);
+  const [patCount, setPatCount] = useState(0);
+  const [patActive, setPatActive] = useState(false);
   const [popoverPos, setPopoverPos] = useState<{ top: number; left: number }>({ top: 52, left: 16 });
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const patTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const resolvedIsFocusing = isFocusing ?? mood === 'focusing';
+  const resolvedScene = scenePhase ?? resolvePetScenePhase();
+  const resolvedGrowth = growthStage ?? resolvePetGrowthStage(focusedSec);
+  const ring = computePetRingProgress(focusedSec, dailyGoalMin);
+  const sceneMeta = getPetSceneMeta(resolvedScene, locale);
+  const growthMeta = getPetGrowthMeta(resolvedGrowth, locale);
   const displayName = getPetDisplayName(variant, locale, petName);
+
+  const effectiveStageMood: PetMood = patActive ? 'petted' : mood;
   const currentLine = useMemo(
-    () => getPetLine(variant, mood, locale, lineSeed, { focusedSec, petName }),
-    [variant, mood, locale, lineSeed, focusedSec, petName],
+    () =>
+      getQingtuanLine({
+        mood: patActive ? 'petted' : mood,
+        locale,
+        seed: lineSeed,
+        scenePhase: resolvedScene,
+        growthStage: resolvedGrowth,
+        careState: patActive ? 'none' : careState,
+        focusedSec,
+        petName,
+      }),
+    [patActive, mood, locale, lineSeed, resolvedScene, resolvedGrowth, careState, focusedSec, petName],
   );
+
+  const showCareDot =
+    careState === 'tea_break' || careState === 'task_overrun' || careState === 'rest_done';
+
+  useEffect(() => {
+    return () => {
+      if (patTimerRef.current) {
+        clearTimeout(patTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    onInteractChange?.(whisperOpen);
+  }, [whisperOpen, onInteractChange]);
 
   useEffect(() => {
     if (!whisperOpen) return;
@@ -1363,6 +1223,18 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
     };
   }, [whisperOpen]);
 
+  useLayoutEffect(() => {
+    if (!whisperOpen || !btnRef.current || !popoverRef.current) return;
+    const anchor = btnRef.current.getBoundingClientRect();
+    const popRect = popoverRef.current.getBoundingClientRect();
+    const maxLeft = Math.max(12, window.innerWidth - POPOVER_WIDTH - 12);
+    const maxTop = Math.max(12, window.innerHeight - popRect.height - 12);
+    setPopoverPos({
+      top: Math.min(maxTop, Math.max(12, anchor.bottom + 8)),
+      left: Math.min(maxLeft, Math.max(12, anchor.left - 4)),
+    });
+  }, [whisperOpen, careState]);
+
   const handleToggleWhisper = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (whisperOpen) {
@@ -1372,25 +1244,36 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
     setLineSeed((s) => s + 1);
     const rect = btnRef.current?.getBoundingClientRect();
     if (rect) {
-      const popW = 276;
-      const maxLeft = Math.max(12, window.innerWidth - popW - 12);
+      const maxLeft = Math.max(12, window.innerWidth - POPOVER_WIDTH - 12);
+      const maxTop = Math.max(12, window.innerHeight - POPOVER_EST_HEIGHT - 12);
       setPopoverPos({
-        top: Math.min(window.innerHeight - 168, Math.max(12, rect.bottom + 8)),
+        top: Math.min(maxTop, Math.max(12, rect.bottom + 8)),
         left: Math.min(maxLeft, Math.max(12, rect.left - 4)),
       });
     }
     setWhisperOpen(true);
   };
 
-  const handleSwitchVariant = (nextId: PetVariantId) => {
-    saveAppearancePrefs({ petVariant: nextId, petAutoRotate: false });
+  const handlePat = () => {
+    setPatCount((c) => c + 1);
+    setPatActive(true);
     setLineSeed((s) => s + 1);
+    if (patTimerRef.current) {
+      clearTimeout(patTimerRef.current);
+    }
+    patTimerRef.current = setTimeout(() => {
+      setPatActive(false);
+      patTimerRef.current = null;
+    }, 1100);
   };
 
   const handleTurnOff = () => {
     setWhisperOpen(false);
     saveAppearancePrefs({ petMode: 'off' });
   };
+
+  const ringStrokeDashoffset = RING_CIRCUMFERENCE * (1 - ring.ratio);
+  const ringColor = ring.isGoalReached ? 'var(--status-success)' : 'var(--brand-primary)';
 
   return (
     <span className={`relative inline-flex items-center justify-center ${className}`}>
@@ -1400,12 +1283,65 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
         onClick={handleToggleWhisper}
         aria-expanded={whisperOpen}
         aria-label={isZh ? `${displayName}，点击查看轻语` : `${displayName}, click for quiet note`}
-        title={isZh ? `${displayName}（点击查看轻语）` : `${displayName} (click for quiet note)`}
-        className="inline-flex items-center justify-center w-[42px] h-[42px] rounded-[12px] transition-colors duration-150 hover:bg-[var(--fp-card-subtle)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--brand-primary)] cursor-pointer"
+        title={isZh ? `${displayName}（今日专注 ${ring.focusedMin}m / ${ring.goalMin}m）` : `${displayName} (${ring.focusedMin}m / ${ring.goalMin}m today)`}
+        className="relative inline-flex items-center justify-center w-[42px] h-[42px] rounded-full transition-colors duration-150 hover:bg-[var(--fp-card-subtle)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--brand-primary)] cursor-pointer"
         style={{ backgroundColor: 'transparent' }}
       >
-        <CompanionPetVisual variant={variant} mood={mood} size={size} quiet />
+        <svg
+          viewBox="0 0 42 42"
+          className="pointer-events-none absolute inset-0 w-full h-full"
+          aria-hidden="true"
+        >
+          <circle
+            cx="21"
+            cy="21"
+            r={RING_RADIUS}
+            fill="none"
+            stroke="var(--border-hairline)"
+            strokeWidth="1.75"
+          />
+          <circle
+            cx="21"
+            cy="21"
+            r={RING_RADIUS}
+            fill="none"
+            stroke={ringColor}
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeDasharray={RING_CIRCUMFERENCE}
+            strokeDashoffset={ringStrokeDashoffset}
+            transform="rotate(-90 21 21)"
+            className={resolvedIsFocusing ? 'fp-pet-focus-breathe' : undefined}
+          />
+        </svg>
+
+        <span
+          className="inline-flex items-center justify-center shrink-0"
+          style={{ width: Math.min(size, 36), height: Math.min(size, 36) }}
+        >
+          <QingtuanSvg
+            mood={mood}
+            scenePhase={resolvedScene}
+            growthStage={resolvedGrowth}
+            careState={careState}
+            detailMode="compact"
+            accessory={accessory}
+            quiet={!resolvedIsFocusing}
+          />
+        </span>
       </button>
+
+      {showCareDot && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-[1px] right-[1px] w-[7px] h-[7px] rounded-full"
+          style={{
+            backgroundColor:
+              careState === 'rest_done' ? 'var(--status-success)' : 'var(--accent-secondary)',
+            boxShadow: '0 0 0 1.5px var(--bg-surface)',
+          }}
+        />
+      )}
 
       {whisperOpen &&
         typeof document !== 'undefined' &&
@@ -1414,7 +1350,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
             ref={popoverRef}
             role="dialog"
             aria-label={displayName}
-            className="fixed z-[9999] w-[276px] fp-bento-card rounded-2xl p-3 shadow-lg fp-surface-enter"
+            className="fixed z-[9999] w-[292px] fp-bento-card rounded-2xl p-3 shadow-lg fp-surface-enter"
             style={{
               top: popoverPos.top,
               left: popoverPos.left,
@@ -1423,56 +1359,283 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
               color: 'var(--fp-text)',
             }}
           >
-            <div className="flex items-start gap-3">
-              <div
-                className="w-16 h-16 rounded-2xl flex items-center justify-center shrink-0"
-                style={{ backgroundColor: 'var(--fp-accent-soft)' }}
+            {/* Interactive watercolor stage */}
+            <button
+              type="button"
+              onClick={handlePat}
+              aria-label={isZh ? `轻拍${displayName}` : `Pat ${displayName}`}
+              className="w-full h-[76px] rounded-xl flex items-center justify-center relative overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--brand-primary)]"
+              style={{
+                background: 'var(--accent-wash)',
+              }}
+            >
+              <span
+                key={patCount}
+                className={`inline-flex items-center justify-center w-[68px] h-[68px] ${
+                  patCount > 0 ? 'fp-pet-pat-pop' : ''
+                }`}
               >
-                <CompanionPetVisual variant={variant} mood="petted" size={56} quiet />
+                <QingtuanSvg
+                  mood={effectiveStageMood}
+                  scenePhase={resolvedScene}
+                  growthStage={resolvedGrowth}
+                  careState={patActive ? 'none' : careState}
+                  detailMode="full"
+                  accessory={accessory}
+                  quiet={!resolvedIsFocusing}
+                  idPrefix="stage"
+                />
+              </span>
+            </button>
+
+            {/* Progress & growth strip */}
+            <div className="mt-2.5 flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                <span
+                  className="inline-flex items-center rounded-md px-1.5 py-0.5 font-medium shrink-0"
+                  style={{
+                    backgroundColor: 'var(--fp-card-subtle)',
+                    color: 'var(--fp-text-2)',
+                  }}
+                >
+                  {sceneMeta.label}
+                </span>
+                <span className="font-mono tabular-nums truncate" style={{ color: 'var(--fp-text-2)' }}>
+                  {isZh
+                    ? `今日专注 ${ring.focusedMin}m / ${ring.goalMin}m`
+                    : `${ring.focusedMin}m / ${ring.goalMin}m`}
+                </span>
+                <span
+                  className="inline-flex items-center rounded-md px-1.5 py-0.5 font-medium shrink-0"
+                  style={{
+                    backgroundColor: ring.isGoalReached
+                      ? 'var(--status-success-bg)'
+                      : 'var(--accent-wash)',
+                    color: ring.isGoalReached ? 'var(--status-success)' : 'var(--brand-text)',
+                  }}
+                >
+                  {growthMeta.label}
+                </span>
               </div>
-              <div className="min-w-0 flex-1 pt-0.5">
-                <div className="text-[11px] font-semibold" style={{ color: 'var(--fp-text-2)' }}>
-                  {displayName}
-                </div>
-                <p className="mt-1 text-[12px] leading-snug" style={{ color: 'var(--fp-text)' }}>
-                  {currentLine}
-                </p>
+              <div
+                className="w-full h-[3px] rounded-full overflow-hidden"
+                style={{ backgroundColor: 'var(--bg-surface-sunken)' }}
+              >
+                <div
+                  className="h-full rounded-full transition-colors duration-200"
+                  style={{
+                    width: `${Math.round(ring.ratio * 100)}%`,
+                    backgroundColor: ringColor,
+                  }}
+                />
               </div>
             </div>
 
-            <div
-              className="mt-3 flex items-center justify-between gap-1.5 rounded-xl p-1"
-              style={{ backgroundColor: 'var(--fp-card-subtle)' }}
-            >
-              <div className="flex items-center gap-0.5">
-                {PET_VARIANTS.map((v) => {
-                  const active = v.id === variant;
-                  return (
+            {/* Quiet whisper line */}
+            <p className="mt-2.5 text-[12px] leading-snug" style={{ color: 'var(--fp-text)' }}>
+              {currentLine}
+            </p>
+
+            {/* Contextual care / action bar */}
+            <div className="mt-2.5 flex flex-col gap-1.5">
+              {careState === 'tea_break' && (
+                <div
+                  className="rounded-xl p-2 flex flex-col gap-1.5"
+                  style={{ backgroundColor: 'var(--accent-secondary-bg)' }}
+                >
+                  <div className="text-[11px]" style={{ color: 'var(--accent-secondary)' }}>
+                    {isZh ? '专注一阵啦，端杯温茶歇五分钟吧' : 'Steady stretch — warm tea and a 5m breather'}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {onTakeBreak && (
+                      <button
+                        type="button"
+                        onClick={onTakeBreak}
+                        className="flex-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--fp-card)',
+                          color: 'var(--fp-text)',
+                        }}
+                      >
+                        {isZh ? '暂歇 5 分钟' : 'Break 5m'}
+                      </button>
+                    )}
+                    {onSnoozeBreak && (
+                      <button
+                        type="button"
+                        onClick={onSnoozeBreak}
+                        className="flex-1 rounded-lg px-2 py-1 text-[11px] transition-colors cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--fp-card-subtle)',
+                          color: 'var(--fp-text-2)',
+                        }}
+                      >
+                        {isZh ? '继续 (+20m)' : 'Continue (+20m)'}
+                      </button>
+                    )}
+                    {!onTakeBreak && !onSnoozeBreak && (
+                      <button
+                        type="button"
+                        onClick={handlePat}
+                        className="flex-1 rounded-lg px-2 py-1 text-[11px] transition-colors cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--fp-card)',
+                          color: 'var(--fp-text-2)',
+                        }}
+                      >
+                        {isZh ? '摸头打气' : 'Pat & cheer'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {careState === 'task_overrun' && (
+                <div
+                  className="rounded-xl p-2 flex flex-col gap-1.5"
+                  style={{ backgroundColor: 'var(--accent-secondary-bg)' }}
+                >
+                  <div className="text-[11px]" style={{ color: 'var(--accent-secondary)' }}>
+                    {isZh ? '比预估多花了点时间，放轻松慢慢收尾' : 'A bit past estimate — ease your pace gently'}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {onTakeBreak && (
+                      <button
+                        type="button"
+                        onClick={onTakeBreak}
+                        className="flex-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--fp-card)',
+                          color: 'var(--fp-text)',
+                        }}
+                      >
+                        {isZh ? '暂歇 5 分钟' : 'Break 5m'}
+                      </button>
+                    )}
                     <button
-                      key={v.id}
                       type="button"
-                      onClick={() => handleSwitchVariant(v.id)}
-                      className={`rounded-lg px-2 py-1 text-[10.5px] font-medium transition-colors ${
-                        active ? 'shadow-sm' : 'hover:text-[var(--fp-text-2)]'
-                      }`}
+                      onClick={handlePat}
+                      className="flex-1 rounded-lg px-2 py-1 text-[11px] transition-colors cursor-pointer"
                       style={{
-                        backgroundColor: active ? 'var(--fp-card)' : 'transparent',
-                        color: active ? 'var(--fp-accent)' : 'var(--fp-text-3)',
+                        backgroundColor: 'var(--fp-card-subtle)',
+                        color: 'var(--fp-text-2)',
                       }}
                     >
-                      {isZh ? v.nameZh : v.nameEn}
+                      {isZh ? '摸头打气' : 'Pat & cheer'}
                     </button>
-                  );
-                })}
-              </div>
-              <div className="flex items-center gap-0.5 shrink-0">
+                  </div>
+                </div>
+              )}
+
+              {careState === 'resting' && (
+                <div
+                  className="rounded-xl p-2 flex items-center justify-between gap-2"
+                  style={{ backgroundColor: 'var(--fp-card-subtle)' }}
+                >
+                  <span className="font-mono tabular-nums text-[11.5px] font-medium" style={{ color: 'var(--fp-text)' }}>
+                    {isZh
+                      ? `茶歇中 · ${formatRestCountdown(restRemainingSec)}`
+                      : `Tea break · ${formatRestCountdown(restRemainingSec)}`}
+                  </span>
+                  {onResumeFocus && (
+                    <button
+                      type="button"
+                      onClick={onResumeFocus}
+                      className="rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer shrink-0"
+                      style={{
+                        backgroundColor: 'var(--brand-primary)',
+                        color: 'var(--text-on-brand)',
+                      }}
+                    >
+                      {isZh ? '提前回来继续' : 'Resume early'}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {careState === 'rest_done' && (
+                <div
+                  className="rounded-xl p-2 flex items-center justify-between gap-2"
+                  style={{ backgroundColor: 'var(--status-success-bg)' }}
+                >
+                  <span className="text-[11px] font-medium" style={{ color: 'var(--status-success)' }}>
+                    {isZh ? '歇好啦，随时继续' : 'Rested and ready'}
+                  </span>
+                  {onResumeFocus && (
+                    <button
+                      type="button"
+                      onClick={onResumeFocus}
+                      className="rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer shrink-0"
+                      style={{
+                        backgroundColor: 'var(--status-success)',
+                        color: 'var(--text-on-brand)',
+                      }}
+                    >
+                      {isZh ? '继续专注' : 'Resume focus'}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {careState === 'none' && (
+                <div className="flex items-center gap-1.5">
+                  {resolvedIsFocusing && onTakeBreak && (
+                    <button
+                      type="button"
+                      onClick={onTakeBreak}
+                      className="flex-1 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition-colors hover:bg-[var(--fp-card-hover)] cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--fp-card-subtle)',
+                        color: 'var(--fp-text-2)',
+                      }}
+                    >
+                      {isZh ? '暂歇 5 分钟' : 'Break 5m'}
+                    </button>
+                  )}
+                  {!resolvedIsFocusing && canResumeFocus && onResumeFocus && (
+                    <button
+                      type="button"
+                      onClick={onResumeFocus}
+                      className="flex-1 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--brand-primary)',
+                        color: 'var(--text-on-brand)',
+                      }}
+                    >
+                      {isZh ? '继续专注' : 'Resume focus'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handlePat}
+                    className="flex-1 rounded-xl px-2.5 py-1.5 text-[11px] font-medium transition-colors hover:bg-[var(--accent-wash-hover)] cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--accent-wash)',
+                      color: 'var(--brand-text)',
+                    }}
+                  >
+                    {isZh ? '摸头打气' : 'Pat & cheer'}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Slim footer */}
+            <div
+              className="mt-2.5 pt-2 flex items-center justify-between gap-2 text-[10.5px]"
+              style={{ borderTop: '1px solid var(--border-hairline)' }}
+            >
+              <span className="truncate" style={{ color: 'var(--fp-text-3)' }}>
+                {displayName}
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={handleTurnOff}
-                  className="rounded-lg px-2 py-1 text-[10.5px] transition-colors hover:bg-[var(--fp-card)]"
+                  className="rounded-lg px-2 py-0.5 transition-colors hover:bg-[var(--fp-card-subtle)] cursor-pointer"
                   style={{ color: 'var(--fp-text-3)' }}
                 >
-                  {isZh ? '极简' : 'Hide'}
+                  {isZh ? '极简隐藏' : 'Hide'}
                 </button>
                 {onOpenSettings && (
                   <button
@@ -1481,7 +1644,7 @@ export const CompanionPetButton: React.FC<CompanionPetButtonProps> = ({
                       setWhisperOpen(false);
                       onOpenSettings();
                     }}
-                    className="rounded-lg px-2 py-1 text-[10.5px] font-medium transition-colors hover:bg-[var(--fp-card)]"
+                    className="rounded-lg px-2 py-0.5 font-medium transition-colors hover:bg-[var(--fp-card-subtle)] cursor-pointer"
                     style={{ color: 'var(--brand-text)' }}
                   >
                     {isZh ? '设置' : 'Setup'}

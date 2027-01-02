@@ -9,6 +9,7 @@ import {
   resolveActivePetVariant, resolvePetCustomName,
 } from '../lib/appearance';
 import { CompanionPetVisual, getPetFarewellLine } from './CompanionPet';
+import { resolvePetGrowthStage, resolvePetScenePhase } from '../lib/petState';
 
 interface ExitRitualModalProps {
   exiting?: boolean;
@@ -127,6 +128,9 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
     [hour, completedCount, pendingCount, todayFocusedSec, locale],
   );
 
+  const petScenePhase = useMemo(() => resolvePetScenePhase(), []);
+  const petGrowthStage = useMemo(() => resolvePetGrowthStage(todayFocusedSec), [todayFocusedSec]);
+
   const petFarewell = useMemo(
     () =>
       getPetFarewellLine(
@@ -136,7 +140,7 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
           pendingCount,
           todayFocusedSec,
           hour,
-          petName: resolvePetCustomName(appearancePrefs, activePetVariant),
+          petName: resolvePetCustomName(appearancePrefs),
         },
         locale,
       ),
@@ -274,6 +278,8 @@ export const ExitRitualModal: React.FC<ExitRitualModalProps> = ({
                 <CompanionPetVisual
                   variant={activePetVariant}
                   mood={pendingCount === 0 && completedCount > 0 ? 'celebrating' : copy.icon === 'night' ? 'sleepy' : 'idle'}
+                  scenePhase={petScenePhase}
+                  growthStage={petGrowthStage}
                   accessory={activePetAccessory}
                   size={56}
                 />
